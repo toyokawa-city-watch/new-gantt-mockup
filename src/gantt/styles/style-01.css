@@ -453,12 +453,13 @@
   .fp-in:focus-visible, .fp-act:focus-visible, .fp-add:focus-visible, .fp-vtrig:focus-visible, .fp-qbtn:focus-visible, .fp-titem:focus-visible, .fp-op:focus-visible, .fp-rm:focus-visible, .fp-popt:focus-visible, .fp-vopt:focus-visible, .fp-star:focus-visible, .fp-vadd:focus-visible { outline: none; box-shadow: var(--focus); }
   /* ビュー */
   .fp-view { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 8px; }
+  .fp-view > .fp-view-label { grid-column: 1 / -2; }
+  .fp-view > .fp-clear { grid-column: -2 / -1; justify-self: end; }
   .fp-vtrig, .fp-vpop, .fp-changes, .fp-warn, .fp-create { grid-column: 1 / -1; min-width: 0; }
   .fp-vtrig { width: 100%; min-height: 32px; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: inherit; color: var(--text); background: #fff; border: 1px solid var(--control-border); border-radius: var(--r-sm); cursor: pointer; }
   .fp-vtrig::after { content: ' ▾'; }
   .fp-vpop { display: grid; grid-template-columns: minmax(0, 1fr) auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: #fff; overflow: hidden; }
   .fp-vpop > .fp-act { grid-column: 1 / -1; margin: 6px; white-space: normal; }
-  .fp-vpop > .fp-clear { justify-self: end; }
   .fp-vgh { box-sizing: border-box; height: var(--row-head); padding: 0 10px; display: flex; align-items: center; font-size: 11px; color: var(--sub); background: var(--table-head); border-bottom: 1px solid var(--line); }
   .fp-vopt { box-sizing: border-box; display: flex; align-items: center; gap: 4px; width: 100%; height: var(--row); padding: 0 10px; font: inherit; color: var(--text); text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line-soft); cursor: pointer; min-width: 0; }
   .fp-vopt[aria-selected="true"], .fp-vopt:hover { background: var(--accent-tint); }

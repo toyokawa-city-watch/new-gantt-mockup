@@ -1648,7 +1648,8 @@
   function renderFP() {
     const body = document.getElementById('fpBody'), fk = document.activeElement?.dataset?.fk;
     const src = srcObj(), changed = src && !sameSt(fst, src.st), title = src ? src.name : '— 未保存の条件 —';
-    let h = `<section class="fp-view"><div class="fp-h">ビュー</div><button type="button" class="fp-vtrig" data-fk="view" aria-haspopup="listbox" aria-expanded="${fpViewOpen}" title="${esc(title)}">${esc(title)}</button>`;
+    const hasConditions = Object.keys(fst.f).length > 0 || Object.keys(drafts).length > 0;
+    let h = `<section class="fp-view"><div class="fp-h fp-view-label">ビュー</div><button type="button" class="fp-act fp-clear" data-fa="clear" ${hasConditions ? '' : 'disabled'}>全解除</button><button type="button" class="fp-vtrig" data-fk="view" aria-haspopup="listbox" aria-expanded="${fpViewOpen}" title="${esc(title)}">${esc(title)}</button>`;
     if (fpViewOpen) {
       let list = '', stars = '';
       [['v', FPV.views, '保存ビュー', '保存'], ['q', FPV.queries, 'Redmine フィルタ', 'Redmine']].forEach(([t, items, gname, badge]) => {
@@ -1660,8 +1661,7 @@
         });
         list += '</div>';
       });
-      const hasConditions = Object.keys(fst.f).length > 0 || Object.keys(drafts).length > 0;
-      h += `<div class="fp-vpop"><button type="button" class="fp-act fp-clear" data-fa="clear" ${hasConditions ? '' : 'disabled'}>全解除</button><div class="fp-vlist" role="listbox" aria-label="ビューを選択">${list}</div><div class="fp-vstars" role="group" aria-label="既定のビュー">${stars}</div><button type="button" class="fp-act wide" data-fa="create">＋ 今の条件を保存ビューにする</button></div>`;
+      h += `<div class="fp-vpop"><div class="fp-vlist" role="listbox" aria-label="ビューを選択">${list}</div><div class="fp-vstars" role="group" aria-label="既定のビュー">${stars}</div><button type="button" class="fp-act wide" data-fa="create">＋ 今の条件を保存ビューにする</button></div>`;
     }
     if (changed) h += `<div class="fp-changes"><span class="fp-dirty">変更あり</span>${fsrc.t === 'v' ? '<button type="button" class="fp-act" data-fa="update">上書き保存</button>' : ''}<button type="button" class="fp-act" data-fa="new">新規保存</button><button type="button" class="fp-act" data-fa="restore">元に戻す</button></div>`;
     if (src && src.warnings?.length) h += `<details class="fp-warn" open><summary>反映されない設定</summary><ul>${src.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>`;
