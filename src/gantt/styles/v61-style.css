@@ -1,6 +1,6 @@
 
 /* v61: quiet, square, flat Gantt bars */
-.gbar,.gbar.parent,.gbar.done,.gbar.late,.gbar.newbar{border-radius:0!important;background:#91adc9!important;border:1px solid #a9b9ca!important;box-shadow:none!important;filter:none!important;transform:none!important;}
+.gbar,.gbar.parent,.gbar.done,.gbar.late,.gbar.newbar{border-radius:var(--lab-bar-radius,0)!important;background:var(--lab-planned,#91adc9)!important;border:1px solid #a9b9ca!important;box-shadow:none!important;filter:none!important;transform:none!important;}
 .gbar.done{background:#a1b9a8!important;border-color:#a7b9ab!important;}
 .gbar.late{background:#cba7a3!important;border-color:#c8b0ad!important;}
 .gbar.newbar{background:#d4bd94!important;border-color:#cdbda4!important;}

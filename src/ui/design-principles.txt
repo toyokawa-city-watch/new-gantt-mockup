@@ -1,0 +1,5 @@
+New Gantt UI
+Use semantic colors and reusable screen components. Keep display density separate from scheduling semantics.
+Use the same geometry for dragging, previewing and committing. Keep input focus, selection and the current
+record/time when comparing settings. Preserve readable card backgrounds and honor reduced motion.
+Use the data source for record identity, permissions and persistence. Keep fixture and Sites behavior outside the UI.

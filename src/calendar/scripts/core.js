@@ -1,8 +1,9 @@
 
-  const PPM = 56 / 60, START = 0, END = 1440, DEFAULT_VIEW_START = 510, STEP = 15; // 0:00–24:00 / 既定表示8:30〜20:00 / 15分刻み (1時間=56px)
-  const TODAY = '11/17';
-  const FIXED_TODAY = '2026-11-17';
+  const START = 0, END = 1440, DEFAULT_VIEW_START = 510;
+  let PPM = 56 / 60, STEP = 15, lab = {};
   const HUB = window.parent !== window ? window.parent.MockHub : null;
+  const FIXED_TODAY = HUB?.state.today || '2026-11-17';
+  const TODAY = FIXED_TODAY.slice(5).replace('-', '/').replace(/\b0/g,'');
   if (window.__EMBED_CAL) { document.body.classList.add('embed-cal'); }
   // One stored comment; the first line is the display title, the rest is its content.
   const splitWorkComment = text => {
@@ -16,11 +17,12 @@
     return rest?first+'\n'+rest:first;
   };
   let bridgeReady = false, hubApplying = false, hubWriting = 0;
-  let currentWeekStart = '2026-11-16', selectedDayISO = FIXED_TODAY, calendarUnit = 'day';
+  let currentWeekStart, selectedDayISO = FIXED_TODAY, calendarUnit = 'day';
   let lastHubActor = '', issueQuery = '';
   let calendarActivated = false, calendarActivateQueued = false, calendarScrollPosition = DEFAULT_VIEW_START * PPM;
   const isoAdd = (iso, delta) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + delta); return d.toISOString().slice(0,10); };
   const weekOf = iso => { const d = new Date(iso + 'T12:00:00Z'); return isoAdd(iso, -(d.getUTCDay() + 6) % 7); };
+  currentWeekStart = weekOf(FIXED_TODAY);
   const activeUser = () => viewer === '自分' ? (HUB?.who?.() || '山田 太郎') : viewer;
   const editableViewer = () => !HUB || activeUser() === HUB.who();
   const hubState = () => HUB?.getState?.() || HUB?.state || {};
@@ -85,7 +87,7 @@
   // ---- 左：自分のタスク ----
   // 期日タブ：公式の期日だけで区分する（今日 11/17・今週の終わり 11/22。実装では Redmine の週の始まりの設定から今週の終わりを決める）
   const groups = [['overdue', '期日超過'], ['today', '本日'], ['week', '今週'], ['later', '来週以降'], ['nodue', '期日なし']];
-  const TODAY_KEY = Date.parse(FIXED_TODAY), WEEK_END_KEY = Date.parse('2026-11-22');
+  const TODAY_KEY = Date.parse(FIXED_TODAY), WEEK_END_KEY = Date.parse(isoAdd(currentWeekStart,6));
   const dueSection = id => { const k = dueKey(id); return !Number.isFinite(k) ? 'nodue' : k < TODAY_KEY ? 'overdue' : k === TODAY_KEY ? 'today' : k <= WEEK_END_KEY ? 'week' : 'later'; };
   for (const id in issues) issues[id].late = dueSection(id) === 'overdue';
   // ---- 「やる」タブの状態（チケットのみ：今日やる / 今週やる / ☆ お気に入り） ----
@@ -103,7 +105,7 @@
     }
     cardEl.classList.add('leaving', dir === 'up' ? 'dir-up' : dir === 'down' ? 'dir-down' : 'dir-out');
     showTip(null);
-    setTimeout(onDone, 200);
+    setTimeout(onDone, lab.reduced?0:200*(lab.motion??100)/100);
   }
 
   function syncSegThumb(container, animateFrom = null) {
@@ -210,8 +212,8 @@
     const secName = inFav ? 'fav' : inDueWeek ? 'dueweek' : inDo ? b : null;
     const arrivedCls = (lastArrived && lastArrived.id === +id && lastArrived.section === secName) ? (window.__placedDrop ? 'placed' : 'arriving') : '';
     return `<div class="task ${k.late ? 'late' : ''} ${inDo || inFav || inDueWeek ? 'in-do' : ''} ${arrivedCls}" data-issue="${id}" draggable="true" ${tip({ t: k.t, sub: `${k.proj} #${id}`, rows, flags: issueFlags(id), late: k.late })}>
-      ${actsHtml}<span class="grip" aria-hidden="true">⠿</span><div class="ttl">${esc(k.t)}</div>
-      <div class="tmeta"><b class="ticket-number num">#${id}</b>${dueLabel}${badge}</div></div>`;
+      ${actsHtml}<span class="grip" aria-hidden="true">⠿</span><div class="ttl" data-lab-title>${esc(k.t)}</div>
+      <div class="tmeta"><b class="ticket-number num">#${id}</b>${dueLabel}${badge}<span class="lab-card-meta" data-lab-detail="card-project">${esc(k.proj)}</span><span class="lab-card-meta" data-lab-detail="card-status">${esc(k.status||'')}</span>${k.parent?'<span class="lab-card-meta" data-lab-detail="card-parent">親チケットあり</span>':''}</div></div>`;
   };
 
   const isoToShortDue = iso => {
@@ -488,7 +490,6 @@
     16: [{ s: 540, e: 630, id: 1212, cat: '調整・連絡', t: '広報課の修正依頼への対応' }],
     17: [{ s: 540, e: 600, cat: '打合せ・会議', t: '課内の定例会議', ind: true }, { s: 600, e: 630, id: 1214, cat: '電話・来客対応', t: '電話の転送についての質問に回答' }],
   };
-  const H = (END - START) * PPM;
   const y = m => (m - START) * PPM;
   const NOW = 640; // 10:40
   const sumH = (list = []) => list.reduce((a, f) => a + (f.e - f.s) / 60, 0);
@@ -531,15 +532,15 @@
     return { t: boxTitle(f), sub: k ? k.proj : f.p != null ? projectName(f.p) : f.outlook ? 'Outlook' : '登録先未指定', rows, flags: k ? issueFlags(f.id) : [], late: k?.late };
   }
   function ev(f, kind, dd, i) {
-    const k = f.id ? issues[f.id] : null, title = boxTitle(f), sub = f.t && k && canReadEntry(f) ? issueLine(f) : '';
+    const k = f.id && canReadEntry(f) ? issues[f.id] : null, title = boxTitle(f), sub = f.t && k && canReadEntry(f) ? issueLine(f) : '';
     const top = y(f.s), rawH = (f.e - f.s) * PPM, tiny = rawH <= 15, h = tiny ? Math.max(12, rawH - 1) : rawH - 2;
     const compact = !tiny && h < 22, showSub = sub && h >= 34;
     const lines = Math.max(1, Math.floor((h - 6 - (showSub ? 12 : 0)) / 13));
     const copyState = kind === 'plan' ? planCopyState(f, dd) : null;
     const copy = copyState ? `<button type="button" class="plan-copy${copyState.registered?' registered':''}" data-copy-plan="${esc(f.uid||'')}" title="${esc(copyState.label)}" aria-label="${esc(copyState.label)}${canReadEntry(f)?'：'+esc(title):''}" ${copyState.blocked?'disabled':''}>＞</button>` : '';
     const cls = ['ev', kind === 'act' ? (f.ind ? 'ind' : 'act') : 'plan-with-copy', f.outlook ? 'outlook' : '', f.logged ? 'done-logged' : '', tiny ? 'tiny' : compact ? 'compact' : '', f.stack ? 'stack' : '', k?.late ? 'late' : '', !f.id && !f.outlook && !f.ind ? 'noissue' : ''].join(' ');
-    return `<div class="${cls}" data-ev="${kind}:${dd}:${i}" data-issue="${canReadEntry(f)?esc(f.id||''):''}" data-entry-uid="${esc(f.uid||'')}" data-entry-date="${esc(f.date||dateForDay(dd))}" data-project="${esc(f.p??k?.p??'')}" style="top:${top + (tiny ? 0.5 : 1)}px;height:${h}px;--lines:${lines};${f.stack ? 'left:42%;' : ''}" ${tip(frameTip(f, kind))}>
-      <span class="tt">${esc(title)}</span>${showSub ? `<span class="iss">${esc(sub)}</span>` : ''}${f.outlook || !editableViewer() || !canReadEntry(f) ? '' : '<span class="rs" aria-hidden="true"></span>'}${copy}</div>`;
+    return `<div class="${cls}" data-ev="${kind}:${dd}:${i}" data-issue="${canReadEntry(f)?esc(f.id||''):''}" data-lab-state="${({完了:'done',承認待ち:'pending',差し戻し:'returned'})[k?.status]||''}" data-entry-uid="${esc(f.uid||'')}" data-entry-date="${esc(f.date||dateForDay(dd))}" data-project="${esc(f.p??k?.p??'')}" style="top:${top + (tiny ? 0.5 : 1)}px;height:${h}px;--lines:${lines};${f.stack && lab.overlap !== 'stack' ? 'left:42%;' : ''}" ${tip(frameTip(f, kind))}>
+      <span class="tt" data-lab-title>${esc(title)}</span><span class="lab-card-meta" data-lab-detail="card-time">${fm(f.s)}–${fm(f.e)}</span>${k?.status?`<span class="lab-card-meta" data-lab-detail="card-status">${k.status}</span>`:''}${k?.proj?`<span class="lab-card-meta" data-lab-detail="card-project">${esc(k.proj)}</span>`:''}${showSub ? `<span class="iss">${esc(sub)}</span>` : ''}${f.outlook || !editableViewer() || !canReadEntry(f) ? '' : '<span class="rs" aria-hidden="true"></span>'}${copy}</div>`;
   }
   const grid = '<div class="grid-lines"></div>';
   const calwrap = document.querySelector('.calwrap');
@@ -548,7 +549,8 @@
   function v59Card(entry) {
     return renderPlanningCard({
       id:entry.uid, title:boxTitle(entry), hours:entry.duration,
-      actual:entry.kind === 'act', editable:editableViewer()
+      actual:entry.kind === 'act', editable:editableViewer(),
+      project:canReadEntry(entry)?projectName(entry.p):'', status:canReadEntry(entry)?issues[entry.id]?.status:''
     }, esc);
   }
   function v59Day(d){return `<div class="v59-day"><div data-v59-drop="day" data-date="${d.date}" data-kind="plan" title="この日のどこかで作業する予定">${v59Unscheduled('day',d.date,'plan').map(v59Card).join('')}</div></div>`;}
@@ -614,8 +616,8 @@
       return el.closest('.v59-pal-card,[data-v59-entry],#shelf .task[data-issue]');
     }
     function point(e,id){return Array.from(e.changedTouches||[]).find(t=>t.identifier===id);}
-    function cleanup(){clearActivityReorder();document.querySelectorAll('.v59-drop-on').forEach(n=>n.classList.remove('v59-drop-on'));clearGhost();active?.float?.remove();active=null;}
-    function hit(t){return document.elementFromPoint(t.clientX,t.clientY)?.closest('[data-v59-drop],.track[data-kind]');}
+    function cleanup(){stopDragScroll();clearActivityReorder();document.querySelectorAll('.v59-drop-on').forEach(n=>n.classList.remove('v59-drop-on'));clearGhost();active?.float?.remove();active=null;}
+    function hit(t){return document.elementFromPoint(t.clientX,t.clientY)?.closest('[data-v59-drop],.track[data-kind]')||trackAtPoint(t.clientX,t.clientY);}
     function slot(t, element, item) {
       const kind = element.dataset.kind || 'plan';
       const day = +element.dataset.day;
@@ -631,20 +633,21 @@
       return {kind,date,g,...time};
     }
     document.addEventListener('touchstart',e=>{
-      if(active||e.touches.length!==1||!editableViewer())return;
+      if(active||e.touches.length!==1||!editableViewer()||document.documentElement.dataset.labInput==='mouse')return;
       const el=sourceAt(e.target);if(!el)return;
       const t=e.changedTouches[0];let obj;
       if(el.dataset.v59Cat)obj=v59Default(el.dataset.v59Cat);
       else if(el.dataset.v59Entry)obj=HUB.state.entries.find(f=>f.uid===el.dataset.v59Entry);
       else {const id=+el.dataset.issue,r=issues[id];if(r)obj={id,p:r.p,t:r.t,cat:CATS[0],minutes:60};}
       if(!obj)return;
-      active={id:t.identifier,x:t.clientX,y:t.clientY,obj,category:el.dataset.v59Cat?el:null,started:false,float:null};
+      active={id:t.identifier,x:t.clientX,y:t.clientY,obj,category:el.dataset.v59Cat?el:null,at:performance.now(),started:false,float:null};
       e.preventDefault(); // Prevent Safari native drag recognizer from taking over.
     },{capture:true,passive:false});
     document.addEventListener('touchmove',e=>{
       if(!active)return;const t=point(e,active.id);if(!t)return;e.preventDefault();
-      if(!active.started&&Math.hypot(t.clientX-active.x,t.clientY-active.y)<6)return;
+      if(!active.started&&(Math.hypot(t.clientX-active.x,t.clientY-active.y)<(lab['touch-threshold']??6)||performance.now()-active.at<(lab['touch-hold']??0)))return;
       active.started=true;
+      updateDragScroll(t.clientY);
       const el=hit(t);
       const reorder=activityReorderTarget(active.category,document.elementFromPoint(t.clientX,t.clientY),t.clientY);
       clearActivityReorder();
@@ -654,7 +657,7 @@
         if(p.g==='time'&&p.end>p.start){const g=renderGhost(el,p.kind,p.start,p.end,false);if(g){g.classList.add('v68-aligned');const card=document.createElement('div');card.className='v68-drag-card';card.textContent=active.obj.t||active.obj.cat||'工数';g.appendChild(card);}}
       }
       if(!active.float){const d=document.createElement('div');d.className='v71-touch-float';d.textContent=active.obj.t||active.obj.cat||'工数';document.body.appendChild(d);active.float=d;}
-      active.float.style.display=el?'none':'block';const point=localPoint(t.clientX,t.clientY);active.float.style.left=point.x+'px';active.float.style.top=point.y+'px';
+      active.float.style.display=el||lab.ghost==='off'?'none':'block';const point=localPoint(t.clientX,t.clientY);active.float.style.left=(point.x+(lab['ghost-offset']??0))+'px';active.float.style.top=point.y+'px';
     },{capture:true,passive:false});
     document.addEventListener('touchend',e=>{
       if(!active)return;const t=point(e,active.id);if(!t)return;e.preventDefault();
@@ -664,11 +667,15 @@
       if(a.started){
         suppressUntil=Date.now()+500;
         if(reorder)moveActivityCategory(a.category,reorder);
-        else if(p)v59Place(a.obj,p.g,p.date,p.kind,p.start);
+        else if(p)v59Place(a.obj,p.g,p.date,p.kind,p.start);else if(lab['drop-feedback']==='notice')toast('配置をキャンセルしました');
       }
       else {const source=document.elementFromPoint(t.clientX,t.clientY);source?.click();}
     },{capture:true,passive:false});
-    document.addEventListener('touchcancel',()=>{if(active)cleanup();},{capture:true});
+    document.addEventListener('touchcancel',()=>{
+      if(!active) return;
+      if(active.started&&lab['drop-feedback']==='notice')toast('配置をキャンセルしました');
+      cleanup();
+    },{capture:true});
     document.addEventListener('click',e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
   }
 function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||document.getElementById('v59-palette'))return;const main=document.querySelector('#modernView>main'), left=main.querySelector('.shelfpane'), center=main.querySelector('.calcard');if(!left||!center)return;const old=main.querySelector('.ng-inbox-host');if(old)old.hidden=true;const panel=document.createElement('aside');const activityPaneIcon='<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3.4" y="4.4" width="5" height="11.2" rx="1" fill="currentColor" opacity=".55"/></svg>';panel.id='v59-palette';panel.className='v59-panel';main.append(panel);
@@ -695,7 +702,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     e.dataTransfer.setData('application/x-v59',JSON.stringify(drag));
     e.dataTransfer.effectAllowed='all';
   },true);
-  function target(e){return e.target.closest('[data-v59-drop]')||e.target.closest('.track[data-kind]');}
+  function target(e){return e.target.closest('[data-v59-drop]')||e.target.closest('.track[data-kind]')||trackAtPoint(e.clientX,e.clientY);}
   function clear(){document.querySelectorAll('.v59-drop-on').forEach(n=>n.classList.remove('v59-drop-on'));}
   document.addEventListener('dragover',e=>{
     clearActivityReorder();
@@ -707,9 +714,10 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       e.dataTransfer.dropEffect='move';
       return;
     }
+    if(drag||dragId!=null)updateDragScroll(e.clientY);
     const t=target(e);if(!t){if(drag){clear();clearGhost();}return;}if(!drag&&!(dragId!=null&&t.dataset.v59Drop))return;
     if(dragId!=null&&issueDragFloat)issueDragFloat.hidden=true;
-    e.preventDefault();e.stopImmediatePropagation();clear();t.classList.add('v59-drop-on');if(drag&&t.classList.contains('track')){const dd=+t.dataset.day,kind=t.dataset.kind,m=drag.minutes||((drag.duration||0)*60)||((drag.e||0)-(drag.s||0))||60;const time=planningDropTime({y:e.clientY,top:t.getBoundingClientRect().top,minutes:m,start:START,end:1440,step:STEP,pixelsPerMinute:PPM,snap:snapFloor});v68Preview(t,kind,time.start,time.end,drag);}if(drag&&!t.classList.contains('track'))clearGhost();e.dataTransfer.dropEffect='move';},true);
+    e.preventDefault();e.stopImmediatePropagation();clear();t.classList.add('v59-drop-on');if(drag&&t.classList.contains('track')){const dd=+t.dataset.day,kind=t.dataset.kind,m=drag.minutes||((drag.duration||0)*60)||((drag.e||0)-(drag.s||0))||60;const time=planningDropTime({y:e.clientY,top:t.getBoundingClientRect().top,minutes:Math.max(STEP,Math.round(m/STEP)*STEP),start:START,end:maxEndFor(kind,dd),step:STEP,pixelsPerMinute:PPM,snap:snapFloor});v68Preview(t,kind,time.start,time.end,drag);}if(drag&&!t.classList.contains('track'))clearGhost();e.dataTransfer.dropEffect='move';},true);
   document.addEventListener('drop',e=>{
     const reorder=activityReorderTarget(dragCategory,e.target,e.clientY);
     if(reorder){
@@ -719,8 +727,10 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       dragCategory=null;drag=null;
       return;
     }
-    const t=target(e);if(!t)return;const custom=drag;const issue=dragId!=null?issues[dragId]:null;if(!custom&&!(issue&&t.dataset.v59Drop))return;e.preventDefault();e.stopImmediatePropagation();const obj=custom||{id:dragId,p:issue.p,cat:CATS[0],t:issue.t,minutes:60};const kind=t.dataset.kind||'plan';const date=t.dataset.date||dateForDay(+t.dataset.day);const g=t.dataset.v59Drop||'time';const start=g==='time'?snapFloor(START+(e.clientY-t.getBoundingClientRect().top)/PPM,1440-STEP):null;drag=null;clear();clearGhost();endIssueDrag();v59Place(obj,g,date,kind,start);},true);
-  document.addEventListener('dragend',()=>{dragCategory=null;drag=null;clearActivityReorder();clear();clearGhost();},true);
+    const t=target(e);if(!t)return;const custom=drag;const issue=dragId!=null?issues[dragId]:null;if(!custom&&!(issue&&t.dataset.v59Drop))return;e.preventDefault();e.stopImmediatePropagation();const obj=custom||{id:dragId,p:issue.p,cat:CATS[0],t:issue.t,minutes:60};const kind=t.dataset.kind||'plan';const date=t.dataset.date||dateForDay(+t.dataset.day);const g=t.dataset.v59Drop||'time';const start=g==='time'?planningDropTime({y:e.clientY,top:t.getBoundingClientRect().top,
+      minutes:Math.max(STEP,Math.round((obj.minutes||((obj.duration||0)*60)||((obj.e||0)-(obj.s||0))||60)/STEP)*STEP),
+      start:START,end:maxEndFor(kind,+t.dataset.day),step:STEP,pixelsPerMinute:PPM,snap:snapFloor}).start:null;drag=null;clear();clearGhost();endIssueDrag();v59Place(obj,g,date,kind,start);},true);
+  document.addEventListener('dragend',()=>{stopDragScroll();if(drag&&lab['drop-feedback']==='notice')toast('配置をキャンセルしました');dragCategory=null;drag=null;clearActivityReorder();clear();clearGhost();},true);
   document.addEventListener('dblclick',e=>{const chip=e.target.closest('[data-v59-entry]');if(chip){e.stopImmediatePropagation();const f=HUB.state.entries.find(f=>f.uid===chip.dataset.v59Entry);if(f)openEntry({...f,day:+f.date.slice(-2),edit:{kind:f.kind,day:+f.date.slice(-2),uid:f.uid}});}},true);
   // Drag existing timed records into upper buckets without replacing native time-grid interactions.
   document.addEventListener('dragover',e=>{if(e.target.closest('[data-v59-drop]'))e.preventDefault();});
@@ -740,18 +750,18 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     ).join('');
     const nowPill = days.some(d=>d.today) && (calendarUnit==='week'||selectedDayISO===FIXED_TODAY) ? `<span class="now-pill num" style="top:${y(NOW)}px" title="現在時刻">${fm(NOW)}</span>` : '';
     let html = `<div class="v70-week-rail">今週やる</div><div id="v59-week" data-v59-drop="week" data-kind="plan"></div><div class="col rail"><div class="dh"></div>${v59Rail()}<div class="lh"></div>
-      <div class="hours" style="height:${H}px">${hourMarks}${nowPill}</div></div>`;
+      <div class="hours" style="height:${y(END)}px">${hourMarks}${nowPill}</div></div>`;
     const shownDays = calendarUnit === 'day' ? days.filter(d => d.date === selectedDayISO) : days;
     for (const d of shownDays) {
       const head = `<div class="dh ${d.today ? 'today' : ''}"><span class="d num">${d.d}</span><span class="w">${d.w}</span></div>`;
-      if (false && d.off && !(plans[d.d]?.length || acts[d.d]?.length)) { html += `<div class="col off">${head}${v59Day(d)}<div class="lh"></div><div class="body" style="height:${H}px;flex:none"><span class="tot num" style="position:sticky;top:${84 + 10}px">0.0h</span><span class="lbl" style="position:sticky;top:${84 + 36}px">非稼働日</span></div></div>`; continue; }
+      if (false && d.off && !(plans[d.d]?.length || acts[d.d]?.length)) { html += `<div class="col off">${head}${v59Day(d)}<div class="lh"></div><div class="body" style="height:${y(END)}px;flex:none"><span class="tot num" style="position:sticky;top:${84 + 10}px">0.0h</span><span class="lbl" style="position:sticky;top:${84 + 36}px">非稼働日</span></div></div>`; continue; }
       const plan = dayPlan(d), act = dayAct(d);
       const pct = Math.min(100, plan / 7.5 * 100), over = plan > 7.5;
       const lh = `<div class="lanes"><div class="lh ${over ? 'over' : ''}"><div class="top num">予定 <b>${fh(plan).replace('h', '')}</b><span class="of">/ 7.5h</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>
         <div class="lh ${d.future ? 'future' : ''}" title="${d.future ? '未来の日' : ''}"><div class="top num">実績 <b>${d.future ? '—' : fh(act)}</b></div></div></div>`;
       const now = d.today ? `<div class="now" style="top:${y(NOW)}px"></div>` : '';
       const away = d.away ? `<div class="away" style="top:${y(d.away[0])}px;height:${(d.away[1] - d.away[0]) * PPM}px" ${tip({ t: '不在', rows: [['時刻', `${fm(d.away[0])}–${fm(d.away[1])}`]] })}><b>不在</b></div>` : '';
-      html += `<div class="col ${d.today ? 'today' : d.date < FIXED_TODAY ? 'past' : ''}">${head}${v59Day(d)}${lh}<div class="tracks" style="height:${H}px">
+      html += `<div class="col ${d.today ? 'today' : d.date < FIXED_TODAY ? 'past' : ''}">${head}${v59Day(d)}${lh}<div class="tracks" style="height:${y(END)}px">
         <div class="track" data-kind="plan" data-day="${d.d}">${grid}${(plans[d.d] || []).map((f, i) => ev(f, 'plan', d.d, i)).join('')}</div>
         <div class="track ${d.future ? 'future' : ''}" data-kind="act" data-day="${d.d}">${grid}${(acts[d.d] || []).map((f, i) => ev(f, 'act', d.d, i)).join('')}</div>${away}${now}</div></div>`;
     }
@@ -1210,7 +1220,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if (kind === 'act' && day.future) return toast('実績は今日までの日に登録します');
     const maxEnd = maxEndFor(kind, dd);
     const rawM = START + (e.clientY - tr.getBoundingClientRect().top) / PPM;
-    if (kind === 'act' && isTodayDay(dd) && rawM >= maxEnd) return toast('実績は今の時刻（10:40）までにしてください');
+    if (kind === 'act' && isTodayDay(dd) && rawM >= maxEnd) return toast(`実績は今の時刻（${fm(NOW)}）までにしてください`);
     const anchor = snapFloor(rawM, maxEnd - STEP);
     paint = { tr, dd, kind, maxEnd, startY: e.clientY, anchor, s: anchor, e: Math.min(maxEnd, anchor + STEP), moved: false };
     document.body.classList.add('painting');
@@ -1223,12 +1233,18 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   function trackAtPoint(cx, cy) {
     for (const tr of cal.querySelectorAll('.track[data-kind]')) {
       const r = tr.getBoundingClientRect();
-      if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return tr;
+      if(cx>=r.left&&cx<=r.right&&cy>=r.top&&cy<=r.bottom) return tr;
+    }
+    const edge=lab['drop-edge']||0;
+    if(!edge) return null;
+    for (const tr of cal.querySelectorAll('.track[data-kind]')) {
+      const r=tr.getBoundingClientRect();
+      if(cx>=r.left-edge&&cx<=r.right+edge&&cy>=r.top-edge&&cy<=r.bottom+edge) return tr;
     }
     return null;
   }
   cal.addEventListener('mousedown', e => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || document.documentElement.dataset.labInput==='touch' && e.sourceCapabilities?.firesTouchEvents===false) return;
     if (e.target.closest('[data-copy-plan]')) return;
     const box = e.target.closest('.ev[data-ev]'); if (!box) return;
     const [kind, ddStr, iStr] = box.dataset.ev.split(':'), dd = +ddStr, i = +iStr;
@@ -1279,7 +1295,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
 
   document.addEventListener('mousemove', e => {
     if (paint) {
-      if (!paint.moved && Math.abs(e.clientY - paint.startY) >= 4) paint.moved = true;
+      if (!paint.moved && Math.abs(e.clientY - paint.startY) >= (lab['pointer-threshold']??4)) paint.moved = true;
       if (!paint.moved) return;
       const curM = START + (e.clientY - paint.tr.getBoundingClientRect().top) / PPM;
       if (curM >= paint.anchor) {
@@ -1294,7 +1310,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     }
     if (evDrag) {
       const dx = e.clientX - evDrag.startX, dy = e.clientY - evDrag.startY;
-      if (!evDrag.moved && Math.hypot(dx, dy) < 5) return;
+      if (!evDrag.moved && Math.hypot(dx, dy) < (lab['pointer-threshold']??5)) return;
       if (!evDrag.moved) {
         evDrag.moved = true;
         showTip(null);
@@ -1344,7 +1360,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       const rawDeltaMin = dy / PPM;
       const deltaMin = Math.round(rawDeltaMin / STEP) * STEP;
       // 15分グリッドに弱い磁気抵抗（粘り気）をかけて滑らかに追従させる
-      const pull = (rawDeltaMin - deltaMin) * 0.42;
+      const pull = (rawDeltaMin - deltaMin) * ({snap:0,follow:1,magnetic:.42}[lab['snap-mode']]??.42);
       if (evDrag.mode === 'resize') {
         evDrag.curE = Math.max(evDrag.origS + STEP, Math.min(evDrag.maxEnd, evDrag.origE + deltaMin));
         const visE = Math.max(evDrag.origS + STEP * 0.7, Math.min(evDrag.maxEnd, evDrag.curE + pull));
@@ -1356,7 +1372,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
         const ns = Math.max(START, Math.min(evDrag.maxEnd - dur, evDrag.origS + deltaMin));
         evDrag.curS = ns;
         evDrag.curE = ns + dur;
-        const visS = ns; // Align moving card top exactly with its snapped placeholder.
+        const visS = Math.max(START,Math.min(evDrag.maxEnd-dur,ns+(['follow','magnetic'].includes(lab['snap-mode'])?pull:0)));
         const rawH = dur * PPM;
         evDrag.box.style.top = (y(visS) + (rawH <= 15 ? 0.5 : 1)) + 'px';
         evDrag.box.style.height = (rawH <= 15 ? Math.max(12, rawH - 1) : rawH - 2) + 'px';
@@ -1404,12 +1420,13 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
         if (d.badge) { d.badge.remove(); d.badge = null; d.box.style.overflow = ''; }
         d.box.classList.remove('moving', 'resizing');
         d.box.classList.add('snapping');
+        d.box.dataset.labFade=lab.fade||'off';
         const rawH = (d.curE - d.curS) * PPM;
         d.box.style.top = (y(d.curS) + (rawH <= 15 ? 0.5 : 1)) + 'px';
         d.box.style.height = (rawH <= 15 ? Math.max(12, rawH - 1) : rawH - 2) + 'px';
         setTimeout(() => {
           renderCal(); renderShelf();
-        }, 190);
+        }, lab.reduced ? 0 : (lab['drop-motion']??190)*(lab.motion??100)/100);
         if (changed) toast(`${dayName(d.dd)}「${boxTitle(d.f)}」を ${fm(d.curS)}–${fm(d.curE)}（${fh((d.curE - d.curS) / 60)}）に変えました`, { undo: true });
       } else {
         clearSnapGuide(d);
@@ -1566,16 +1583,16 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     }
     const dd = +t.track.dataset.day, kind = t.track.dataset.kind;
     const pos = window.__calDrop && window.__calDrop.track === t.track ? window.__calDrop : null; window.__calDrop = null;
-    if (!pos) return toast('実績は今の時刻（10:40）までにしてください');
+    if (!pos) return toast(`実績は今の時刻（${fm(NOW)}）までにしてください`);
     // 影を置いた位置・長さのまま入力画面を開く
     openEntry({ kind, day: dd, s: pos.s, e: pos.e, id, cat: CATS[0], t: '', edit: null });
   });
 
   document.addEventListener('dragover', e => {
     if (!issueDragFloat) return;
-    issueDragFloat.hidden = cal.contains(e.target) && e.defaultPrevented;
+    issueDragFloat.hidden = lab.ghost==='off'||cal.contains(e.target) && e.defaultPrevented;
     const point = localPoint(e.clientX, e.clientY);
-    issueDragFloat.style.left = point.x + 'px';
+    issueDragFloat.style.left = (point.x+(lab['ghost-offset']??0)) + 'px';
     issueDragFloat.style.top = point.y + 'px';
     if (cal.contains(e.target) || e.defaultPrevented) return;
     // Let the browser show a move cursor while crossing the panes.
@@ -1588,7 +1605,16 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
 
   // ---- ティップ（ホバーとフォーカス） ----
   const tipEl = document.getElementById('tip');
+  let tipTimer, tipTarget;
   function showTip(t) {
+    if(t===tipTarget) return;
+    tipTarget=t;
+    clearTimeout(tipTimer);
+    const delay=t?lab['tip-enter']:lab['tip-exit'];
+    if(delay) tipTimer=setTimeout(()=>drawTip(t),delay);
+    else drawTip(t);
+  }
+  function drawTip(t) {
     if (!t || paint || (evDrag && evDrag.moved)) { tipEl.classList.remove('show'); return; }
     const o = JSON.parse(t.dataset.tip);
     tipEl.className = 'tip' + (o.late ? ' late' : '');
@@ -1604,6 +1630,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     tipEl.style.top = Math.min(window.innerHeight - h - 8, Math.max(8, start.y)) + 'px';
   }
   document.addEventListener('mouseover', e => showTip(e.target.closest('[data-tip]')));
+  document.addEventListener('mouseout', e => {if(!e.relatedTarget?.closest?.('[data-tip]'))showTip(null);});
   document.addEventListener('focusin', e => showTip(e.target.closest('[data-tip]')));
   document.addEventListener('focusout', () => showTip(null));
 
@@ -1786,7 +1813,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if(gran!=='time'){f.duration=+document.getElementById('eHours').value;f.s=null;f.e=null;if(!(f.duration>0))return toast('工数を入力してください');if(gran==='week'){if(f.kind==='act')return toast('実績は日付を指定してください');f.date=weekOf(f.date);}}
     if(!f.date)return toast('日付を指定してください');
     if(gran==='time'&&(!Number.isFinite(f.s)||!Number.isFinite(f.e)||f.s<0||f.e>1440||f.e<=f.s))return toast('開始・終了時刻を確認してください');
-    if(f.kind==='act'&&(f.date>FIXED_TODAY||(gran==='time'&&f.date===FIXED_TODAY&&f.e>NOW)))return toast('実績は2026/11/17 10:40までの時刻に登録してください');
+    if(f.kind==='act'&&(f.date>FIXED_TODAY||(gran==='time'&&f.date===FIXED_TODAY&&f.e>NOW)))return toast(`実績は${FIXED_TODAY} ${fm(NOW)}までの時刻に登録してください`);
     if(f.p==null||f.p===''){document.getElementById('eProj')?.focus();return toast('工数の登録先プロジェクトを選択してください');}
     if(!canReadProject(f.p))return toast('このプロジェクトへの登録権限がありません');
     if(!f.id&&!splitWorkComment(f.t).title.trim()){document.getElementById('eT')?.focus();return toast('チケットなしの作業にはタイトルを入力してください');}
@@ -1900,7 +1927,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     const t=getEntryTemplates().find(t=>t.uid===b.dataset.entryTemplate);if(!t)return;
     if(!days.some(d=>d.today)){currentWeekStart=weekOf(FIXED_TODAY);selectedDayISO=FIXED_TODAY;receiveHub();}
     const end=Math.floor(NOW/STEP)*STEP,start=Math.max(START,end-t.minutes);
-    openEntry({kind:'act',day:17,date:FIXED_TODAY,s:start,e:end,p:t.p,id:null,cat:t.cat,t:t.t,edit:null});
+    openEntry({kind:'act',day:+FIXED_TODAY.slice(-2),date:FIXED_TODAY,s:start,e:end,p:t.p,id:null,cat:t.cat,t:t.t,edit:null});
   });
   document.querySelector('.seg.nav')?.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const btns=[...b.parentElement.querySelectorAll('button')];movePeriod(b.classList.contains('mid')?0:btns.indexOf(b)===0?-1:1);});
   document.querySelector('.toolbar .seg[aria-label="表示単位"]')?.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;calendarUnit=b.textContent.trim()==='日'?'day':'week';if(!days.some(d=>d.date===selectedDayISO))selectedDayISO=currentWeekStart;renderCal();});
@@ -1949,6 +1976,37 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     }
     sel.innerHTML = people.map(n => `<option value="${esc(n)}" ${n === name ? 'selected' : ''}>${esc(n)}</option>`).join('');
   }
+  let dragScrollFrame=0, dragScrollSpeed=0;
+  function stopDragScroll() {
+    cancelAnimationFrame(dragScrollFrame);
+    dragScrollFrame=0;
+  }
+  function updateDragScroll(clientY) {
+    stopDragScroll();
+    if(lab['auto-scroll']!=='on') return;
+    const rect=calwrap.getBoundingClientRect(), edge=30;
+    if(clientY<rect.top||clientY>rect.bottom) return;
+    dragScrollSpeed=clientY<rect.top+edge?-8:clientY>rect.bottom-edge?8:0;
+    function tick(){calwrap.scrollTop+=dragScrollSpeed;dragScrollFrame=requestAnimationFrame(tick);}
+    if(dragScrollSpeed) dragScrollFrame=requestAnimationFrame(tick);
+  }
+  document.addEventListener('designlabchange',event=>{
+    if(event.target!==document.documentElement) return;
+    const next=event.detail;
+    const oldPPM=PPM;
+    const scrollTime=(calwrap.clientHeight?calwrap.scrollTop:calendarScrollPosition)/oldPPM;
+    const newPPM=(next['hour-height']??56)/60, newStep=Number(next.snap??15);
+    const geometryChanged=newPPM!==oldPPM||next.overlap!==lab.overlap;
+    lab=next;
+    PPM=newPPM;
+    STEP=newStep;
+    if(geometryChanged) {
+      renderCal();
+      calendarScrollPosition=scrollTime*PPM;
+      if(calwrap.clientHeight) calwrap.scrollTop=calendarScrollPosition;
+    }
+    syncPlanningHeights();
+  });
   window.MockCalendar={openEntryByUid,showPerson,clearEntryOnly:()=>document.body.classList.remove('entry-only'),receive:receiveHub,activate:activateCalendar,setTicketCovered,getViewer:activeUser,getEntries:()=>currentEntries().filter(f=>calendarUnit!=='day'||f.date===selectedDayISO),getRange:()=>({...rangeOptions(),unit:calendarUnit}),setViewer:switchViewer,openEntry:(o)=>openEntry(o),getSummary:()=>({user:activeUser(),plans:sumH(Object.values(plans).flat()),actuals:sumH(Object.values(acts).flat()),today:[...doLists.today],week:[...doLists.week],fav:[...favList]}),goToDate:(date,unit='week')=>{currentWeekStart=weekOf(date);selectedDayISO=date;calendarUnit=unit;receiveHub();}};
   bridgeReady=true;
   if(HUB){HUB.subscribe(()=>{if(!hubWriting)receiveHub();});receiveHub();}
