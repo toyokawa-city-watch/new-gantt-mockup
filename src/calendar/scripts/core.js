@@ -325,15 +325,16 @@
   }
   function morphHtml(el, html) { if (!el.firstChild) { el.innerHTML = html; return; } const t = document.createElement('template'); t.innerHTML = html; morphChildren(el, t.content); }
 
+  let shelfPaneLayout;
   function renderShelf(focusQuick = false) {
     const prevB = shelf.querySelector('.sb-col.browse .sbc-body')?.scrollTop || 0, prevD = shelf.querySelector('.sb-col.docol .sbc-body')?.scrollTop || 0;
     const lateCount = visibleIssueIds().filter(id => issues[id].late && issues[id].status !== '完了').length;
     const doTotal = doLists.today.length + doLists.week.length;
     const browseBody = browseMode === 'due' ? byDue() : byProject();
     // ホームは本人の分だけを表示する（表示する人の切替と検索は置かない）
-    const bc = colCollapsed.browse, dc = colCollapsed.do;
+    const bc = shelfPaneLayout?.collapsed() ?? colCollapsed.browse, dc = colCollapsed.do;
     const paneIcon = '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3.4" y="4.4" width="5" height="11.2" rx="1" fill="currentColor" opacity=".55"/></svg>';
-    const colHead = (key, title, extra='') => `<div class="sbc-head" ${key==='do'?'data-do-drop="week"':''}><button type="button" class="sp-toggle" data-col-toggle="${key}" aria-expanded="${!colCollapsed[key]}" aria-label="${title}を${colCollapsed[key]?'開く':'畳む'}" title="${title}を${colCollapsed[key]?'開く':'畳む'}">${paneIcon}</button><h2>${title}</h2>${extra}</div>`.replace(/(<button[\s\S]*?<\/button>)(<h2>[\s\S]*?)<\/div>$/,'$2$1</div>');
+    const colHead = (key, title, extra='') => `<div class="sbc-head" ${key==='do'?'data-do-drop="week"':''}><button type="button" class="sp-toggle" data-col-toggle="${key}" aria-expanded="${!(key==='browse'?bc:dc)}" aria-label="${title}を${(key==='browse'?bc:dc)?'開く':'畳む'}" title="${title}を${(key==='browse'?bc:dc)?'開く':'畳む'}">${paneIcon}</button><h2>${title}</h2>${extra}</div>`.replace(/(<button[\s\S]*?<\/button>)(<h2>[\s\S]*?)<\/div>$/,'$2$1</div>');
     morphHtml(shelf, `<div class="sb-cols" style="grid-template-columns:${bc?'44px':'minmax(0,1fr)'} ${dc?'44px':'minmax(0,1fr)'}">
         <div class="sb-col browse ${bc?'collapsed':''}">${colHead('browse','未了担当タスク')}<div class="sbc-body">
           <div class="seg stabs" role="tablist" aria-label="仕事の探し方">
@@ -348,7 +349,8 @@
         </div></div>
       </div>`);
     shelf.querySelector('.sb-col.browse .sbc-body').scrollTop = prevB; shelf.querySelector('.sb-col.docol .sbc-body').scrollTop = prevD;
-    window.__setShelfWidth?.((bc?44:370)+(dc?44:370)+12);
+    if (shelfPaneLayout) shelfPaneLayout.render();
+    else window.__setShelfWidth?.((bc?44:370)+(dc?44:370)+12);
     { const tabs = shelf.querySelector('.stabs'); if (tabs) { requestAnimationFrame(() => syncSegThumb(tabs)); if (!window.__stabsRO && typeof ResizeObserver !== 'undefined') { window.__stabsRO = new ResizeObserver(() => { const t = shelf.querySelector('.stabs'); if (t) syncSegThumb(t); }); } window.__stabsRO?.disconnect(); window.__stabsRO?.observe(tabs); } }
     syncSegThumb(shelf.querySelector('.stabs'), prevShelfTabGeom);
     prevShelfTabGeom = null;
@@ -362,7 +364,18 @@
   }
   shelf.addEventListener('click', e => {
     const ct = e.target.closest('[data-col-toggle]');
-    if (ct) { e.stopPropagation(); const k = ct.dataset.colToggle; colCollapsed[k] = !colCollapsed[k]; try{localStorage.setItem('mock.cal.v35.cols', JSON.stringify(colCollapsed));}catch{} renderShelf(); return; }
+    if (ct) {
+      e.stopPropagation();
+      const key = ct.dataset.colToggle;
+      if (key === 'browse' && shelfPaneLayout) {
+        shelfPaneLayout.toggle();
+      } else {
+        colCollapsed[key] = !colCollapsed[key];
+        try { localStorage.setItem('mock.cal.v35.cols', JSON.stringify(colCollapsed)); } catch {}
+        renderShelf();
+      }
+      return;
+    }
     const dt = e.target.closest('[data-do-toggle]');
     if (dt) {
       e.stopPropagation();
@@ -680,7 +693,61 @@
   }
 function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||document.getElementById('v59-palette'))return;const main=document.querySelector('#modernView>main'), left=main.querySelector('.shelfpane'), center=main.querySelector('.calcard');if(!left||!center)return;const old=main.querySelector('.ng-inbox-host');if(old)old.hidden=true;const panel=document.createElement('aside');const activityPaneIcon='<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3.4" y="4.4" width="5" height="11.2" rx="1" fill="currentColor" opacity=".55"/></svg>';panel.id='v59-palette';panel.className='v59-panel';main.append(panel);
   const style=document.createElement('div');style.className='v59-layout-tools';style.innerHTML='<button type="button" data-layout="leftHide" title="タスクペイン表示切替">☰ タスク</button><button type="button" data-layout="swap" title="活動カテゴリペインをタスクの隣／カレンダーの右に移動">活動配置 ⇄</button>';center.querySelector('.toolbar').append(style);
-  const res1=document.createElement('div'),res2=document.createElement('div');res1.className=res2.className='v59-resizer';main.append(res1,res2);function layout(){const a=v59Pref().layout;main.classList.add('v59-main');main.style.setProperty('--v59-left',(a.leftHide?0:a.left)+'px');main.style.setProperty('--v59-right',(a.rightHide?44:a.right)+'px');main.classList.toggle('v59-swapped',!!a.swap);const b=style.querySelector('[data-layout=swap]');b.textContent=a.swap?'活動 → 右端':'活動 → タスク横';b.setAttribute('aria-pressed',String(!!a.swap));main.classList.toggle('v59-left-hidden',!!a.leftHide);main.classList.toggle('v59-right-hidden',!!a.rightHide);const toggle=panel.querySelector('[data-v59-panel]');if(toggle){const label='活動カテゴリを'+(a.rightHide?'開く':'畳む');toggle.setAttribute('aria-expanded',String(!a.rightHide));toggle.setAttribute('aria-label',label);toggle.title=label;}style.querySelectorAll('button').forEach(b=>b.classList.toggle('active',!a[b.dataset.layout]&&b.dataset.layout!=='swap'));}style.onclick=e=>{const k=e.target.closest('[data-layout]')?.dataset.layout;if(!k)return;const a=v59Pref().layout;a[k]=!a[k];HUB.save();layout();};[res1,res2].forEach((r,i)=>r.addEventListener('pointerdown',e=>{const a=v59Pref().layout,key=i===0?'left':'right',start=e.clientX,w=a[key];r.setPointerCapture(e.pointerId);const move=ev=>{a[key]=Math.max(180,Math.min(470,w+(ev.clientX-start)*(i===0||a.swap?1:-1)));layout();};r.addEventListener('pointermove',move);r.addEventListener('pointerup',()=>{r.removeEventListener('pointermove',move);HUB.save();},{once:true});}));
+  const taskToggle = style.querySelector('[data-layout="leftHide"]');
+  const swapToggle = style.querySelector('[data-layout="swap"]');
+  const resizers = [document.createElement('div'), document.createElement('div')];
+  for (const resizer of resizers) resizer.className = 'v59-resizer';
+  main.append(...resizers);
+
+  function layout() {
+    const {left, right, leftHide, rightHide, swap} = v59Pref().layout;
+    main.classList.add('v59-main');
+    main.style.setProperty('--v59-left', (leftHide ? 44 : left) + 'px');
+    main.style.setProperty('--v59-right', (rightHide ? 44 : right) + 'px');
+    main.classList.toggle('v59-swapped', !!swap);
+    main.classList.toggle('v59-left-hidden', !!leftHide);
+    main.classList.toggle('v59-right-hidden', !!rightHide);
+    swapToggle.textContent = swap ? '活動 → 右端' : '活動 → タスク横';
+    swapToggle.setAttribute('aria-pressed', String(!!swap));
+    taskToggle.classList.toggle('active', !leftHide);
+    taskToggle.setAttribute('aria-expanded', String(!leftHide));
+    const activityToggle = panel.querySelector('[data-v59-panel]');
+    if (activityToggle) {
+      const label = '活動カテゴリを' + (rightHide ? '開く' : '畳む');
+      activityToggle.setAttribute('aria-expanded', String(!rightHide));
+      activityToggle.setAttribute('aria-label', label);
+      activityToggle.title = label;
+    }
+  }
+
+  function toggleTaskPane() {
+    const preferences = v59Pref().layout;
+    preferences.leftHide = !preferences.leftHide;
+    HUB.save();
+    renderShelf();
+  }
+  shelfPaneLayout = {collapsed: () => !!v59Pref().layout.leftHide, render: layout, toggle: toggleTaskPane};
+  taskToggle.addEventListener('click', toggleTaskPane);
+  swapToggle.addEventListener('click', () => {
+    const preferences = v59Pref().layout;
+    preferences.swap = !preferences.swap;
+    HUB.save();
+    layout();
+  });
+  resizers.forEach((resizer, index) => resizer.addEventListener('pointerdown', event => {
+    const preferences = v59Pref().layout, key = index === 0 ? 'left' : 'right';
+    const start = event.clientX, width = preferences[key];
+    resizer.setPointerCapture(event.pointerId);
+    const move = next => {
+      preferences[key] = Math.max(180, Math.min(470, width + (next.clientX - start) * (index === 0 || preferences.swap ? 1 : -1)));
+      layout();
+    };
+    resizer.addEventListener('pointermove', move);
+    resizer.addEventListener('lostpointercapture', () => {
+      resizer.removeEventListener('pointermove', move);
+      HUB.save();
+    }, {once:true});
+  }));
   let query='',filter='all',ctx=null,drag=null,dragCategory=null;
   const v68DragPixel=document.createElement('canvas');v68DragPixel.width=v68DragPixel.height=1;v68DragPixel.style.cssText='position:fixed;left:0;top:0;pointer-events:none';document.body.appendChild(v68DragPixel);
   function v68HideNative(e){try{e.dataTransfer.setDragImage(v68DragPixel,0,0);}catch(_){} }
@@ -740,7 +807,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   const observer=new MutationObserver(()=>{handles();});observer.observe(document.getElementById('cal'),{childList:true,subtree:true});
   // One-time conversion of legacy today/week ticket selections into planned effort records.
   const st=HUB.state;st.v59??={};st.v59.migrated??=[];if(!st.v59.migrated.includes(activeUser())){const todos=st.todo?.[activeUser()]||{};const rows=[];for(const [bucket,g] of [['today','day'],['week','week']])for(const id of todos[bucket]||[]){const r=st.rows.find(r=>+r.id===+id);if(r&&canReadProject(r.p))rows.push({uid:uid(),kind:'plan',user:activeUser(),p:r.p,id:r.id,cat:CATS[0],t:r.subject,date:g==='week'?weekOf(FIXED_TODAY):FIXED_TODAY,granularity:g,duration:1,s:null,e:null});}if(rows.length)HUB.setEntries(activeUser(),[...st.entries.filter(f=>f.user===activeUser()),...rows],'旧やるリストを予定工数へ移行');st.v59.migrated.push(activeUser());HUB.save();}
-  HUB.subscribe(()=>{layout();palette();v59AfterRender();handles();});let lastWidth=0;new ResizeObserver(()=>{const w=calwrap.clientWidth;if(w!==lastWidth){lastWidth=w;syncPlanningHeights();}}).observe(calwrap);layout();palette();v59AfterRender();handles();}
+  HUB.subscribe(()=>{layout();palette();v59AfterRender();handles();});let lastWidth=0;new ResizeObserver(()=>{const w=calwrap.clientWidth;if(w!==lastWidth){lastWidth=w;syncPlanningHeights();}}).observe(calwrap);renderShelf();palette();v59AfterRender();handles();}
 
   window.v59Mount=v59Mount;v71TouchInstall();
   function renderCal() {
