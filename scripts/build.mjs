@@ -5,7 +5,11 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 export function render(path='src/shell/page.html',stack=[]){
   if(!/^src\/[\w./-]+$/.test(path)||path.split('/').includes('..')||stack.includes(path)) throw Error('Invalid/cyclic include: '+path);
   const source=readFileSync(resolve(root,path),'utf8');
-  return source.replace(/@@(FILE|JSON):([^@]+)@@/g,(_,kind,p)=>kind==='FILE'?readFileSync(resolve(root,validate(p)),'utf8'):JSON.stringify(render(p,[...stack,path])).replace(/<\/script/gi,s=>s.replace('/','\\/')));
+  return source.replace(/@@(FILE|JSON):([^@]+)@@/g, (_, kind, include) =>
+    kind === 'FILE'
+      ? readFileSync(resolve(root, validate(include)), 'utf8')
+      : JSON.stringify(render(include, [...stack, path])).replace(/</g, '\\u003c')
+  );
 }
 function validate(p){if(!/^src\/[\w./-]+$/.test(p)||p.split('/').includes('..'))throw Error('Invalid include: '+p);return p;}
 export function build(){const html=render();if(/@@(?:FILE|JSON):/.test(html))throw Error('Unresolved include');return html;}

@@ -574,6 +574,36 @@
   function v59GroupNames(){const map={'管財課':'施設・財産管理','営繕課':'施設・財産管理','契約検査課':'契約・検査','財政課':'財政','上下水道課':'上下水道','公園課':'公園管理','情報政策課':'情報政策','広報課':'広報'};return v59Catalog().filter(g=>g.group===map[v59Dept()]||g.group==='共通業務').flatMap(g=>g.names);}
   function v59Pref(){const st=HUB.state;st.v59??={};st.v59.personal??={};return st.v59.personal[activeUser()]??=( {fav:v59GroupNames().slice(6,10).concat(['打合せ・会議','電話・来客対応']),defaults:{},layout:{left:290,right:270,swap:false,leftHide:false,rightHide:false}} );}
   function v59DeptFav(){const st=HUB.state;st.v59??={};st.v59.group??={};return st.v59.group[v59Dept()]??=v59GroupNames();}
+  function orderedActivityCategories(key, names) {
+    const saved = v59Pref().categoryOrder?.[key] || [];
+    return [...new Set([...saved.filter(name => names.includes(name)), ...names])];
+  }
+  function activityReorderTarget(source, hit, y) {
+    if (!source?.isConnected) return null;
+    const card = hit?.closest('.v59-pal-card');
+    if (!card || card === source || card.parentElement !== source.parentElement) return null;
+    const list = source.parentElement.dataset.v59List;
+    if (!list) return null;
+    const rect = card.getBoundingClientRect();
+    return {card, list, after: y >= rect.top + rect.height / 2};
+  }
+  function clearActivityReorder() {
+    document.querySelector('.v59-reorder-before, .v59-reorder-after')
+      ?.classList.remove('v59-reorder-before', 'v59-reorder-after');
+  }
+  function moveActivityCategory(source, {card, list, after}) {
+    const names = list === 'personal' ? v59Pref().fav :
+      list === 'group' ? v59DeptFav() :
+      v59Catalog().find(group => 'all:' + group.group === list).names;
+    const name = source.dataset.v59Cat;
+    const order = orderedActivityCategories(list, names).filter(item => item !== name);
+    order.splice(order.indexOf(card.dataset.v59Cat) + Number(after), 0, name);
+    (v59Pref().categoryOrder ??= {})[list] = order;
+    if (after) card.after(source);
+    else card.before(source);
+    HUB.save();
+  }
+
   function v59Default(cat){const p=v59Pref().defaults[cat]||{};return {id:null,cat,t:p.title||cat,p:p.project||defaultProject(),minutes:p.minutes||30,quantity:p.quantity??null};}
   function v59Place(obj,g,date,kind='plan',start=null){if(!HUB||!editableViewer())return false;if(kind==='act'&&(g==='week'||date>FIXED_TODAY))return toast('実績は今日以前の日付に登録してください');const old=obj.uid?HUB.state.entries.find(f=>f.uid===obj.uid&&f.user===activeUser()):null;if(old?.outlook)return toast('Outlook予定は移動できません');const mins=Math.max(STEP,Math.round((obj.minutes||((obj.duration||0)*60)||((obj.e||0)-(obj.s||0))||60)/STEP)*STEP);let end=start==null?null:Math.min(1440,start+mins);if(kind==='act'&&g==='time'&&date===FIXED_TODAY){end=Math.min(end,Math.floor(NOW/STEP)*STEP);if(end<=start)return toast('実績は現在時刻より前に登録してください');}const isMove=!!old&&old.kind===kind;const item={...(old||{}),uid:isMove?old.uid:uid(),kind,date:g==='week'?weekOf(date):date,user:activeUser(),p:obj.p||defaultProject(),id:obj.id||null,cat:obj.cat||CATS[0],t:obj.t||'',granularity:g,s:g==='time'?start:null,e:g==='time'?end:null};if(g!=='time')item.duration=mins/60;else delete item.duration;if(obj.quantity!=null&&kind==='act'){item.quantity=obj.quantity;item.unit='件';}else if(kind==='plan'){delete item.quantity;delete item.unit;}if(old&&old.kind!==kind){item.sourceUid=old.uid;const prior=HUB.state.entries.find(f=>f.sourceUid===old.uid&&f.kind==='act'&&f.user===activeUser());if(prior)return openEntryByUid(prior.uid);}
   const all=HUB.state.entries.filter(f=>f.user===activeUser()&&(!isMove||f.uid!==old.uid));if(!HUB.setEntries(activeUser(),[...all,item],'カレンダーに工数を配置'))return false;receiveHub();toast('工数を'+(isMove?'移動':'登録')+'しました',{undo:true});return true;}
@@ -587,7 +617,7 @@
       return el.closest('.v59-pal-card,[data-v59-entry],#shelf .task[data-issue]');
     }
     function point(e,id){return Array.from(e.changedTouches||[]).find(t=>t.identifier===id);}
-    function cleanup(){document.querySelectorAll('.v59-drop-on').forEach(n=>n.classList.remove('v59-drop-on'));clearGhost();active?.float?.remove();active=null;}
+    function cleanup(){clearActivityReorder();document.querySelectorAll('.v59-drop-on').forEach(n=>n.classList.remove('v59-drop-on'));clearGhost();active?.float?.remove();active=null;}
     function hit(t){return document.elementFromPoint(t.clientX,t.clientY)?.closest('[data-v59-drop],.track[data-kind]');}
     function slot(t,el,obj){const kind=el.dataset.kind||'plan',day=+el.dataset.day,date=el.dataset.date||dateForDay(day),g=el.dataset.v59Drop||'time';const mins=Math.max(STEP,Math.round((obj.minutes||((obj.duration||0)*60)||((obj.e||0)-(obj.s||0))||60)/STEP)*STEP);const max=g==='time'?maxEndFor(kind,day):1440;const start=g==='time'?snapFloor(START+(t.clientY-el.getBoundingClientRect().top)/PPM,Math.max(START,max-STEP)):null;return {kind,date,g,start,end:g==='time'?Math.min(max,start+mins):null};}
     document.addEventListener('touchstart',e=>{
@@ -598,14 +628,18 @@
       else if(el.dataset.v59Entry)obj=HUB.state.entries.find(f=>f.uid===el.dataset.v59Entry);
       else {const id=+el.dataset.issue,r=issues[id];if(r)obj={id,p:r.p,t:r.t,cat:CATS[0],minutes:60};}
       if(!obj)return;
-      active={id:t.identifier,x:t.clientX,y:t.clientY,obj,started:false,float:null};
+      active={id:t.identifier,x:t.clientX,y:t.clientY,obj,category:el.dataset.v59Cat?el:null,started:false,float:null};
       e.preventDefault(); // Prevent Safari native drag recognizer from taking over.
     },{capture:true,passive:false});
     document.addEventListener('touchmove',e=>{
       if(!active)return;const t=point(e,active.id);if(!t)return;e.preventDefault();
       if(!active.started&&Math.hypot(t.clientX-active.x,t.clientY-active.y)<6)return;
       active.started=true;
-      const el=hit(t);document.querySelectorAll('.v59-drop-on').forEach(n=>n.classList.remove('v59-drop-on'));clearGhost();
+      const el=hit(t);
+      const reorder=activityReorderTarget(active.category,document.elementFromPoint(t.clientX,t.clientY),t.clientY);
+      clearActivityReorder();
+      if(reorder)reorder.card.classList.add(reorder.after?'v59-reorder-after':'v59-reorder-before');
+      document.querySelectorAll('.v59-drop-on').forEach(n=>n.classList.remove('v59-drop-on'));clearGhost();
       if(el){el.classList.add('v59-drop-on');const p=slot(t,el,active.obj);
         if(p.g==='time'&&p.end>p.start){const g=renderGhost(el,p.kind,p.start,p.end,false);if(g){g.classList.add('v68-aligned');const card=document.createElement('div');card.className='v68-drag-card';card.textContent=active.obj.t||active.obj.cat||'工数';g.appendChild(card);}}
       }
@@ -614,8 +648,14 @@
     },{capture:true,passive:false});
     document.addEventListener('touchend',e=>{
       if(!active)return;const t=point(e,active.id);if(!t)return;e.preventDefault();
-      const a=active,el=a.started?hit(t):null;const p=el?slot(t,el,a.obj):null;cleanup();
-      if(a.started){suppressUntil=Date.now()+500;if(p)v59Place(a.obj,p.g,p.date,p.kind,p.start);}
+      const a=active,el=a.started?hit(t):null;const p=el?slot(t,el,a.obj):null;
+      const reorder=a.started?activityReorderTarget(a.category,document.elementFromPoint(t.clientX,t.clientY),t.clientY):null;
+      cleanup();
+      if(a.started){
+        suppressUntil=Date.now()+500;
+        if(reorder)moveActivityCategory(a.category,reorder);
+        else if(p)v59Place(a.obj,p.g,p.date,p.kind,p.start);
+      }
       else {const source=document.elementFromPoint(t.clientX,t.clientY);source?.click();}
     },{capture:true,passive:false});
     document.addEventListener('touchcancel',()=>{if(active)cleanup();},{capture:true});
@@ -624,22 +664,53 @@
 function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||document.getElementById('v59-palette'))return;const main=document.querySelector('#modernView>main'), left=main.querySelector('.shelfpane'), center=main.querySelector('.calcard');if(!left||!center)return;const old=main.querySelector('.ng-inbox-host');if(old)old.hidden=true;const panel=document.createElement('aside');const activityPaneIcon='<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3.4" y="4.4" width="5" height="11.2" rx="1" fill="currentColor" opacity=".55"/></svg>';panel.id='v59-palette';panel.className='v59-panel';main.append(panel);
   const style=document.createElement('div');style.className='v59-layout-tools';style.innerHTML='<button type="button" data-layout="leftHide" title="タスクペイン表示切替">☰ タスク</button><button type="button" data-layout="swap" title="活動カテゴリペインをタスクの隣／カレンダーの右に移動">活動配置 ⇄</button>';center.querySelector('.toolbar').append(style);
   const res1=document.createElement('div'),res2=document.createElement('div');res1.className=res2.className='v59-resizer';main.append(res1,res2);function layout(){const a=v59Pref().layout;main.classList.add('v59-main');main.style.setProperty('--v59-left',(a.leftHide?0:a.left)+'px');main.style.setProperty('--v59-right',(a.rightHide?44:a.right)+'px');main.classList.toggle('v59-swapped',!!a.swap);const b=style.querySelector('[data-layout=swap]');b.textContent=a.swap?'活動 → 右端':'活動 → タスク横';b.setAttribute('aria-pressed',String(!!a.swap));main.classList.toggle('v59-left-hidden',!!a.leftHide);main.classList.toggle('v59-right-hidden',!!a.rightHide);const toggle=panel.querySelector('[data-v59-panel]');if(toggle){const label='活動カテゴリを'+(a.rightHide?'開く':'畳む');toggle.setAttribute('aria-expanded',String(!a.rightHide));toggle.setAttribute('aria-label',label);toggle.title=label;}style.querySelectorAll('button').forEach(b=>b.classList.toggle('active',!a[b.dataset.layout]&&b.dataset.layout!=='swap'));}style.onclick=e=>{const k=e.target.closest('[data-layout]')?.dataset.layout;if(!k)return;const a=v59Pref().layout;a[k]=!a[k];HUB.save();layout();};[res1,res2].forEach((r,i)=>r.addEventListener('pointerdown',e=>{const a=v59Pref().layout,key=i===0?'left':'right',start=e.clientX,w=a[key];r.setPointerCapture(e.pointerId);const move=ev=>{a[key]=Math.max(180,Math.min(470,w+(ev.clientX-start)*(i===0||a.swap?1:-1)));layout();};r.addEventListener('pointermove',move);r.addEventListener('pointerup',()=>{r.removeEventListener('pointermove',move);HUB.save();},{once:true});}));
-  let query='',filter='all',ctx=null,drag=null;
+  let query='',filter='all',ctx=null,drag=null,dragCategory=null;
   const v68DragPixel=document.createElement('canvas');v68DragPixel.width=v68DragPixel.height=1;v68DragPixel.style.cssText='position:fixed;left:0;top:0;pointer-events:none';document.body.appendChild(v68DragPixel);
   function v68HideNative(e){try{e.dataTransfer.setDragImage(v68DragPixel,0,0);}catch(_){} }
   function v68Preview(track,kind,start,end,obj){const g=renderGhost(track,kind,start,end,false);if(!g)return;g.classList.add('v68-aligned');const card=document.createElement('div');card.className='v68-drag-card';card.textContent=obj.t||obj.cat||'工数';g.appendChild(card);return g;}
   function card(cat,source){const fav=v59Pref().fav.includes(cat);return `<div class="v59-pal-card" draggable="true" data-v59-cat="${esc(cat)}" tabindex="0"><span class="v59-grip">⠿</span><span class="v59-pal-title">${esc(cat)}<small>${v59Default(cat).minutes}分</small></span><button type="button" data-v59-star="${esc(cat)}" title="個人のお気に入り">${fav?'★':'☆'}</button>${source==='group'&&peopleList().find(p=>p.name===activeUser())?.manager?`<button type="button" data-v59-group="${esc(cat)}" title="部署のお気に入りから外す">−</button>`:''}</div>`;}
-  function palette(){const p=v59Pref(),all=v59Catalog(),matches=n=>n.includes(query);for(const c of all.flatMap(g=>g.names))if(!CATS.includes(c))CATS.push(c);const q=panel.querySelector('#v59-search');const pos=q?.selectionStart;panel.innerHTML=`<div class="sbc-head activity-pane-head"><button type="button" class="sp-toggle" data-v59-panel="settings" aria-expanded="${!p.layout.rightHide}" aria-label="活動カテゴリを${p.layout.rightHide?'開く':'畳む'}" title="活動カテゴリを${p.layout.rightHide?'開く':'畳む'}">${activityPaneIcon}</button><h2>活動カテゴリ</h2></div><div class="v59-pal-controls"><input id="v59-search" placeholder="活動カテゴリを検索" value="${esc(query)}"><select id="v59-scope"><option value="all">利用可能なカテゴリ</option><option value="group" ${filter==='group'?'selected':''}>所属グループ</option>${allProjects().filter(p=>canReadProject(p.id)).map(p=>`<option value="${p.id}" ${String(filter)===String(p.id)?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div><div class="v59-pal-scroll"><details open><summary>★ 個人のお気に入り</summary>${p.fav.filter(matches).map(n=>card(n,'personal')).join('')||'<p class="v59-empty">星で追加できます</p>'}</details><details ${query?'open':''}><summary>グループのお気に入り</summary>${v59DeptFav().filter(matches).map(n=>card(n,'group')).join('')}</details><details ${query?'open':''}><summary>全活動カテゴリ</summary>${all.filter(g=>filter==='all'||g.group==='共通業務'||g.names.some(n=>v59GroupNames().includes(n))).map(g=>`<details ${query?'open':''}><summary>${esc(g.group)}</summary>${g.names.filter(matches).map(n=>card(n,'all')).join('')}</details>`).join('')}</details></div><footer>ドラッグで登録・ダブルクリックで既定値<br>右クリックで操作</footer>`;if(q&&document.activeElement===q){const n=panel.querySelector('#v59-search');n.focus();n.setSelectionRange(pos,pos);}} 
+  function palette(){const p=v59Pref(),all=v59Catalog(),matches=n=>n.includes(query);for(const c of all.flatMap(g=>g.names))if(!CATS.includes(c))CATS.push(c);const q=panel.querySelector('#v59-search');const pos=q?.selectionStart;panel.innerHTML=`<div class="sbc-head activity-pane-head"><button type="button" class="sp-toggle" data-v59-panel="settings" aria-expanded="${!p.layout.rightHide}" aria-label="活動カテゴリを${p.layout.rightHide?'開く':'畳む'}" title="活動カテゴリを${p.layout.rightHide?'開く':'畳む'}">${activityPaneIcon}</button><h2>活動カテゴリ</h2></div><div class="v59-pal-controls"><input id="v59-search" placeholder="活動カテゴリを検索" value="${esc(query)}"><select id="v59-scope"><option value="all">利用可能なカテゴリ</option><option value="group" ${filter==='group'?'selected':''}>所属グループ</option>${allProjects().filter(p=>canReadProject(p.id)).map(p=>`<option value="${p.id}" ${String(filter)===String(p.id)?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div><div class="v59-pal-scroll"><details open data-v59-list="personal"><summary>★ 個人のお気に入り</summary>${orderedActivityCategories('personal',p.fav).filter(matches).map(n=>card(n,'personal')).join('')||'<p class="v59-empty">星で追加できます</p>'}</details><details data-v59-list="group" ${query?'open':''}><summary>グループのお気に入り</summary>${orderedActivityCategories('group',v59DeptFav()).filter(matches).map(n=>card(n,'group')).join('')}</details><details ${query?'open':''}><summary>全活動カテゴリ</summary>${all.filter(g=>filter==='all'||g.group==='共通業務'||g.names.some(n=>v59GroupNames().includes(n))).map(g=>`<details data-v59-list="all:${esc(g.group)}" ${query?'open':''}><summary>${esc(g.group)}</summary>${orderedActivityCategories('all:'+g.group,g.names).filter(matches).map(n=>card(n,'all')).join('')}</details>`).join('')}</details></div><footer>ドラッグで並べ替え・カレンダーに登録<br>ダブルクリックで既定値・右クリックで操作</footer>`;if(q&&document.activeElement===q){const n=panel.querySelector('#v59-search');n.focus();n.setSelectionRange(pos,pos);}}
   function defaults(cat){const d=v59Default(cat),mask=document.createElement('div');mask.className='v59-mask';mask.innerHTML=`<section class="v59-default"><h2>既定値の設定 <button data-cancel>×</button></h2><p>${esc(cat)} ・ 個人別の設定</p><label>登録先プロジェクト<select id="v59-def-p">${projectOptionsById(d.p)}</select></label><label>タイトル<input id="v59-def-t" value="${esc(d.t)}"></label><label>既定工数（分）<input id="v59-def-m" type="number" min="15" step="15" value="${d.minutes}"></label><label>処理件数（任意）<input id="v59-def-q" type="number" min="0" value="${d.quantity??''}"></label><footer><button data-cancel>キャンセル</button><button data-save>保存</button></footer></section>`;document.body.append(mask);mask.onclick=e=>{if(e.target===mask||e.target.closest('[data-cancel]'))mask.remove();if(e.target.closest('[data-save]')){const p=+mask.querySelector('#v59-def-p').value,m=+mask.querySelector('#v59-def-m').value,q=mask.querySelector('#v59-def-q').value;if(!p||m<15||m%15)return;v59Pref().defaults[cat]={project:p,title:mask.querySelector('#v59-def-t').value||cat,minutes:m,quantity:q===''?null:+q};HUB.save();mask.remove();palette();}};}
   panel.addEventListener('input',e=>{if(e.target.id==='v59-search'){query=e.target.value;const pos=e.target.selectionStart;palette();const n=panel.querySelector('#v59-search');n.focus();n.setSelectionRange(pos,pos);}});panel.addEventListener('change',e=>{if(e.target.id==='v59-scope'){filter=e.target.value;palette();}});panel.addEventListener('click',e=>{const star=e.target.closest('[data-v59-star]'),gr=e.target.closest('[data-v59-group]');if(star){const a=v59Pref().fav,n=star.dataset.v59Star;v59Pref().fav=a.includes(n)?a.filter(x=>x!==n):[...a,n];HUB.save();palette();}if(gr){const a=v59DeptFav(),i=a.indexOf(gr.dataset.v59Group);if(i>=0)a.splice(i,1);HUB.save();palette();}if(e.target.closest('[data-v59-panel]')){const a=v59Pref().layout;a.rightHide=!a.rightHide;HUB.save();layout();}});panel.addEventListener('dblclick',e=>{const c=e.target.closest('[data-v59-cat]');if(c&&!e.target.closest('button'))defaults(c.dataset.v59Cat);});
   function closeContext(){ctx?.remove();ctx=null;}document.addEventListener('click',closeContext);document.addEventListener('keydown',e=>{if(e.key==='Escape')closeContext();});panel.addEventListener('contextmenu',e=>{const c=e.target.closest('[data-v59-cat]');if(!c)return;e.preventDefault();closeContext();const cat=c.dataset.v59Cat;ctx=document.createElement('div');ctx.className='v59-menu';ctx.style.left=Math.min(e.clientX,innerWidth-220)+'px';ctx.style.top=Math.min(e.clientY,innerHeight-160)+'px';const mgr=peopleList().find(p=>p.name===activeUser())?.manager;ctx.innerHTML='<button data-action="now">直前の実績を登録</button><button data-action="defaults">既定値を設定</button><button data-action="fav">お気に入りを切替</button>'+(mgr?'<button data-action="group">グループのお気に入りに追加</button>':'');document.body.append(ctx);ctx.onclick=ev=>{const a=ev.target.dataset.action;if(a==='now'){const d=v59Default(cat),end=Math.floor(NOW/STEP)*STEP;v59Place(d,'time',FIXED_TODAY,'act',Math.max(0,end-d.minutes));}if(a==='defaults')defaults(cat);if(a==='fav'){const f=v59Pref().fav;v59Pref().fav=f.includes(cat)?f.filter(n=>n!==cat):[...f,cat];HUB.save();palette();}if(a==='group'&&!v59DeptFav().includes(cat)){v59DeptFav().push(cat);HUB.save();palette();}closeContext();};});
   // Capture custom sources before legacy drag code. Ticket sources retain the original time-grid behavior.
-  document.addEventListener('dragstart',e=>{const c=e.target.closest('[data-v59-cat]'),chip=e.target.closest('[data-v59-entry]');if(!c&&!chip)return;drag=c?v59Default(c.dataset.v59Cat):HUB.state.entries.find(f=>f.uid===chip.dataset.v59Entry);if(!drag)return;v68HideNative(e);e.dataTransfer.setData('application/x-v59',JSON.stringify(drag));e.dataTransfer.effectAllowed='all';},true);
+  document.addEventListener('dragstart',e=>{
+    const category=e.target.closest('[data-v59-cat]'),chip=e.target.closest('[data-v59-entry]');
+    if(!category&&!chip)return;
+    if(!editableViewer()){e.preventDefault();return;}
+    dragCategory=category;
+    drag=category?v59Default(category.dataset.v59Cat):HUB.state.entries.find(f=>f.uid===chip.dataset.v59Entry);
+    if(!drag)return;
+    v68HideNative(e);
+    e.dataTransfer.setData('application/x-v59',JSON.stringify(drag));
+    e.dataTransfer.effectAllowed='all';
+  },true);
   function target(e){return e.target.closest('[data-v59-drop]')||e.target.closest('.track[data-kind]');}
   function clear(){document.querySelectorAll('.v59-drop-on').forEach(n=>n.classList.remove('v59-drop-on'));}
-  document.addEventListener('dragover',e=>{const t=target(e);if(!t){if(drag){clear();clearGhost();}return;}if(!drag&&!(dragId!=null&&t.dataset.v59Drop))return;e.preventDefault();e.stopImmediatePropagation();clear();t.classList.add('v59-drop-on');if(drag&&t.classList.contains('track')){const dd=+t.dataset.day,kind=t.dataset.kind,m=drag.minutes||((drag.duration||0)*60)||((drag.e||0)-(drag.s||0))||60;const start=snapFloor(START+(e.clientY-t.getBoundingClientRect().top)/PPM,1440-STEP);v68Preview(t,kind,start,Math.min(1440,start+m),drag);}if(drag&&!t.classList.contains('track'))clearGhost();e.dataTransfer.dropEffect='move';},true);
-  document.addEventListener('drop',e=>{const t=target(e);if(!t)return;const custom=drag;const issue=dragId!=null?issues[dragId]:null;if(!custom&&!(issue&&t.dataset.v59Drop))return;e.preventDefault();e.stopImmediatePropagation();const obj=custom||{id:dragId,p:issue.p,cat:CATS[0],t:issue.t,minutes:60};const kind=t.dataset.kind||'plan';const date=t.dataset.date||dateForDay(+t.dataset.day);const g=t.dataset.v59Drop||'time';const start=g==='time'?snapFloor(START+(e.clientY-t.getBoundingClientRect().top)/PPM,1440-STEP):null;drag=null;clear();clearGhost();endIssueDrag();v59Place(obj,g,date,kind,start);},true);
-  document.addEventListener('dragend',()=>{drag=null;clear();clearGhost();},true);
+  document.addEventListener('dragover',e=>{
+    clearActivityReorder();
+    const reorder=activityReorderTarget(dragCategory,e.target,e.clientY);
+    if(reorder){
+      clear();clearGhost();
+      reorder.card.classList.add(reorder.after?'v59-reorder-after':'v59-reorder-before');
+      e.preventDefault();
+      e.dataTransfer.dropEffect='move';
+      return;
+    }
+    const t=target(e);if(!t){if(drag){clear();clearGhost();}return;}if(!drag&&!(dragId!=null&&t.dataset.v59Drop))return;
+    if(dragId!=null&&issueDragFloat)issueDragFloat.hidden=true;
+    e.preventDefault();e.stopImmediatePropagation();clear();t.classList.add('v59-drop-on');if(drag&&t.classList.contains('track')){const dd=+t.dataset.day,kind=t.dataset.kind,m=drag.minutes||((drag.duration||0)*60)||((drag.e||0)-(drag.s||0))||60;const start=snapFloor(START+(e.clientY-t.getBoundingClientRect().top)/PPM,1440-STEP);v68Preview(t,kind,start,Math.min(1440,start+m),drag);}if(drag&&!t.classList.contains('track'))clearGhost();e.dataTransfer.dropEffect='move';},true);
+  document.addEventListener('drop',e=>{
+    const reorder=activityReorderTarget(dragCategory,e.target,e.clientY);
+    if(reorder){
+      e.preventDefault();
+      clearActivityReorder();
+      moveActivityCategory(dragCategory,reorder);
+      dragCategory=null;drag=null;
+      return;
+    }
+    const t=target(e);if(!t)return;const custom=drag;const issue=dragId!=null?issues[dragId]:null;if(!custom&&!(issue&&t.dataset.v59Drop))return;e.preventDefault();e.stopImmediatePropagation();const obj=custom||{id:dragId,p:issue.p,cat:CATS[0],t:issue.t,minutes:60};const kind=t.dataset.kind||'plan';const date=t.dataset.date||dateForDay(+t.dataset.day);const g=t.dataset.v59Drop||'time';const start=g==='time'?snapFloor(START+(e.clientY-t.getBoundingClientRect().top)/PPM,1440-STEP):null;drag=null;clear();clearGhost();endIssueDrag();v59Place(obj,g,date,kind,start);},true);
+  document.addEventListener('dragend',()=>{dragCategory=null;drag=null;clearActivityReorder();clear();clearGhost();},true);
   document.addEventListener('dblclick',e=>{const chip=e.target.closest('[data-v59-entry]');if(chip){e.stopImmediatePropagation();const f=HUB.state.entries.find(f=>f.uid===chip.dataset.v59Entry);if(f)openEntry({...f,day:+f.date.slice(-2),edit:{kind:f.kind,day:+f.date.slice(-2),uid:f.uid}});}},true);
   // Drag existing timed records into upper buckets without replacing native time-grid interactions.
   document.addEventListener('dragover',e=>{if(e.target.closest('[data-v59-drop]'))e.preventDefault();});
@@ -1348,7 +1419,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   // ---- チケットをドラッグ：上部ドロップ帯で「今日/今週やる」、予定枠でひもづけ、空きで登録 ----
   const dragSrc = () => document.querySelectorAll('#shelf .task[data-issue]').forEach(el => el.setAttribute('draggable', 'true'));
   dragSrc(); new MutationObserver(dragSrc).observe(document.getElementById('shelf'), { childList: true, subtree: true });
-  let dragId = null;
+  let dragId = null, issueDragFloat = null;
   const v69TaskPixel=document.createElement('canvas');v69TaskPixel.width=v69TaskPixel.height=1;v69TaskPixel.style.cssText='position:fixed;left:0;top:0;pointer-events:none';document.body.appendChild(v69TaskPixel);
   // ---- 影（プレースホルダー）で位置を決める ----
   let dragPh = null, dragSrcEl = null, dragH = 56;
@@ -1387,13 +1458,48 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   function endIssueDrag() {
     if (dragId != null && !entry) clearGhost();
     dragId = null;
+    issueDragFloat?.remove();
+    issueDragFloat = null;
     if (dragPh) { dragPh.remove(); dragPh = null; }
     if (dragSrcEl) { dragSrcEl.classList.remove('drag-src'); dragSrcEl = null; }
     document.querySelectorAll('.do-inner > .empty[hidden]').forEach(x => x.removeAttribute('hidden'));
     document.body.classList.remove('dragging-issue');
     document.querySelectorAll('.drop-ok').forEach(x => x.classList.remove('drop-ok'));
   }
-  document.addEventListener('dragstart', e => { const s = e.target.closest('#shelf .task[data-issue]'); if (!s) return; if(!editableViewer()){e.preventDefault();return;} dragId = +s.dataset.issue; dragH = Math.round(s.getBoundingClientRect().height); if (s.closest('.do-inner')) { dragSrcEl = s; requestAnimationFrame(() => { if (dragSrcEl !== s) return; if (!dragPh) { dragPh = document.createElement('div'); dragPh.className = 'do-ph'; dragPh.setAttribute('aria-hidden', 'true'); } dragPh.style.height = dragH + 'px'; s.before(dragPh); s.classList.add('drag-src'); }); } try{e.dataTransfer.setDragImage(v69TaskPixel,0,0);}catch(_){} e.dataTransfer.setData('text/plain', String(dragId)); e.dataTransfer.effectAllowed = 'all'; document.body.classList.add('dragging-issue'); showTip(null); });
+  document.addEventListener('dragstart', e => {
+    const source = e.target.closest('#shelf .task[data-issue]');
+    if (!source) return;
+    if (!editableViewer()) {
+      e.preventDefault();
+      return;
+    }
+    dragId = +source.dataset.issue;
+    dragH = Math.round(source.getBoundingClientRect().height);
+    if (source.closest('.do-inner')) {
+      dragSrcEl = source;
+      requestAnimationFrame(() => {
+        if (dragSrcEl !== source) return;
+        if (!dragPh) {
+          dragPh = document.createElement('div');
+          dragPh.className = 'do-ph';
+          dragPh.setAttribute('aria-hidden', 'true');
+        }
+        dragPh.style.height = dragH + 'px';
+        source.before(dragPh);
+        source.classList.add('drag-src');
+      });
+    }
+    try { e.dataTransfer.setDragImage(v69TaskPixel, 0, 0); } catch (_) {}
+    e.dataTransfer.setData('text/plain', String(dragId));
+    e.dataTransfer.effectAllowed = 'all';
+    issueDragFloat = document.createElement('div');
+    issueDragFloat.className = 'v71-touch-float';
+    issueDragFloat.textContent = `#${dragId} ${issues[dragId]?.t || ''}`;
+    issueDragFloat.hidden = true;
+    document.body.append(issueDragFloat);
+    document.body.classList.add('dragging-issue');
+    showTip(null);
+  });
   document.addEventListener('dragend', endIssueDrag);
   window.addEventListener('blur', endIssueDrag);
   document.getElementById('dropDock')?.addEventListener('click', endIssueDrag);
@@ -1453,6 +1559,20 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if (!pos) return toast('実績は今の時刻（10:40）までにしてください');
     // 影を置いた位置・長さのまま入力画面を開く
     openEntry({ kind, day: dd, s: pos.s, e: pos.e, id, cat: CATS[0], t: '', edit: null });
+  });
+
+  document.addEventListener('dragover', e => {
+    if (!issueDragFloat) return;
+    issueDragFloat.hidden = cal.contains(e.target) && e.defaultPrevented;
+    issueDragFloat.style.left = e.clientX + 'px';
+    issueDragFloat.style.top = e.clientY + 'px';
+    if (cal.contains(e.target) || e.defaultPrevented) return;
+    // Let the browser show a move cursor while crossing the panes.
+    // Only the existing calendar and planning drop handlers change records.
+    clearGhost();
+    window.__calDrop = null;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
   });
 
   // ---- ティップ（ホバーとフォーカス） ----

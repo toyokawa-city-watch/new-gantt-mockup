@@ -39,6 +39,7 @@ body.ng-inbox-calendar #modernView>main.ng-inbox-layout{grid-template-columns:va
 .sbc-head{padding:0 8px}
 .sbc-head .sp-toggle{order:-1;margin-left:0;flex:none;padding:0}
 .sb-col.collapsed .sbc-head .sp-toggle{order:-1;margin-left:0}
+.sb-col.browse:not(.collapsed) .sbc-head .sp-toggle{order:1;margin-left:auto}
 .sb-col.collapsed .sbc-head{padding:9px 0 0}
 .sbc-head .tabcnt{font-size:10px;line-height:15px;padding:0 5px;border-radius:999px;background:var(--accent-tint);color:var(--accent-strong);font-weight:700}
 .sbc-head.drop-ok{background:var(--accent-tint);box-shadow:inset 0 0 0 1.5px var(--accent)}
