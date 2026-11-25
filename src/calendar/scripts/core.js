@@ -548,7 +548,25 @@
   function v59Card(f){return `<button type="button" draggable="${editableViewer()}" class="v59-chip ${f.kind==='act'?'actual':''}" data-v59-entry="${esc(f.uid)}" title="${esc(boxTitle(f))}・${f.duration}h／ダブルクリックで編集"><span>${esc(boxTitle(f))}</span><b>${f.duration}h</b></button>`;}
   function v59Day(d){return `<div class="v59-day"><div data-v59-drop="day" data-date="${d.date}" data-kind="plan" title="この日のどこかで作業する予定">${v59Unscheduled('day',d.date,'plan').map(v59Card).join('')}</div></div>`;}
   function v59Rail(){return '<div class="v59-day v59-rail">今日やる</div>';}
-  function v60DayHeight(){const cal=document.getElementById('cal');if(!cal)return;const blocks=[...cal.querySelectorAll('.v59-day:not(.v59-rail)')];if(!blocks.length)return;cal.style.setProperty('--v60-day-height','auto');const h=Math.max(62,...blocks.map(b=>Math.max(...[...b.children].map(c=>c.scrollHeight))+1));cal.style.setProperty('--v60-day-height',h+'px');} function v59AfterRender(){v60DayHeight();const el=document.getElementById('v59-week');if(el){el.dataset.date=currentWeekStart;el.innerHTML=`<div class="v59-week-items">${v59Unscheduled('week',currentWeekStart,'plan').map(v59Card).join('')||'<span class="v59-empty">今週のどこかで行う予定をドロップ</span>'}</div>`;}}
+  function syncPlanningHeights() {
+    const cal = document.getElementById('cal');
+    const week = document.getElementById('v59-week');
+    if (!cal || !week || !calwrap.clientWidth) return;
+
+    cal.style.setProperty('--v70-week-height', week.offsetHeight + 'px');
+    cal.style.setProperty('--v60-day-height', 'auto');
+    const dayBuckets = [...cal.querySelectorAll('.v59-day > [data-v59-drop]')];
+    const dayHeight = Math.max(62, ...dayBuckets.map(bucket => bucket.scrollHeight + 1));
+    cal.style.setProperty('--v60-day-height', dayHeight + 'px');
+  }
+  function v59AfterRender() {
+    const week = document.getElementById('v59-week');
+    if (!week) return;
+    week.dataset.date = currentWeekStart;
+    const cards = v59Unscheduled('week', currentWeekStart, 'plan').map(v59Card).join('');
+    week.innerHTML = `<div class="v59-week-items">${cards || '<span class="v59-empty">今週のどこかで行う予定をドロップ</span>'}</div>`;
+    syncPlanningHeights();
+  }
   function v59Gran(){const g=document.getElementById('eGran')?.value;dlg.querySelector('.v59-time .erow')?.classList.toggle('v59-hide',g!=='time');dlg.querySelector('.v59-duration')?.classList.toggle('v59-hide',g==='time');if(g==='week'&&entry?.kind==='act'){document.getElementById('eGran').value='day';} }
   function v59Qty(){const el=document.getElementById('eQtyWrap');if(el)el.hidden=!/受付|確認|点検|照合|対応|処理|発行|審査|登録|入力チェック/.test(document.getElementById('eC')?.value||'');}
   function v59Catalog(){const base=[['共通業務','打合せ・会議','資料作成','調整・連絡','事務手続き','電話・来客対応','現地確認'],['施設・財産管理','備品台帳確認','施設利用受付','鍵貸出・返却確認','公用車運行記録確認','庁舎点検','貸出簿照合'],['契約・検査','契約書類確認','入札受付','検査依頼受付','請求書照合','保証資料確認'],['財政','予算要求受付','支出記録照合','決算資料確認'],['上下水道','水道工事問い合わせ対応','給水台帳確認','漏水受付'],['公園管理','遊具点検','園路巡回','利用相談対応'],['情報政策','システム入力チェック','庁内申請確認','アカウント登録','端末問い合わせ対応'],['広報','原稿校正','掲載依頼受付','市民問い合わせ対応']];return base.map(([group,...names])=>({group,names}));}
@@ -631,7 +649,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   const observer=new MutationObserver(()=>{handles();});observer.observe(document.getElementById('cal'),{childList:true,subtree:true});
   // One-time conversion of legacy today/week ticket selections into planned effort records.
   const st=HUB.state;st.v59??={};st.v59.migrated??=[];if(!st.v59.migrated.includes(activeUser())){const todos=st.todo?.[activeUser()]||{};const rows=[];for(const [bucket,g] of [['today','day'],['week','week']])for(const id of todos[bucket]||[]){const r=st.rows.find(r=>+r.id===+id);if(r&&canReadProject(r.p))rows.push({uid:uid(),kind:'plan',user:activeUser(),p:r.p,id:r.id,cat:CATS[0],t:r.subject,date:g==='week'?weekOf(FIXED_TODAY):FIXED_TODAY,granularity:g,duration:1,s:null,e:null});}if(rows.length)HUB.setEntries(activeUser(),[...st.entries.filter(f=>f.user===activeUser()),...rows],'旧やるリストを予定工数へ移行');st.v59.migrated.push(activeUser());HUB.save();}
-  HUB.subscribe(()=>{layout();palette();v59AfterRender();handles();});let lastWidth=0;new ResizeObserver(()=>{const w=calwrap.clientWidth;if(w!==lastWidth){lastWidth=w;v60DayHeight();}}).observe(calwrap);layout();palette();v59AfterRender();handles();}
+  HUB.subscribe(()=>{layout();palette();v59AfterRender();handles();});let lastWidth=0;new ResizeObserver(()=>{const w=calwrap.clientWidth;if(w!==lastWidth){lastWidth=w;syncPlanningHeights();}}).observe(calwrap);layout();palette();v59AfterRender();handles();}
 
   window.v59Mount=v59Mount;v71TouchInstall();
   function renderCal() {
@@ -657,7 +675,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
         <div class="track ${d.future ? 'future' : ''}" data-kind="act" data-day="${d.d}">${grid}${(acts[d.d] || []).map((f, i) => ev(f, 'act', d.d, i)).join('')}</div>${away}${now}</div></div>`;
     }
     morphHtml(document.getElementById('cal'), html);
-    document.getElementById('cal').style.gridTemplateColumns = calendarUnit === 'day' ? '52px minmax(320px,1fr)' : '52px ' + shownDays.map(d => 'minmax(190px,1fr)').join(' ');
+    document.getElementById('cal').style.gridTemplateColumns = calendarUnit === 'day' ? 'var(--calendar-rail-width) minmax(320px,1fr)' : 'var(--calendar-rail-width) ' + shownDays.map(d => 'minmax(190px,1fr)').join(' ');
     calwrap.scrollTo({top:prevTop,behavior:'instant'});
     if(calendarActivated && calwrap.clientHeight > 0) calendarScrollPosition = calwrap.scrollTop;
     calInited = true;
