@@ -458,6 +458,7 @@
   .fp-vtrig::after { content: ' ▾'; }
   .fp-vpop { display: grid; grid-template-columns: minmax(0, 1fr) auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: #fff; overflow: hidden; }
   .fp-vpop > .fp-act { grid-column: 1 / -1; margin: 6px; white-space: normal; }
+  .fp-vpop > .fp-clear { justify-self: end; }
   .fp-vgh { box-sizing: border-box; height: var(--row-head); padding: 0 10px; display: flex; align-items: center; font-size: 11px; color: var(--sub); background: var(--table-head); border-bottom: 1px solid var(--line); }
   .fp-vopt { box-sizing: border-box; display: flex; align-items: center; gap: 4px; width: 100%; height: var(--row); padding: 0 10px; font: inherit; color: var(--text); text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line-soft); cursor: pointer; min-width: 0; }
   .fp-vopt[aria-selected="true"], .fp-vopt:hover { background: var(--accent-tint); }
@@ -519,7 +520,7 @@
   /* 表示 */
   .fp-foot { display: grid; gap: 8px; }
   .fp-anc { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); cursor: pointer; } .fp-anc input { margin: 0; accent-color: var(--accent); width: 15px; height: 15px; }
-  .fp-counts { font-size: 12px; color: var(--sub); } .fp-foot .fp-act { justify-self: start; }
+  .fp-counts { font-size: 12px; color: var(--sub); }
   /* ツールバーの要約・文脈行・トーストの「元に戻す」 */
   .fsum .chip { font: inherit; font-size: 12px; } .fsum .chip:hover { background: var(--hover); }
   tr.fctx td { color: var(--sub); background: var(--panel-2); } tr.fctx .t { color: var(--sub); }

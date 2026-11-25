@@ -1660,10 +1660,10 @@
         });
         list += '</div>';
       });
-      h += `<div class="fp-vpop"><div class="fp-vlist" role="listbox" aria-label="ビューを選択">${list}</div><div class="fp-vstars" role="group" aria-label="既定のビュー">${stars}</div><button type="button" class="fp-act wide" data-fa="create">＋ 今の条件を保存ビューにする</button></div>`;
+      const hasConditions = Object.keys(fst.f).length > 0 || Object.keys(drafts).length > 0;
+      h += `<div class="fp-vpop"><button type="button" class="fp-act fp-clear" data-fa="clear" ${hasConditions ? '' : 'disabled'}>全解除</button><div class="fp-vlist" role="listbox" aria-label="ビューを選択">${list}</div><div class="fp-vstars" role="group" aria-label="既定のビュー">${stars}</div><button type="button" class="fp-act wide" data-fa="create">＋ 今の条件を保存ビューにする</button></div>`;
     }
     if (changed) h += `<div class="fp-changes"><span class="fp-dirty">変更あり</span>${fsrc.t === 'v' ? '<button type="button" class="fp-act" data-fa="update">上書き保存</button>' : ''}<button type="button" class="fp-act" data-fa="new">新規保存</button><button type="button" class="fp-act" data-fa="restore">元に戻す</button></div>`;
-    if (src && fsrc.t === 'v') h += `<button type="button" class="fp-act" data-fa="delete">削除</button>`;
     if (src && src.warnings?.length) h += `<details class="fp-warn" open><summary>反映されない設定</summary><ul>${src.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>`;
     if (fpCreate) h += `<form class="fp-create" id="fpCreate"><input class="fp-in" id="fpVname" data-fk="vname" aria-label="保存ビュー名" placeholder="保存名を入力"><button type="submit" class="fp-act">保存</button><button type="button" class="fp-act" data-fa="cancel">キャンセル</button></form>`;
     h += '</section>';
@@ -1673,7 +1673,7 @@
       + `<button type="button" class="fp-add" data-fk="add" aria-haspopup="dialog" aria-expanded="${fpPop?.kind === 'field'}">＋ 条件を追加</button>`
       + (fpPop?.kind === 'field' ? `<div class="fp-pop fp-fpop" role="dialog" aria-label="条件を追加"><input type="search" class="fp-in" id="fpFs" data-fk="fs" aria-label="項目名を検索" value="${esc(fpFs)}"><div class="fp-flist" id="fpFlist" role="listbox" aria-label="追加する条件">${fieldList()}</div></div>` : '') + '</section>';
     h += `<section class="fp-foot"><div class="fp-h">表示</div><label class="fp-anc"><input type="checkbox" data-fanc data-fk="display:ancestors" ${fst.anc ? 'checked' : ''} aria-label="一致したチケットの親も表示する"><span>一致したチケットの親も表示する</span></label>
-      <div class="fp-counts">${countText()}</div><button type="button" class="fp-act" data-fa="clear" ${Object.keys(fst.f).length ? '' : 'disabled'}>条件をクリア</button></section>`;
+      <div class="fp-counts">${countText()}</div></section>`;
     body.innerHTML = h;
     if (fk) focusFk(fk) || (fk.includes(':') && focusFk('add'));
   }
@@ -1710,9 +1710,16 @@
       if (a === 'cancel') { fpCreate = false; return renderFP(); }
       if (a === 'update') { src.st = clone(fst); renderFP(); return toast('保存ビューを上書きしました'); }
       if (a === 'restore') { drafts = {}; return applyF(clone(src.st)); }
-      if (a === 'delete') { const i = FPV.views.indexOf(src), was = fsrc; FPV.views.splice(i, 1); fsrc = null; renderFP();
-        return toastUndo(`『${src.name}』を削除しました`, () => { FPV.views.splice(i, 0, src); fsrc = was; renderFP(); }); }
-      if (a === 'clear') { drafts = {}; return removeFields(Object.keys(fst.f), '条件をクリアしました'); }
+      if (a === 'clear') {
+        const keys = Object.keys(fst.f);
+        drafts = {};
+        fpViewOpen = false;
+        fpPop = null;
+        if (keys.length) return removeFields(keys, 'フィルター条件を全解除しました');
+        renderFP();
+        focusFk('view');
+        return;
+      }
     }
     if ((n = g('[data-fq]'))) {
       const q = QUICK.find(x => x.id === n.dataset.fq);
