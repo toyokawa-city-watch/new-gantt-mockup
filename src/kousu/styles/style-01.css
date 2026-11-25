@@ -14,7 +14,7 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { font-family: var(--font); font-size: 13px; line-height: 1.6; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; min-width: 1100px; display: flex; flex-direction: column; }
+  body { font-family: var(--font); font-size: 13px; line-height: 1.6; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; min-width: 0; display: flex; flex-direction: column; }
   button, input, select { font: inherit; color: inherit; }
   button:focus-visible, select:focus-visible { outline: 2px solid #397ee8; outline-offset: 2px; }
   .num { font-variant-numeric: tabular-nums; }
@@ -47,12 +47,21 @@
   .chip.zero { opacity: .55; }
 
   .gridcard { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-  .scroll { flex: 1; min-height: 0; overflow: auto; }
-  table.grid { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 1262px; table-layout: fixed; font-variant-numeric: tabular-nums; }
+  .activity-grid {
+    --activity-name-width: 600px;
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+  }
+  .scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; isolation: isolate; }
+  .grid .name-column { width: var(--activity-name-width); }
+  table.grid { border-collapse: separate; border-spacing: 0; width: 100%; min-width: calc(662px + var(--activity-name-width)); table-layout: fixed; font-variant-numeric: tabular-nums; }
   .grid th, .grid td { border-bottom: 1px solid var(--line-soft); padding: 0; text-align: center; white-space: nowrap; }
   .grid thead th { position: sticky; z-index: 3; background: var(--panel); font-weight: 500; font-size: 11.5px; color: var(--sub); }
   .grid thead tr.band th { top: 0; height: 28px; font-size: 12px; color: var(--text); font-weight: 600; border-bottom: 0; }
-  .grid thead tr.days th { top: 28px; height: 38px; border-bottom: 1px solid var(--line); line-height: 1.3; }
+  .grid thead tr.days th { top: var(--activity-band-height, 28px); height: 38px; border-bottom: 1px solid var(--line); line-height: 1.3; }
   .grid .name { position: sticky; left: 0; z-index: 2; background: var(--panel); text-align: left; min-width: 178px; border-right: 1px solid var(--line); }
   .grid thead .name { z-index: 4; padding: 0 12px; vertical-align: bottom; }
   .namectl { display: flex; align-items: center; gap: 6px; padding: 8px 0 6px; font-weight: 400; color: var(--text); }
@@ -151,7 +160,7 @@
   tr.lv0 .name { background: #f7f9fc; }
   tr.lv0 td, tr.lv0 th { border-top: 1px solid var(--line); }
   tr.lv1 .name, tr.lv2 .name { background: var(--panel); }
-  .grid .name { width: 600px; min-width: 600px; max-width: 600px; white-space: normal; }
+  .grid .name { width: var(--activity-name-width); min-width: var(--activity-name-width); max-width: var(--activity-name-width); white-space: normal; }
   .rowbtn { display: flex; gap: 7px; align-items: center; width: 100%; border: 0; background: transparent; text-align: left; padding: 5px 10px; cursor: pointer; min-height: 34px; }
   .caretbtn { border: 0; background: none; padding: 2px; cursor: pointer; display: inline-flex; }
   .caretbtn[aria-expanded="true"] .caret { transform: rotate(90deg); }
@@ -202,7 +211,7 @@
   .calbtn[aria-pressed="true"] { color: #fff; background: var(--accent); border-color: var(--accent); }
   tr.calsel > th.name { box-shadow: inset 3px 0 0 var(--accent); }
   .gridcard { position: relative; }
-  .calpane { position: absolute; right: 0; bottom: 0; z-index: 8; display: flex; flex-direction: column; border-left: 2px solid var(--accent); background: var(--panel); border-radius: 0 0 var(--r-lg) 0; overflow: hidden; }
+  .calpane { position: absolute; inset: 0 0 0 var(--activity-name-width); z-index: 8; display: flex; flex-direction: column; border-left: 2px solid var(--accent); background: var(--panel); border-radius: 0 0 var(--r-lg) 0; overflow: hidden; }
   .calpane[hidden] { display: none; }
   .cp-body { flex: 1; min-height: 0; }
   .cp-frame { width: 100%; height: 100%; border: 0; display: block; }
@@ -237,3 +246,32 @@
   .cp-ev small { font-size: 10.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .cp-ev .catbadge { width: auto; margin: 1px 0; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+
+  @container (max-width: 900px) {
+    .activity-grid { --activity-name-width: clamp(138px, 46cqw, 250px); }
+    header.app { gap: 6px; padding-inline: 8px; }
+    .tabs button { padding-inline: 7px; }
+    main { padding: 6px; gap: 6px; }
+    .toolbar { padding: 6px 8px; gap: 6px 8px; }
+    .toolbar .vsep, .toolbar .sp { display: none; }
+    .toolbar .field { max-width: 100%; }
+    .toolbar select { min-width: 0; }
+    .wkrange { white-space: normal; }
+    .grid thead .name { padding-inline: 5px; }
+    .namectl { flex-wrap: wrap; gap: 4px; }
+    .namectl .seg button, .namectl .btn { padding-inline: 4px; }
+    .rowbtn { padding-inline: 5px; gap: 4px; }
+    .calbtn { margin-right: 4px; }
+    .entry { flex-wrap: wrap; gap: 2px 5px; white-space: normal; }
+    .entry .ttl { flex-basis: 100%; }
+    .rulespanel { max-height: 12cqh; overflow: auto; padding: 6px 8px; }
+    .rulespanel .cols { display: block; }
+    .rulespanel ol.rulelist { columns: 1; }
+    .calpane { inset-inline-start: 0; border-left: 0; }
+  }
+
+
+  @container (max-width: 600px) {
+    header.app .mg-today { display: none; }
+  }
