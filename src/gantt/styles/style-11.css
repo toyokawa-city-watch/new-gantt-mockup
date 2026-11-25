@@ -1,0 +1,6 @@
+
+.toolbar .wlabel{color:var(--faint);font-weight:600;font-size:12px;white-space:nowrap}
+.toolbar .sp{flex:1}
+.toolbar .prov{font-size:12px;color:var(--sub)}
+.toolbar .dgroup,.toolbar .ro{font-size:12px}
+.worldbar.mg-viewbar{height:auto;min-height:44px;padding:6px 12px;gap:8px;font-size:13px}

@@ -1,0 +1,1 @@
+html,body{overscroll-behavior:none}#gridpane,#tlpane{overscroll-behavior:none;scroll-behavior:auto!important;overflow-anchor:none}main,.split,.split.auto,#gridpane,#tlpane,#tbl,#tl{transition:none!important;animation:none!important}#tbl tbody tr,#tl .tlrow{transition:background-color .12s linear!important}#tl .gbar:hover,#tl .gbar.drag{translate:none;transform:none} 

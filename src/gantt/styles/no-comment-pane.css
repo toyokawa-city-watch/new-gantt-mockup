@@ -1,0 +1,5 @@
+
+/* タスク管理タブではコメント・通知ペインを出さない（通知はホームで確認する） */
+#npane{display:none!important}
+main,body.ng-inbox-gantt main.ng-inbox-layout{grid-template-columns:280px minmax(0,1fr)!important}
+body.fp-collapsed main,body.ng-inbox-gantt.fp-collapsed main.ng-inbox-layout{grid-template-columns:44px minmax(0,1fr)!important}

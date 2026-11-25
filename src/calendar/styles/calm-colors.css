@@ -1,0 +1,12 @@
+
+/* 意味の重複する色を減らす：プロジェクト色の点・カード左端の色帯をなくす（期日超過の赤は残す） */
+.task::before,.group .task::before,.task.late::before{display:none!important}
+.tproj>i,.phead>i,.ni-project>i{display:none!important}
+.ni-card::before,.ni-card.unread::before{display:none!important}
+/* カードの輪郭を少し濃く */
+.task{border-color:#b9c3d3!important}
+.task.late{border-color:#e6b3b3!important}
+/* 影の位置にそのまま置かれる */
+.task.placed{animation:cardPlaced .7s ease-out}
+@keyframes cardPlaced{0%{box-shadow:0 0 0 1.5px var(--accent),0 0 0 5px rgba(36,111,196,.18)}100%{box-shadow:0 0 0 0 transparent,0 0 0 0 transparent}}
+@media (prefers-reduced-motion: reduce){.task.placed{animation:none}}

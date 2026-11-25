@@ -1,0 +1,20 @@
+
+/* v61: calm calendar / flat molded white cards */
+#modernView .task,#modernView .v59-pal-card,#modernView .v59-chip,#modernView .uchip,#modernView .wchip,#modernView .ev {
+ background:#fff !important; border:1px solid #d0d6df !important; border-radius:7px;
+ box-shadow:0 2px 0 #d5dbe3,0 3px 5px #24364c12 !important;
+}
+#modernView .ev{border-radius:5px;color:var(--text);}
+#modernView .ev.tiny{border-radius:3px;}
+#modernView .ev.outlook{border-style:dashed !important;box-shadow:0 1px 2px #24364c12 !important;}
+#modernView .task:hover,#modernView .v59-pal-card:hover,#modernView .v59-chip:hover,#modernView .ev:hover,#modernView .uchip:hover,#modernView .wchip:hover{filter:none; border-color:#a9b7c8 !important;box-shadow:0 2px 0 #d1d8e2,0 4px 8px #24364c20 !important;}
+#modernView .task:active,#modernView .v59-pal-card:active,#modernView .v59-chip:active{transform:translateY(1px);box-shadow:0 1px 2px #24364c20 !important;}
+#modernView .ev.moving,#modernView .ev.resizing{outline:1px solid var(--accent);box-shadow:0 4px 10px #24364c30 !important;}
+#modernView .task:focus-visible,#modernView .v59-pal-card:focus-visible,#modernView .v59-chip:focus-visible,#modernView .ev:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+body #modernView .col.today::after{display:none !important;}
+body #modernView .col.today,body #modernView .col.today + .col{border-left-color:var(--line) !important;}
+body #modernView .col.today > .dh{background:#fcfcfd !important;box-shadow:none !important;border-radius:0 !important;}
+body #modernView .col.today .lh{background:var(--panel-2) !important;box-shadow:none !important;}
+body #modernView .col.today .tracks{background:transparent !important;}
+body #modernView .dh.today .w{color:var(--sub) !important;font-weight:400;}
+body #modernView .dh.today .d{background:var(--accent) !important;color:#fff !important;border-radius:50%;}

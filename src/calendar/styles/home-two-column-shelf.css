@@ -1,0 +1,48 @@
+
+/* ホーム：左に「期日／プロジェクト」、その右に「やる」を常に並べる。カレンダーはその分狭くし横スクロール */
+.cbody,body.ng-inbox-calendar .ng-inbox-layout .calcard .cbody{grid-template-columns:minmax(0,1fr)!important}
+.cbody>.divider{display:none}
+#modernView .calcard{min-width:0}
+/* 仕事のペイン：コメントペインと同じく独立したカードにする */
+body.ng-inbox-calendar #modernView>main.ng-inbox-layout{grid-template-columns:var(--sp-width,770px) minmax(0,1fr) 7px var(--ni-width)!important}
+#modernView>main.has-shelfpane:not(.ng-inbox-layout){display:grid;grid-template-columns:var(--sp-width,770px) minmax(0,1fr);align-items:stretch}
+.calcard .toolbar{flex-wrap:wrap;row-gap:6px}
+.shelfpane{height:calc(100vh - 76px);min-width:0;min-height:0;margin-right:12px;display:flex;flex-direction:column;overflow:hidden;border:1px solid #c5cedd;border-radius:var(--r-lg,9px);background:linear-gradient(180deg,#fff 0%,#fcfdff 100%);box-shadow:var(--shadow-card,0 1px 2px rgba(16,24,40,.05))}
+.sp-head{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 12px 0 8px;flex:none;background:#f8fafd;border-bottom:1px solid var(--line,#e3e7ed)}
+.sp-head h2{margin:0;font-size:14.5px;font-weight:700;white-space:nowrap}
+.sp-toggle{width:30px;height:30px;border:0;border-radius:6px;background:transparent;display:grid;place-items:center;cursor:pointer;color:var(--sub)}
+.sp-toggle:hover{background:var(--hover)}
+.shelfpane>#shelf{flex:1;min-height:0;border:0!important}
+.shelfpane.collapsed{margin-right:12px}
+.shelfpane.collapsed .sp-head{flex-direction:column;padding:9px 0 0;border-bottom:0;background:transparent}
+.shelfpane.collapsed .sp-head h2,.shelfpane.collapsed>#shelf{display:none!important}
+.calwrap{overflow:auto}
+.shelf{overflow:hidden!important;display:flex!important;flex-direction:column;gap:10px}
+.sb-cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.sb-col{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px}
+.sb-col.browse{border-right:1px solid var(--line-soft);padding-right:10px}
+.sb-title{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;padding:5px 8px;border-radius:6px;background:var(--panel-2);border:1px solid var(--line-soft)}
+.sb-title .tabcnt{font-size:10px;line-height:15px;padding:0 5px;border-radius:999px;background:var(--accent-tint);color:var(--accent-strong);font-weight:700}
+.sb-title.drop-ok{background:var(--accent-tint);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.sb-hint{margin:0;font-size:11px;color:var(--faint)}
+.sb-col.browse .task[draggable="true"]{cursor:grab}
+.cal{width:auto;min-width:100%!important}
+.col.rail{position:sticky;left:0;z-index:14;background:var(--panel)}
+
+/* 2列をそれぞれ独立したペインにし、コメントペインと同じように畳めるようにする */
+.shelfpane{border:0!important;background:transparent!important;box-shadow:none!important;overflow:visible!important}
+.shelfpane>#shelf{padding:0!important;background:transparent!important;overflow:visible!important}
+.sb-cols{height:100%}
+.sb-col,.sb-col.browse{padding:0!important;border:1px solid #c5cedd!important;border-radius:var(--r-lg,9px);background:linear-gradient(180deg,#fff 0%,#fcfdff 100%);box-shadow:var(--shadow-card,0 1px 2px rgba(16,24,40,.05));overflow:hidden!important;gap:0!important}
+.sbc-head{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 12px 0 8px;flex:none;background:#f8fafd;border-bottom:1px solid var(--line,#e3e7ed)}
+.sbc-head h2{margin:0;font-size:14.5px;font-weight:700;white-space:nowrap}
+.sbc-head{padding:0 8px 0 14px}
+.sbc-head .sp-toggle{margin-left:auto}
+.sb-col.collapsed .sbc-head .sp-toggle{order:-1;margin-left:0}
+.sb-col.collapsed .sbc-head{padding:9px 0 0}
+.sbc-head .tabcnt{font-size:10px;line-height:15px;padding:0 5px;border-radius:999px;background:var(--accent-tint);color:var(--accent-strong);font-weight:700}
+.sbc-head.drop-ok{background:var(--accent-tint);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.sbc-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:12px}
+.sb-col.collapsed .sbc-body{display:none}
+.sb-col.collapsed .sbc-head{flex-direction:column;justify-content:flex-start;padding:9px 0 0;gap:8px;border-bottom:0;background:transparent;height:100%}
+.sb-col.collapsed .sbc-head h2{writing-mode:vertical-rl;font-size:13px;letter-spacing:.1em;color:var(--sub)}

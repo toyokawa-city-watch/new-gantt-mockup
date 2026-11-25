@@ -1,0 +1,78 @@
+
+/* One shared inbox component in the Gantt and work-calendar frames. */
+body.ng-inbox-gantt main.ng-inbox-layout{--ni-width:310px;grid-template-columns:280px minmax(0,1fr) var(--ni-width);gap:12px;transition:none}
+body.ng-inbox-gantt.fp-collapsed main.ng-inbox-layout{grid-template-columns:44px minmax(0,1fr) var(--ni-width)}
+body.ng-inbox-gantt #npane.ng-inbox-host{position:relative;min-height:0;min-width:0}
+body.ng-inbox-gantt #npane.ng-inbox-host>.ni-shell{position:absolute;inset:0}
+body.ng-inbox-gantt #npane>.ni-resizer{position:absolute;left:-12px;top:0;bottom:0;width:12px;z-index:5}
+body.ng-inbox-calendar #modernView>main.ng-inbox-layout{--ni-width:310px;display:grid;grid-template-columns:minmax(0,1fr) 7px var(--ni-width);align-items:stretch;gap:0;min-width:0}
+body.ng-inbox-calendar .ng-inbox-layout .calcard .cbody{grid-template-columns:300px 1px minmax(0,1fr)}
+body.ng-inbox-calendar .ng-inbox-layout .calcard .toolbar{gap:7px}
+body.ng-inbox-calendar .ng-inbox-layout .calcard .toolbar .range{font-size:14px}
+body.ng-inbox-calendar .ng-inbox-layout .calcard .toolbar .range small{font-size:11px}
+body.ng-inbox-calendar .ng-inbox-layout .calcard .foot{flex-wrap:wrap;row-gap:4px}
+body.ng-inbox-calendar .ng-inbox-layout .calcard .foot .legend{margin-left:auto}
+body.ng-inbox-calendar .ng-inbox-host{height:calc(100vh - 76px);min-height:0;min-width:0}
+.ng-inbox-host .ni-shell{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #c5cedd;border-radius:var(--r-lg,9px);background:linear-gradient(180deg,#fff 0%,#fcfdff 100%);box-shadow:var(--shadow-card,0 1px 3px #182c4810);color:var(--text,#202a3a)}
+.ni-shell button,.ni-shell select,.ni-shell input{font:inherit}
+.ni-head{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 12px 0 8px;flex:none;background:#f8fafd;border-bottom:1px solid var(--line,#e3e7ed)}
+.ni-head h2{margin:0;font-size:14.5px;font-weight:700;line-height:1.4;letter-spacing:-.015em;white-space:nowrap}
+.ni-toggle{display:grid;place-items:center;flex:none;width:29px;height:29px;padding:0;border:1px solid transparent;border-radius:5px;color:var(--sub,#68768c);background:transparent;cursor:pointer}
+.ni-toggle:hover{background:#edf4ff;color:#246fc4;border-color:#c5d9f1}
+.ni-unread{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#246fc4;color:#fff;font-size:11px;font-weight:700}
+.ni-unread[hidden]{display:none}
+.ni-body{display:flex;flex:1 1 auto;min-height:0;flex-direction:column;overflow:hidden}
+.ni-recipient{display:flex;flex-direction:column;gap:3px;flex:none;padding:10px 12px;border-bottom:1px solid var(--line-soft,#e9edf3);background:#fff;line-height:1.55}
+.ni-recipient strong{font-size:13px;font-weight:600}
+.ni-recipient>span{font-size:11px;color:var(--sub,#68768c)}
+.ni-controls{display:flex;flex-direction:column;gap:10px;flex:none;padding:10px;border-bottom:1px solid var(--line-soft,#e9edf3);background:#fafbfd}
+.ni-tabs{display:flex;gap:3px;padding:3px;border:1px solid #dce1ea;border-radius:6px;background:#eaedf3}
+.ni-tabs button{flex:1;min-width:0;min-height:27px;display:inline-flex;gap:4px;align-items:center;justify-content:center;padding:3px 4px;border:0;border-radius:4px;background:transparent;color:var(--sub,#68768c);font-size:11.5px;white-space:nowrap;cursor:pointer}
+.ni-tabs button.on{background:#fff;color:var(--text,#202a3a);font-weight:600;box-shadow:0 1px 3px #182c4817}
+.ni-count{padding:0 4px;border-radius:999px;background:#246fc414;color:#246fc4;font-size:10px;line-height:15px;font-weight:600}
+.ni-unread-filter{display:inline-flex;gap:7px;align-items:center;cursor:pointer;color:var(--sub,#68768c);font-size:12px;line-height:1.4}
+.ni-unread-filter input{accent-color:#246fc4;width:15px;height:15px;margin:0}
+.ni-list{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:0;overflow:auto;padding:10px;scroll-behavior:auto;overscroll-behavior:contain}
+.ni-card-wrap{flex:none;min-width:0;margin:0}
+.ni-card{position:relative;display:flex;flex-direction:column;gap:6px;width:100%;min-width:0;padding:9px 10px 9px 12px;border:1px solid var(--line,#dce2eb);border-radius:var(--r-md,6px);background:linear-gradient(180deg,#fff 0%,#fcfdff 100%);color:var(--text,#202a3a);box-shadow:0 1px 2px #1018280a;text-align:left;font:inherit;cursor:pointer}
+.ni-card::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:transparent}
+.ni-card.unread{background:linear-gradient(180deg,#f6faff 0%,#eef5fe 100%);border-color:#c5dcf7}
+.ni-card.unread::before{background:#246fc4}
+.ni-card:hover{border-color:#a9bfdf;box-shadow:0 3px 10px #10204012}
+.ni-card:focus-visible,.ni-shell button:focus-visible,.ni-shell select:focus-visible,.ni-resizer:focus-visible{outline:2px solid #397ee8;outline-offset:2px}
+.ni-card-meta{display:flex;align-items:flex-start;gap:5px;width:100%;min-width:0;line-height:1.5}
+.ni-dot{flex:none;width:6px;height:6px;margin-top:5px;border-radius:50%;background:#246fc4}
+.ni-ticket{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;flex:1;min-width:0;color:#245e9a;font-size:11px;font-weight:600}
+.ni-time{flex:none;white-space:nowrap;font-size:10px;color:var(--faint,#8591a4)}
+.ni-who{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px}
+.ni-who>i{flex:none;display:grid;place-items:center;width:19px;height:19px;background:#638dc3;color:#fff;font-size:10px;font-weight:700;font-style:normal;border-radius:50%}
+.ni-who>b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ni-action{color:var(--sub,#68768c);font-size:11px;white-space:nowrap}
+.ni-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.65}
+.ni-card-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%;font-size:10px;line-height:1.4}
+.ni-project{display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1;color:var(--faint,#8591a4)}
+.ni-project>i{flex:none;width:6px;height:6px;border-radius:2px;background:#7a8fa8}
+.ni-project>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ni-reason{flex:none;max-width:54%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#6a7e98;font-size:10px}
+.ni-empty{margin:14px 4px;padding:12px 4px;color:var(--sub,#68768c);font-size:13px;line-height:1.8;text-align:center}
+.ni-footer{display:flex;flex-direction:column;gap:9px;padding:10px 12px;flex:none;border-top:1px solid var(--line,#e3e7ed);background:#fafbfd}
+.ni-page-meta{display:flex;align-items:center;justify-content:space-between;gap:7px;font-size:11px;color:var(--sub,#68768c)}
+.ni-page-meta>label{display:flex;align-items:center;gap:5px;font-size:10px;white-space:nowrap}
+.ni-page-meta select{min-width:55px;height:27px;border:1px solid #cdd6e3;border-radius:4px;padding:2px 5px;color:#465873;background:#fff;font-size:11px}
+.ni-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ni-pagination button{min-width:62px;min-height:29px;border:1px solid #ccd7e4;border-radius:5px;padding:4px 9px;background:#fff;color:#416489;font-size:12px;cursor:pointer}
+.ni-pagination button:hover:not(:disabled){background:#edf4ff;border-color:#a9bfdf}
+.ni-pagination button:disabled{opacity:.38;cursor:default}
+.ni-pagination>span{color:var(--sub,#68768c);font-size:11px}
+.ni-resizer{position:relative;cursor:col-resize;touch-action:none;outline-offset:-1px}
+.ni-resizer::after{content:'';position:absolute;top:16px;bottom:16px;width:3px;left:calc(50% - 1.5px);border-radius:3px;background:transparent}
+.ni-resizer:hover::after,.ni-resizer:focus-visible::after,.ni-resizing .ni-resizer::after{background:#86a9d6}
+.ni-resizing{user-select:none}
+.ni-collapsed>.ni-resizer,.ni-collapsed>.ni-resizer:hover{cursor:default}
+.ni-collapsed .ni-head{flex-direction:column;justify-content:flex-start;padding:9px 0 0;gap:8px;border-bottom:0;background:transparent}
+.ni-collapsed .ni-head h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ni-collapsed .ni-toggle{color:#245e9a;background:#edf4ff;border-color:#c5d9f1}
+.ni-collapsed .ni-unread{margin:0 auto;max-width:38px;font-size:10px;padding:0 4px}
+.ni-collapsed .ni-body{display:none}
+@media(prefers-reduced-motion:reduce){.ni-shell *{scroll-behavior:auto;transition:none}}
+

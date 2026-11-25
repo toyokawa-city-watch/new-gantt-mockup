@@ -1,0 +1,1 @@
+html:has(body.entry-only),body.entry-only{background:transparent!important}body.entry-only #modernView{visibility:hidden}body.entry-only #entryBackdrop{background:transparent;backdrop-filter:none}

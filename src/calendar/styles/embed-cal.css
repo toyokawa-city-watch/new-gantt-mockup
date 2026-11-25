@@ -1,0 +1,11 @@
+
+/* 活動タブに埋め込むとき：カレンダーのカードだけを出す */
+body.embed-cal header.app, body.embed-cal .shelfpane, body.embed-cal .ng-inbox-host, body.embed-cal .ni-resizer, body.embed-cal .mg-today{display:none!important}
+body.embed-cal{min-width:0!important;background:var(--panel)!important}
+body.embed-cal #modernView>main, body.embed-cal.ng-inbox-calendar #modernView>main.ng-inbox-layout{display:block!important;padding:0!important;height:100vh}
+body.embed-cal .calcard{height:100vh;border:0!important;border-radius:0!important;box-shadow:none!important;display:flex;flex-direction:column}
+body.embed-cal .cbody{flex:1;height:auto!important;min-height:0}
+body.embed-cal .calcard .toolbar .seg.nav,body.embed-cal .calcard .toolbar .range{display:none!important}
+.embed-who{height:32px;padding:0 28px 0 10px;border:1px solid var(--control-border);border-radius:var(--r-md);background:#fff;font:inherit;font-weight:600;font-size:13.5px;color:var(--text)}
+.embed-close{width:32px;height:32px;border:1px solid var(--control-border);border-radius:var(--r-md);background:#fff;color:var(--sub);font-size:16px;cursor:pointer}
+.embed-close:hover{background:var(--hover)}

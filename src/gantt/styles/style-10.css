@@ -1,0 +1,10 @@
+
+.mg-stick{position:sticky;left:0;height:0;z-index:6;pointer-events:none}
+.mg-stick>*{transform:translateY(var(--push,0px));pointer-events:auto;cursor:pointer;box-shadow:0 2px 4px rgba(16,24,40,.08)}
+.mg-stick-t{border-collapse:collapse;table-layout:fixed;background:var(--panel,#fff)}
+.mg-stick-t tr.project>td{background:var(--panel-2)}
+.mg-stick.tl{left:auto}
+.mg-stick.tl .tlrow{background:var(--panel,#fff)}
+.mg-stick.grid{left:0}
+body.mg-row-dragging .mg-stick>*,body.mg-dragging .mg-stick>*{pointer-events:none}
+tr.project .subj .dot{display:none}

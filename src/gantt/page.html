@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<!--
+  2026-11-20 ガント・表 一体化モック v3（v2 に「可能世界」構想のUIを足した。ブレスト段階の見た目案）
+  足したもの：①見ている計画の切替（現在／自分の仮登録／記録）と出所の1行 ②比べる相手の重ね表示（行の下端に細い線）
+  ③下端の評価の帯（日程だけ。✓／△／？） ⑤仮登録の作成後に Redmine で変わったことを知らせる（知らせるだけ・追従しない） ⑥担当者ごとの並び。
+  共有の案・記録同士・案同士の比較・負荷の数値は出さない（利用者 2026-11-20 決定）。
+  元は v2（架空データで動くモック）。実装の正本ではない。
+  - 左が表（列は「列」ボタンで選ぶ）、右がタイムライン。境目は列幅の合計に合わせて自動で動く（ドラッグはしない。利用者 2026-11-17 指示）。
+  - 列を足すと表が広がり、タイムラインが狭くなる（利用者 2026-11-17 回答）。
+  - 「タイムライン」をオフにすると表だけになり、すべての列を表示する（利用者 2026-11-17 指示）。列の組み合わせはタイムラインあり／表だけで別々に覚える。
+  - 見た目は ui-modern-v2 / 稼働日 v6 / 表タブ v1 の決定に揃える（角丸 4/6/10/12px・弾むチェックボックス・日付の短縮・期日超過は色・チェック列は常時）。
+  - 行 36px・見出し 38px・罫線 #e6e8ec / #f0f1f4・本文 13px・セル余白 10px（009-1 契約）は維持。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ガント・表 一体化モック v11（単票属性3行レイアウト）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>@@FILE:src/gantt/styles/style-01.css@@</style>
+<style>@@FILE:src/gantt/styles/style-02.css@@</style>
+<style>@@FILE:src/gantt/styles/style-03.css@@</style>
+<style>@@FILE:src/gantt/styles/style-04.css@@</style><style id="shared-inbox-style">@@FILE:src/gantt/styles/shared-inbox-style.css@@</style>
+<style id="gantt-drag-style">@@FILE:src/gantt/styles/gantt-drag-style.css@@</style>
+<style id="gantt-context-menu-style">@@FILE:src/gantt/styles/gantt-context-menu-style.css@@</style>
+<style id="v67-stable-gantt">@@FILE:src/gantt/styles/v67-stable-gantt.css@@</style></head>
+<body>
+<div class="mockbar"><b>ガント・表 一体化モック v3</b><span class="hint">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでチケットのポップアップ（作業の記録）</span><span style="flex:1"></span><button class="mockbtn" type="button" id="extBtn">（モック用）他の人が Redmine で変更する</button></div>
+
+<header class="app">
+  <nav class="tabs" aria-label="ビュー">
+    <button type="button" data-tab="稼働日">ホーム</button><button type="button" class="on" data-tab="ガント">タスク</button><button type="button" data-tab="工数管理">活動</button><button type="button" data-tab="通知" class="v59-notify">通知</button>
+  </nav>
+  <div style="margin-left:auto;display:flex;align-items:center;gap:10px">
+    <div class="avatar">山田</div>
+  </div>
+</header>
+
+<main>
+  <aside class="fpane" id="fpane" aria-labelledby="fpTitle">
+    <div class="fp-in-wrap">
+      <div class="fp-head"><h2 id="fpTitle">フィルターペイン</h2><button type="button" class="fp-collapse" id="fpCollapse" aria-controls="fpBody" aria-expanded="true" aria-label="フィルターペインを折り畳む" title="フィルターペインを折り畳む"><svg class="sb-ic" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><rect class="sb-fill" x="2.8" y="3.8" width="5.2" height="12.4" rx="1.8" fill="currentColor"/><line x1="8" y1="3.5" x2="8" y2="16.5" stroke="currentColor" stroke-width="1.5"/></svg></button></div>
+      <div class="fp-body" id="fpBody" data-pane-body="filter"></div>
+    </div>
+  </aside>
+  <section class="card">
+    <div class="toolbar">
+      <button class="btn solid" type="button" id="addBtn" aria-haspopup="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>追加<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="width:12px;height:12px;margin-left:-2px"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="seg mode" role="group" aria-label="編集モード"><button type="button" data-mode="immediate" class="on">即時反映</button><button type="button" data-mode="draft">仮登録<span class="mbadge num" id="modeBadge" hidden>0</span></button></div>
+      <div class="vsep"></div>
+      <span class="fsum" id="fsum"></span>
+      <button class="selmark" type="button" id="selBtn" aria-haspopup="menu" hidden><b id="selcount" class="num">0</b>件を選択中<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      <span class="sp"></span>
+      <div class="seg" role="group" aria-label="並び" id="order"><button type="button" class="on" data-order="tree">階層</button><button type="button" data-order="person">担当者</button></div>
+      <div class="seg" role="group" aria-label="表示単位" id="scale"><button type="button" class="on">日</button><button type="button">週</button><button type="button">月</button></div>
+      <button class="btn sm" type="button" id="todayBtn">今日</button>
+      <label class="tg"><input type="checkbox" id="tlToggle" checked><span class="track"></span>タイムライン</label>
+      <button class="btn sm" type="button" id="colBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>列</button>
+      <button class="btn sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>書き出し</button>
+    </div>
+    <div class="worldbar" id="worldbar">
+      <span class="wlabel">見ている計画</span>
+      <button class="wchip" type="button" id="worldBtn" aria-haspopup="menu"><i class="wdot" id="worldDot"></i><b id="worldName">現在（Redmine）</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      <span class="ro" id="roTag" hidden>読むだけ</span>
+      <span class="prov" id="prov"></span>
+      <span class="dgroup" id="dgroup" hidden><span id="draftcount">変更はまだありません</span><button class="stalemark" type="button" id="staleBtn" hidden title="仮登録の作成後に Redmine で変わったチケット"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>作成後の変更 <b id="staleN" class="num">0</b></button><button class="btn sm ghost" type="button" id="discard">破棄</button><button class="btn sm draft" type="button" id="review">差分を確認して反映</button></span>
+      <span class="sp"></span>
+      <button class="wchip" type="button" id="ovBtn" aria-haspopup="menu" title="相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）">重ねて比べる：<b id="ovName">なし</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+    <div class="split auto" id="split">
+      <div class="gridpane" id="gridpane"><table id="tbl"></table></div>
+      <div class="gutter" id="gutter" aria-hidden="true"></div>
+      <div class="tlpane" id="tlpane"><div class="tl" id="tl"></div></div>
+    </div>
+    <div class="foot">
+      <span>合計 <b class="num" id="cnt">9</b> 件</span><span>予定工数 <b class="num" id="esum">52.0h</b></span>
+      <span class="vsep"></span>
+      <span class="evhead" id="evhead">評価</span><span class="evals" id="evals"></span>
+      <span class="sp"></span>
+      <span class="evkey">✓ 確かめた ・ △ 注意 ・ ？ 未検証</span>
+    </div>
+  </section>
+  <aside class="npane" id="npane" aria-labelledby="npTitle">
+    <div class="np-in-wrap">
+      <div class="np-head">
+        <button type="button" class="fp-collapse np-collapse" id="npCollapse" aria-controls="npBody" aria-expanded="true" aria-label="コメントペインを折り畳む" title="コメントペインを折り畳む"><svg class="sb-ic" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><rect class="sb-fill" x="12" y="3.8" width="5.2" height="12.4" rx="1.8" fill="currentColor"/><line x1="12" y1="3.5" x2="12" y2="16.5" stroke="currentColor" stroke-width="1.5"/></svg></button>
+        <h2 id="npTitle">コメント・通知</h2>
+        <span class="np-unread-badge num" id="npUnreadBadge">3</span>
+      </div>
+      <div class="np-body" id="npBody"></div>
+    </div>
+  </aside>
+</main>
+
+
+<div class="backdrop" id="impDlg" aria-hidden="true">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="impTitle">
+    <header><h2 id="impTitle">ファイル・貼り付けから追加</h2><span class="tagd">仮登録に入ります</span><button class="btn ghost sm" type="button" data-close aria-label="閉じる">✕</button></header>
+    <div class="dbody">
+      <div class="imp-left">
+        <div class="seg" role="tablist"><button type="button" class="on">貼り付け</button><button type="button">ファイル（Excel・CSV）</button></div>
+        <label class="f">字下げで階層、「,」の後ろは日数
+          <textarea id="impText" spellcheck="false">照明器具の発注
+  カタログの比較, 2
+  見積の取得, 3
+  発注手続き, 1
+仮設照明の設置, 2
+撤去後の点検, 1</textarea></label>
+        <div class="frow">
+          <label class="f">プロジェクト<select id="impProj"><option value="1">庁舎改修プロジェクト</option><option value="2">上下水道 更新</option></select></label>
+          <label class="f">バージョン<select id="impVer"><option value="12">第2期 施工</option><option value="11">第1期 設計</option><option value="">なし</option></select></label>
+        </div>
+        <div class="frow">
+          <label class="f">親<select id="impParent"><option value="">なし（最上位）</option><option value="201">#201 施工</option><option value="101">#101 設計</option></select></label>
+          <label class="f">開始日<input type="date" id="impStart" value="2026-11-30"></label>
+        </div>
+      </div>
+      <div class="imp-right">
+        <div class="ph"><b>確認</b><span id="impCount" class="num"></span></div>
+        <div class="prevwrap"><table class="prev" id="impPrev"></table></div>
+        <p class="hint">日数から開始日・期日を<b>稼働日だけで</b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。</p>
+      </div>
+    </div>
+    <footer><button class="btn" type="button" data-close>キャンセル</button><button class="btn draft" type="button" id="impAdd">仮登録に追加</button></footer>
+  </div>
+</div>
+
+<div class="im-backdrop" id="issueModal" aria-hidden="true"><div class="im-panel" role="dialog" aria-modal="true" aria-labelledby="imTitle"></div></div>
+<div class="lb-backdrop" id="lightbox" aria-hidden="true"><div class="lb-box" role="dialog" aria-modal="true" aria-label="添付ファイルプレビュー"></div></div>
+<div class="pop" id="pop" role="menu"></div>
+<div class="dragtip" id="dragtip"></div>
+<div class="toast" id="toast" role="status"><span class="ic"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.3 4.8 9 10 3.2"/></svg></span><span id="toastText"></span><button type="button" class="toast-act" id="toastAct" hidden>元に戻す</button></div>
+
+<script>@@FILE:src/gantt/scripts/core.js@@</script>
+<script>@@FILE:src/gantt/scripts/navigation.js@@</script>
+<dialog id="mgDialog" class="mg-dialog"></dialog>
+<script>@@FILE:src/gantt/scripts/hub-integration.js@@</script>
+<script>@@FILE:src/gantt/scripts/inbox.js@@</script>
+<script>@@FILE:src/gantt/scripts/drag.js@@</script>
+<script>@@FILE:src/gantt/scripts/version-form.js@@</script>
+<script>@@FILE:src/gantt/scripts/row-menu.js@@</script>
+<style id="no-comment-pane">@@FILE:src/gantt/styles/no-comment-pane.css@@</style>
+<script>@@FILE:src/gantt/scripts/sticky-project.js@@</script>
+<style>@@FILE:src/gantt/styles/style-10.css@@</style>
+<script>@@FILE:src/gantt/scripts/toolbar.js@@</script>
+<style>@@FILE:src/gantt/styles/style-11.css@@</style>
+<script>@@FILE:src/gantt/scripts/today.js@@</script>
+<style>@@FILE:src/gantt/styles/style-12.css@@</style>
+<script>@@FILE:src/gantt/scripts/notification-count.js@@</script><style id="v61-style">@@FILE:src/gantt/styles/v61-style.css@@</style></body>
+</html>
