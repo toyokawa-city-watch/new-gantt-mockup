@@ -1,0 +1,71 @@
+#mock-appearance {
+  position: fixed;
+  z-index: 160;
+  top: 48px;
+  right: 14px;
+  width: min(286px, calc(100vw - 28px));
+  max-height: calc(100dvh - 62px);
+  overflow: auto;
+  background: #fff;
+  color: #263347;
+  border: 1px solid #c5cedd;
+  border-radius: 9px;
+  box-shadow: 0 8px 24px #24374e32;
+  font-size: 12px;
+}
+#mock-appearance.is-left { right: auto; left: 14px; }
+#mock-appearance header, #mock-appearance footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #f8fafd;
+}
+#mock-appearance header { border-bottom: 1px solid #e3e7ed; }
+#mock-appearance footer { border-top: 1px solid #e3e7ed; }
+#mock-appearance h2 { margin: 0; font-size: 14px; }
+#mock-appearance [data-appearance-fields] { display: grid; gap: 9px; padding: 12px; }
+#mock-appearance label {
+  display: grid;
+  grid-template-columns: 72px 1fr auto;
+  align-items: center;
+  gap: 7px;
+}
+#mock-appearance input[type="color"] { justify-self: end; width: 54px; }
+#mock-appearance input[type="range"] { width: 100%; min-width: 0; }
+#mock-appearance output { min-width: 34px; font-variant-numeric: tabular-nums; text-align: right; }
+
+/* Overrides are enabled only for settings the viewer changed. */
+.frames[data-style-surface] [data-ui] { --bg: var(--ng-style-surface) !important; }
+.frames[data-style-surface] #f-inbox,
+.frames[data-style-surface] .ng-view-body { background-color: var(--ng-style-surface) !important; }
+.frames[data-style-grid-line] [data-ui] { --line: var(--ng-style-grid-line) !important; }
+.frames[data-style-status] [data-ui] {
+  --accent: var(--ng-style-status) !important;
+  --accent-strong: var(--ng-style-status) !important;
+  --accent-tint: color-mix(in srgb, var(--ng-style-status) 14%, white) !important;
+}
+.frames[data-style-status] :is(.task.late,.over,.badge-danger) {
+  color: var(--ng-style-status) !important;
+}
+.frames[data-style-grid-line] [data-ui="calendar"] .grid-lines {
+  background-image:
+    linear-gradient(to bottom, var(--ng-style-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--ng-style-grid-line) 56%, white) 1px, transparent 1px) !important;
+}
+.frames[data-style-grid-line] #f-inbox :is(header,aside,section,article,footer,h2) {
+  border-color: var(--ng-style-grid-line);
+}
+.frames[data-style-planned] [data-ui="calendar"] :is(#modernView,[data-view-id="modernView"]) :is(.ev:not(.act):not(.outlook):not(.ind),.v59-chip:not(.actual)) {
+  background: var(--ng-style-planned) !important;
+}
+.frames[data-style-actual] [data-ui="calendar"] :is(#modernView,[data-view-id="modernView"]) :is(.ev.act,.v59-chip.actual) {
+  background: var(--ng-style-actual) !important;
+}
+.frames[data-style-actual] [data-ui="kousu"] :is(.eff,.work-actual) {
+  background-color: var(--ng-style-actual) !important;
+}
+.frames[data-style-planned] [data-ui="gantt"] .gbar:not(.done):not(.late) {
+  background-color: var(--ng-style-planned) !important;
+}

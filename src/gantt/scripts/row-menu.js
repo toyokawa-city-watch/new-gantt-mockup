@@ -125,8 +125,9 @@
     const rect = originRow.getBoundingClientRect(), bounds = menu.getBoundingClientRect();
     const x = keyboard ? rect.left + Math.min(40,rect.width/2) : event.clientX;
     const y = keyboard ? rect.top + Math.min(rect.height,28) : event.clientY;
-    menu.style.left = Math.max(8,Math.min(x,window.innerWidth-bounds.width-8))+'px';
-    menu.style.top = Math.max(8,Math.min(y,window.innerHeight-bounds.height-8))+'px';
+    const point = localPoint(x,y);
+    menu.style.left = Math.max(8,Math.min(point.x,window.innerWidth-bounds.width-8))+'px';
+    menu.style.top = Math.max(8,Math.min(point.y,window.innerHeight-bounds.height-8))+'px';
     focusItem(0);
     return true;
   }

@@ -44,3 +44,10 @@
   @media(max-width:1400px){#save-label{display:none}.mockbar{gap:7px}.mockbar select{max-width:230px}}
   @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
   @media print{.mockbar,.frames,#hub-toast{display:none}#hub-mask{position:static;background:none;padding:0;display:block}.hub-dialog{box-shadow:none;border:0;max-height:none;width:auto}.hub-body{overflow:visible}.hub-dialog>footer,.hub-dialog header button{display:none}}
+
+.frames > [data-ui], .cp-frame[data-ui] {
+  container-type: size;
+  contain: layout style;
+  overflow: hidden;
+}
+.ng-view-body { position: relative; min-height: 100%; }

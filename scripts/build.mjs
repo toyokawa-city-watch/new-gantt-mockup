@@ -1,3 +1,4 @@
+import { adjustableStyles, compileScreen } from './screens.mjs';
 import {readFileSync,writeFileSync,mkdirSync,renameSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -5,10 +6,12 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 export function render(path='src/shell/page.html',stack=[]){
   if(!/^src\/[\w./-]+$/.test(path)||path.split('/').includes('..')||stack.includes(path)) throw Error('Invalid/cyclic include: '+path);
   const source=readFileSync(resolve(root,path),'utf8');
-  return source.replace(/@@(FILE|JSON):([^@]+)@@/g, (_, kind, include) =>
+  return source.replace(/@@(FILE|VIEW|ADJUSTABLE_CSS):([^@]+)@@/g, (_, kind, include) =>
     kind === 'FILE'
       ? readFileSync(resolve(root, validate(include)), 'utf8')
-      : JSON.stringify(render(include, [...stack, path])).replace(/</g, '\\u003c')
+      : kind === 'ADJUSTABLE_CSS'
+        ? adjustableStyles(readFileSync(resolve(root, validate(include)), 'utf8'))
+        : compileScreen(render(include, [...stack, path]), include.split('/')[1])
   );
 }
 function validate(p){if(!/^src\/[\w./-]+$/.test(p)||p.split('/').includes('..'))throw Error('Invalid include: '+p);return p;}

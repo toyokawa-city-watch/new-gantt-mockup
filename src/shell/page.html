@@ -13,7 +13,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>@@FILE:src/shell/styles/style-01.css@@</style>
-<style>@@FILE:src/inbox/style.css@@</style>
+<style>@@ADJUSTABLE_CSS:src/inbox/style.css@@</style>
+<style>@@FILE:src/ui/appearance.css@@</style>
 </head>
 <body>
 <div class="mockbar">
@@ -24,23 +25,42 @@
   <button class="mockbtn" id="hub-undo" title="直前の変更を取り消します">元に戻す</button>
   <button class="mockbtn" id="hub-external" title="仮登録中に他の職員が本登録を変更した場合を試します">他の人が変更</button>
   <button class="mockbtn" id="hub-settings">設定</button>
+  <button type="button" class="mockbtn" id="hub-appearance-toggle" aria-expanded="false" aria-controls="mock-appearance">画面設定</button>
   <button class="mockbtn primary" id="hub-help">操作ガイド</button>
   <span class="hint" id="save-label"></span>
 </div>
 <main class="frames">
-  <iframe data-mock-view id="f-cal" class="on" title="ホーム"></iframe>
-  <iframe data-mock-view id="f-gantt" title="タスク" inert aria-hidden="true"></iframe>
-  <iframe data-mock-view id="f-kousu" title="活動" inert aria-hidden="true"></iframe>
+  <div data-mock-view data-ui="calendar" id="f-cal" class="on" role="region" aria-label="ホーム"></div>
+  <div data-mock-view data-ui="gantt" id="f-gantt" role="region" aria-label="タスク" inert aria-hidden="true"></div>
+  <div data-mock-view data-ui="kousu" id="f-kousu" role="region" aria-label="活動" inert aria-hidden="true"></div>
   @@FILE:src/inbox/view.html@@
 </main>
+<aside id="mock-appearance" aria-labelledby="mock-appearance-title" hidden>
+  <header>
+    <h2 id="mock-appearance-title">画面設定</h2>
+    <button type="button" class="hbtn" data-appearance-close>閉じる</button>
+  </header>
+  <div data-appearance-fields></div>
+  <footer>
+    <button type="button" class="hbtn" data-appearance-muted>低彩度</button>
+    <button type="button" class="hbtn" data-appearance-reset>初期値</button>
+    <button type="button" class="hbtn" data-appearance-move>左に移動</button>
+  </footer>
+</aside>
 <div id="hub-mask" hidden></div>
 <div id="hub-toast" role="status" aria-live="polite"></div>
 <script>@@FILE:src/shell/scripts/seed.js@@</script>
 <script>@@FILE:src/shell/scripts/hub.js@@</script>
-<script type="application/json" id="gantt-source">@@JSON:src/gantt/page.html@@</script>
-<script type="application/json" id="calendar-source">@@JSON:src/calendar/page.html@@</script>
-<script type="application/json" id="kousu-source">@@JSON:src/kousu/page.html@@</script>
+<script>@@FILE:src/shell/scripts/screen-runtime.js@@</script>
+@@VIEW:src/gantt/page.html@@
+@@VIEW:src/calendar/page.html@@
+@@VIEW:src/kousu/page.html@@
 <script>@@FILE:src/inbox/view.js@@</script>
-<script>@@FILE:src/shell/scripts/frame-loader.js@@</script>
+<script>@@FILE:src/shell/scripts/mount-screens.js@@</script>
+<script>
+@@FILE:src/ui/appearance.js@@
+mountAppearance(document.getElementById('mock-appearance'), document.getElementById('hub-appearance-toggle'),
+  document.querySelector('.frames'), localStorage);
+</script>
 </body>
 </html>

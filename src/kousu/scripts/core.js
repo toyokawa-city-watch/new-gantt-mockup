@@ -212,7 +212,7 @@
 
 
   // ホームと同じカレンダーを、名前の列の右に重ねて出す（名前の列はそのまま）
-  let calFrame=null;
+  let calendarPane = null, calendarApi = null;
   function renderCalPane(cp,trees,scope,R){
     const name=ui.cal;
     if(!cp.querySelector('.cp-body')) cp.innerHTML='<div class="cp-body"></div>';
@@ -223,15 +223,18 @@
     cp.style.left=Math.round((nameTh?nameTh.getBoundingClientRect().right:sr.left+600)-cr.left)+'px';
     cp.style.top=Math.round(sr.top-cr.top)+'px';
     const body=cp.querySelector('.cp-body');
-    const show=()=>{ try{ calFrame.contentWindow.MockCalendar?.showPerson?.(name,R.start,people); }catch{} };
-    if(!calFrame){
-      calFrame=document.createElement('iframe'); calFrame.title='カレンダー'; calFrame.className='cp-frame';
-      window.MockHub=Hub; // 埋め込んだカレンダーから共通のデータを使えるように
-      const src=window.parent.document.getElementById('calendar-source');
-      const html=JSON.parse(src.textContent).replace('<head>','<head><script>window.__EMBED_CAL=true<\/script>');
-      calFrame.addEventListener('load',()=>setTimeout(show,50));
-      calFrame.srcdoc=html; body.appendChild(calFrame);
-    } else {if(calFrame.parentNode!==body)body.appendChild(calFrame);show();}
+    if (!calendarPane) {
+      calendarPane = document.createElement('div');
+      calendarPane.className = 'cp-frame';
+      calendarPane.setAttribute('role','region');
+      calendarPane.setAttribute('aria-label','カレンダー');
+      body.append(calendarPane);
+      calendarApi = mountCalendar(calendarPane, {__calPick:pickCalendarPerson, __calClose:closeCalendar});
+    } else if (calendarPane.parentNode !== body) {
+      body.append(calendarPane);
+    }
+    calendarApi.showPerson(name, R.start, people);
+    calendarApi.activate();
   }
   const hours_ = e => e.duration!=null ? +e.duration : (+e.e - +e.s)/60;
   document.addEventListener('click',e=>{
@@ -254,10 +257,9 @@
     const t=b.dataset.tab; if(t!=='工数管理') parent.postMessage({ngTab:t},'*');
   }));
 
-  window.addEventListener('message',e=>{ if(calFrame&&e.source===calFrame.contentWindow&&e.data&&!e.data.ngTab) window.parent.postMessage(e.data,'*'); });
   window.addEventListener('resize',()=>{ if(ui.cal) render(); });
-  window.__calPick=n=>{ ui.cal=n; render(); };
-  window.__calClose=()=>{ ui.cal=null; render(); };
+  function pickCalendarPerson(name) { ui.cal=name; render(); }
+  function closeCalendar() { ui.cal=null; render(); }
   window.MockKousu={activate:render};
   if(Hub){ Hub.subscribe(()=>render()); }
   render();

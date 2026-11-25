@@ -17,8 +17,9 @@
     tip.classList.toggle('invalid', invalid);
     tip.style.display = 'block';
     const width = Math.min(340, Math.max(180, tip.offsetWidth));
-    tip.style.left = Math.max(8, Math.min(innerWidth - width - 8, x + 14)) + 'px';
-    tip.style.top = Math.max(8, Math.min(innerHeight - tip.offsetHeight - 8, y - 42)) + 'px';
+    const point = localPoint(x,y);
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - width - 8, point.x + 14)) + 'px';
+    tip.style.top = Math.max(8, Math.min(window.innerHeight - tip.offsetHeight - 8, point.y - 42)) + 'px';
   }
 
   function clearPreview() {
@@ -252,7 +253,7 @@
       if (moving.size > 1) lift.classList.add('stack'); }
     const grabDx = 18, grabDy = 18;
     const liftX = (() => { const tb = document.getElementById('tbl'); const ths = [...document.querySelectorAll('#tbl thead th')]; const th = ths.find(x => x.textContent.trim().startsWith('番号')); return Math.round((th || tb)?.getBoundingClientRect().left ?? 0) - 6; })();
-    const placeLift = (x, y) => { lift.style.transform = `translate(${liftX}px, ${y - grabDy}px)`; };
+    const placeLift = (x, y) => { const point=localPoint(liftX,y); lift.style.transform = `translate(${point.x}px, ${point.y - grabDy}px)`; };
     const lastVisibleOf = (tr, id) => { let cur = tr; const sub = new Set(descendants(id).map(x => 'i' + x.id)); for (let n = tr.nextElementSibling; n; n = n.nextElementSibling) { if (n === phRow) continue; if (!sub.has(n.dataset.key)) break; cur = n; } return cur; };
     const tlFor = key => document.querySelector(`#tl .tlrow[data-key="${key}"]`);
     const s = {

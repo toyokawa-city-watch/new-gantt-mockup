@@ -646,7 +646,7 @@
   }
   const roToast = () => toast('保存したドラフト・履歴は読むだけです。「仮登録へ読み込む」で編集を再開できます');
   function toast(msg, draft) {
-    const t = document.getElementById('toast'); document.getElementById('toastText').textContent = msg;
+    const t = document.getElementById('gantt-toast'); document.getElementById('toastText').textContent = msg;
     t.classList.toggle('draft', !!draft); document.getElementById('toastAct').hidden = true; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2400);
   }
   // 即時反映／仮登録の切替（ヘッダー）は「見ている計画」の 現在／自分の仮登録 と同じもの
@@ -1690,7 +1690,7 @@
     layout(); render();
   }
   function toastUndo(msg, undo) {
-    toast(msg); const t = document.getElementById('toast'), b = document.getElementById('toastAct');
+    toast(msg); const t = document.getElementById('gantt-toast'), b = document.getElementById('toastAct');
     b.hidden = false; b.onclick = () => { b.hidden = true; t.classList.remove('show'); undo(); };
     clearTimeout(t._t); t._t = setTimeout(() => { t.classList.remove('show'); b.hidden = true; }, 5000); b.focus();
   }
