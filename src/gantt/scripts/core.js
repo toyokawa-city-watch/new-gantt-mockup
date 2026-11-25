@@ -2,16 +2,16 @@
   const Hub = window.parent.MockHub;
   const TODAY = Hub.getState().today || '2026-11-17', YEAR = '2026', START = '2026-04-01', DAYS = 548;
   let RH = 36;   // 令和8年4月〜令和9年9月（決算の認定まで）
-  const SCALES = { '日': 28, '週': 10, '月': 3 }; let scale = '日', DW = SCALES[scale];
+  const SCALES = { '日': 28, '週': 10, '月': 3 }; let scale = '週', DW = SCALES[scale];
   const CK = '<span class="box"><svg viewBox="0 0 12 12"><path class="tick" d="M2 6.3 4.8 9 10 3.2"/><path class="dash" d="M3 6h6"/></svg></span>';
   // 管財課（山田・佐藤）、営繕課（鈴木・高橋）、契約検査課（伊藤＝契約、渡辺＝検査員）
   const people = { '山田 太郎': '#5b8def', '佐藤 花子': '#e07a9b', '鈴木 一郎': '#3fae8a', '高橋 次郎': '#d99a3a', '伊藤 美咲': '#8e6bd8', '渡辺 健': '#6b7a8f' };
   const statuses = { '新規': '', '進行中': 's-doing', '承認待ち': 's-review', '差し戻し': 's-return', '完了': 's-done' };
-  const COLS = { id: ['番号', 78], subject: ['題名', 244], description: ['説明', 300], status: ['状態', 100], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 124], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 88],
+  const COLS = { id: ['番号', 78], subject: ['題名', 317], description: ['説明', 300], status: ['状態', 100], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 124], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 88],
     estimated_hours: ['予定工数', 86], done_ratio: ['進捗率', 124], project: ['プロジェクト名', 200], fixed_version: ['バージョン', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
   const DEF_W = Object.fromEntries(Object.entries(COLS).map(([k, v]) => [k, v[1]]));
   const ORDER = Object.keys(COLS);
-  const GANTT_DEFAULT = ['id', 'subject', 'assigned_to', 'start_date', 'due_date'];
+  const GANTT_DEFAULT = ['id', 'subject', 'status', 'assigned_to', 'due_date'];
   const colSets = { gantt: new Set(GANTT_DEFAULT), table: new Set(ORDER) };
   const cur = () => colSets[tlOn ? 'gantt' : 'table'];
   // ===== 庁舎改修プロジェクト（架空データ。市役所の実際の流れに沿って作った） =====
