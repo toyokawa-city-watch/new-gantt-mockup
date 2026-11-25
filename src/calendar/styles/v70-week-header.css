@@ -16,10 +16,14 @@
   top: 0;
   left: 0;
   z-index: 18;
+}
+
+#cal :is(.v70-week-rail, .v59-rail) {
   display: flex;
   align-items: center;
   justify-content: center;
   background: #f8fafd;
+  border-right: 1px solid #e2e8f1;
   border-bottom: 1px solid #dfe5ee;
   color: #7b879a;
   font-size: 10px;
@@ -61,6 +65,7 @@
   padding: 4px 5px;
   font-size: 10px;
   align-items: center;
+  color: #000;
 }
 
 #cal > #v59-week .v59-chip span,
