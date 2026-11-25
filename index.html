@@ -71,29 +71,6 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
   overflow: hidden;
 }
 .ng-view-body { position: relative; min-height: 100%; }
-.cp-frame[data-ui] { width: 100%; height: 100%; }
-
-
-@media (max-width: 900px) {
-  html:has(#f-kousu.on) { overflow: hidden; }
-  body:has(#f-kousu.on) {
-    min-width: 0;
-    height: 100dvh;
-    display: flex;
-    flex-direction: column;
-  }
-  body:has(#f-kousu.on) .mockbar {
-    height: auto;
-    min-height: 38px;
-    flex: none;
-    flex-wrap: wrap;
-    gap: 4px 6px;
-    padding: 4px 8px;
-  }
-  body:has(#f-kousu.on) .mockbar :is(.hint, .tag, .spacer) { display: none; }
-  body:has(#f-kousu.on) .mockbar select { max-width: min(42vw, 230px); }
-  body:has(#f-kousu.on) .frames { flex: 1; min-height: 0; height: auto; overflow: hidden; }
-}
 </style>
 <style>#f-inbox * { box-sizing:border-box }
 #f-inbox {margin:0;background:#eef1f6;color:#202a3a;font:13px Inter,'IBM Plex Sans JP','Yu Gothic UI',sans-serif}
@@ -9770,7 +9747,7 @@ window.v59Mount?.();
   }
   * { box-sizing: border-box; }
   :scope, .ng-view-body { margin: 0; height: 100%; }
-  .ng-view-body { font-family: var(--font); font-size:calc(13px * var(--ng-style-font-scale, 1)); line-height: 1.6; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; min-width: 0; display: flex; flex-direction: column; }
+  .ng-view-body { font-family: var(--font); font-size:calc(13px * var(--ng-style-font-scale, 1)); line-height: 1.6; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; min-width: 1100px; display: flex; flex-direction: column; }
   button, input, select { font: inherit; color: inherit; }
   button:focus-visible, select:focus-visible { outline: 2px solid #397ee8; outline-offset: 2px; }
   .num { font-variant-numeric: tabular-nums; }
@@ -9783,7 +9760,7 @@ window.v59Mount?.();
 
   main { flex: 1; min-height: 0; padding: 12px; display: flex; flex-direction: column; gap:calc(10px * var(--ng-style-spacing-scale, 1)); }
   .card { background: var(--panel); border: 1px solid #c5cedd; border-radius: var(--r-lg); box-shadow: var(--shadow-card); }
-  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap:calc(10px * var(--ng-style-spacing-scale, 1)) calc(14px * var(--ng-style-spacing-scale, 1)); padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
+  .toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap:calc(10px * var(--ng-style-spacing-scale, 1)) calc(14px * var(--ng-style-spacing-scale, 1)); padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
   .toolbar h1 { font-size:calc(15px * var(--ng-style-font-scale, 1)); font-weight: 600; margin: 0 4px 0 0; }
   .field { display: flex; align-items: center; gap:calc(7px * var(--ng-style-spacing-scale, 1)); color: var(--sub); font-size:calc(12px * var(--ng-style-font-scale, 1)); }
   select { height: 30px; border: 1px solid var(--control-border); border-radius: var(--r-md); background: #fff; padding: 2px 8px; font-size:calc(12.5px * var(--ng-style-font-scale, 1)); color: var(--text); max-width: 360px; }
@@ -9803,21 +9780,12 @@ window.v59Mount?.();
   .chip.zero { opacity: .55; }
 
   .gridcard { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-  .activity-grid {
-    --activity-name-width: 600px;
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    min-width: 0;
-    display: flex;
-  }
-  .scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; isolation: isolate; }
-  .grid .name-column { width: var(--activity-name-width); }
-  table.grid { border-collapse: separate; border-spacing: 0; width: 100%; min-width: calc(662px + var(--activity-name-width)); table-layout: fixed; font-variant-numeric: tabular-nums; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; }
+  table.grid { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 1262px; table-layout: fixed; font-variant-numeric: tabular-nums; }
   .grid th, .grid td { border-bottom: 1px solid var(--line-soft); padding: 0; text-align: center; white-space: nowrap; }
   .grid thead th { position: sticky; z-index: 3; background: var(--panel); font-weight: 500; font-size:calc(11.5px * var(--ng-style-font-scale, 1)); color: var(--sub); }
   .grid thead tr.band th { top: 0; height: 28px; font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--text); font-weight: 600; border-bottom: 0; }
-  .grid thead tr.days th { top: var(--activity-band-height, 28px); height: 38px; border-bottom: 1px solid var(--line); line-height: 1.3; }
+  .grid thead tr.days th { top: 28px; height: 38px; border-bottom: 1px solid var(--line); line-height: 1.3; }
   .grid .name { position: sticky; left: 0; z-index: 2; background: var(--panel); text-align: left; min-width: 178px; border-right: 1px solid var(--line); }
   .grid thead .name { z-index: 4; padding: 0 12px; vertical-align: bottom; }
   .namectl { display: flex; align-items: center; gap:calc(6px * var(--ng-style-spacing-scale, 1)); padding: 8px 0 6px; font-weight: 400; color: var(--text); }
@@ -9882,7 +9850,7 @@ window.v59Mount?.();
   td.dash { color: var(--faint); font-size:calc(11.5px * var(--ng-style-font-scale, 1)); }
 
   .gridcard { flex: 1; }
-  .rulespanel { flex: none; padding: 10px 16px; }
+  .rulespanel { flex: none; max-height: 25cqh; overflow: auto; padding: 10px 16px; }
   .rulespanel .cols { display: grid; grid-template-columns: auto minmax(0,1fr); gap:calc(4px * var(--ng-style-spacing-scale, 1)) calc(28px * var(--ng-style-spacing-scale, 1)); align-items: start; }
   .rulespanel ol.rulelist { columns: 2; column-gap:calc(32px * var(--ng-style-spacing-scale, 1)); margin: 0; }
   .rulespanel ol.rulelist li { break-inside: avoid; }
@@ -9916,7 +9884,7 @@ window.v59Mount?.();
   tr.lv0 .name { background: #f7f9fc; }
   tr.lv0 td, tr.lv0 th { border-top: 1px solid var(--line); }
   tr.lv1 .name, tr.lv2 .name { background: var(--panel); }
-  .grid .name { width: var(--activity-name-width); min-width: var(--activity-name-width); max-width: var(--activity-name-width); white-space: normal; }
+  .grid .name { width: 600px; min-width: 600px; max-width: 600px; white-space: normal; }
   .rowbtn { display: flex; gap:calc(7px * var(--ng-style-spacing-scale, 1)); align-items: center; width: 100%; border: 0; background: transparent; text-align: left; padding: 5px 10px; cursor: pointer; min-height: 34px; }
   .caretbtn { border: 0; background: none; padding: 2px; cursor: pointer; display: inline-flex; }
   .caretbtn[aria-expanded="true"] .caret { transform: rotate(90deg); }
@@ -9967,7 +9935,7 @@ window.v59Mount?.();
   .calbtn[aria-pressed="true"] { color: #fff; background: var(--accent); border-color: var(--accent); }
   tr.calsel > th.name { box-shadow: inset 3px 0 0 var(--accent); }
   .gridcard { position: relative; }
-  .calpane { position: absolute; inset: 0 0 0 var(--activity-name-width); z-index: 8; display: flex; flex-direction: column; border-left: 2px solid var(--accent); background: var(--panel); border-radius: 0 0 var(--r-lg) 0; overflow: hidden; }
+  .calpane { position: absolute; right: 0; bottom: 0; z-index: 8; display: flex; flex-direction: column; border-left: 2px solid var(--accent); background: var(--panel); border-radius: 0 0 var(--r-lg) 0; overflow: hidden; }
   .calpane[hidden] { display: none; }
   .cp-body { flex: 1; min-height: 0; }
   .cp-frame { width: 100%; height: 100%; border: 0; display: block; }
@@ -10004,40 +9972,11 @@ window.v59Mount?.();
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 
-  @container (max-width: 900px) {
-    .activity-grid { --activity-name-width: clamp(138px, 46cqw, 250px); }
-    header.app { gap:calc(6px * var(--ng-style-spacing-scale, 1)); padding-inline: 8px; }
-    .tabs button { padding-inline: 7px; }
-    main { padding: 6px; gap:calc(6px * var(--ng-style-spacing-scale, 1)); }
-    .toolbar { padding: 6px 8px; gap:calc(6px * var(--ng-style-spacing-scale, 1)) calc(8px * var(--ng-style-spacing-scale, 1)); }
-    .toolbar .vsep, .toolbar .sp { display: none; }
-    .toolbar .field { max-width: 100%; }
-    .toolbar select { min-width: 0; }
-    .wkrange { white-space: normal; }
-    .grid thead .name { padding-inline: 5px; }
-    .namectl { flex-wrap: wrap; gap:calc(4px * var(--ng-style-spacing-scale, 1)); }
-    .namectl .seg button, .namectl .btn { padding-inline: 4px; }
-    .rowbtn { padding-inline: 5px; gap:calc(4px * var(--ng-style-spacing-scale, 1)); }
-    .calbtn { margin-right: 4px; }
-    .entry { flex-wrap: wrap; gap:calc(2px * var(--ng-style-spacing-scale, 1)) calc(5px * var(--ng-style-spacing-scale, 1)); white-space: normal; }
-    .entry .ttl { flex-basis: 100%; }
-    .rulespanel { max-height: 12cqh; overflow: auto; padding: 6px 8px; }
-    .rulespanel .cols { display: block; }
-    .rulespanel ol.rulelist { columns: 1; }
-    .calpane { inset-inline-start: 0; border-left: 0; }
-  }
-
-
-  @container (max-width: 600px) {
-    header.app .mg-today { display: none; }
-  }
-
-
 .mg-today{font-size:calc(17px * var(--ng-style-font-scale, 1));font-weight:600;color:var(--text,#1a1a2e);letter-spacing:.02em;white-space:nowrap;margin-right:14px;font-variant-numeric:tabular-nums}
 
 }</style>
 <script>
-registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:8px\">\u003cdiv class=\"avatar\" id=\"avatar\">山田\u003c/div>\u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003csection class=\"card gridcard\">\n    \u003cdiv class=\"toolbar\">\n      \u003ch1>活動\u003c/h1>\n      \u003clabel class=\"field\">表示する範囲 \u003cselect id=\"scope\">\u003c/select>\u003c/label>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\u003cbutton type=\"button\" id=\"prevWeek\" aria-label=\"前の週\">◀\u003c/button>\u003cbutton type=\"button\" id=\"thisWeek\">今週\u003c/button>\u003cbutton type=\"button\" id=\"nextWeek\" aria-label=\"次の週\">▶\u003c/button>\u003c/div>\n      \u003cspan class=\"wkrange num\" id=\"wkrange\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openWorkload\">内訳・CSV・AI出力\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"rules\" id=\"rules\">\u003c/div>\n    \u003cdiv class=\"activity-grid\">\n      \u003cdiv class=\"scroll\" id=\"gridscroll\">\u003ctable class=\"grid\" id=\"grid\">\u003c/table>\u003c/div>\n      \u003csection class=\"calpane\" id=\"calpane\" hidden>\u003c/section>\n    \u003c/div>\n  \u003c/section>\n\n  \u003csection class=\"card rulespanel\">\n    \u003cdiv class=\"cols\">\n      \u003ch2 style=\"font-size:13px;margin:0\">見方\u003c/h2>\n      \u003col class=\"rulelist\">\n        \u003cli>行は担当者の下に「月日」（既定）・「工数カテゴリ」・「チケット」のどれかでまとめ、その直下に個別の記録を並べます。表の左上のボタンで入れ替えられます。記録の頭には工数カテゴリの印を付け、2行目にチケットを出します（「チケット」の並びでは2行目を省きます）。\u003c/li>\n        \u003cli>日付の欄は月曜〜日曜の1週間で、すべて作業時間の記録（実績）の合計です。◀ ▶ で前の週・次の週へ移ります。\u003c/li>\n        \u003cli>一番下の行の ▶ を押すと、個別の作業時間の記録（日時と内容のタイトル）が出ます。日時を押すと、ホームの入力画面と同じポップアップで記録を開きます（他の人の記録は閲覧のみ）。閲覧できないプロジェクトの記録は内容を出しません。\u003c/li>\n        \u003cli>担当者の行の右端のカレンダーのボタンを押すと、実績と合計の枠がその人の1週間のカレンダーに替わります。カレンダーの左上のドロップダウンで人を切り替え、日／週の右の × で表に戻ります。週は活動タブの ◀ ▶ と連動します。\u003c/li>\n        \u003cli>「期間の実績」は、その行の1週間の合計です。工数カテゴリの行には、この実績と比率だけを出します。\u003c/li>\n        \u003cli>比率は、その担当者の1週間の合計に対する割合です（小数点第1位まで）。担当者の行は常に100.0%です。\u003c/li>\n        \u003cli>予定工数・実績の累計・見積残・期日はチケットの値です。担当者の行には、その下に並んだチケットの予定工数・実績の累計・見積残の合計を出します（同じチケットは1回だけ数え、期日は出しません）。実績の累計はほかの人の記録も含みます。\u003c/li>\n        \u003cli>見積残＝予定工数−実績の累計。実績が上回ったら0とし、「予定超過」を付けます。\u003c/li>\n        \u003cli>担当者の行には、1日の稼働時間（7.75h）を超えた日を\u003cb style=\"color:var(--crit)\">赤字\u003c/b>で、記録のない平日を\u003cb style=\"color:var(--warn)\">未入力\u003c/b>で示します。\u003c/li>\n        \u003cli>チケットのない作業は「チケットなし」として、工数カテゴリと組み合わせて出します。\u003c/li>\n        \u003cli>部署の表示では、閲覧できないプロジェクトはプロジェクト名・工数カテゴリ・時間だけを出し、題名と内容は出しません。\u003c/li>\n        \u003cli>「チケット」の並びでは、この週に記録のない担当チケットも、期日がこの週以降か期日超過で、この週の終わりまでに始まっているものは並べます（完了・承認待ちを除く）。担当者の行の予定工数・見積残の合計には、並びに関係なくこれらも含めます。\u003c/li>\n      \u003c/ol>\n    \u003c/div>\n  \u003c/section>\n\u003c/main>\n\n\n\n", function (view) {
+registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:8px\">\u003cdiv class=\"avatar\" id=\"avatar\">山田\u003c/div>\u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003csection class=\"card gridcard\">\n    \u003cdiv class=\"toolbar\">\n      \u003ch1>活動\u003c/h1>\n      \u003clabel class=\"field\">表示する範囲 \u003cselect id=\"scope\">\u003c/select>\u003c/label>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\u003cbutton type=\"button\" id=\"prevWeek\" aria-label=\"前の週\">◀\u003c/button>\u003cbutton type=\"button\" id=\"thisWeek\">今週\u003c/button>\u003cbutton type=\"button\" id=\"nextWeek\" aria-label=\"次の週\">▶\u003c/button>\u003c/div>\n      \u003cspan class=\"wkrange num\" id=\"wkrange\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openWorkload\">内訳・CSV・AI出力\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"rules\" id=\"rules\">\u003c/div>\n    \u003cdiv class=\"scroll\" id=\"gridscroll\">\u003ctable class=\"grid\" id=\"grid\">\u003c/table>\u003csection class=\"calpane\" id=\"calpane\" hidden>\u003c/section>\u003c/div>\n  \u003c/section>\n\n  \u003csection class=\"card rulespanel\">\n    \u003cdiv class=\"cols\">\n      \u003ch2 style=\"font-size:13px;margin:0\">見方\u003c/h2>\n      \u003col class=\"rulelist\">\n        \u003cli>行は担当者の下に「月日」（既定）・「工数カテゴリ」・「チケット」のどれかでまとめ、その直下に個別の記録を並べます。表の左上のボタンで入れ替えられます。記録の頭には工数カテゴリの印を付け、2行目にチケットを出します（「チケット」の並びでは2行目を省きます）。\u003c/li>\n        \u003cli>日付の欄は月曜〜日曜の1週間で、すべて作業時間の記録（実績）の合計です。◀ ▶ で前の週・次の週へ移ります。\u003c/li>\n        \u003cli>一番下の行の ▶ を押すと、個別の作業時間の記録（日時と内容のタイトル）が出ます。日時を押すと、ホームの入力画面と同じポップアップで記録を開きます（他の人の記録は閲覧のみ）。閲覧できないプロジェクトの記録は内容を出しません。\u003c/li>\n        \u003cli>担当者の行の右端のカレンダーのボタンを押すと、実績と合計の枠がその人の1週間のカレンダーに替わります。カレンダーの左上のドロップダウンで人を切り替え、日／週の右の × で表に戻ります。週は活動タブの ◀ ▶ と連動します。\u003c/li>\n        \u003cli>「期間の実績」は、その行の1週間の合計です。工数カテゴリの行には、この実績と比率だけを出します。\u003c/li>\n        \u003cli>比率は、その担当者の1週間の合計に対する割合です（小数点第1位まで）。担当者の行は常に100.0%です。\u003c/li>\n        \u003cli>予定工数・実績の累計・見積残・期日はチケットの値です。担当者の行には、その下に並んだチケットの予定工数・実績の累計・見積残の合計を出します（同じチケットは1回だけ数え、期日は出しません）。実績の累計はほかの人の記録も含みます。\u003c/li>\n        \u003cli>見積残＝予定工数−実績の累計。実績が上回ったら0とし、「予定超過」を付けます。\u003c/li>\n        \u003cli>担当者の行には、1日の稼働時間（7.75h）を超えた日を\u003cb style=\"color:var(--crit)\">赤字\u003c/b>で、記録のない平日を\u003cb style=\"color:var(--warn)\">未入力\u003c/b>で示します。\u003c/li>\n        \u003cli>チケットのない作業は「チケットなし」として、工数カテゴリと組み合わせて出します。\u003c/li>\n        \u003cli>部署の表示では、閲覧できないプロジェクトはプロジェクト名・工数カテゴリ・時間だけを出し、題名と内容は出しません。\u003c/li>\n        \u003cli>「チケット」の並びでは、この週に記録のない担当チケットも、期日がこの週以降か期日超過で、この週の終わりまでに始まっているものは並べます（完了・承認待ちを除く）。担当者の行の予定工数・見積残の合計には、並びに関係なくこれらも含めます。\u003c/li>\n      \u003c/ol>\n    \u003c/div>\n  \u003c/section>\n\u003c/main>\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 
 (function(){
@@ -10169,7 +10108,7 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
       + (scope.type==='proj'?`<span>このプロジェクトの参加者と、このプロジェクトに記録された時間だけ</span>`:'')
       + (scope.type==='self'&&!m.manager?`<span>部署の管理者・プロジェクト管理者でないため、自分の分だけ表示</span>`:'');
 
-    let h=`<colgroup><col class="name-column">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(6)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","チケット"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'チケット':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="6">行の合計とチケットの値</th></tr><tr class="days">`;
+    let h=`<colgroup><col style="width:600px">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(6)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","チケット"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'チケット':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="6">行の合計とチケットの値</th></tr><tr class="days">`;
     R.days.forEach(d=>{ const we=dow(d)===0||dow(d)===6; h+=`<th class="day ${d===R.today?'today':''} ${we||HOLIDAYS[d]?'we':''}">${md(d)}<br>${d===R.today?'今日':WD[dow(d)]+(HOLIDAYS[d]?'祝':'')}</th>`; });
     h+=`<th class="tot">期間の<br>実績</th><th class="tot pct">比率</th><th class="tot">予定工数</th><th class="tot">実績の<br>累計</th><th class="tot">見積残</th><th class="tot">期日</th></tr></thead>`;
 
@@ -10233,10 +10172,8 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
     $('grid').innerHTML=h;
     // カレンダーペイン：実績枠と行の合計の枠を置き換えて、1人の1週間を出す
     if(ui.cal && !trees.some(t=>t.person.name===ui.cal)) ui.cal=null;
-    const cp=$('calpane'); cp.hidden=!ui.cal; if(ui.cal) renderCalPane(cp,trees,R);
-    tableHeaderObserver.disconnect();
-    tableHeaderObserver.observe($('grid').tHead);
-    syncStickyHeights();
+    const cp=$('calpane'); cp.hidden=!ui.cal; if(ui.cal) renderCalPane(cp,trees,scope,R);
+    const th=$('grid').querySelector('thead'); if(th) $('grid').style.setProperty('--hh',th.getBoundingClientRect().height+'px');
     ui.trees=trees;
     return;
     function entryRow(e,cls,t){
@@ -10256,10 +10193,15 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
 
   // ホームと同じカレンダーを、名前の列の右に重ねて出す（名前の列はそのまま）
   let calendarPane = null, calendarApi = null;
-  function renderCalPane(cp,trees,R){
+  function renderCalPane(cp,trees,scope,R){
     const name=ui.cal;
     if(!cp.querySelector('.cp-body')) cp.innerHTML='<div class="cp-body"></div>';
     const people=trees.map(t=>t.person.name);
+    // ペインの位置：名前の列の右から、表の見出しの上端まで
+    const card=document.querySelector('.gridcard'), sc=$('gridscroll'), nameTh=document.querySelector('#grid thead th.name');
+    const cr=card.getBoundingClientRect(), sr=sc.getBoundingClientRect();
+    cp.style.left=Math.round((nameTh?nameTh.getBoundingClientRect().right:sr.left+600)-cr.left)+'px';
+    cp.style.top=Math.round(sr.top-cr.top)+'px';
     const body=cp.querySelector('.cp-body');
     if (!calendarPane) {
       calendarPane = document.createElement('div');
@@ -10295,13 +10237,7 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
     const t=b.dataset.tab; if(t!=='工数管理') parent.postMessage({ngTab:t},'*');
   }));
 
-  function syncStickyHeights() {
-    const grid = $('grid'), header = grid.tHead;
-    if (!header?.offsetHeight) return;
-    grid.style.setProperty('--hh', header.getBoundingClientRect().height + 'px');
-    grid.style.setProperty('--activity-band-height', header.rows[0].getBoundingClientRect().height + 'px');
-  }
-  const tableHeaderObserver = new ResizeObserver(syncStickyHeights);
+  window.addEventListener('resize',()=>{ if(ui.cal) render(); });
   function pickCalendarPerson(name) { ui.cal=name; render(); }
   function closeCalendar() { ui.cal=null; render(); }
   window.MockKousu={activate:render};

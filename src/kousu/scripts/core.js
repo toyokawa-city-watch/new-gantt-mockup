@@ -128,7 +128,7 @@
       + (scope.type==='proj'?`<span>このプロジェクトの参加者と、このプロジェクトに記録された時間だけ</span>`:'')
       + (scope.type==='self'&&!m.manager?`<span>部署の管理者・プロジェクト管理者でないため、自分の分だけ表示</span>`:'');
 
-    let h=`<colgroup><col class="name-column">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(6)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","チケット"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'チケット':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="6">行の合計とチケットの値</th></tr><tr class="days">`;
+    let h=`<colgroup><col style="width:600px">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(6)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","チケット"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'チケット':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="6">行の合計とチケットの値</th></tr><tr class="days">`;
     R.days.forEach(d=>{ const we=dow(d)===0||dow(d)===6; h+=`<th class="day ${d===R.today?'today':''} ${we||HOLIDAYS[d]?'we':''}">${md(d)}<br>${d===R.today?'今日':WD[dow(d)]+(HOLIDAYS[d]?'祝':'')}</th>`; });
     h+=`<th class="tot">期間の<br>実績</th><th class="tot pct">比率</th><th class="tot">予定工数</th><th class="tot">実績の<br>累計</th><th class="tot">見積残</th><th class="tot">期日</th></tr></thead>`;
 
@@ -192,10 +192,8 @@
     $('grid').innerHTML=h;
     // カレンダーペイン：実績枠と行の合計の枠を置き換えて、1人の1週間を出す
     if(ui.cal && !trees.some(t=>t.person.name===ui.cal)) ui.cal=null;
-    const cp=$('calpane'); cp.hidden=!ui.cal; if(ui.cal) renderCalPane(cp,trees,R);
-    tableHeaderObserver.disconnect();
-    tableHeaderObserver.observe($('grid').tHead);
-    syncStickyHeights();
+    const cp=$('calpane'); cp.hidden=!ui.cal; if(ui.cal) renderCalPane(cp,trees,scope,R);
+    const th=$('grid').querySelector('thead'); if(th) $('grid').style.setProperty('--hh',th.getBoundingClientRect().height+'px');
     ui.trees=trees;
     return;
     function entryRow(e,cls,t){
@@ -215,10 +213,15 @@
 
   // ホームと同じカレンダーを、名前の列の右に重ねて出す（名前の列はそのまま）
   let calendarPane = null, calendarApi = null;
-  function renderCalPane(cp,trees,R){
+  function renderCalPane(cp,trees,scope,R){
     const name=ui.cal;
     if(!cp.querySelector('.cp-body')) cp.innerHTML='<div class="cp-body"></div>';
     const people=trees.map(t=>t.person.name);
+    // ペインの位置：名前の列の右から、表の見出しの上端まで
+    const card=document.querySelector('.gridcard'), sc=$('gridscroll'), nameTh=document.querySelector('#grid thead th.name');
+    const cr=card.getBoundingClientRect(), sr=sc.getBoundingClientRect();
+    cp.style.left=Math.round((nameTh?nameTh.getBoundingClientRect().right:sr.left+600)-cr.left)+'px';
+    cp.style.top=Math.round(sr.top-cr.top)+'px';
     const body=cp.querySelector('.cp-body');
     if (!calendarPane) {
       calendarPane = document.createElement('div');
@@ -254,13 +257,7 @@
     const t=b.dataset.tab; if(t!=='工数管理') parent.postMessage({ngTab:t},'*');
   }));
 
-  function syncStickyHeights() {
-    const grid = $('grid'), header = grid.tHead;
-    if (!header?.offsetHeight) return;
-    grid.style.setProperty('--hh', header.getBoundingClientRect().height + 'px');
-    grid.style.setProperty('--activity-band-height', header.rows[0].getBoundingClientRect().height + 'px');
-  }
-  const tableHeaderObserver = new ResizeObserver(syncStickyHeights);
+  window.addEventListener('resize',()=>{ if(ui.cal) render(); });
   function pickCalendarPerson(name) { ui.cal=name; render(); }
   function closeCalendar() { ui.cal=null; render(); }
   window.MockKousu={activate:render};
