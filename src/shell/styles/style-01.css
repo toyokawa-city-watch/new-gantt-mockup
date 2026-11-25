@@ -10,11 +10,11 @@
   .mockbar select{max-width:258px;border:1px solid #46536f;background:#28334b;color:white;border-radius:4px;height:25px;padding:1px 6px;font-size:11px}
   .mockbtn{border:1px solid #46536f;background:#263147;color:#edf2fa;border-radius:4px;padding:4px 8px;font-size:10px}.mockbtn:hover{background:#35425c;border-color:#7c8ba7}
   .mockbtn.primary{background:#2c609c;border-color:#4a7db8}.frames{position:relative;height:calc(100% - 38px)}
-  .frames iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#eef1f6;opacity:0;visibility:hidden;pointer-events:none;z-index:1}
-  .frames iframe.on{opacity:1;visibility:visible;pointer-events:auto;z-index:2}
-  .frames iframe#f-gantt.modal-overlay{z-index:11!important}
-  .frames iframe.modal-overlay{opacity:1!important;visibility:visible!important;pointer-events:auto!important;z-index:10!important;background:transparent!important;transition:none!important}
-  /* The calendar lives in another frame, so its dimming/blur belongs here. */
+  .frames > [data-mock-view]{position:absolute;inset:0;width:100%;height:100%;border:0;background:#eef1f6;opacity:0;visibility:hidden;pointer-events:none;z-index:1}
+  .frames > [data-mock-view].on{opacity:1;visibility:visible;pointer-events:auto;z-index:2}
+  .frames > [data-mock-view]#f-gantt.modal-overlay{z-index:11!important}
+  .frames > [data-mock-view].modal-overlay{opacity:1!important;visibility:visible!important;pointer-events:auto!important;z-index:10!important;background:transparent!important;transition:none!important}
+  .frames.reduce-motion > [data-mock-view], .frames.reduce-motion > [data-mock-view] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   .frames:has(#f-cal.modal-overlay)::after,.frames:has(#f-gantt.modal-overlay)::after{content:"";position:absolute;inset:0;z-index:9;background:rgba(16,24,40,.32);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);pointer-events:none}
   #hub-mask{position:fixed;inset:38px 0 0;z-index:100;background:#15223c66;backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:28px}
   #hub-mask[hidden]{display:none}

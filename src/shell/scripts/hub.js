@@ -196,6 +196,10 @@
     state.todo[user]={today:[...(data.today||[])],week:[...(data.week||[])],fav:[...(data.fav||[])],date:state.today};notify(label);return true;
   }
   function undoLast(){const record=undo.pop();if(!record)return toast('取り消せる操作がありません');state=JSON.parse(record.json);notify('取り消し');toast(record.label+'を取り消しました');}
+  const screenApis = new Map();
+  const screens = () => [...document.querySelectorAll('.frames > [data-mock-view]')];
+  const activeScreen = () => screens().find(screen => screen.classList.contains('on'));
+  function registerScreen(id, api) { screenApis.set(id, api); }
   function getGantt(){return document.getElementById('f-gantt')?.contentWindow?.MockGantt;}
   function getCalendar(){return document.getElementById('f-cal')?.contentWindow?.MockCalendar;}
   function getKousu(){return document.getElementById('f-kousu')?.contentWindow?.MockKousu;}
@@ -205,15 +209,15 @@
   function switchTab(name){
     name=TAB_KEYS[name]||TAB_DEFAULT;entryOverlay=false;
     const selected=name==='稼働日'?'f-cal':name==='工数管理'?'f-kousu':name==='通知'?'f-inbox':'f-gantt';
-    document.querySelectorAll('.frames iframe').forEach(f=>{f.classList.toggle('on',f.id===selected);f.classList.remove('modal-overlay');f.inert=f.id!==selected;f.setAttribute('aria-hidden',f.id===selected?'false':'true');});
+    screens().forEach(f=>{f.classList.toggle('on',f.id===selected);f.classList.remove('modal-overlay');f.inert=f.id!==selected;f.setAttribute('aria-hidden',f.id===selected?'false':'true');});
     getGantt()?.setModalOnly?.(false);
     getCalendar()?.setTicketCovered?.(false);
     state.activeTab=name;save();
-    if(selected==='f-cal')getCalendar()?.activate?.();else if(selected==='f-kousu')getKousu()?.activate?.();else if(selected==='f-inbox')document.getElementById('f-inbox').contentWindow?.renderInbox?.();else getGantt()?.activate?.();
+    if(selected==='f-cal')getCalendar()?.activate?.();else if(selected==='f-kousu')getKousu()?.activate?.();else if(selected==='f-inbox')screenApis.get('f-inbox')?.activate();else getGantt()?.activate?.();
   }
   function prepareTicketSurface(){
     if(entryOverlay){const g=document.getElementById('f-gantt');getGantt()?.setModalOnly?.(true);getCalendar()?.setTicketCovered?.(true);g.classList.add('modal-overlay');g.inert=false;g.setAttribute('aria-hidden','false');document.getElementById('f-cal').inert=true;return true;}
-    const gantt=getGantt(),current=[...document.querySelectorAll('.frames iframe')].find(f=>f.classList.contains('on'));
+    const gantt=getGantt(),current=activeScreen();
     // ホーム・工数管理から開くときは、タスク管理の単票だけを重ねる。
     const fromOther=!!current&&current.id!=='f-gantt';
     // Hide the Gantt background before its frame can become visible.
@@ -250,6 +254,7 @@
     }
   }
   function applyAppearance(){
+    document.querySelector('.frames').classList.toggle('reduce-motion', state.settings.reducedMotion);
     document.querySelectorAll('iframe').forEach(f=>{try{const d=f.contentDocument; if(!d)return;let style=d.getElementById('hub-appearance');if(!style){style=d.createElement('style');style.id='hub-appearance';d.head.appendChild(style);}style.textContent=state.settings.reducedMotion?'*{animation:none!important;transition:none!important;scroll-behavior:auto!important}':'';}catch(e){}});
   }
   function renderBar(){
@@ -343,7 +348,7 @@
   let entryOverlay=false;
   function openWorkEntry(uid){
     const cal=getCalendar();if(!cal?.openEntryByUid){toast('ホームを読み込み中です。もう一度開いてください');return false;}
-    const f=document.getElementById('f-cal'),current=[...document.querySelectorAll('.frames iframe')].find(x=>x.classList.contains('on'));
+    const f=document.getElementById('f-cal'),current=activeScreen();
     const overlay=!!current&&current.id!=='f-cal';
     if(overlay){f.classList.add('modal-overlay');f.inert=false;f.setAttribute('aria-hidden','false');current.inert=true;}
     const ok=cal.openEntryByUid(uid,{overlay});
@@ -351,7 +356,7 @@
     if(!ok){if(overlay)switchTab(state.activeTab||'稼働日');toast('この記録はホームで表示できる職員の範囲の外です');}
     return ok;
   }
-  window.MockHub={openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={registerScreen,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     lastFocus=document.activeElement;
@@ -513,7 +518,7 @@
     if(awaiting)document.getElementById('guide-accept').onclick=()=>{closePanel();openIssue(awaiting.id);};
     if(document.getElementById('guide-export'))document.getElementById('guide-export').onclick=()=>exportPanel();
     document.getElementById('guide-ai').onclick=()=>exportPanel();document.getElementById('guide-close').onclick=closePanel;
-    document.getElementById('guide-reset').onclick=()=>{checkpoint('サンプルの初期化');state=clone(freshState);state.preferences={};closePanel();listeners.clear();inboxSubscribers.clear();notify('サンプルを初期化');switchTab('稼働日');document.querySelectorAll('iframe').forEach(f=>f.contentWindow?.location.reload());toast('サンプルを初期状態に戻しました');};
+    document.getElementById('guide-reset').onclick=()=>{checkpoint('サンプルの初期化');state=clone(freshState);state.preferences={};closePanel();listeners.clear();inboxSubscribers.clear();screenApis.forEach(api=>api.reset?.());notify('サンプルを初期化');switchTab('稼働日');document.querySelectorAll('iframe').forEach(f=>f.contentWindow?.location.reload());toast('サンプルを初期状態に戻しました');};
   }
 
   function otherPersonChange(){
@@ -537,7 +542,7 @@
     if(e.key==='Tab'){const all=[...mask.querySelectorAll('button,input,select,textarea,a[href]')].filter(el=>!el.disabled&&el.offsetParent!==null);const first=all[0],last=all.at(-1);if(e.shiftKey&&document.activeElement===first){last?.focus();e.preventDefault();}else if(!e.shiftKey&&document.activeElement===last){first?.focus();e.preventDefault();}}
   });
   window.addEventListener('message',e=>{
-    const m=e.data||{};const frames=[document.getElementById('f-gantt'),document.getElementById('f-cal'),document.getElementById('f-kousu'),document.getElementById('f-inbox')];if(!frames.some(f=>f.contentWindow===e.source))return;
+    const m=e.data||{};if(!e.source||!screens().some(screen=>screen.contentWindow===e.source))return;
     if(m.ngTab)switchTab(m.ngTab);
     if(m.ngAddToDo)document.getElementById('f-cal').contentWindow.postMessage(m,'*');
     if(m.ngOpenIssueModal)openIssue(m.ngOpenIssueModal.id||m.id||m.issueId);

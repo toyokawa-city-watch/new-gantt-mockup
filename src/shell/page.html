@@ -13,6 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>@@FILE:src/shell/styles/style-01.css@@</style>
+<style>@@FILE:src/inbox/style.css@@</style>
 </head>
 <body>
 <div class="mockbar">
@@ -27,10 +28,10 @@
   <span class="hint" id="save-label"></span>
 </div>
 <main class="frames">
-  <iframe id="f-cal" class="on" title="ホーム"></iframe>
-  <iframe id="f-gantt" title="タスク" inert aria-hidden="true"></iframe>
-  <iframe id="f-kousu" title="活動" inert aria-hidden="true"></iframe>
-    <iframe id="f-inbox" title="通知" inert aria-hidden="true"></iframe>
+  <iframe data-mock-view id="f-cal" class="on" title="ホーム"></iframe>
+  <iframe data-mock-view id="f-gantt" title="タスク" inert aria-hidden="true"></iframe>
+  <iframe data-mock-view id="f-kousu" title="活動" inert aria-hidden="true"></iframe>
+  @@FILE:src/inbox/view.html@@
 </main>
 <div id="hub-mask" hidden></div>
 <div id="hub-toast" role="status" aria-live="polite"></div>
@@ -39,6 +40,7 @@
 <script type="application/json" id="gantt-source">@@JSON:src/gantt/page.html@@</script>
 <script type="application/json" id="calendar-source">@@JSON:src/calendar/page.html@@</script>
 <script type="application/json" id="kousu-source">@@JSON:src/kousu/page.html@@</script>
+<script>@@FILE:src/inbox/view.js@@</script>
 <script>@@FILE:src/shell/scripts/frame-loader.js@@</script>
 </body>
 </html>

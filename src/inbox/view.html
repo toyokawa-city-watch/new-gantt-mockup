@@ -1,0 +1,37 @@
+<div id="f-inbox" data-mock-view role="region" aria-label="通知" inert aria-hidden="true">
+  <header>
+    <button type="button" data-tab="稼働日">ホーム</button>
+    <button type="button" data-tab="ガント">タスク</button>
+    <button type="button" data-tab="工数管理">活動</button>
+    <button type="button" class="on" data-tab="通知" id="mock-inbox-tab-notify">通知</button>
+    <span class="person" id="mock-inbox-person"></span>
+  </header>
+  <main>
+    <aside>
+      <h2>通知受信トレイ</h2>
+      <button type="button" data-type="unread" class="on">未読</button>
+      <button type="button" data-type="all">すべて</button>
+      <button type="button" data-type="comments">コメント</button>
+      <button type="button" data-type="updates">アクティビティ</button>
+    </aside>
+    <section>
+      <h2>通知一覧</h2>
+      <div class="toolbar">
+        <span id="mock-inbox-range"></span>
+        <select id="mock-inbox-pageSize" aria-label="表示件数">
+          <option value="20">20件</option>
+          <option value="50">50件</option>
+        </select>
+      </div>
+      <div id="mock-inbox-list"></div>
+      <footer>
+        <button type="button" id="mock-inbox-prev">前へ</button>
+        <button type="button" id="mock-inbox-next">次へ</button>
+      </footer>
+    </section>
+    <article>
+      <h2>通知詳細</h2>
+      <div id="mock-inbox-detail"><p class="muted">通知を選択してください。</p></div>
+    </article>
+  </main>
+</div>
