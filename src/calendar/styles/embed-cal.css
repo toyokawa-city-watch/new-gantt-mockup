@@ -9,3 +9,6 @@ body.embed-cal .calcard .toolbar .seg.nav,body.embed-cal .calcard .toolbar .rang
 .embed-who{height:32px;padding:0 28px 0 10px;border:1px solid var(--control-border);border-radius:var(--r-md);background:#fff;font:inherit;font-weight:600;font-size:13.5px;color:var(--text)}
 .embed-close{width:32px;height:32px;border:1px solid var(--control-border);border-radius:var(--r-md);background:#fff;color:var(--sub);font-size:16px;cursor:pointer}
 .embed-close:hover{background:var(--hover)}
+
+body.embed-cal .btn.embedded-calendar-action { display: inline-flex; }
+body.embed-cal #outlookRefresh { display: none; }

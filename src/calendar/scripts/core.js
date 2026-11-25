@@ -1997,7 +1997,12 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   const rangeOptions=()=>({user:activeUser(),viewer:activeUser(),from:calendarUnit==='day'?selectedDayISO:currentWeekStart,to:calendarUnit==='day'?selectedDayISO:isoAdd(currentWeekStart,6),date:FIXED_TODAY});
   document.getElementById('workloadBtn')?.addEventListener('click',()=>HUB?.openPanel('workload',rangeOptions()));
   document.getElementById('reflectionBtn')?.addEventListener('click',()=>HUB?.openPanel('reflection',rangeOptions()));
-  document.getElementById('calendarSettings')?.addEventListener('click',()=>HUB?.openPanel('settings',{tab:'calendar'}));
+  document.querySelectorAll('[data-calendar-settings]').forEach(button =>
+    button.addEventListener('click', () => HUB?.openPanel('settings', {tab:'calendar'})));
+  document.getElementById('outlookRefresh')?.addEventListener('click', () => {
+    receiveHub();
+    toast('Outlookのサンプル予定を更新しました');
+  });
   document.getElementById('outlookSettings')?.addEventListener('click',()=>HUB?.openPanel('settings',{tab:'outlook'}));
   window.addEventListener('message',e=>{
     if(e.source!==parent)return;
