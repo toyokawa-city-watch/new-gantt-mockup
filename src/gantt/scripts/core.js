@@ -1,6 +1,7 @@
 
   const Hub = window.parent.MockHub;
-  const TODAY = Hub.getState().today || '2026-11-17', YEAR = '2026', START = '2026-04-01', DAYS = 548, RH = 36;   // 令和8年4月〜令和9年9月（決算の認定まで）
+  const TODAY = Hub.getState().today || '2026-11-17', YEAR = '2026', START = '2026-04-01', DAYS = 548;
+  let RH = 36;   // 令和8年4月〜令和9年9月（決算の認定まで）
   const SCALES = { '日': 28, '週': 10, '月': 3 }; let scale = '日', DW = SCALES[scale];
   const CK = '<span class="box"><svg viewBox="0 0 12 12"><path class="tick" d="M2 6.3 4.8 9 10 3.2"/><path class="dash" d="M3 6h6"/></svg></span>';
   // 管財課（山田・佐藤）、営繕課（鈴木・高橋）、契約検査課（伊藤＝契約、渡辺＝検査員）
@@ -385,7 +386,7 @@
     switch (c) {
       case 'id': { const ex = world === 'draft' ? extFor(r.id) : [];
         return r.isNew ? '<span class="newtag">新規</span>' : `<a class="idlink num" href="#">#${r.id}</a>` + (ex.length ? `<span class="extdot" title="仮登録の作成後に Redmine で変更：${ex.map(x => `${x.at} ${x.who}`).join('、')}"></span>` : ''); }
-      case 'status': return `<span class="status ${statuses[r.status]}"><i></i>${r.status}</span>`;
+      case 'status': return `<span data-lab-state="${({完了:'done',承認待ち:'pending',差し戻し:'returned'})[r.status]||''}" class="status ${statuses[r.status]}"><i></i>${r.status}</span>`;
       case 'status_updated_on': {
         if (r.isNew) return '<span class="muted" title="本登録時に確定します">—</span>';
         const date = r.status_updated_on && new Date(r.status_updated_on);
@@ -432,7 +433,7 @@
           cs.map(c => { const k = r.id + ':' + c;
             const cls = ['cell', c === 'subject' ? 'subj' : '', c === 'estimated_hours' ? 'r-est' : '', c === 'due_date' && isLate(r) ? 'late' : '', changed.has(k) ? 'changed' : '', sel === k ? 'sel' : ''].join(' ');
             const inner = c === 'subject' ? (x.flat ? `<span style="padding-left:20px"></span><span class="sp18"></span><span class="t">${r.subject}</span>${r.parent && byId[r.parent] ? `<span class="pp">（${byId[r.parent].subject}）</span>` : ''}`
-              : `<span style="padding-left:${(depth(r) + (r.v ? 1 : 0)) * 20}px"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したチケットの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
+              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したチケットの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
             return `<td class="${cls}" data-cell="${k}" ${changed.has(k) ? `title="変更前: ${changed.get(k).label}"` : ''}>${inner}</td>`; }).join('') + '</tr>';
       }
     }
@@ -468,7 +469,7 @@
         const pad = DW >= 10 ? 2 : 0, left = idx(s) * DW + pad, w = Math.max(3, (idx(d) - idx(s) + 1) * DW - pad * 2);
         const ch = changed.has(r.id + ':start_date') || changed.has(r.id + ':due_date');
         inner = parent ? `<div class="gbar parent" data-bar="${r.id}" style="left:${left}px;width:${w}px" title="ドラッグで子をまとめて動かす"></div>`
-          : `<div class="gbar ${r.status === '完了' ? 'done' : isLate(r) ? 'late' : ''} ${ch ? 'changed' : ''} ${r.isNew ? 'newbar' : ''} ${checked.has(r.id) ? 'picked' : ''}" data-bar="${r.id}" style="left:${left}px;width:${w}px" ${w < 40 ? 'data-nolbl' : ''}><span class="rem" style="width:${100 - r.done}%"></span><span class="lbl">${r.done}%</span></div>`;
+          : `<div class="gbar ${r.status === '完了' ? 'done' : isLate(r) ? 'late' : ''} ${ch ? 'changed' : ''} ${r.isNew ? 'newbar' : ''} ${checked.has(r.id) ? 'picked' : ''}" data-bar="${r.id}" style="left:${left}px;width:${w}px" ${w < 40 ? 'data-nolbl' : ''}><span class="lab-bar-title">${escHtml(r.subject)}</span><span class="rem" style="width:${100 - r.done}%"></span><span class="lbl">${r.done}%</span></div>`;
         const o = oth.get(r.id);
         if (o && (o[0] !== s || o[1] !== d)) {
           const n = idx(d) - idx(o[1]);
@@ -575,7 +576,7 @@
     let dy = e.deltaY, dx = e.deltaX;
     if (e.shiftKey && !dx) { dx = dy; dy = 0; }
     if (!dy) return;
-    const unit = e.deltaMode === 1 ? 36 : e.deltaMode === 2 ? gridpane.clientHeight : 1;
+    const unit = e.deltaMode === 1 ? RH : e.deltaMode === 2 ? gridpane.clientHeight : 1;
     e.preventDefault();
     const top = Math.max(0, Math.min(tlpane.scrollHeight - tlpane.clientHeight, tlpane.scrollTop + dy * unit));
     syncing = true; tlpane.scrollTop = top; gridpane.scrollTop = top; syncing = false;
@@ -1796,6 +1797,16 @@
   document.addEventListener('click', e => {
     const g = e.target.closest('.tabs, .seg');
     if (g) requestAnimationFrame(() => syncSegThumbG(g));
+  });
+  document.addEventListener('designlabchange',event=>{
+    if(event.target!==document.documentElement) return;
+    const height=event.detail['row-height']??36;
+    if(height===RH) return;
+    const row=gridpane.scrollTop/RH;
+    RH=height;
+    document.body.style.setProperty('--row',RH+'px');
+    render();
+    gridpane.scrollTop=tlpane.scrollTop=row*RH;
   });
   window.addEventListener('resize', syncAllThumbsG);
   requestAnimationFrame(syncAllThumbsG);

@@ -1,1 +1,6 @@
-.grid-lines{background-image:linear-gradient(to bottom,#cbd2df 1px,transparent 1px),linear-gradient(to bottom,#dde3ed 1px,transparent 1px)!important;background-size:100% 56px,100% 28px!important;background-position:0 0,0 0!important}
+/* The hour scale and visual divider interval are independent from the drag snap. */
+.grid-lines {
+  background-image:linear-gradient(to bottom,var(--lab-grid-line,#cbd2df) 1px,transparent 1px),linear-gradient(to bottom,var(--lab-minor-color,#dde3ed) 1px,transparent 1px)!important;
+  background-size:100% var(--lab-hour-height,56px),100% calc(var(--lab-hour-height,56px) * var(--lab-grid-interval,30) / 60)!important;
+  background-position:0 0,0 0!important;
+}

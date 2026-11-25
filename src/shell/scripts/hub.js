@@ -80,7 +80,8 @@
   }
   const inboxSubscribers=new Set();
   let inboxRevision=0,inboxCache=null;
-  const listeners=new Set(), undo=[];
+  const listeners=new Set();
+  let undo=[], designOriginal=null, designScenario='normal';
   let notifyTimer=null,lastReason='',toastTimer=null,lastFocus=null,currentPanel=null,batchDepth=0;
   function currentPerson(){return state.people.find(p=>p.name===state.actor)||state.people[0];}
   function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.dept===me.dept || p.public===true);}
@@ -89,6 +90,10 @@
   function canManageVersions(id){return isProjectManager(id);}
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   function save(){
+    if(designOriginal){
+      document.getElementById('save-label')?.replaceChildren(document.createTextNode('シナリオ内の一時作業'));
+      return;
+    }
     state.schema='municipal240-v1';
     try{localStorage.setItem(KEY,JSON.stringify(state));document.getElementById('save-label')?.replaceChildren(document.createTextNode('このブラウザに保存'));}
     catch(e){document.getElementById('save-label')?.replaceChildren(document.createTextNode('この画面内で保持'));}
@@ -356,7 +361,34 @@
     if(!ok){if(overlay)switchTab(state.activeTab||'稼働日');toast('この記録はホームで表示できる職員の範囲の外です');}
     return ok;
   }
-  window.MockHub={registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openNewIssue,undo:undoLast,switchTab};
+  function setDesignScenario(name, date, actor) {
+    const known=['normal','dense','urgent','approval','manager','multiple','newcomer','yearend','empty','history'];
+    if(!known.includes(name)) return;
+    if(date && (!/^20\d{2}-\d{2}-\d{2}$/.test(date)||date<'2026-04-01'||date>'2027-09-30'||Number.isNaN(Date.parse(date)))) return;
+    if(actor&&!state.people.some(p=>p.name===actor)) return;
+    const changedBase=date||name!==designScenario;
+    if(name==='normal'&&!date&&designOriginal){
+      ({state,undo}=designOriginal);
+      designOriginal=null;
+    } else {
+      designOriginal??={state,undo};
+      if(changedBase) {
+        const source=name==='normal'?designOriginal.state:freshState;
+        state=applyDesignFixture(clone(source),name,date,actor);
+        undo=[];
+      } else if(actor) {
+        state.actor=actor;
+      }
+    }
+    designScenario=name;
+    closePanel();
+    listeners.clear();
+    inboxSubscribers.clear();
+    screenApis.forEach(api=>api.reset?.());
+    remountMockScreens();
+    notify('デザインシナリオを切替');
+  }
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     lastFocus=document.activeElement;

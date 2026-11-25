@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+<!-- @@FILE:src/ui/design-principles.txt@@ -->
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
 <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
 <meta name="noai" content="true">
@@ -35,21 +36,11 @@
   <div data-mock-view data-ui="kousu" id="f-kousu" role="region" aria-label="活動" inert aria-hidden="true"></div>
   @@FILE:src/inbox/view.html@@
 </main>
-<aside id="mock-appearance" aria-labelledby="mock-appearance-title" hidden>
-  <header>
-    <h2 id="mock-appearance-title">画面設定</h2>
-    <button type="button" class="hbtn" data-appearance-close>閉じる</button>
-  </header>
-  <div data-appearance-fields></div>
-  <footer>
-    <button type="button" class="hbtn" data-appearance-muted>低彩度</button>
-    <button type="button" class="hbtn" data-appearance-reset>初期値</button>
-    <button type="button" class="hbtn" data-appearance-move>左に移動</button>
-  </footer>
-</aside>
+<aside id="mock-appearance" aria-labelledby="mock-appearance-title" hidden></aside>
 <div id="hub-mask" hidden></div>
 <div id="hub-toast" role="status" aria-live="polite"></div>
 <script>@@FILE:src/shell/scripts/seed.js@@</script>
+<script>@@FILE:src/ui/lab-scenarios.js@@</script>
 <script>@@FILE:src/shell/scripts/hub.js@@</script>
 <script>@@FILE:src/shell/scripts/screen-runtime.js@@</script>
 @@VIEW:src/gantt/page.html@@
@@ -58,6 +49,9 @@
 <script>@@FILE:src/inbox/view.js@@</script>
 <script>@@FILE:src/shell/scripts/mount-screens.js@@</script>
 <script>
+@@FILE:src/ui/lab-settings.js@@
+@@FILE:src/ui/lab-style-rules.js@@
+@@FILE:src/ui/lab-surface.js@@
 @@FILE:src/ui/appearance.js@@
 mountAppearance(document.getElementById('mock-appearance'), document.getElementById('hub-appearance-toggle'),
   document.querySelector('.frames'), localStorage);
