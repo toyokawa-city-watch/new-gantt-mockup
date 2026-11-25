@@ -7347,6 +7347,17 @@ section.do-zone.drop-ok{box-shadow:none}
 .activity-pane-head [data-v59-move]{margin-inline-start:auto;flex:none;white-space:nowrap;font-size:calc(12px * var(--ng-style-font-scale, 1))}
 .v59-right-hidden .activity-pane-head [data-v59-move]{writing-mode:vertical-rl;margin:0}
 
+.v59-swapped .activity-pane-head [data-v59-move] {
+  order: -1;
+  margin-inline-start: 0;
+}
+.v59-swapped .activity-pane-head .sp-toggle {
+  order: 1;
+}
+.v59-swapped:not(.v59-right-hidden) .activity-pane-head .sp-toggle {
+  margin-inline-start: auto;
+}
+
 
 /* v60: task panel is fixed left; activity palette docks either adjacent or far right. */
 .ng-view-body.ng-inbox-calendar :is(#modernView,[data-view-id="modernView"])>main.v59-main.v59-swapped,:is(#modernView,[data-view-id="modernView"])>main.v59-main.v59-swapped{grid-template-columns:var(--v59-left,290px) 6px var(--v59-right,270px) 6px minmax(0,1fr)!important}

@@ -22,3 +22,14 @@ body.ng-inbox-calendar #modernView>main.v59-main, #modernView>main.v59-main{disp
 
 .activity-pane-head [data-v59-move]{margin-inline-start:auto;flex:none;white-space:nowrap;font-size:12px}
 .v59-right-hidden .activity-pane-head [data-v59-move]{writing-mode:vertical-rl;margin:0}
+
+.v59-swapped .activity-pane-head [data-v59-move] {
+  order: -1;
+  margin-inline-start: 0;
+}
+.v59-swapped .activity-pane-head .sp-toggle {
+  order: 1;
+}
+.v59-swapped:not(.v59-right-hidden) .activity-pane-head .sp-toggle {
+  margin-inline-start: auto;
+}
