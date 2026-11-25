@@ -853,8 +853,8 @@
   .lh.future { background: #f8f9fc var(--hatch); }
 
   /* ② 過去日（昨日以前）をほんのり静かにして今日以降へ視線を集める */
-  .col.past .ev { opacity: .80; filter: saturate(.78); }
-  .col.past .ev:hover { opacity: 1; filter: none; }
+  .col.past .ev { filter: saturate(.78); }
+  .col.past .ev:hover { filter: none; }
   .col.past > .dh { color: var(--sub); }
 
   /* ③ 左時間軸の現在時刻ピル */
