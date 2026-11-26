@@ -1121,13 +1121,17 @@
     return att;
   }
 
+  function relatedIssueButton(issue) {
+    return `<button type="button" class="im-child" data-open="${issue.id}"><span class="num idn">#${issue.id}</span><span class="sj">${escHtml(issue.subject)}</span><span class="status ${statuses[issue.status]}"><i></i>${escHtml(issue.status)}</span><span class="num pr">${issue.done}%</span></button>`;
+  }
+
   function renderIssue() {
     const r = imCurrentRow(); if (!r || !imDraft) return closeIssue();
     const isNew = !!imNewContext;
     const ro = isSnap(world);
     const projectId = isNew ? Number(imDraft.p) : r.p;
     const proj = projects.find(p => p.id === projectId) || {name: 'プロジェクトを選択', color: '#94a3b8'};
-    const parentRow = isNew && imDraft.parent ? byId[imDraft.parent] : null;
+    const parentRow = byId[imDraft.parent];
     const ch = kids(r.id);
     const list = (isSnap(world) ? [] : (WORK[r.id] || [])).slice().sort((a, b) => wkey(a[0]) - wkey(b[0]) || (a[4] === 'act' ? -1 : 1));
     const actH = list.filter(x => x[4] === 'act').reduce((a, x) => a + x[7], 0);
@@ -1243,9 +1247,14 @@
                 ${ro ? '' : `<label class="att-drop" id="imAttDrop"><input type="file" id="imAttInput" multiple hidden><span>📎 ファイルをここにドロップ、クリックして選択、または説明欄で Ctrl+V 画像貼付</span></label>`}
               </section>
 
+              ${!isNew && parentRow ? `<section class="im-block">
+                <div class="im-bh"><h3>親チケット</h3></div>
+                ${relatedIssueButton(parentRow)}
+              </section>` : ''}
+
               <section class="im-block">
                 <div class="im-bh"><h3>子チケット</h3><span class="cnt num">${ch.length}</span><span class="sp"></span>${ro || isNew ? '' : '<button type="button" class="im-add" title="子チケットを足す">+</button>'}</div>
-                ${ch.length ? ch.map(c => `<button type="button" class="im-child" data-open="${c.id}"><span class="num idn">#${c.id}</span><span class="sj">${c.subject}</span><span class="status ${statuses[c.status]}"><i></i>${c.status}</span><span class="num pr">${c.done}%</span></button>`).join('') : '<p class="im-empty">子チケットはありません</p>'}
+                ${ch.length ? ch.map(relatedIssueButton).join('') : '<p class="im-empty">子チケットはありません</p>'}
               </section>
             ` : `
               <section class="im-block wl">
