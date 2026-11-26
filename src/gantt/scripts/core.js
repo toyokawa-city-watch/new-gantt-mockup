@@ -11,7 +11,9 @@
     estimated_hours: ['予定工数', 86], done_ratio: ['進捗率', 124], project: ['プロジェクト名', 200], fixed_version: ['バージョン', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
   const DEF_W = Object.fromEntries(Object.entries(COLS).map(([k, v]) => [k, v[1]]));
   const ORDER = Object.keys(COLS);
-  const GANTT_DEFAULT = ['id', 'subject', 'status', 'assigned_to', 'due_date'];
+  const GANTT_PRIMARY_COLS = ['id', 'subject', 'status', 'start_date', 'status_updated_on', 'due_date', 'assigned_to', 'requester'];
+  const GANTT_ORDER = [...GANTT_PRIMARY_COLS, ...ORDER.filter(k => !GANTT_PRIMARY_COLS.includes(k))];
+  const GANTT_DEFAULT = GANTT_PRIMARY_COLS.filter(k => k !== 'start_date');
   const colSets = { gantt: new Set(GANTT_DEFAULT), table: new Set(ORDER) };
   const cur = () => colSets[tlOn ? 'gantt' : 'table'];
   // ===== 庁舎改修プロジェクト（架空データ。市役所の実際の流れに沿って作った） =====
@@ -408,7 +410,8 @@
       default: return r[c] ?? '';
     }
   }
-  const cols = () => ORDER.filter(k => cur().has(k));
+  const columnOrder = () => tlOn ? GANTT_ORDER : ORDER;
+  const cols = () => columnOrder().filter(k => cur().has(k));
   const tableWidth = () => 44 + cols().reduce((a, k) => a + COLS[k][1], 0);
 
   function render() {
@@ -814,7 +817,7 @@
   });
   document.getElementById('colBtn').onclick = e => {
     if (pop.classList.contains('show')) return closePop();
-    openPop(e.currentTarget, `<h5>表示する列（${tlOn ? 'タイムラインあり' : '表だけ'}）</h5>` + ORDER.map(k => `<label class="ck"><input type="checkbox" data-col="${k}" ${cur().has(k) ? 'checked' : ''} ${k === 'id' || k === 'subject' ? 'disabled' : ''}>${CK}<span>${COLS[k][0]}</span>${(tlOn ? GANTT_DEFAULT.includes(k) : true) ? '<small>初期</small>' : ''}</label>`).join('') +
+    openPop(e.currentTarget, `<h5>表示する列（${tlOn ? 'タイムラインあり' : '表だけ'}）</h5>` + columnOrder().map(k => `<label class="ck"><input type="checkbox" data-col="${k}" ${cur().has(k) ? 'checked' : ''} ${k === 'id' || k === 'subject' ? 'disabled' : ''}>${CK}<span>${COLS[k][0]}</span>${(tlOn ? GANTT_DEFAULT.includes(k) : true) ? '<small>初期</small>' : ''}</label>`).join('') +
       '<hr><button class="opt" id="resetCols">初期の列と幅に戻す</button>', true);
   };
   pop.addEventListener('click', e => { if (e.target.id === 'resetCols') { cur().clear(); (tlOn ? GANTT_DEFAULT : ORDER).forEach(k => cur().add(k)); ORDER.forEach(k => COLS[k][1] = DEF_W[k]); gw = null; closePop(); render(); } });
