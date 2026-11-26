@@ -185,6 +185,7 @@
 
   .pop { position: fixed; z-index: 80; min-width: 180px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop); opacity: 0; transform: translateY(-4px) scale(.98); transform-origin: top left; pointer-events: none; transition: opacity .12s, transform .16s var(--ease); }
   .pop.show { opacity: 1; transform: none; pointer-events: auto; }
+  .pop.column-menu { position: absolute; width: 240px; min-width: 0; max-width: calc(100vw - 16px); overflow: auto; }
   .pop .opt { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; background: transparent; border-radius: var(--r-sm); cursor: pointer; text-align: left; white-space: nowrap; }
   .pop .opt:hover { background: var(--hover); }
   .pop .opt .chk { margin-left: auto; color: var(--accent); }

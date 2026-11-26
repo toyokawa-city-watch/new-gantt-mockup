@@ -712,7 +712,36 @@
 
   // ポップオーバー
   const pop = document.getElementById('pop');
-  function openPop(anchor, html, alignRight) { pop.innerHTML = html; pop.classList.add('show'); const r = anchor.getBoundingClientRect(); pop.style.left = (alignRight ? r.right - pop.offsetWidth : r.left) + 'px'; pop.style.top = r.bottom + 4 + 'px'; }
+  function openPop(anchor, html, alignRight) {
+    pop.innerHTML = html;
+    const columnMenu = anchor.id === 'colBtn';
+    pop.classList.toggle('column-menu', columnMenu);
+    pop.style.maxHeight = '';
+    pop.classList.add('show');
+    const r = anchor.getBoundingClientRect();
+    if (!columnMenu) {
+      pop.style.left = (alignRight ? r.right - pop.offsetWidth : r.left) + 'px';
+      pop.style.top = r.bottom + 4 + 'px';
+      return;
+    }
+
+    const inset = 8;
+    const area = pop.offsetParent.getBoundingClientRect();
+    const screen = pop.closest('#f-gantt').getBoundingClientRect();
+    const viewport = document.documentElement;
+    const leftEdge = Math.max(0, screen.left) + inset;
+    const rightEdge = Math.min(viewport.clientWidth, screen.right) - inset;
+    const topEdge = Math.max(0, screen.top) + inset;
+    const bottomEdge = Math.min(viewport.clientHeight, screen.bottom) - inset;
+    const below = bottomEdge - r.bottom - 4;
+    const above = r.top - topEdge - 4;
+    const useAbove = pop.offsetHeight > below && above > below;
+    pop.style.maxHeight = Math.max(0, useAbove ? above : below) + 'px';
+    const left = Math.max(leftEdge, Math.min(r.right, rightEdge) - pop.offsetWidth);
+    const top = useAbove ? r.top - 4 - pop.offsetHeight : r.bottom + 4;
+    pop.style.left = (left - area.left) + 'px';
+    pop.style.top = (top - area.top) + 'px';
+  }
   const closePop = () => pop.classList.remove('show');
   function edit(td) {
     const [id, col] = td.dataset.cell.split(':'), r = byId[id];
