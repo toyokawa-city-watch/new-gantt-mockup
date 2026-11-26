@@ -12,12 +12,13 @@
     let actor = null;
     let pinned = null;
     let items = [];
+    let showUpdates = false;
 
     function threadMarkup(item) {
       if (!canViewIssue(item.issueId)) return '';
       return issueHistory(item.issueId)
         .map((entry, index) => ({...entry, key:String(entry.uid || item.issueId + '_' + index)}))
-        .filter(entry => !entry.private)
+        .filter(entry => !entry.private && (showUpdates || !inbox.isUpdate(entry)))
         .sort((a,b) => inbox.timestamp(b.at) - inbox.timestamp(a.at))
         .map(entry => {
           const current = entry.key === item.key;
@@ -25,13 +26,14 @@
             <div class="thread-meta"><b>${escape(entry.by)}</b><small>${escape(entry.at)}　${escape(entry.action || 'コメント')}</small>
             ${current ? '<span class="thread-current-label">この通知</span>' : ''}</div>
             <div class="thread-body">${escape(entry.text)}</div></div>`;
-        }).join('') || '<p class="muted">履歴はありません。</p>';
+        }).join('') || `<p class="muted">${showUpdates ? 'コメント・更新履歴はありません。' : 'コメントはありません。'}</p>`;
     }
 
     function render() {
       if (actor !== who()) {
         actor = who();
         pinned = null;
+        showUpdates = false;
         view = {...view, type:'all', unreadOnly:true, page:1};
       }
       const result = inbox.query(view);
@@ -58,17 +60,27 @@
 
     function show(item) {
       pinned = item;
-      get('detail').innerHTML = `<small>${escape(item.projectName)} / #${item.issueId}</small>
+      get('detail').innerHTML = `<small>${escape(item.projectName)} / <a href="#issueModal" id="mock-inbox-openIssue" aria-label="チケット #${item.issueId} の単票を開く">#${item.issueId}</a></small>
         <h3>${escape(item.issueTitle)}</h3>
-        <button type="button" id="mock-inbox-openIssue">チケット単票を開く ↗</button>
         <section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
           <h4 id="mock-inbox-compose-title">コメントを追加</h4>
           <textarea id="mock-inbox-reply" aria-labelledby="mock-inbox-compose-title" placeholder="チケットにコメントを追加"></textarea>
           <div class="toolbar"><button type="button" class="primary" id="mock-inbox-send">返信を登録</button>
           <span id="mock-inbox-sent" role="status"></span></div>
         </section>
-        <h4>コメント・更新履歴</h4><div id="mock-inbox-thread">${threadMarkup(item)}</div>`;
-      get('openIssue').onclick = () => openIssue(item.issueId);
+        <div class="thread-header">
+          <h4>コメント・更新履歴</h4>
+          <label><input type="checkbox" id="mock-inbox-showUpdates" aria-controls="mock-inbox-thread" ${showUpdates ? 'checked' : ''}> 更新履歴を表示</label>
+        </div>
+        <div id="mock-inbox-thread">${threadMarkup(item)}</div>`;
+      get('openIssue').onclick = event => {
+        event.preventDefault();
+        openIssue(item.issueId);
+      };
+      get('showUpdates').onchange = event => {
+        showUpdates = event.target.checked;
+        get('thread').innerHTML = threadMarkup(item);
+      };
       get('send').onclick = () => {
         const reply = get('reply');
         if (!addComment(item.issueId, reply.value)) return;

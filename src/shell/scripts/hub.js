@@ -295,6 +295,7 @@
     const normalized=m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}T${m[4].padStart(2,'0')}:${m[5]}:${m[6]||'00'}+09:00`:raw;
     const ms=Date.parse(normalized);return Number.isFinite(ms)?ms:0;
   }
+  const isInboxUpdate = entry => ['変更','作成','更新'].includes(entry.action);
   function inboxIndex(){
     if(inboxCache?.state===state&&inboxCache.actor===state.actor&&inboxCache.revision===inboxRevision)return inboxCache.items;
     const rows=new Map(state.rows.map(r=>[+r.id,r])),items=[];
@@ -303,7 +304,7 @@
       (Array.isArray(journals)?journals:[]).forEach((j,index)=>{
         if(j.by===state.actor||j.private)return;
         const reasons=inboxReasons(row,j);if(!reasons.length)return;
-        const action=j.action||'コメント',type=['変更','作成','更新'].includes(action)?'updates':'comments';
+        const type=isInboxUpdate(j)?'updates':'comments';
         items.push({key:String(j.uid||`${issueId}_${index}`),row,j,type,reasons,time:inboxTime(j.at)});
       });
     }
@@ -349,7 +350,7 @@
     save();emitInbox();return true;
   }
   function readInbox(key){const item=inboxIndex().find(x=>x.key===String(key));if(!item||!canViewIssue(item.row.id))return false;state.notificationReads??={};const reads=state.notificationReads[state.actor]??=[];if(!reads.includes(item.key))reads.push(item.key);save();emitInbox();return true;}
-  const inbox={timestamp:inboxTime,read:readInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
+  const inbox={timestamp:inboxTime,isUpdate:isInboxUpdate,read:readInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
   let entryOverlay=false;
   function openWorkEntry(uid){
     const cal=getCalendar();if(!cal?.openEntryByUid){toast('ホームを読み込み中です。もう一度開いてください');return false;}

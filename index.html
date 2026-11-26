@@ -96,6 +96,7 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
 #f-inbox #mock-inbox-detail { padding:24px;overflow:auto;flex:1 }
 #f-inbox #mock-inbox-detail h3 { font-size:calc(20px * var(--ng-style-font-scale, 1));line-height:1.5;margin:8px 0 16px }
 #f-inbox #mock-inbox-detail small { color:#6a7b90 }
+#f-inbox #mock-inbox-openIssue { color:#1760a8;text-underline-offset:2px }
 #f-inbox #mock-inbox-detail pre { font:inherit;white-space:pre-wrap;line-height:1.9;background:#f7f9fc;border:1px solid #dfe6ef;padding:16px;border-radius:calc(6px * var(--ng-style-radius-scale, 1)) }
 #f-inbox textarea { width:100%;min-height:110px;border:1px solid #cbd5e1;border-radius:calc(5px * var(--ng-style-radius-scale, 1));padding:10px }
 #f-inbox button.primary { background:#246fc4;color:white }
@@ -103,6 +104,9 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
 #f-inbox .toolbar { display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid #e3e7ed;gap:calc(8px * var(--ng-style-spacing-scale, 1)) }
 #f-inbox .toolbar select { font-size:calc(12px * var(--ng-style-font-scale, 1)) }
 #f-inbox .dot { display:inline-block;background:#246fc4;width:7px;height:7px;border-radius:50%;margin-right:5px }
+#f-inbox .thread-header { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:calc(8px * var(--ng-style-spacing-scale, 1));margin:16px 0 8px }
+#f-inbox .thread-header h4 { margin:0 }
+#f-inbox .thread-header label { display:inline-flex;align-items:center;gap:calc(5px * var(--ng-style-spacing-scale, 1));cursor:pointer }
 #f-inbox .thread-item { border-bottom:1px solid #e3e7ed;padding:14px 12px;line-height:1.7 }
 #f-inbox .thread-current { background:#f1f6fc;border-left:3px solid #246fc4 }
 #f-inbox .thread-meta { display:flex;align-items:center;gap:calc(12px * var(--ng-style-spacing-scale, 1));flex-wrap:wrap }
@@ -580,6 +584,7 @@ function applyDesignFixture(state, scenario, date, actor) {
     const normalized=m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}T${m[4].padStart(2,'0')}:${m[5]}:${m[6]||'00'}+09:00`:raw;
     const ms=Date.parse(normalized);return Number.isFinite(ms)?ms:0;
   }
+  const isInboxUpdate = entry => ['変更','作成','更新'].includes(entry.action);
   function inboxIndex(){
     if(inboxCache?.state===state&&inboxCache.actor===state.actor&&inboxCache.revision===inboxRevision)return inboxCache.items;
     const rows=new Map(state.rows.map(r=>[+r.id,r])),items=[];
@@ -588,7 +593,7 @@ function applyDesignFixture(state, scenario, date, actor) {
       (Array.isArray(journals)?journals:[]).forEach((j,index)=>{
         if(j.by===state.actor||j.private)return;
         const reasons=inboxReasons(row,j);if(!reasons.length)return;
-        const action=j.action||'コメント',type=['変更','作成','更新'].includes(action)?'updates':'comments';
+        const type=isInboxUpdate(j)?'updates':'comments';
         items.push({key:String(j.uid||`${issueId}_${index}`),row,j,type,reasons,time:inboxTime(j.at)});
       });
     }
@@ -634,7 +639,7 @@ function applyDesignFixture(state, scenario, date, actor) {
     save();emitInbox();return true;
   }
   function readInbox(key){const item=inboxIndex().find(x=>x.key===String(key));if(!item||!canViewIssue(item.row.id))return false;state.notificationReads??={};const reads=state.notificationReads[state.actor]??=[];if(!reads.includes(item.key))reads.push(item.key);save();emitInbox();return true;}
-  const inbox={timestamp:inboxTime,read:readInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
+  const inbox={timestamp:inboxTime,isUpdate:isInboxUpdate,read:readInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
   let entryOverlay=false;
   function openWorkEntry(uid){
     const cal=getCalendar();if(!cal?.openEntryByUid){toast('ホームを読み込み中です。もう一度開いてください');return false;}
@@ -1393,7 +1398,6 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .im-head .im-num { color: var(--accent); font-weight: 600; } .im-head h2 { flex: 1; margin: 0; font-size:calc(16px * var(--ng-style-font-scale, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .im-close { border: 0; background: transparent; color: var(--faint); font-size:calc(15px * var(--ng-style-font-scale, 1)); width: 30px; height: 30px; border-radius: var(--r-md); cursor: pointer; }
   .im-close:hover { background: var(--hover); color: var(--text); } .im-close:focus-visible { outline: none; box-shadow: var(--focus); }
-  .im-body { display: grid; grid-template-columns: minmax(420px, 58fr) minmax(320px, 42fr); gap:calc(12px * var(--ng-style-spacing-scale, 1)) calc(16px * var(--ng-style-spacing-scale, 1)); padding: 16px; }
   .im-form { display: grid; grid-template-columns: 1fr 1fr; gap:calc(10px * var(--ng-style-spacing-scale, 1)) calc(16px * var(--ng-style-spacing-scale, 1)); align-content: start; min-width: 0; }
   .im-form .wide { grid-column: 1 / -1; }
   .im-f { display: flex; flex-direction: column; gap:calc(3px * var(--ng-style-spacing-scale, 1)); font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--sub); font-weight: 600; min-width: 0; }
@@ -1783,15 +1787,17 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
     width: min(1140px, 94cqw);
     height: min(860px, calc(100cqh - 44px));
     max-height: calc(100cqh - 44px);
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-rows: minmax(0, 1fr);
     overflow: hidden;
   }
   .im-head {
     flex: none;
     min-height: 52px;
-    padding: 0 18px;
-    gap:calc(10px * var(--ng-style-spacing-scale, 1));
+    padding: 8px 16px;
+    flex-wrap: wrap;
+    gap:calc(6px * var(--ng-style-spacing-scale, 1)) calc(8px * var(--ng-style-spacing-scale, 1));
     border-bottom: 1px solid var(--line);
   }
   .im-head .im-crumb { font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--sub); display: inline-flex; align-items: center; gap:calc(6px * var(--ng-style-spacing-scale, 1)); }
@@ -1801,19 +1807,9 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
     background: var(--accent-tint); color: var(--accent-strong);
     font-size:calc(12px * var(--ng-style-font-scale, 1)); font-weight: 700;
   }
-  .im-head .im-open-redmine { font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--sub); text-decoration: none; padding: 4px 8px; border-radius: var(--r-sm); }
+  .im-head .im-open-redmine { margin-left: auto; font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--sub); text-decoration: none; padding: 4px 8px; border-radius: var(--r-sm); }
   .im-head .im-open-redmine:hover { background: var(--hover); color: var(--text); }
-  .im-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 64fr) minmax(300px, 36fr);
-    gap:0;
-    padding: 0;
-    overflow: hidden;
-  }
   .im-main {
-    overflow: auto;
     padding: 20px 24px 28px;
     display: flex;
     flex-direction: column;
@@ -2144,7 +2140,7 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
     gap:calc(10px * var(--ng-style-spacing-scale, 1));
   }
   .im-top-row1 { display: flex; align-items: center; gap:calc(12px * var(--ng-style-spacing-scale, 1)); }
-  .im-top-row1 .im-title-in { flex: 1; font-size:calc(18px * var(--ng-style-font-scale, 1)); padding: 3px 8px; margin: -3px 0 -3px -8px; }
+  .im-top-row1 .im-title-in { flex: 1; min-width: 0; font-size:calc(18px * var(--ng-style-font-scale, 1)); padding: 3px 8px; margin: -3px 0 -3px -8px; }
   .im-props-bar {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -2175,17 +2171,8 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .im-watchers-inline { margin-left: auto; display: flex; align-items: center; gap:calc(5px * var(--ng-style-spacing-scale, 1)); }
   .im-watchers-inline > span { font-size:calc(11px * var(--ng-style-font-scale, 1)); color: var(--faint); }
 
-  .im-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 58fr) minmax(340px, 42fr);
-    gap:0;
-    overflow: hidden;
-  }
   .im-main {
-    overflow: auto;
-    padding: 18px 22px 24px;
+    padding: 18px 16px 24px;
     display: flex;
     flex-direction: column;
     gap:calc(18px * var(--ng-style-spacing-scale, 1));
@@ -2199,7 +2186,7 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
     background: #fff;
     border-left: 1px solid var(--line);
   }
-  .im-jhead { flex: none; padding: 0 16px; border-bottom: 1px solid var(--line-soft); }
+  .im-jhead { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line-soft); }
   .im-jseg { display: flex; gap:calc(16px * var(--ng-style-spacing-scale, 1)); }
   .im-jseg button {
     padding: 10px 3px 8px;
@@ -2278,13 +2265,14 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .pop .opt.add-sc:hover { background: var(--sc-tint); }
 
   /* ===== v9：単票左下ペイン「全般｜作業の記録」タブ化 ＆ 説明テキストボックス縦幅3倍 ===== */
-  .im-lcol {
+  .im-ticket {
     display: flex;
     flex-direction: column;
     min-height: 0;
     min-width: 0;
     background: #fff;
   }
+  .im-ticket-scroll { flex: 1; min-height: 0; overflow: auto; }
   .im-lhead {
     flex: none;
     padding: 10px 22px;
@@ -2295,11 +2283,28 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
     align-items: center;
     gap:calc(8px * var(--ng-style-spacing-scale, 1));
   }
-  .im-lhead .seg { width: 280px; }
+  .im-lhead .seg { width: min(280px, 100%); }
   .im-lhead .seg button { flex: 1; font-size:calc(12px * var(--ng-style-font-scale, 1)); padding: 3px 10px; display: inline-flex; align-items: center; justify-content: center; gap:calc(5px * var(--ng-style-spacing-scale, 1)); }
   .im-lhead .seg .lcnt { font-size:calc(10px * var(--ng-style-font-scale, 1)); line-height: 15px; padding: 0 5px; border-radius:calc(999px * var(--ng-style-radius-scale, 1)); background: rgba(36,111,196,.12); color: var(--accent-strong); font-weight: 700; }
-  .im-main { flex: 1 1 auto; min-height: 0; overflow: auto; }
   .md-ta { min-height: 396px; }
+
+  .im-head .im-crumb { min-width: 0; overflow-wrap: anywhere; }
+  .im-head .im-crumb i { flex: none; }
+  .im-project-select select { min-width: 0; }
+  .im-props-bar-meta, .im-props-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap:calc(8px * var(--ng-style-spacing-scale, 1)) calc(10px * var(--ng-style-spacing-scale, 1));
+  }
+  .im-do-inline { flex-wrap: wrap; }
+
+  @media (max-width: 650px) {
+    .im-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+    .im-jcol { border-left: 0; border-top: 1px solid var(--line); }
+    .im-jcompose { padding: 6px 12px; }
+    .im-jcompose textarea { min-height: 42px; }
+    .im-foot { padding: 6px 12px; }
+  }
 
   /* ===== v10：単票トラッカー（作業・手続き種別）＆カテゴリ（対象種別） ===== */
   .im-head .im-trpill {
@@ -2307,23 +2312,12 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
     background: var(--panel-2); color: var(--sub); border: 1px solid var(--line);
     font-size:calc(11px * var(--ng-style-font-scale, 1)); font-weight: 600; white-space: nowrap;
   }
-  .im-props-bar {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
   .im-pitem.inline-cat { width: 164px; flex: none; }
   .im-pitem.inline-ver { width: 196px; flex: none; }
   .im-pitem.inline-est { width: 84px; flex: none; }
 
   /* ===== v11：単票属性3行レイアウト（分類 / 進行・工数 / 稼働日送り＆ウォッチャー） ===== */
   .im-top { gap:calc(8px * var(--ng-style-spacing-scale, 1)); }
-  .im-props-bar-meta {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
-    gap:calc(8px * var(--ng-style-spacing-scale, 1)) calc(10px * var(--ng-style-spacing-scale, 1));
-  }
-  .im-props-bar {
-    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr) minmax(0, 1.05fr) minmax(0, 1.05fr) minmax(0, 1.15fr) 92px;
-  }
   .im-props-bar2 {
     padding-top: 7px;
   }
@@ -3674,6 +3668,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     const history = journal.filter(j => !comments.includes(j));
     const entries = imJournalTab === 'comments' ? comments : history;
     const journalScroll = mdl.querySelector('.im-jscroll')?.scrollTop || 0;
+    const ticketScroll = mdl.querySelector(`.im-ticket-scroll[data-issue="${r.id}"]`)?.scrollTop || 0;
     const atts = ATTACHMENTS[r.id] || [];
 
     const descBlock = (!imDescEditing || ro)
@@ -3709,49 +3704,47 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     const watchers = (Hub.inbox?.watchersFor?.(r.id) || [r.who, '佐藤 花子', '伊藤 美咲']).filter((v, i, arr) => v && people[v] && arr.indexOf(v) === i);
 
     mdl.querySelector('.im-panel').innerHTML = `
-      <div class="im-head">
-        <span class="im-num num">${isNew ? '未登録' : '#'+r.id}</span>
-        <span class="im-trpill">${escHtml(imDraft.tracker)}</span>
-        ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<span class="im-crumb"><i style="background:${proj.color}"></i>${escHtml(proj.name)}</span>`}
-        <span class="mg-context ${ro ? 'saved' : world === 'draft' ? 'working' : ''}">${escHtml(WORLD[world]?.name || '現在')}${ro ? '・読むだけ' : ''}</span>
-        <span style="flex:1"></span>
-        ${isNew ? '' : '<a href="#" class="im-open-redmine" id="imOpenRedmine">Redmine で開く ↗</a>'}
-        <button type="button" class="im-close" aria-label="閉じる">✕</button>
-      </div>
-      <div class="im-top">
-        <div class="im-top-row1">
-          <input type="text" class="im-title-in" id="imTitle" data-im-f="subject" placeholder="チケットの題名" value="${escHtml(imDraft.subject)}" ${ro ? 'disabled' : ''}>
+      <div class="im-ticket">
+        <div class="im-head">
+          <span class="im-num num">${isNew ? '未登録' : '#'+r.id}</span>
+          <span class="im-trpill">${escHtml(imDraft.tracker)}</span>
+          ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<span class="im-crumb"><i style="background:${proj.color}"></i>${escHtml(proj.name)}</span>`}
+          <span class="mg-context ${ro ? 'saved' : world === 'draft' ? 'working' : ''}">${escHtml(WORLD[world]?.name || '現在')}${ro ? '・読むだけ' : ''}</span>
+          ${isNew ? '' : '<a href="#" class="im-open-redmine" id="imOpenRedmine">Redmine で開く ↗</a>'}
         </div>
-        ${isNew && (parentRow || imNewContext.options.contextLabel) ? `<div class="im-new-context">${imNewContext.options.contextLabel ? escHtml(imNewContext.options.contextLabel) : ''}${parentRow ? `${imNewContext.options.contextLabel ? ' ／ ' : ''}親チケット：#${parentRow.id} ${escHtml(parentRow.subject)}` : ''}</div>` : ''}
-        <div class="im-props-bar-meta">
-          <label class="im-pitem"><span>バージョン</span><select data-im-f="v" ${ro ? 'disabled' : ''}><option value="">なし</option>${versions.filter(v => v.p === projectId).map(v => `<option value="${v.id}" ${String(v.id) === String(imDraft.v) ? 'selected' : ''}>${escHtml(v.name)}</option>`).join('')}</select></label>
-          <label class="im-pitem"><span>トラッカー（作業・手続き）</span><select data-im-f="tracker" ${ro ? 'disabled' : ''}>${TRACKERS.map(tr => `<option ${tr === imDraft.tracker ? 'selected' : ''}>${tr}</option>`).join('')}</select></label>
-          <label class="im-pitem"><span>カテゴリ（対象種別）</span><select data-im-f="category" ${ro ? 'disabled' : ''}><option value="">なし</option>${CATEGORIES.map(c => `<option ${c === imDraft.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-        </div>
-        <div class="im-props-bar">
-          <label class="im-pitem"><span>ステータス</span><select data-im-f="status" ${ro ? 'disabled' : ''}>${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st => `<option ${st === imDraft.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
-          <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
-          <label class="im-pitem"><span>開始日</span><input type="date" data-im-f="s" value="${imDraft.s}" ${ro ? 'disabled' : ''}></label>
-          <label class="im-pitem"><span>期日</span><input type="date" data-im-f="d" value="${imDraft.d}" ${ro ? 'disabled' : ''} ${isLate(r) ? 'style="color:var(--error-text);font-weight:600"' : ''}></label>
-          <div class="im-pitem"><span>進捗率</span><div class="prop-prog"><input type="range" min="0" max="100" step="10" data-im-f="done" value="${imDraft.done}" ${ro ? 'disabled' : ''}><b class="num" id="imDoneLbl">${imDraft.done}%</b></div></div>
-          <label class="im-pitem"><span>予定工数 (h)</span><input type="number" step="0.5" min="0" data-im-f="est" value="${imDraft.est}" placeholder="h" ${ro ? 'disabled' : ''}></label>
-        </div>
-        <div class="im-props-bar2">
-          <div class="im-do-inline">
-            <span>${isNew ? '作成後の送り先:' : 'ホームへ送る:'}</span>
-            <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='today' ? 'on' : ''}" data-send-do="today" aria-pressed="${isNew && imNewContext.bucket==='today'}">今日やる</button>
-            <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='week' ? 'on' : ''}" data-send-do="week" aria-pressed="${isNew && imNewContext.bucket==='week'}">今週やる</button>
-            <button type="button" class="do-send-btn fav ${isNew && imNewContext.bucket==='fav' ? 'on' : ''}" data-send-do="fav" aria-pressed="${isNew && imNewContext.bucket==='fav'}">☆ お気に入り</button>
+        <div class="im-ticket-scroll" data-issue="${r.id}">
+          <div class="im-top">
+            <div class="im-top-row1">
+              <input type="text" class="im-title-in" id="imTitle" data-im-f="subject" placeholder="チケットの題名" value="${escHtml(imDraft.subject)}" ${ro ? 'disabled' : ''}>
+            </div>
+            ${isNew && (parentRow || imNewContext.options.contextLabel) ? `<div class="im-new-context">${imNewContext.options.contextLabel ? escHtml(imNewContext.options.contextLabel) : ''}${parentRow ? `${imNewContext.options.contextLabel ? ' ／ ' : ''}親チケット：#${parentRow.id} ${escHtml(parentRow.subject)}` : ''}</div>` : ''}
+            <div class="im-props-bar-meta">
+              <label class="im-pitem"><span>バージョン</span><select data-im-f="v" ${ro ? 'disabled' : ''}><option value="">なし</option>${versions.filter(v => v.p === projectId).map(v => `<option value="${v.id}" ${String(v.id) === String(imDraft.v) ? 'selected' : ''}>${escHtml(v.name)}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>トラッカー（作業・手続き）</span><select data-im-f="tracker" ${ro ? 'disabled' : ''}>${TRACKERS.map(tr => `<option ${tr === imDraft.tracker ? 'selected' : ''}>${tr}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>カテゴリ（対象種別）</span><select data-im-f="category" ${ro ? 'disabled' : ''}><option value="">なし</option>${CATEGORIES.map(c => `<option ${c === imDraft.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+            </div>
+            <div class="im-props-bar">
+              <label class="im-pitem"><span>ステータス</span><select data-im-f="status" ${ro ? 'disabled' : ''}>${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st => `<option ${st === imDraft.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>開始日</span><input type="date" data-im-f="s" value="${imDraft.s}" ${ro ? 'disabled' : ''}></label>
+              <label class="im-pitem"><span>期日</span><input type="date" data-im-f="d" value="${imDraft.d}" ${ro ? 'disabled' : ''} ${isLate(r) ? 'style="color:var(--error-text);font-weight:600"' : ''}></label>
+              <div class="im-pitem"><span>進捗率</span><div class="prop-prog"><input type="range" min="0" max="100" step="10" data-im-f="done" value="${imDraft.done}" ${ro ? 'disabled' : ''}><b class="num" id="imDoneLbl">${imDraft.done}%</b></div></div>
+              <label class="im-pitem"><span>予定工数 (h)</span><input type="number" step="0.5" min="0" data-im-f="est" value="${imDraft.est}" placeholder="h" ${ro ? 'disabled' : ''}></label>
+            </div>
+            <div class="im-props-bar2">
+              <div class="im-do-inline">
+                <span>${isNew ? '作成後の送り先:' : 'ホームへ送る:'}</span>
+                <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='today' ? 'on' : ''}" data-send-do="today" aria-pressed="${isNew && imNewContext.bucket==='today'}">今日やる</button>
+                <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='week' ? 'on' : ''}" data-send-do="week" aria-pressed="${isNew && imNewContext.bucket==='week'}">今週やる</button>
+                <button type="button" class="do-send-btn fav ${isNew && imNewContext.bucket==='fav' ? 'on' : ''}" data-send-do="fav" aria-pressed="${isNew && imNewContext.bucket==='fav'}">☆ お気に入り</button>
+              </div>
+              <label class="im-requester-inline im-pitem"><span>依頼者</span><select data-im-f="requester" ${ro || r.status === '承認待ち' || (r.requester && r.requester !== Hub.who() && !r.isNew) ? 'disabled' : ''}>${Object.keys(people).map(p=>`<option value="${escHtml(p)}" ${p === imDraft.requester ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
+              <div class="im-watchers-inline">
+                <span>ウォッチャー</span>
+                <div class="watchers">${watchers.map(w => `<span class="w-pill" title="${w}"><i style="background:${people[w]}">${w[0]}</i>${w.split(' ')[0]}</span>`).join('')}</div>
+              </div>
+            </div>
           </div>
-          <label class="im-requester-inline im-pitem"><span>依頼者</span><select data-im-f="requester" ${ro || r.status === '承認待ち' || (r.requester && r.requester !== Hub.who() && !r.isNew) ? 'disabled' : ''}>${Object.keys(people).map(p=>`<option value="${escHtml(p)}" ${p === imDraft.requester ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
-          <div class="im-watchers-inline">
-            <span>ウォッチャー</span>
-            <div class="watchers">${watchers.map(w => `<span class="w-pill" title="${w}"><i style="background:${people[w]}">${w[0]}</i>${w.split(' ')[0]}</span>`).join('')}</div>
-          </div>
-        </div>
-      </div>
-      <div class="im-body">
-        <div class="im-lcol">
           <div class="im-lhead">
             <div class="seg im-lseg" role="tablist" aria-label="チケット詳細切替">
               <button type="button" data-ltab="general" class="${imLeftTab === 'general' ? 'on' : ''}">全般</button>
@@ -3787,46 +3780,47 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
             `}
           </div>
         </div>
-
-        <aside class="im-jcol" aria-label="チケットのコメントと履歴">
-          <div class="im-jhead">
-            <div class="im-jseg" role="group" aria-label="表示する記録">
-              <button type="button" data-jtab="comments" aria-pressed="${imJournalTab === 'comments'}">コメント <span class="num">${comments.length}</span></button>
-              <button type="button" data-jtab="history" aria-pressed="${imJournalTab === 'history'}">履歴 <span class="num">${history.length}</span></button>
-            </div>
-          </div>
-          ${ro || imJournalTab !== 'comments' ? '' : `<div class="im-jcompose"><div class="cmt-box">
-            <textarea id="imCmtTa" aria-label="コメントを入力" placeholder="コメントを入力…（Ctrl+Enter で送信）"></textarea>
-            ${imCmtFiles.length ? `<div class="cmt-chips">${imCmtFiles.map((f, idx) => `<span class="cmt-chip">📎 ${escHtml(f.name)}<button type="button" data-cmt-rm="${idx}" aria-label="${escHtml(f.name)}を外す">✕</button></span>`).join('')}</div>` : ''}
-            <div class="cmt-bar">
-              <label class="cmt-clip"><input type="file" id="imCmtFile" multiple hidden>📎 添付</label>
-              <label class="ck"><input type="checkbox" id="imCmtPriv" ${imCmtPrivate ? 'checked' : ''}>${CK}<span>非公開</span></label>
-              <span class="sp"></span>
-              <button type="button" class="btn sm solid" id="imCmtSend">送信</button>
-            </div>
-          </div></div>`}
-          <div class="im-jscroll">
-            ${entries.length ? [...entries].reverse().map(([by, at, action, message]) => `<article class="im-jcard">
-              <span class="im-javatar" style="background:${people[by] || '#536b85'}" aria-hidden="true">${escHtml(by[0])}</span>
-              <div class="im-jcontent"><div class="jh"><b>${escHtml(by)}</b><span class="muted">${escHtml(at)}</span></div>
-              ${action && action !== 'コメント' ? `<div class="im-jaction">${escHtml(action)}</div>` : ''}
-              ${message ? `<p>${escHtml(message)}</p>` : ''}</div></article>`).join('') : `<p class="im-empty">${imJournalTab === 'comments' ? 'まだコメントはありません' : '変更履歴はありません'}</p>`}
-          </div>
-        </aside>
+        <div class="im-foot">
+          ${imDirty ? '<span class="im-dirty"><i></i>未保存の変更あり</span>' : '<span style="font-size:11.5px;color:var(--faint)">属性・説明を変更すると保存できます（Ctrl+S）</span>'}
+          ${typeof mgWorkflowButtons === 'function' ? mgWorkflowButtons(r,ro) : ''}
+          <span class="sp"></span>
+          <button type="button" class="btn sm" id="imCloseFoot">${isNew ? 'キャンセル' : '閉じる'}</button>
+          ${ro ? '' : `<button type="button" class="btn sm solid" id="imSave">${isNew ? '作成' : '保存'}</button>`}
+        </div>
       </div>
-      <div class="im-foot">
-        ${imDirty ? '<span class="im-dirty"><i></i>未保存の変更あり</span>' : '<span style="font-size:11.5px;color:var(--faint)">属性・説明を変更すると保存できます（Ctrl+S）</span>'}
-        ${typeof mgWorkflowButtons === 'function' ? mgWorkflowButtons(r,ro) : ''}
-        <span class="sp"></span>
-        <button type="button" class="btn sm" id="imCloseFoot">${isNew ? 'キャンセル' : '閉じる'}</button>
-        ${ro ? '' : `<button type="button" class="btn sm solid" id="imSave">${isNew ? '作成' : '保存'}</button>`}
-      </div>`;
+      <aside class="im-jcol" aria-label="チケットのコメントと履歴">
+        <div class="im-jhead">
+          <div class="im-jseg" role="group" aria-label="表示する記録">
+            <button type="button" data-jtab="comments" aria-pressed="${imJournalTab === 'comments'}">コメント <span class="num">${comments.length}</span></button>
+            <button type="button" data-jtab="history" aria-pressed="${imJournalTab === 'history'}">履歴 <span class="num">${history.length}</span></button>
+          </div>
+          <button type="button" class="im-close" aria-label="閉じる">✕</button>
+        </div>
+        ${ro || imJournalTab !== 'comments' ? '' : `<div class="im-jcompose"><div class="cmt-box">
+          <textarea id="imCmtTa" aria-label="コメントを入力" placeholder="コメントを入力…（Ctrl+Enter で送信）"></textarea>
+          ${imCmtFiles.length ? `<div class="cmt-chips">${imCmtFiles.map((f, idx) => `<span class="cmt-chip">📎 ${escHtml(f.name)}<button type="button" data-cmt-rm="${idx}" aria-label="${escHtml(f.name)}を外す">✕</button></span>`).join('')}</div>` : ''}
+          <div class="cmt-bar">
+            <label class="cmt-clip"><input type="file" id="imCmtFile" multiple hidden>📎 添付</label>
+            <label class="ck"><input type="checkbox" id="imCmtPriv" ${imCmtPrivate ? 'checked' : ''}>${CK}<span>非公開</span></label>
+            <span class="sp"></span>
+            <button type="button" class="btn sm solid" id="imCmtSend">送信</button>
+          </div>
+        </div></div>`}
+        <div class="im-jscroll">
+          ${entries.length ? [...entries].reverse().map(([by, at, action, message]) => `<article class="im-jcard">
+            <span class="im-javatar" style="background:${people[by] || '#536b85'}" aria-hidden="true">${escHtml(by[0])}</span>
+            <div class="im-jcontent"><div class="jh"><b>${escHtml(by)}</b><span class="muted">${escHtml(at)}</span></div>
+            ${action && action !== 'コメント' ? `<div class="im-jaction">${escHtml(action)}</div>` : ''}
+            ${message ? `<p>${escHtml(message)}</p>` : ''}</div></article>`).join('') : `<p class="im-empty">${imJournalTab === 'comments' ? 'まだコメントはありません' : '変更履歴はありません'}</p>`}
+        </div>
+      </aside>`;
     const descriptionInput=document.getElementById('imDescTa');
     if(descriptionInput)descriptionInput.value=imDraft.desc||'';
     syncSegThumbG(mdl.querySelector('.im-lseg'));
     const commentInput = document.getElementById('imCmtTa');
     if (commentInput) commentInput.value = imCmtText;
     mdl.querySelector('.im-jscroll').scrollTop = journalScroll;
+    mdl.querySelector('.im-ticket-scroll').scrollTop = ticketScroll;
     syncSegThumbG(mdl.querySelector('.wl-seg'));
   }
 
@@ -10310,12 +10304,13 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
     let actor = null;
     let pinned = null;
     let items = [];
+    let showUpdates = false;
 
     function threadMarkup(item) {
       if (!canViewIssue(item.issueId)) return '';
       return issueHistory(item.issueId)
         .map((entry, index) => ({...entry, key:String(entry.uid || item.issueId + '_' + index)}))
-        .filter(entry => !entry.private)
+        .filter(entry => !entry.private && (showUpdates || !inbox.isUpdate(entry)))
         .sort((a,b) => inbox.timestamp(b.at) - inbox.timestamp(a.at))
         .map(entry => {
           const current = entry.key === item.key;
@@ -10323,13 +10318,14 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
             <div class="thread-meta"><b>${escape(entry.by)}</b><small>${escape(entry.at)}　${escape(entry.action || 'コメント')}</small>
             ${current ? '<span class="thread-current-label">この通知</span>' : ''}</div>
             <div class="thread-body">${escape(entry.text)}</div></div>`;
-        }).join('') || '<p class="muted">履歴はありません。</p>';
+        }).join('') || `<p class="muted">${showUpdates ? 'コメント・更新履歴はありません。' : 'コメントはありません。'}</p>`;
     }
 
     function render() {
       if (actor !== who()) {
         actor = who();
         pinned = null;
+        showUpdates = false;
         view = {...view, type:'all', unreadOnly:true, page:1};
       }
       const result = inbox.query(view);
@@ -10356,17 +10352,27 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
 
     function show(item) {
       pinned = item;
-      get('detail').innerHTML = `<small>${escape(item.projectName)} / #${item.issueId}</small>
+      get('detail').innerHTML = `<small>${escape(item.projectName)} / <a href="#issueModal" id="mock-inbox-openIssue" aria-label="チケット #${item.issueId} の単票を開く">#${item.issueId}</a></small>
         <h3>${escape(item.issueTitle)}</h3>
-        <button type="button" id="mock-inbox-openIssue">チケット単票を開く ↗</button>
         <section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
           <h4 id="mock-inbox-compose-title">コメントを追加</h4>
           <textarea id="mock-inbox-reply" aria-labelledby="mock-inbox-compose-title" placeholder="チケットにコメントを追加"></textarea>
           <div class="toolbar"><button type="button" class="primary" id="mock-inbox-send">返信を登録</button>
           <span id="mock-inbox-sent" role="status"></span></div>
         </section>
-        <h4>コメント・更新履歴</h4><div id="mock-inbox-thread">${threadMarkup(item)}</div>`;
-      get('openIssue').onclick = () => openIssue(item.issueId);
+        <div class="thread-header">
+          <h4>コメント・更新履歴</h4>
+          <label><input type="checkbox" id="mock-inbox-showUpdates" aria-controls="mock-inbox-thread" ${showUpdates ? 'checked' : ''}> 更新履歴を表示</label>
+        </div>
+        <div id="mock-inbox-thread">${threadMarkup(item)}</div>`;
+      get('openIssue').onclick = event => {
+        event.preventDefault();
+        openIssue(item.issueId);
+      };
+      get('showUpdates').onchange = event => {
+        showUpdates = event.target.checked;
+        get('thread').innerHTML = threadMarkup(item);
+      };
       get('send').onclick = () => {
         const reply = get('reply');
         if (!addComment(item.issueId, reply.value)) return;

@@ -1118,6 +1118,7 @@
     const history = journal.filter(j => !comments.includes(j));
     const entries = imJournalTab === 'comments' ? comments : history;
     const journalScroll = mdl.querySelector('.im-jscroll')?.scrollTop || 0;
+    const ticketScroll = mdl.querySelector(`.im-ticket-scroll[data-issue="${r.id}"]`)?.scrollTop || 0;
     const atts = ATTACHMENTS[r.id] || [];
 
     const descBlock = (!imDescEditing || ro)
@@ -1153,49 +1154,47 @@
     const watchers = (Hub.inbox?.watchersFor?.(r.id) || [r.who, '佐藤 花子', '伊藤 美咲']).filter((v, i, arr) => v && people[v] && arr.indexOf(v) === i);
 
     mdl.querySelector('.im-panel').innerHTML = `
-      <div class="im-head">
-        <span class="im-num num">${isNew ? '未登録' : '#'+r.id}</span>
-        <span class="im-trpill">${escHtml(imDraft.tracker)}</span>
-        ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<span class="im-crumb"><i style="background:${proj.color}"></i>${escHtml(proj.name)}</span>`}
-        <span class="mg-context ${ro ? 'saved' : world === 'draft' ? 'working' : ''}">${escHtml(WORLD[world]?.name || '現在')}${ro ? '・読むだけ' : ''}</span>
-        <span style="flex:1"></span>
-        ${isNew ? '' : '<a href="#" class="im-open-redmine" id="imOpenRedmine">Redmine で開く ↗</a>'}
-        <button type="button" class="im-close" aria-label="閉じる">✕</button>
-      </div>
-      <div class="im-top">
-        <div class="im-top-row1">
-          <input type="text" class="im-title-in" id="imTitle" data-im-f="subject" placeholder="チケットの題名" value="${escHtml(imDraft.subject)}" ${ro ? 'disabled' : ''}>
+      <div class="im-ticket">
+        <div class="im-head">
+          <span class="im-num num">${isNew ? '未登録' : '#'+r.id}</span>
+          <span class="im-trpill">${escHtml(imDraft.tracker)}</span>
+          ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<span class="im-crumb"><i style="background:${proj.color}"></i>${escHtml(proj.name)}</span>`}
+          <span class="mg-context ${ro ? 'saved' : world === 'draft' ? 'working' : ''}">${escHtml(WORLD[world]?.name || '現在')}${ro ? '・読むだけ' : ''}</span>
+          ${isNew ? '' : '<a href="#" class="im-open-redmine" id="imOpenRedmine">Redmine で開く ↗</a>'}
         </div>
-        ${isNew && (parentRow || imNewContext.options.contextLabel) ? `<div class="im-new-context">${imNewContext.options.contextLabel ? escHtml(imNewContext.options.contextLabel) : ''}${parentRow ? `${imNewContext.options.contextLabel ? ' ／ ' : ''}親チケット：#${parentRow.id} ${escHtml(parentRow.subject)}` : ''}</div>` : ''}
-        <div class="im-props-bar-meta">
-          <label class="im-pitem"><span>バージョン</span><select data-im-f="v" ${ro ? 'disabled' : ''}><option value="">なし</option>${versions.filter(v => v.p === projectId).map(v => `<option value="${v.id}" ${String(v.id) === String(imDraft.v) ? 'selected' : ''}>${escHtml(v.name)}</option>`).join('')}</select></label>
-          <label class="im-pitem"><span>トラッカー（作業・手続き）</span><select data-im-f="tracker" ${ro ? 'disabled' : ''}>${TRACKERS.map(tr => `<option ${tr === imDraft.tracker ? 'selected' : ''}>${tr}</option>`).join('')}</select></label>
-          <label class="im-pitem"><span>カテゴリ（対象種別）</span><select data-im-f="category" ${ro ? 'disabled' : ''}><option value="">なし</option>${CATEGORIES.map(c => `<option ${c === imDraft.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-        </div>
-        <div class="im-props-bar">
-          <label class="im-pitem"><span>ステータス</span><select data-im-f="status" ${ro ? 'disabled' : ''}>${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st => `<option ${st === imDraft.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
-          <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
-          <label class="im-pitem"><span>開始日</span><input type="date" data-im-f="s" value="${imDraft.s}" ${ro ? 'disabled' : ''}></label>
-          <label class="im-pitem"><span>期日</span><input type="date" data-im-f="d" value="${imDraft.d}" ${ro ? 'disabled' : ''} ${isLate(r) ? 'style="color:var(--error-text);font-weight:600"' : ''}></label>
-          <div class="im-pitem"><span>進捗率</span><div class="prop-prog"><input type="range" min="0" max="100" step="10" data-im-f="done" value="${imDraft.done}" ${ro ? 'disabled' : ''}><b class="num" id="imDoneLbl">${imDraft.done}%</b></div></div>
-          <label class="im-pitem"><span>予定工数 (h)</span><input type="number" step="0.5" min="0" data-im-f="est" value="${imDraft.est}" placeholder="h" ${ro ? 'disabled' : ''}></label>
-        </div>
-        <div class="im-props-bar2">
-          <div class="im-do-inline">
-            <span>${isNew ? '作成後の送り先:' : 'ホームへ送る:'}</span>
-            <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='today' ? 'on' : ''}" data-send-do="today" aria-pressed="${isNew && imNewContext.bucket==='today'}">今日やる</button>
-            <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='week' ? 'on' : ''}" data-send-do="week" aria-pressed="${isNew && imNewContext.bucket==='week'}">今週やる</button>
-            <button type="button" class="do-send-btn fav ${isNew && imNewContext.bucket==='fav' ? 'on' : ''}" data-send-do="fav" aria-pressed="${isNew && imNewContext.bucket==='fav'}">☆ お気に入り</button>
+        <div class="im-ticket-scroll" data-issue="${r.id}">
+          <div class="im-top">
+            <div class="im-top-row1">
+              <input type="text" class="im-title-in" id="imTitle" data-im-f="subject" placeholder="チケットの題名" value="${escHtml(imDraft.subject)}" ${ro ? 'disabled' : ''}>
+            </div>
+            ${isNew && (parentRow || imNewContext.options.contextLabel) ? `<div class="im-new-context">${imNewContext.options.contextLabel ? escHtml(imNewContext.options.contextLabel) : ''}${parentRow ? `${imNewContext.options.contextLabel ? ' ／ ' : ''}親チケット：#${parentRow.id} ${escHtml(parentRow.subject)}` : ''}</div>` : ''}
+            <div class="im-props-bar-meta">
+              <label class="im-pitem"><span>バージョン</span><select data-im-f="v" ${ro ? 'disabled' : ''}><option value="">なし</option>${versions.filter(v => v.p === projectId).map(v => `<option value="${v.id}" ${String(v.id) === String(imDraft.v) ? 'selected' : ''}>${escHtml(v.name)}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>トラッカー（作業・手続き）</span><select data-im-f="tracker" ${ro ? 'disabled' : ''}>${TRACKERS.map(tr => `<option ${tr === imDraft.tracker ? 'selected' : ''}>${tr}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>カテゴリ（対象種別）</span><select data-im-f="category" ${ro ? 'disabled' : ''}><option value="">なし</option>${CATEGORIES.map(c => `<option ${c === imDraft.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+            </div>
+            <div class="im-props-bar">
+              <label class="im-pitem"><span>ステータス</span><select data-im-f="status" ${ro ? 'disabled' : ''}>${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st => `<option ${st === imDraft.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>開始日</span><input type="date" data-im-f="s" value="${imDraft.s}" ${ro ? 'disabled' : ''}></label>
+              <label class="im-pitem"><span>期日</span><input type="date" data-im-f="d" value="${imDraft.d}" ${ro ? 'disabled' : ''} ${isLate(r) ? 'style="color:var(--error-text);font-weight:600"' : ''}></label>
+              <div class="im-pitem"><span>進捗率</span><div class="prop-prog"><input type="range" min="0" max="100" step="10" data-im-f="done" value="${imDraft.done}" ${ro ? 'disabled' : ''}><b class="num" id="imDoneLbl">${imDraft.done}%</b></div></div>
+              <label class="im-pitem"><span>予定工数 (h)</span><input type="number" step="0.5" min="0" data-im-f="est" value="${imDraft.est}" placeholder="h" ${ro ? 'disabled' : ''}></label>
+            </div>
+            <div class="im-props-bar2">
+              <div class="im-do-inline">
+                <span>${isNew ? '作成後の送り先:' : 'ホームへ送る:'}</span>
+                <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='today' ? 'on' : ''}" data-send-do="today" aria-pressed="${isNew && imNewContext.bucket==='today'}">今日やる</button>
+                <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='week' ? 'on' : ''}" data-send-do="week" aria-pressed="${isNew && imNewContext.bucket==='week'}">今週やる</button>
+                <button type="button" class="do-send-btn fav ${isNew && imNewContext.bucket==='fav' ? 'on' : ''}" data-send-do="fav" aria-pressed="${isNew && imNewContext.bucket==='fav'}">☆ お気に入り</button>
+              </div>
+              <label class="im-requester-inline im-pitem"><span>依頼者</span><select data-im-f="requester" ${ro || r.status === '承認待ち' || (r.requester && r.requester !== Hub.who() && !r.isNew) ? 'disabled' : ''}>${Object.keys(people).map(p=>`<option value="${escHtml(p)}" ${p === imDraft.requester ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
+              <div class="im-watchers-inline">
+                <span>ウォッチャー</span>
+                <div class="watchers">${watchers.map(w => `<span class="w-pill" title="${w}"><i style="background:${people[w]}">${w[0]}</i>${w.split(' ')[0]}</span>`).join('')}</div>
+              </div>
+            </div>
           </div>
-          <label class="im-requester-inline im-pitem"><span>依頼者</span><select data-im-f="requester" ${ro || r.status === '承認待ち' || (r.requester && r.requester !== Hub.who() && !r.isNew) ? 'disabled' : ''}>${Object.keys(people).map(p=>`<option value="${escHtml(p)}" ${p === imDraft.requester ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
-          <div class="im-watchers-inline">
-            <span>ウォッチャー</span>
-            <div class="watchers">${watchers.map(w => `<span class="w-pill" title="${w}"><i style="background:${people[w]}">${w[0]}</i>${w.split(' ')[0]}</span>`).join('')}</div>
-          </div>
-        </div>
-      </div>
-      <div class="im-body">
-        <div class="im-lcol">
           <div class="im-lhead">
             <div class="seg im-lseg" role="tablist" aria-label="チケット詳細切替">
               <button type="button" data-ltab="general" class="${imLeftTab === 'general' ? 'on' : ''}">全般</button>
@@ -1231,46 +1230,47 @@
             `}
           </div>
         </div>
-
-        <aside class="im-jcol" aria-label="チケットのコメントと履歴">
-          <div class="im-jhead">
-            <div class="im-jseg" role="group" aria-label="表示する記録">
-              <button type="button" data-jtab="comments" aria-pressed="${imJournalTab === 'comments'}">コメント <span class="num">${comments.length}</span></button>
-              <button type="button" data-jtab="history" aria-pressed="${imJournalTab === 'history'}">履歴 <span class="num">${history.length}</span></button>
-            </div>
-          </div>
-          ${ro || imJournalTab !== 'comments' ? '' : `<div class="im-jcompose"><div class="cmt-box">
-            <textarea id="imCmtTa" aria-label="コメントを入力" placeholder="コメントを入力…（Ctrl+Enter で送信）"></textarea>
-            ${imCmtFiles.length ? `<div class="cmt-chips">${imCmtFiles.map((f, idx) => `<span class="cmt-chip">📎 ${escHtml(f.name)}<button type="button" data-cmt-rm="${idx}" aria-label="${escHtml(f.name)}を外す">✕</button></span>`).join('')}</div>` : ''}
-            <div class="cmt-bar">
-              <label class="cmt-clip"><input type="file" id="imCmtFile" multiple hidden>📎 添付</label>
-              <label class="ck"><input type="checkbox" id="imCmtPriv" ${imCmtPrivate ? 'checked' : ''}>${CK}<span>非公開</span></label>
-              <span class="sp"></span>
-              <button type="button" class="btn sm solid" id="imCmtSend">送信</button>
-            </div>
-          </div></div>`}
-          <div class="im-jscroll">
-            ${entries.length ? [...entries].reverse().map(([by, at, action, message]) => `<article class="im-jcard">
-              <span class="im-javatar" style="background:${people[by] || '#536b85'}" aria-hidden="true">${escHtml(by[0])}</span>
-              <div class="im-jcontent"><div class="jh"><b>${escHtml(by)}</b><span class="muted">${escHtml(at)}</span></div>
-              ${action && action !== 'コメント' ? `<div class="im-jaction">${escHtml(action)}</div>` : ''}
-              ${message ? `<p>${escHtml(message)}</p>` : ''}</div></article>`).join('') : `<p class="im-empty">${imJournalTab === 'comments' ? 'まだコメントはありません' : '変更履歴はありません'}</p>`}
-          </div>
-        </aside>
+        <div class="im-foot">
+          ${imDirty ? '<span class="im-dirty"><i></i>未保存の変更あり</span>' : '<span style="font-size:11.5px;color:var(--faint)">属性・説明を変更すると保存できます（Ctrl+S）</span>'}
+          ${typeof mgWorkflowButtons === 'function' ? mgWorkflowButtons(r,ro) : ''}
+          <span class="sp"></span>
+          <button type="button" class="btn sm" id="imCloseFoot">${isNew ? 'キャンセル' : '閉じる'}</button>
+          ${ro ? '' : `<button type="button" class="btn sm solid" id="imSave">${isNew ? '作成' : '保存'}</button>`}
+        </div>
       </div>
-      <div class="im-foot">
-        ${imDirty ? '<span class="im-dirty"><i></i>未保存の変更あり</span>' : '<span style="font-size:11.5px;color:var(--faint)">属性・説明を変更すると保存できます（Ctrl+S）</span>'}
-        ${typeof mgWorkflowButtons === 'function' ? mgWorkflowButtons(r,ro) : ''}
-        <span class="sp"></span>
-        <button type="button" class="btn sm" id="imCloseFoot">${isNew ? 'キャンセル' : '閉じる'}</button>
-        ${ro ? '' : `<button type="button" class="btn sm solid" id="imSave">${isNew ? '作成' : '保存'}</button>`}
-      </div>`;
+      <aside class="im-jcol" aria-label="チケットのコメントと履歴">
+        <div class="im-jhead">
+          <div class="im-jseg" role="group" aria-label="表示する記録">
+            <button type="button" data-jtab="comments" aria-pressed="${imJournalTab === 'comments'}">コメント <span class="num">${comments.length}</span></button>
+            <button type="button" data-jtab="history" aria-pressed="${imJournalTab === 'history'}">履歴 <span class="num">${history.length}</span></button>
+          </div>
+          <button type="button" class="im-close" aria-label="閉じる">✕</button>
+        </div>
+        ${ro || imJournalTab !== 'comments' ? '' : `<div class="im-jcompose"><div class="cmt-box">
+          <textarea id="imCmtTa" aria-label="コメントを入力" placeholder="コメントを入力…（Ctrl+Enter で送信）"></textarea>
+          ${imCmtFiles.length ? `<div class="cmt-chips">${imCmtFiles.map((f, idx) => `<span class="cmt-chip">📎 ${escHtml(f.name)}<button type="button" data-cmt-rm="${idx}" aria-label="${escHtml(f.name)}を外す">✕</button></span>`).join('')}</div>` : ''}
+          <div class="cmt-bar">
+            <label class="cmt-clip"><input type="file" id="imCmtFile" multiple hidden>📎 添付</label>
+            <label class="ck"><input type="checkbox" id="imCmtPriv" ${imCmtPrivate ? 'checked' : ''}>${CK}<span>非公開</span></label>
+            <span class="sp"></span>
+            <button type="button" class="btn sm solid" id="imCmtSend">送信</button>
+          </div>
+        </div></div>`}
+        <div class="im-jscroll">
+          ${entries.length ? [...entries].reverse().map(([by, at, action, message]) => `<article class="im-jcard">
+            <span class="im-javatar" style="background:${people[by] || '#536b85'}" aria-hidden="true">${escHtml(by[0])}</span>
+            <div class="im-jcontent"><div class="jh"><b>${escHtml(by)}</b><span class="muted">${escHtml(at)}</span></div>
+            ${action && action !== 'コメント' ? `<div class="im-jaction">${escHtml(action)}</div>` : ''}
+            ${message ? `<p>${escHtml(message)}</p>` : ''}</div></article>`).join('') : `<p class="im-empty">${imJournalTab === 'comments' ? 'まだコメントはありません' : '変更履歴はありません'}</p>`}
+        </div>
+      </aside>`;
     const descriptionInput=document.getElementById('imDescTa');
     if(descriptionInput)descriptionInput.value=imDraft.desc||'';
     syncSegThumbG(mdl.querySelector('.im-lseg'));
     const commentInput = document.getElementById('imCmtTa');
     if (commentInput) commentInput.value = imCmtText;
     mdl.querySelector('.im-jscroll').scrollTop = journalScroll;
+    mdl.querySelector('.im-ticket-scroll').scrollTop = ticketScroll;
     syncSegThumbG(mdl.querySelector('.wl-seg'));
   }
 
