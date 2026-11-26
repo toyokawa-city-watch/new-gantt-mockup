@@ -774,7 +774,7 @@
     height: min(860px, calc(100vh - 44px));
     max-height: calc(100vh - 44px);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     overflow: hidden;
   }
@@ -990,8 +990,9 @@
   .cmt-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 10px 6px; }
   .cmt-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--accent-tint); color: var(--accent-strong); font-size: 11px; font-weight: 600; }
   .cmt-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 2px; font-size: 11px; }
-  .cmt-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #fafbfd; border-top: 1px solid var(--line-soft); font-size: 12px; }
+  .cmt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #fafbfd; border-top: 1px solid var(--line-soft); font-size: 12px; }
   .cmt-bar .sp { flex: 1; }
+  .cmt-bar > .btn { margin-inline-start: auto; }
   .cmt-clip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 1px solid var(--control-border); border-radius: var(--r-sm); background: #fff; color: var(--sub); font-size: 11.5px; cursor: pointer; }
   .cmt-clip:hover { background: var(--hover); color: var(--text); }
 
@@ -1173,7 +1174,8 @@
     border-left: 1px solid var(--line);
   }
   .im-jhead { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line-soft); }
-  .im-jseg { display: flex; gap: 16px; }
+  .im-jhead .im-close { flex-shrink: 0; }
+  .im-jseg { display: flex; gap: 8px; }
   .im-jseg button {
     padding: 10px 3px 8px;
     border: 0;
