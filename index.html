@@ -2294,7 +2294,7 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .im-head .im-crumb { min-width: 0; overflow-wrap: anywhere; }
   .im-head .im-crumb i { flex: none; }
   .im-project-select select { min-width: 0; }
-  .im-top-row1, .im-props-bar-meta, .im-props-bar, .im-related-children { width: 50%; }
+  .im-top-row1, .im-props-bar-meta, .im-props-bar { width: 50%; }
   .im-props-bar-meta, .im-props-bar {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2302,11 +2302,16 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   }
   .im-pitem select, .im-pitem input, .im-pitem .prop-prog input { min-width: 0; }
   .im-do-inline { flex-wrap: wrap; }
+  .im-related-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .im-related-column { display: flex; flex-direction: column; gap:calc(18px * var(--ng-style-spacing-scale, 1)); min-width: 0; }
+  .im-related-dependencies { padding-inline-start: 16px; }
 
   @media (max-width: 650px) {
     .im-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
     .im-jcol { border-left: 0; border-top: 1px solid var(--line); }
-    .im-top-row1, .im-props-bar-meta, .im-props-bar, .im-related-children { width: 100%; }
+    .im-top-row1, .im-props-bar-meta, .im-props-bar { width: 100%; }
+    .im-related-grid { grid-template-columns: minmax(0, 1fr); gap:calc(18px * var(--ng-style-spacing-scale, 1)); }
+    .im-related-dependencies { padding-inline-start: 0; }
     .im-jcompose { padding: 6px 12px; }
     .im-jcompose textarea { min-height: 42px; }
     .im-foot { padding: 6px 12px; }
@@ -3689,6 +3694,13 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     const proj = projects.find(p => p.id === projectId) || {name: 'プロジェクトを選択', color: '#94a3b8'};
     const parentRow = byId[imDraft.parent];
     const ch = kids(r.id);
+    const predecessors = new Set();
+    const successors = new Set();
+    for (const [from, to] of rels) {
+      if (+to === r.id && byId[from]) predecessors.add(byId[from]);
+      if (+from === r.id && byId[to]) successors.add(byId[to]);
+    }
+    const relationsRecorded = !ro || SNAPS[world].availableFields?.includes('relations');
     const list = (isSnap(world) ? [] : (WORK[r.id] || [])).slice().sort((a, b) => wkey(a[0]) - wkey(b[0]) || (a[4] === 'act' ? -1 : 1));
     const actH = list.filter(x => x[4] === 'act').reduce((a, x) => a + x[7], 0);
     const aheadH = list.filter(x => x[4] === 'plan' && wkey(x[0]) >= wkey('11/17')).reduce((a, x) => a + x[7], 0);
@@ -3803,15 +3815,29 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
                 ${ro ? '' : `<label class="att-drop" id="imAttDrop"><input type="file" id="imAttInput" multiple hidden><span>📎 ファイルをここにドロップ、クリックして選択、または説明欄で Ctrl+V 画像貼付</span></label>`}
               </section>
 
-              ${!isNew && parentRow ? `<section class="im-block">
-                <div class="im-bh"><h3>親チケット</h3></div>
-                ${relatedIssueButton(parentRow)}
-              </section>` : ''}
+              <div class="im-related-grid">
+                <div class="im-related-column im-related-hierarchy">
+                  ${!isNew && parentRow ? `<section class="im-block">
+                    <div class="im-bh"><h3>親チケット</h3></div>
+                    ${relatedIssueButton(parentRow)}
+                  </section>` : ''}
 
-              <section class="im-block im-related-children">
-                <div class="im-bh"><h3>子チケット</h3><span class="cnt num">${ch.length}</span><span class="sp"></span>${ro || isNew ? '' : '<button type="button" class="im-add" title="子チケットを足す">+</button>'}</div>
-                ${ch.length ? ch.map(relatedIssueButton).join('') : '<p class="im-empty">子チケットはありません</p>'}
-              </section>
+                  <section class="im-block">
+                    <div class="im-bh"><h3>子チケット</h3><span class="cnt num">${ch.length}</span><span class="sp"></span>${ro || isNew ? '' : '<button type="button" class="im-add" title="子チケットを足す">+</button>'}</div>
+                    ${ch.length ? ch.map(relatedIssueButton).join('') : '<p class="im-empty">子チケットはありません</p>'}
+                  </section>
+                </div>
+                ${isNew ? '' : `<div class="im-related-column im-related-dependencies">
+                  <section class="im-block">
+                    <div class="im-bh"><h3>先行チケット</h3></div>
+                    ${predecessors.size ? [...predecessors].map(relatedIssueButton).join('') : `<p class="im-empty">${relationsRecorded ? '先行チケットはありません' : 'この保存には依存関係が記録されていません'}</p>`}
+                  </section>
+                  <section class="im-block">
+                    <div class="im-bh"><h3>後続チケット</h3></div>
+                    ${successors.size ? [...successors].map(relatedIssueButton).join('') : `<p class="im-empty">${relationsRecorded ? '後続チケットはありません' : 'この保存には依存関係が記録されていません'}</p>`}
+                  </section>
+                </div>`}
+              </div>
             ` : `
               <section class="im-block wl">
                 <div class="im-bh">

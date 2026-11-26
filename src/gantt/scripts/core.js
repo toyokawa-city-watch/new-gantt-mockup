@@ -1133,6 +1133,13 @@
     const proj = projects.find(p => p.id === projectId) || {name: 'プロジェクトを選択', color: '#94a3b8'};
     const parentRow = byId[imDraft.parent];
     const ch = kids(r.id);
+    const predecessors = new Set();
+    const successors = new Set();
+    for (const [from, to] of rels) {
+      if (+to === r.id && byId[from]) predecessors.add(byId[from]);
+      if (+from === r.id && byId[to]) successors.add(byId[to]);
+    }
+    const relationsRecorded = !ro || SNAPS[world].availableFields?.includes('relations');
     const list = (isSnap(world) ? [] : (WORK[r.id] || [])).slice().sort((a, b) => wkey(a[0]) - wkey(b[0]) || (a[4] === 'act' ? -1 : 1));
     const actH = list.filter(x => x[4] === 'act').reduce((a, x) => a + x[7], 0);
     const aheadH = list.filter(x => x[4] === 'plan' && wkey(x[0]) >= wkey('11/17')).reduce((a, x) => a + x[7], 0);
@@ -1247,15 +1254,29 @@
                 ${ro ? '' : `<label class="att-drop" id="imAttDrop"><input type="file" id="imAttInput" multiple hidden><span>📎 ファイルをここにドロップ、クリックして選択、または説明欄で Ctrl+V 画像貼付</span></label>`}
               </section>
 
-              ${!isNew && parentRow ? `<section class="im-block">
-                <div class="im-bh"><h3>親チケット</h3></div>
-                ${relatedIssueButton(parentRow)}
-              </section>` : ''}
+              <div class="im-related-grid">
+                <div class="im-related-column im-related-hierarchy">
+                  ${!isNew && parentRow ? `<section class="im-block">
+                    <div class="im-bh"><h3>親チケット</h3></div>
+                    ${relatedIssueButton(parentRow)}
+                  </section>` : ''}
 
-              <section class="im-block im-related-children">
-                <div class="im-bh"><h3>子チケット</h3><span class="cnt num">${ch.length}</span><span class="sp"></span>${ro || isNew ? '' : '<button type="button" class="im-add" title="子チケットを足す">+</button>'}</div>
-                ${ch.length ? ch.map(relatedIssueButton).join('') : '<p class="im-empty">子チケットはありません</p>'}
-              </section>
+                  <section class="im-block">
+                    <div class="im-bh"><h3>子チケット</h3><span class="cnt num">${ch.length}</span><span class="sp"></span>${ro || isNew ? '' : '<button type="button" class="im-add" title="子チケットを足す">+</button>'}</div>
+                    ${ch.length ? ch.map(relatedIssueButton).join('') : '<p class="im-empty">子チケットはありません</p>'}
+                  </section>
+                </div>
+                ${isNew ? '' : `<div class="im-related-column im-related-dependencies">
+                  <section class="im-block">
+                    <div class="im-bh"><h3>先行チケット</h3></div>
+                    ${predecessors.size ? [...predecessors].map(relatedIssueButton).join('') : `<p class="im-empty">${relationsRecorded ? '先行チケットはありません' : 'この保存には依存関係が記録されていません'}</p>`}
+                  </section>
+                  <section class="im-block">
+                    <div class="im-bh"><h3>後続チケット</h3></div>
+                    ${successors.size ? [...successors].map(relatedIssueButton).join('') : `<p class="im-empty">${relationsRecorded ? '後続チケットはありません' : 'この保存には依存関係が記録されていません'}</p>`}
+                  </section>
+                </div>`}
+              </div>
             ` : `
               <section class="im-block wl">
                 <div class="im-bh">
