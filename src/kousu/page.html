@@ -6,6 +6,7 @@
 <title>New Gantt — 活動</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>@@FILE:src/kousu/styles/style-01.css@@</style>
+<style>@@FILE:src/kousu/styles/assignment.css@@</style>
 </head>
 <body>
 <header class="app">
@@ -16,6 +17,11 @@
 </header>
 
 <main>
+  <nav class="assignment-tabs" aria-label="活動の表示">
+    <button type="button" class="btn" data-activity-tab="record" aria-pressed="true">活動記録</button>
+    <button type="button" class="btn" data-activity-tab="assignment" aria-pressed="false">業務分担</button>
+  </nav>
+  <section id="activity-assignment" class="card" hidden></section>
   <section class="card gridcard">
     <div class="toolbar">
       <h1>活動</h1>
@@ -51,6 +57,7 @@
   </section>
 </main>
 <script>@@FILE:src/kousu/scripts/core.js@@</script>
+<script>@@FILE:src/kousu/scripts/assignment.js@@</script>
 <script>@@FILE:src/kousu/scripts/today.js@@</script>
 <style>@@FILE:src/kousu/styles/style-02.css@@</style>
 <script>@@FILE:src/kousu/scripts/notification-count.js@@</script></body>

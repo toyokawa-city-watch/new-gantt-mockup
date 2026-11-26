@@ -134,7 +134,7 @@ function mgReceive(reason){
     else{world='live';rows=liveRows;rels=LIVE_RELS;}
     mgSyncVersionCatalog();mgUpdateFilterData();mode=world==='draft'?'draft':'immediate';byId=Object.fromEntries(rows.map(r=>[r.id,r]));
     render();renderFP();renderNotifPane();
-    if(modalId && !imDirty && !imNewContext){const current=byId[modalId];if(current){const left=imLeftTab,jtab=imJournalTab,kind=wlKind;const [s,d]=kids(current.id).length?span(current):[current.s,current.d];imDraft={...current,who:current.who||'未割当',requester:current.requester||Hub.who(),s:s||'',d:d||'',est:current.est??'',done:current.done??0,v:current.v||'',desc:current.desc||''};imLeftTab=left;imJournalTab=jtab;wlKind=kind;renderIssue();}else closeIssue();}
+    if(reason!=='issue-todos' && modalId && !imDirty && !imNewContext){const current=byId[modalId];if(current){const left=imLeftTab,jtab=imJournalTab,kind=wlKind;const [s,d]=kids(current.id).length?span(current):[current.s,current.d];imDraft={...current,who:current.who||'未割当',requester:current.requester||Hub.who(),s:s||'',d:d||'',est:current.est??'',done:current.done??0,v:current.v||'',desc:current.desc||''};imLeftTab=left;imJournalTab=jtab;wlKind=kind;renderIssue();}else closeIssue();}
   }finally{mgReceiving=false;}
 }
 
@@ -175,6 +175,7 @@ syncDraft=function(){
   const badge=document.getElementById('modeBadge');badge.hidden=!n;badge.textContent=n;badge.title=`仮登録の変更 ${n}件`;
 };
 function mgValidatePatch(r,patch,workflow=false){
+  if(patch.status==='完了' && r.status!=='完了' && Hub.issueTodos.hasOpen(r.id))return '未完了のTODOがあるため、チケットを完了できません';
   if(patch.requester!==undefined && !patch.requester)return '依頼者を選択してください';
   if(patch.requester!==undefined&&patch.requester!==r.requester&&r.requester!==Hub.who()&&!r.isNew)return '依頼者の変更は現在の依頼者が行います';
   if(r.status==='承認待ち' && patch.requester!==undefined && patch.requester!==r.requester)return '検収待ちの依頼者は変更できません';
@@ -376,7 +377,7 @@ function mgOpenNewIssue(options={}){
   if(!TRACKERS.includes(row.tracker))TRACKERS.push(row.tracker);
   if(row.category&&!CATEGORIES.includes(row.category))CATEGORIES.push(row.category);
   imNewContext={row,options,bucket:world==='live'&&['today','week','fav'].includes(options.bucket)?options.bucket:'',targetWorld:world,completed:false,cancelled:false,saving:false};
-  modalId=tempId;wlKind='act';imLeftTab='general';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];imCmtText='';imCmtPrivate=false;
+  modalId=tempId;wlKind='act';imLeftTab='todo';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];imCmtText='';imCmtPrivate=false;
   imDraft={...row,who:row.who||'未割当',s:row.s||'',d:row.d||'',est:row.est??'',v:row.v||''};
   if(window.frameElement?.classList.contains('modal-overlay')){document.documentElement.classList.add('modal-only');document.body.classList.add('modal-only');}
   renderIssue();mdl.classList.add('open');mdl.setAttribute('aria-hidden','false');

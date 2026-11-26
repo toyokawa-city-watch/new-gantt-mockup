@@ -52,10 +52,14 @@
 }
 .ng-view-body { position: relative; min-height: 100%; }
 
-@media (max-width: 650px) {
+@media (max-width: 1279px) {
   /* Center the ticket on the viewport while the task board keeps its fixed width. */
   .frames > #f-gantt:has(#issueModal.open) {
     container-type: normal;
     contain: style;
   }
 }
+
+.activity-setting-controls, .activity-setting-row, [data-activity-form] { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px }
+.activity-setting-controls input, .activity-setting-controls select, .activity-setting-row input, .activity-setting-row select, [data-activity-form] input, [data-activity-form] select { max-width:220px; padding:4px; border:1px solid #cdd5e0; border-radius:5px; background:white }
+.activity-setting-tree, .activity-setting-tree ul { list-style:none; margin:8px 0; padding-inline-start:12px; border-inline-start:1px solid #e3e7ed }

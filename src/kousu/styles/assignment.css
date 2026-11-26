@@ -1,0 +1,26 @@
+.assignment-tabs { display:flex; gap:8px; margin-bottom:8px; }
+.assignment-tabs button[aria-pressed="true"] { background:#e5effc; color:#185798; border-color:#a6c5ea; }
+#activity-assignment[hidden], main > section[hidden] { display:none; }
+.assignment-toolbar, .assignment-people { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.assignment-toolbar label, .assignment-people label { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+.assignment-toolbar select { border:1px solid #ccd6e3; border-radius:5px; background:white; padding:4px 6px; color:inherit; font:inherit; }
+.assignment-people { padding:8px 14px; border-bottom:1px solid #e0e6ee; }
+.assignment-scroll { overflow:auto; max-height:calc(100vh - 225px); min-height:160px; }
+.assignment-table { width:100%; border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums; }
+.assignment-table th, .assignment-table td { padding:5px 10px; border-bottom:1px solid #e0e6ee; white-space:nowrap; text-align:right; }
+.assignment-table th { background:#fff; font-weight:600; }
+.assignment-table th:first-child { position:sticky; inset-inline-start:0; text-align:left; z-index:1; }
+.assignment-table tbody th:first-child { min-width:235px; }
+.assignment-table thead th { position:sticky; top:0; z-index:2; background:#edf3fa; }
+.assignment-table tfoot th, .assignment-table tfoot td { position:sticky; bottom:0; z-index:2; background:#f0f5fb; font-weight:600; }
+.assignment-table thead th:first-child, .assignment-table tfoot th:first-child { z-index:3; }
+.assignment-band th, .assignment-block th, .assignment-block td { background:#edf3fa; }
+.assignment-band th { color:#345679; }
+.assignment-folder th, .assignment-folder td { background:#f6f8fb; }
+.assignment-row-label { display:flex; align-items:center; gap:4px; }
+.assignment-row-label button, .assignment-grip { border:0; background:none; color:#3c6084; font:inherit; cursor:pointer; }
+.assignment-grip { touch-action:none; cursor:grab; padding-inline:6px; }
+.assignment-table .assignment-drop { box-shadow:inset 0 0 0 2px #4186d6; }
+.assignment-ratio { min-width:105px; }
+.assignment-bar { display:inline-block; width:52px; height:6px; margin-inline-start:6px; border-radius:4px; background:#e1e8f1; vertical-align:middle; }
+.assignment-bar i { display:block; height:100%; border-radius:inherit; background:#4786c6; }

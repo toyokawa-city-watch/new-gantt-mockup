@@ -60,7 +60,7 @@
     const days={}, top=new Map();
     shown.forEach(e=>{
       const h=hours(e); addTo(days,e.date,h);
-      const visible=Hub.canViewProject(e.p), cat=e.cat||'未分類';
+      const visible=e.scopeType==='group'||Hub.canViewProject(e.p), cat=e.cat||'未分類';
       const row=e.id&&visible? s.rows.find(r=>+r.id===+e.id) : null;
       const tKey= !visible ? 'H'+e.p : row ? 'T'+row.id : 'N';
       let k1,k2;
@@ -199,12 +199,12 @@
     function entryRow(e,cls,t){
       let h='';
       {
-            const hv=hours(e), map={[e.date]:hv}, canSee=Hub.canViewProject(e.p);
+            const hv=hours(e), map={[e.date]:hv}, canSee=e.scopeType==='group'||Hub.canViewProject(e.p);
             const ttl=canSee?(title(e.t)||'作業記録'):'内容は表示しません';
             const tm=e.s!=null&&e.e!=null?clock(+e.s)+'–'+clock(+e.e):'時刻なし'; const when= ui.order==='dc' ? tm : `${md(e.date)}（${WD[dow(e.date)]}） ${tm}`;
             const row=e.id&&canSee?st().rows.find(r=>+r.id===+e.id):null;
             const sub= ui.order==='tc' ? (!canSee?'':row?'':'チケットなし') : true ? (!canSee?pname(e.p)+'（閲覧対象外）':row?`#${row.id} ${row.subject}`:'チケットなし') : (row?`#${row.id}`:(e.id?'':'チケットなし'));
-            h+=`<tr class="${cls}"><th class="name" scope="row"><div class="rowbtn nocaret"><span class="entry2"><span class="entry"><span class="catbadge">${esc(e.cat||'未分類')}</span><button type="button" class="entrylink" data-entry="${esc(e.uid)}" title="作業時間の記録を開く">${when}</button><span class="ttl">${esc(ttl)}</span></span>${sub?`<span class="sub2">${esc(sub)}</span>`:''}</span></div></th>${dayCells(map,3)}<td class="div"></td><td class="tot">${fmt(hv)}h</td>${pct(hv,t.total)}<td class="tot"></td><td class="tot"></td><td class="tot"></td><td class="tot"></td></tr>`;
+            h+=`<tr class="${cls}"><th class="name" scope="row"><div class="rowbtn nocaret"><span class="entry2"><span class="entry"><span class="catbadge">${esc(e.cat||'未分類')}</span><button type="button" class="entrylink" data-entry="${esc(e.uid)}" title="作業時間の記録を開く">${when}</button><span class="ttl">${esc(ttl)}</span></span>${sub?`<span class="sub2">${esc(e.scopeType==='group'?e.scopeId+' · '+sub:pname(e.p)+' · '+sub)}</span>`:''}</span></div></th>${dayCells(map,3)}<td class="div"></td><td class="tot">${fmt(hv)}h</td>${pct(hv,t.total)}<td class="tot"></td><td class="tot"></td><td class="tot"></td><td class="tot"></td></tr>`;
       }
       return h;
     }

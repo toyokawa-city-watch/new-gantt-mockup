@@ -833,7 +833,18 @@
     if (td && !e.target.closest('a,input,label')) { document.querySelectorAll('td.sel').forEach(x => x.classList.remove('sel')); sel = td.dataset.cell; td.classList.add('sel'); pickedBar = null; drawDeps(); }
     else if (e.target.closest('#tlpane') && !e.target.closest('[data-bar]')) { pickedBar = null; sel = null; document.querySelectorAll('td.sel').forEach(x => x.classList.remove('sel')); drawDeps(); }
   });
-  document.addEventListener('dblclick', e => { const td = e.target.closest('td.cell'); if (td && !e.target.closest('a,label,.tw')) edit(td); });
+  document.addEventListener('dblclick', e => {
+    const row = e.target.closest('tr[data-key^="i"]');
+    if (!row || e.target.closest('a,label,button,input,select,textarea')) return;
+    const assignment = fst.f.assigned_to_id;
+    const ownAssignment = fst.f.my_relation?.v.includes('assignee');
+    if (assignment?.op === '=' || ownAssignment) {
+      openIssue(+row.dataset.key.slice(1));
+      return;
+    }
+    const cell=e.target.closest('td.cell');
+    if(cell)edit(cell);
+  });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { closePop(); closeImport(); }
     if (e.key === 'Enter' && sel && !e.target.closest('input,button,textarea,select,[role=separator]')) { const td = document.querySelector(`[data-cell="${sel}"]`); if (td) { e.preventDefault(); edit(td); } }
@@ -1044,7 +1055,7 @@
     return out;
   }
 
-  let modalId = null, wlKind = 'act', imLeftTab = 'general', imDescEditing = false, imDescPreview = false, imDirty = false, imJournalTab = 'comments';
+  let modalId = null, wlKind = 'act', imLeftTab = 'todo', imDescEditing = false, imDescPreview = false, imDirty = false, imJournalTab = 'comments';
   let imDraft = null, imCmtFiles = [], imCmtText = '', imCmtPrivate = false;
   // A new ticket belongs only to this dialog until the user creates it.
   let imNewContext = null, imPendingSequence = 0;
@@ -1077,7 +1088,7 @@
     if (e.target.id === 'lbDl') return toast('（モック）ファイルをダウンロードしました');
   });
 
-  function openIssue(id, tab = 'general') {
+  function openIssue(id, tab = 'todo') {
     const r = byId[id]; if (!r) return;
     modalId = id; wlKind = 'act'; imLeftTab = tab; imDescEditing = false; imDescPreview = false; imDirty = false; imJournalTab = 'comments'; imCmtFiles = []; imCmtText = ''; imCmtPrivate = false;
     const [s, d] = kids(r.id).length ? span(r) : [r.s, r.d];
@@ -1192,14 +1203,10 @@
         </div>`;
 
     const attCardsHtml = atts.map(a => `
-      <div class="att-card" data-att-preview="${a.id}">
-        <div class="att-acts">
-          ${ro ? '' : `<button type="button" class="att-act" data-att-ins="${a.id}" title="説明へ挿入">挿入</button>`}
-          ${ro ? '' : `<button type="button" class="att-act rm" data-att-del="${a.id}" title="削除">✕</button>`}
-        </div>
-        <div class="att-thumb">${a.kind === 'image' && a.url ? `<img src="${a.url}" alt="${escHtml(a.name)}">` : `<span class="att-ext ${a.kind}">${a.kind.toUpperCase()}</span>`}</div>
-        <div class="att-meta"><span class="att-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="att-sub num">${a.size}・${a.date}</span></div>
-      </div>`).join('');
+      <li class="im-file-row">
+        <button type="button" class="btn sm ghost" data-att-preview="${a.id}">${escHtml(a.name)}</button>
+        ${ro ? '' : `<button type="button" class="btn sm ghost" data-att-ins="${a.id}">挿入</button><button type="button" class="btn sm ghost" data-att-del="${a.id}">削除</button>`}
+      </li>`).join('');
 
     const watchers = (Hub.inbox?.watchersFor?.(r.id) || [r.who, '佐藤 花子', '伊藤 美咲']).filter((v, i, arr) => v && people[v] && arr.indexOf(v) === i);
 
@@ -1214,6 +1221,7 @@
         </div>
         <div class="im-ticket-scroll" data-issue="${r.id}">
           <div class="im-top">
+            <div class="im-properties">
             <div class="im-top-row1">
               <input type="text" class="im-title-in" id="imTitle" data-im-f="subject" placeholder="チケットの題名" value="${escHtml(imDraft.subject)}" ${ro ? 'disabled' : ''}>
             </div>
@@ -1244,25 +1252,25 @@
                 <div class="watchers">${watchers.map(w => `<span class="w-pill" title="${w}"><i style="background:${people[w]}">${w[0]}</i>${w.split(' ')[0]}</span>`).join('')}</div>
               </div>
             </div>
-          </div>
-          <div class="im-lhead">
-            <div class="seg im-lseg" role="group" aria-label="チケット詳細切替">
-              ${[['general', '全般'], ['related', '関連タスク'], ['worklog', '活動']].map(([key, label]) =>
-                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key}" class="${imLeftTab === key ? 'on' : ''}">${label}</button>`).join('')}
             </div>
-          </div>
-          <div class="im-main">
-            ${imLeftTab === 'general' ? `
               <section class="im-block">
                 <div class="im-bh"><h3>説明</h3><span class="sp"></span>${(!ro && !imDescEditing) ? '<button type="button" class="btn sm ghost" id="imDescEditBtn">編集</button>' : ''}</div>
                 ${descBlock}
               </section>
-
-              <section class="im-block im-attachments">
+            <section class="im-block im-attachments">
                 <div class="im-bh"><h3>添付ファイル</h3><span class="cnt num">${atts.length}</span><span class="sp"></span></div>
-                ${atts.length ? `<div class="att-grid">${attCardsHtml}</div>` : ''}
+                ${atts.length ? `<ul class="im-file-list">${attCardsHtml}</ul>` : ''}
                 ${ro ? '' : `<label class="att-drop" id="imAttDrop"><input type="file" id="imAttInput" multiple hidden><span>📎 ファイルをここにドロップ、クリックして選択、または説明欄で Ctrl+V 画像貼付</span></label>`}
               </section>
+          </div>
+          <div class="im-lhead">
+            <div class="seg im-lseg" role="group" aria-label="チケット詳細切替">
+              ${[['todo', 'TODO'], ['related', '関連タスク'], ['worklog', '活動']].map(([key, label]) =>
+                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key}" class="${imLeftTab === key ? 'on' : ''}">${label}</button>`).join('')}
+            </div>
+          </div>
+          <div class="im-main">
+            ${imLeftTab === 'todo' ? `${issueTodoMarkup(r, world !== 'live', isNew)}
             ` : imLeftTab === 'related' ? `
               <div class="im-related-grid">
                 <div class="im-related-column im-related-hierarchy">
@@ -1510,7 +1518,7 @@
     const relatedLink = e.target.closest('[data-open]');
     if (relatedLink) {
       e.preventDefault();
-      return openIssue(+relatedLink.dataset.open, relatedLink.closest('.im-related-grid') ? 'related' : 'general');
+      return openIssue(+relatedLink.dataset.open, relatedLink.closest('.im-related-grid') ? 'related' : 'todo');
     }
     if (e.target.id === 'imSave') return saveIssueModal();
     if (e.target.id === 'toCal') { if (window.parent !== window) { closeIssue(); parent.postMessage({ ngTab: '稼働日' }, '*'); } else toast('一体化モックではホームタブへ移ります'); }
@@ -1621,7 +1629,7 @@
     if (def.kind === 'self_relation') {
       if (x.op === 'all' || !x.v.length) return true;
       const actor = Hub.who();
-      const related = { assignee: r.who === actor, requester: r.requester === actor, project_manager: Hub.isProjectManager?.(r.p) === true };
+      const related = { assignee: Hub.issueTodos.matches(r,[actor]), requester: r.requester === actor, project_manager: Hub.isProjectManager?.(r.p) === true };
       return x.v.some(key => related[key] === true);
     }
     if (def.kind === 'relation') { const has = kids(r.id).length > 0; return x.op === 'parent:!*' ? !r.parent : x.op === 'child:*' ? has : !has; }
@@ -1633,7 +1641,7 @@
     if (def.kind === 'progress') { const n = +x.v[0] || 0; return x.op === '>=' ? r.done >= n : x.op === '<=' ? r.done <= n : r.done === n; }
     if (x.op === 'o') return r.status !== '完了'; if (x.op === 'c') return r.status === '完了';
     if (x.op === 'all') return true;
-    const vals = x.v.map(v => v === 'me' ? Hub.who() : String(v)), cur = String(rowVal(r, field) ?? ''), inn = vals.includes(cur);
+    const vals = x.v.map(v => v === 'me' ? Hub.who() : String(v)), cur = String(rowVal(r, field) ?? ''), inn = field === 'assigned_to_id' ? Hub.issueTodos.matches(r,vals) : vals.includes(cur);
     return x.op === '=' ? inn : x.op === '!' ? !inn : true;
   }
   // 一致したチケット（match）と、文脈として出す親（ctx）

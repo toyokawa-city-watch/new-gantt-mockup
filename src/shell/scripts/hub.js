@@ -49,9 +49,13 @@
   state.histories=[sampleSnapshot('seed-history-1113','history','11月13日 週次確認',earlier,'2026-11-13T08:00:00.000Z')];
   state.histories[0].baseRows=clone(earlier);
   state.drafts=[sampleSnapshot('seed-draft-dates','draft','マニュアル提出を前倒しする案',dateDraft,'2026-11-16T07:30:00.000Z'),sampleSnapshot('seed-draft-assign','draft','写真収集と説明資料の担当を分ける案',assignmentDraft,'2026-11-17T00:00:00.000Z')];
+  seedTodoTasks(state);
+  activityModel(state);
   const freshState=clone(state);
   try {const cached=JSON.parse(localStorage.getItem(KEY)||'null'); if(cached?.schema==='municipal240-v1' && cached.rows?.length>=seed.baseCount)state=cached;}catch(e){}
   state.settings=Object.assign({},defaults.settings,state.settings);
+  seedTodoTasks(state);
+  activityModel(state);
   state.workingPlans=state.workingPlans||{};
   state.journals=state.journals||{};
   // Upgrade saved demo rows without overwriting timestamps recorded by this version.
@@ -96,7 +100,7 @@
     }
     state.schema='municipal240-v1';
     try{localStorage.setItem(KEY,JSON.stringify(state));document.getElementById('save-label')?.replaceChildren(document.createTextNode('このブラウザに保存'));}
-    catch(e){document.getElementById('save-label')?.replaceChildren(document.createTextNode('この画面内で保持'));}
+    catch(e){document.getElementById('save-label')?.replaceChildren(document.createTextNode('この画面内で保持'));return false;}
   }
   function notify(reason='更新'){
     inboxRevision++;inboxCache=null;
@@ -126,12 +130,14 @@
     (state.journals[issueId]||(state.journals[issueId]=[])).push(entry);
     notify('コメントを追加');return entry;
   }
+  const issueTodos = createIssueTodoStore({state:()=>state, canView:canViewIssue, toast, save, checkpoint, notify});
   function updateIssue(id,patch,label='チケットを更新'){
     const r=state.rows.find(x=>+x.id===+id);if(!r||!canViewIssue(id)){toast('このチケットの詳細を更新する権限がありません');return false;}
     const next={...patch};
     delete next.created_on;delete next.status_updated_on;
     if(next.requester && next.requester!==r.requester && (r.status==='承認待ち'||r.requester!==state.actor)){toast('依頼者の変更は現在の依頼者が、承認待ち以外で行います');return false;}
     if(next.status && next.status!==r.status){
+      if(todoIsClosed(next.status)&&issueTodos.hasOpen(id)){toast('未完了のTODOがあるため、チケットを完了できません');return false;}
       const self=r.requester===state.actor&&r.who===state.actor;
       if(next.status==='承認待ち'&&r.who!==state.actor){toast('担当者として復命してください');return false;}
       if(next.status==='完了'&&!(r.requester===state.actor&&(r.status==='承認待ち'||self))){toast('承認待ちの仕事は依頼者が承認します');return false;}
@@ -189,11 +195,21 @@
     if(Object.keys(next).every(key=>(version[key]??null)===(next[key]??null)))return version;
     checkpoint('バージョンを編集');Object.assign(version,next);notify('バージョンを編集');return version;
   }
+  const activity = createActivityStore({state:()=>state, canViewProject, isProjectManager, currentPerson, checkpoint, notify, save, toast});
   function setEntries(user,entries,label='予定・実績を保存'){
     if(user!==state.actor){toast('他の職員の予定・実績は閲覧用です');return false;}
     if(entries.some(e=>!(+e.e>+e.s) && e.duration==null)){toast('開始と終了の時刻を確認してください');return false;}
-    const normalized=entries.map(x=>{const e={...x,user};const row=state.rows.find(r=>+r.id===+e.id);if(row)e.p=row.p;e.p=+e.p||state.settings.indirectProject;e.uid=e.uid||('e-'+Date.now()+'-'+Math.random().toString(36).slice(2,8));return e;});
-    if(normalized.some(e=>!canViewProject(e.p))){toast('登録先プロジェクトの権限を確認してください');return false;}
+    const normalized=entries.map(x=>{const e=normalizeActivityEntry(state,{...x,user});e.uid=e.uid||('e-'+Date.now()+'-'+Math.random().toString(36).slice(2,8));return e;});
+    const previous=new Map(state.entries.filter(e=>e.user===user).map(e=>[e.uid,e]));
+    if(normalized.some(e=>e.scopeType==='project'&&!canViewProject(e.p)&&+previous.get(e.uid)?.p!==+e.p)){toast('登録先プロジェクトの権限を確認してください');return false;}
+    const invalid=normalized.some(e=>{
+      if(e.id || e.outlook)return false;
+      const old=previous.get(e.uid)||previous.get(e.sourceUid);
+      if(old&&old.scopeType===e.scopeType&&old.scopeId===e.scopeId&&old.activityId===e.activityId)return false;
+      return e.scopeType==='group' ? e.scopeId!==currentPerson().dept || !activity.cards('group',e.scopeId).some(card=>card.activityId===e.activityId)
+        : !canViewProject(e.p) || !activity.cards('project',e.scopeId).some(card=>card.activityId===e.activityId);
+    });
+    if(invalid){toast('帰属先で使用できる活動カテゴリを選択してください');return false;}
     checkpoint(label);state.entries=state.entries.filter(e=>e.user!==user).concat(normalized);notify(label);return true;
   }
   function setTodo(user,data,label='やる仕事を保存'){
@@ -389,7 +405,7 @@
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     lastFocus=document.activeElement;
@@ -408,7 +424,7 @@
   function openPanel(kind,opts={}){
     if(kind==='export')return exportPanel(opts);
     if(kind==='workload')return workloadPanel(opts);
-    if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts'].includes(opts.section)?opts.section:'global'));
+    if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'));
     if(kind==='reflection')return reflectionPanel(opts);
     return helpPanel();
   }
@@ -492,11 +508,12 @@
 
   function settingsPanel(section='global'){
     currentPanel={kind:'settings',section};
-    const navigation=[['global','全体設定'],['project','プロジェクト'],['personal','個人設定'],['prompts','AIテンプレート']];
+    const navigation=[['global','全体設定'],['project','プロジェクト'],['personal','個人設定'],['activity','活動カテゴリ'],['prompts','AIテンプレート']];
     dialog('設定',`<div class="hsettings"><nav class="hsettings-nav" aria-label="設定項目">${navigation.map(([key,name])=>`<button class="${key===section?'active':''}" data-setting="${key}">${name}</button>`).join('')}</nav><div class="hsettings-main" id="setting-content"></div></div>`,button('閉じる','settings-close'));
     document.querySelectorAll('[data-setting]').forEach(b=>b.onclick=()=>settingsPanel(b.dataset.setting));
     document.getElementById('settings-close').onclick=closePanel;
     const host=document.getElementById('setting-content');
+    if(section==='activity'){mountActivitySettings(host,activity,()=>state,esc,canViewProject);return;}
     if(section==='global'){
       host.innerHTML=`<h3>全体の運用</h3><p class="hhelp">管理設定の画面案です。このモック内で変更した値は、このブラウザに保存されます。</p><div class="hrow"><label class="hfield">AI出力の件数上限<input id="st-ai-limit" type="number" min="10" max="10000" step="10" value="${state.settings.aiLimit}"></label><label class="hfield">保持する本登録履歴の件数<input id="st-history-limit" type="number" min="1" max="100" value="${state.settings.historyLimit}"></label></div>${button('全体設定を保存','st-global-save',true)}<hr><h3>部署グループと管理者</h3><p class="hhelp">部署はRedmineの「グループ」として作ります。プラグインが足すのは、グループごとの<b>管理者</b>だけです。管理者が設定されたグループを部署として扱い、管理者は所属職員について、全プロジェクトの実績を活動タブで確認できます。</p><table class="htable"><thead><tr><th>部署グループ</th><th>所属職員と管理者（チェック＝管理者）</th></tr></thead><tbody>${[...new Set(state.people.map(p=>p.dept))].map(d=>`<tr><td><b>${esc(d)}</b><br><small>${state.people.filter(x=>x.dept===d).length}名</small></td><td>${state.people.filter(x=>x.dept===d).map(x=>`<label class="hcheck" style="display:inline-flex;margin:3px 16px 3px 0"><input type="checkbox" data-mgr-dept="${esc(d)}" data-mgr-person="${esc(x.name)}" ${x.managedDepts?.includes(d)?'checked':''}>${esc(x.name)}</label>`).join('')}</td></tr>`).join('')}</tbody></table>${button('部署グループの管理者を保存','st-dept-save',true)}<div class="hcallout"><b>既存のグループとの分け方</b><br>部署グループはプロジェクトのメンバーに入れず、チケットの担当先にもしません。入れると所属する全員にロールの権限が付き、担当者の候補にも出るためです。プロジェクトへの参加やグループ担当に使っている既存のグループは、そのまま使えます。兼務の職員は、複数の部署グループに入れられます。</div><div class="hcallout">チケットの本文・コメント・添付は、プロジェクトの閲覧権限に従います。登録時間がない部分から、空き時間は推定しません。</div>`;
       document.getElementById('st-dept-save').onclick=()=>{const boxes=[...document.querySelectorAll('[data-mgr-dept]')];checkpoint('部署グループの管理者');state.people.forEach(p=>{p.managedDepts=boxes.filter(b=>b.checked&&b.dataset.mgrPerson===p.name).map(b=>b.dataset.mgrDept);p.manager=p.managedDepts.length>0;});notify('部署グループの管理者');toast('部署グループの管理者を保存しました');settingsPanel('global');};document.getElementById('st-global-save').onclick=()=>{const a=+document.getElementById('st-ai-limit').value,h=+document.getElementById('st-history-limit').value;if(a<10||a>10000||h<1||h>100)return toast('入力範囲を確認してください');checkpoint('全体設定');Object.assign(state.settings,{aiLimit:a,historyLimit:Math.floor(h)});notify('設定');toast('全体設定を保存しました');};

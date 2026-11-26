@@ -38,7 +38,7 @@
   const parseAnyDate = value => { if (!value || value === '—') return Infinity; let x=String(value).replaceAll('/','-'); if (/^\d{1,2}-\d{1,2}$/.test(x)) { const [m,d]=x.split('-').map(Number); x=`${m < 6 ? 2027 : 2026}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; } const n=Date.parse(x); return Number.isFinite(n)?n:Infinity; };
   const canReadIssue = id => !HUB?.canViewIssue || HUB.canViewIssue(+id);
   const canReadProject = p => !HUB?.canViewProject || HUB.canViewProject(projectId(p));
-  const canReadEntry = f => { const p=f.p ?? issues[f.id]?.p; return (!f.id || canReadIssue(f.id)) && (p==null || p==='' || canReadProject(p)); };
+  const canReadEntry = f => { const p=f.p ?? issues[f.id]?.p; return (!f.id || canReadIssue(f.id)) && (f.scopeType==='group' ? f.scopeId===HUB?.activity?.dept() || availableViewers().some(person=>person.name===f.user) : (p==null || p==='' || canReadProject(p))); };
   const visibleIssueIds = () => Object.keys(issues).filter(id => (!HUB || issues[id].who === activeUser()) && (!issueQuery || `${id} ${issues[id].t} ${issues[id].proj}`.toLowerCase().includes(issueQuery.toLowerCase())));
   // 未了担当タスク：完了以外の自分の担当
   const openIssueIds = () => visibleIssueIds().filter(id => issues[id].status !== '完了');
@@ -538,6 +538,7 @@
     const kindLabel = f.outlook ? 'Outlook の予定' : f.ind ? '実績（間接作業）' : kind === 'act' ? '実績' : '予定';
     const rows = [['時刻', `${fm(f.s)}–${fm(f.e)}（${fh((f.e - f.s) / 60)}）`], ['種類', kindLabel]];
     if (f.cat) rows.push(['カテゴリ', f.cat]);
+    if (f.scopeType==='group') rows.push(['帰属', f.scopeId]);
     if (splitWorkComment(f.t).body) rows.push(['内容', '対応メモあり・開いて確認']);
     if (!f.outlook) rows.push(['チケット', k ? `#${f.id} ${k.t}` : 'なし（チケット外）']);
     if (kind === 'plan' && f.linked != null) rows.push(['紐づく実績', h1(f.linked)]);
@@ -563,7 +564,7 @@
     return renderPlanningCard({
       id:entry.uid, title:boxTitle(entry), hours:entry.duration,
       actual:entry.kind === 'act', editable:editableViewer(),
-      project:canReadEntry(entry)?projectName(entry.p):'', status:canReadEntry(entry)?issues[entry.id]?.status:''
+      project:canReadEntry(entry)?activityScopeLabel(entry):'', status:canReadEntry(entry)?issues[entry.id]?.status:''
     }, esc);
   }
   function v59Day(d){return `<div class="v59-day"><div data-v59-drop="day" data-date="${d.date}" data-kind="plan" title="この日のどこかで作業する予定">${v59Unscheduled('day',d.date,'plan').map(v59Card).join('')}</div></div>`;}
@@ -580,22 +581,20 @@
     syncPlanningHeights();
   }
   function v59Gran(){const g=document.getElementById('eGran')?.value;dlg.querySelector('.v59-time .erow')?.classList.toggle('v59-hide',g!=='time');dlg.querySelector('.v59-duration')?.classList.toggle('v59-hide',g==='time');if(g==='week'&&entry?.kind==='act'){document.getElementById('eGran').value='day';} }
-  function v59Qty(){const el=document.getElementById('eQtyWrap');if(el)el.hidden=!/受付|確認|点検|照合|対応|処理|発行|審査|登録|入力チェック/.test(document.getElementById('eC')?.value||'');}
-  function v59Catalog(){const base=[['共通業務','打合せ・会議','資料作成','調整・連絡','事務手続き','電話・来客対応','現地確認'],['施設・財産管理','備品台帳確認','施設利用受付','鍵貸出・返却確認','公用車運行記録確認','庁舎点検','貸出簿照合'],['契約・検査','契約書類確認','入札受付','検査依頼受付','請求書照合','保証資料確認'],['財政','予算要求受付','支出記録照合','決算資料確認'],['上下水道','水道工事問い合わせ対応','給水台帳確認','漏水受付'],['公園管理','遊具点検','園路巡回','利用相談対応'],['情報政策','システム入力チェック','庁内申請確認','アカウント登録','端末問い合わせ対応'],['広報','原稿校正','掲載依頼受付','市民問い合わせ対応']];return base.map(([group,...names])=>({group,names}));}
-  function v59Dept(){return peopleList().find(p=>p.name===activeUser())?.dept||'';}
-  function v59GroupNames(){const map={'管財課':'施設・財産管理','営繕課':'施設・財産管理','契約検査課':'契約・検査','財政課':'財政','上下水道課':'上下水道','公園課':'公園管理','情報政策課':'情報政策','広報課':'広報'};return v59Catalog().filter(g=>g.group===map[v59Dept()]||g.group==='共通業務').flatMap(g=>g.names);}
-  function v59Pref(){const st=HUB.state;st.v59??={};st.v59.personal??={};return st.v59.personal[activeUser()]??=( {fav:v59GroupNames().slice(6,10).concat(['打合せ・会議','電話・来客対応']),defaults:{},layout:{left:290,right:270,swap:false,leftHide:false,rightHide:false}} );}
-  function v59DeptFav(){const st=HUB.state;st.v59??={};st.v59.group??={};return st.v59.group[v59Dept()]??=v59GroupNames();}
-  function orderedActivityCategories(key, names) {
-    const saved = v59Pref().categoryOrder?.[key] || [];
-    return [...new Set([...saved.filter(name => names.includes(name)), ...names])];
+  function v59Qty(){const el=document.getElementById('eQtyWrap');if(el)el.hidden=!/受付|確認|点検|照合|対応|処理|発行|審査|登録|入力チェック/.test(document.getElementById('eC')?.selectedOptions[0]?.textContent||'');}
+  function v59Pref(){
+    const st=HUB.state;st.v59??={};st.v59.personal??={};
+    const pref=st.v59.personal[activeUser()]??={};
+    pref.defaults??={};
+    pref.layout??={left:290,right:270,swap:false,leftHide:false,rightHide:false};
+    return pref;
   }
   function activityReorderTarget(source, hit, y) {
     if (!source?.isConnected) return null;
     const card = hit?.closest('.v59-pal-card');
     if (!card || card === source || card.parentElement !== source.parentElement) return null;
     const list = source.parentElement.dataset.v59List;
-    if (!list) return null;
+    if (list !== 'personal') return null;
     const rect = card.getBoundingClientRect();
     return {card, list, after: y >= rect.top + rect.height / 2};
   }
@@ -604,20 +603,21 @@
       ?.classList.remove('v59-reorder-before', 'v59-reorder-after');
   }
   function moveActivityCategory(source, {card, list, after}) {
-    const names = list === 'personal' ? v59Pref().fav :
-      list === 'group' ? v59DeptFav() :
-      v59Catalog().find(group => 'all:' + group.group === list).names;
-    const name = source.dataset.v59Cat;
-    const order = orderedActivityCategories(list, names).filter(item => item !== name);
-    order.splice(order.indexOf(card.dataset.v59Cat) + Number(after), 0, name);
-    (v59Pref().categoryOrder ??= {})[list] = order;
+    HUB.activity.moveFavorite(source.dataset.v59Cat,card.dataset.v59Cat,after);
     if (after) card.after(source);
     else card.before(source);
-    HUB.save();
   }
 
-  function v59Default(cat){const p=v59Pref().defaults[cat]||{};return {id:null,cat,t:p.title||cat,p:p.project||defaultProject(),minutes:p.minutes||30,quantity:p.quantity??null};}
-  function v59Place(obj,g,date,kind='plan',start=null){if(!HUB||!editableViewer())return false;if(kind==='act'&&(g==='week'||date>FIXED_TODAY))return toast('実績は今日以前の日付に登録してください');const old=obj.uid?HUB.state.entries.find(f=>f.uid===obj.uid&&f.user===activeUser()):null;if(old?.outlook)return toast('Outlook予定は移動できません');const mins=Math.max(STEP,Math.round((obj.minutes||((obj.duration||0)*60)||((obj.e||0)-(obj.s||0))||60)/STEP)*STEP);let end=start==null?null:Math.min(1440,start+mins);if(kind==='act'&&g==='time'&&date===FIXED_TODAY){end=Math.min(end,Math.floor(NOW/STEP)*STEP);if(end<=start)return toast('実績は現在時刻より前に登録してください');}const isMove=!!old&&old.kind===kind;const item={...(old||{}),uid:isMove?old.uid:uid(),kind,date:g==='week'?weekOf(date):date,user:activeUser(),p:obj.p||defaultProject(),id:obj.id||null,cat:obj.cat||CATS[0],t:obj.t||'',granularity:g,s:g==='time'?start:null,e:g==='time'?end:null};if(g!=='time')item.duration=mins/60;else delete item.duration;if(obj.quantity!=null&&kind==='act'){item.quantity=obj.quantity;item.unit='件';}else if(kind==='plan'){delete item.quantity;delete item.unit;}if(old&&old.kind!==kind){item.sourceUid=old.uid;const prior=HUB.state.entries.find(f=>f.sourceUid===old.uid&&f.kind==='act'&&f.user===activeUser());if(prior)return openEntryByUid(prior.uid);}
+  function v59Default(key){
+    const card=HUB.activity.available().find(item=>item.key===key);
+    if(!card)return null;
+    const preferences=v59Pref().defaults;
+    const defaults=preferences[key] || preferences[card.cat] || {};
+    return {...card,id:null,t:defaults.title||card.cat,p:card.scopeType==='project'?+card.scopeId:defaultProject(),minutes:defaults.minutes||30,quantity:defaults.quantity??null};
+  }
+  const activityAttribution = entry => ({scopeType:entry.scopeType,scopeId:entry.scopeId,activityId:entry.activityId});
+  const activityScopeLabel = entry => entry.scopeType==='group' ? entry.scopeId : projectName(entry.p);
+  function v59Place(obj,g,date,kind='plan',start=null){if(!HUB||!editableViewer())return false;if(kind==='act'&&(g==='week'||date>FIXED_TODAY))return toast('実績は今日以前の日付に登録してください');const old=obj.uid?HUB.state.entries.find(f=>f.uid===obj.uid&&f.user===activeUser()):null;if(old?.outlook)return toast('Outlook予定は移動できません');const mins=Math.max(STEP,Math.round((obj.minutes||((obj.duration||0)*60)||((obj.e||0)-(obj.s||0))||60)/STEP)*STEP);let end=start==null?null:Math.min(1440,start+mins);if(kind==='act'&&g==='time'&&date===FIXED_TODAY){end=Math.min(end,Math.floor(NOW/STEP)*STEP);if(end<=start)return toast('実績は現在時刻より前に登録してください');}const isMove=!!old&&old.kind===kind;const item={...(old||{}),...activityAttribution(obj),uid:isMove?old.uid:uid(),kind,date:g==='week'?weekOf(date):date,user:activeUser(),p:obj.p||defaultProject(),id:obj.id||null,cat:obj.cat||CATS[0],t:obj.t||'',granularity:g,s:g==='time'?start:null,e:g==='time'?end:null};if(g!=='time')item.duration=mins/60;else delete item.duration;if(obj.quantity!=null&&kind==='act'){item.quantity=obj.quantity;item.unit='件';}else if(kind==='plan'){delete item.quantity;delete item.unit;}if(old&&old.kind!==kind){item.sourceUid=old.uid;const prior=HUB.state.entries.find(f=>f.sourceUid===old.uid&&f.kind==='act'&&f.user===activeUser());if(prior)return openEntryByUid(prior.uid);}
   const all=HUB.state.entries.filter(f=>f.user===activeUser()&&(!isMove||f.uid!==old.uid));if(!HUB.setEntries(activeUser(),[...all,item],'カレンダーに工数を配置'))return false;receiveHub();toast('工数を'+(isMove?'移動':'登録')+'しました',{undo:true});return true;}
   
   // Direct touch path for external cards. No synthetic HTML drag events or DataTransfer.
@@ -747,11 +747,80 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   const v68DragPixel=document.createElement('canvas');v68DragPixel.width=v68DragPixel.height=1;v68DragPixel.style.cssText='position:fixed;left:0;top:0;pointer-events:none';document.body.appendChild(v68DragPixel);
   function v68HideNative(e){try{e.dataTransfer.setDragImage(v68DragPixel,0,0);}catch(_){} }
   function v68Preview(track,kind,start,end,obj){const g=renderGhost(track,kind,start,end,false);if(!g)return;g.classList.add('v68-aligned');const card=document.createElement('div');card.className='v68-drag-card';card.textContent=obj.t||obj.cat||'工数';g.appendChild(card);return g;}
-  function card(cat,source){const fav=v59Pref().fav.includes(cat);return `<div class="v59-pal-card" draggable="true" data-v59-cat="${esc(cat)}" tabindex="0"><span class="v59-grip">⠿</span><span class="v59-pal-title">${esc(cat)}<small>${v59Default(cat).minutes}分</small></span><button type="button" data-v59-star="${esc(cat)}" title="個人のお気に入り">${fav?'★':'☆'}</button>${source==='group'&&peopleList().find(p=>p.name===activeUser())?.manager?`<button type="button" data-v59-group="${esc(cat)}" title="部署のお気に入りから外す">−</button>`:''}</div>`;}
-  function palette(){const p=v59Pref(),all=v59Catalog(),matches=n=>n.includes(query);for(const c of all.flatMap(g=>g.names))if(!CATS.includes(c))CATS.push(c);const q=panel.querySelector('#v59-search');const pos=q?.selectionStart;panel.innerHTML=`<div class="sbc-head activity-pane-head"><button type="button" class="sp-toggle" data-v59-panel="settings" aria-expanded="${!p.layout.rightHide}" aria-label="活動カテゴリを${p.layout.rightHide?'開く':'畳む'}" title="活動カテゴリを${p.layout.rightHide?'開く':'畳む'}">${activityPaneIcon}</button><h2>活動カテゴリ</h2><button type="button" data-v59-move>${p.layout.swap?'右に移動':'左に移動'}</button></div><div class="v59-pal-controls"><input id="v59-search" placeholder="活動カテゴリを検索" value="${esc(query)}"><select id="v59-scope"><option value="all">利用可能なカテゴリ</option><option value="group" ${filter==='group'?'selected':''}>所属グループ</option>${allProjects().filter(p=>canReadProject(p.id)).map(p=>`<option value="${p.id}" ${String(filter)===String(p.id)?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div><div class="v59-pal-scroll"><details open data-v59-list="personal"><summary>★ 個人のお気に入り</summary>${orderedActivityCategories('personal',p.fav).filter(matches).map(n=>card(n,'personal')).join('')||'<p class="v59-empty">星で追加できます</p>'}</details><details data-v59-list="group" ${query?'open':''}><summary>グループのお気に入り</summary>${orderedActivityCategories('group',v59DeptFav()).filter(matches).map(n=>card(n,'group')).join('')}</details><details ${query?'open':''}><summary>全活動カテゴリ</summary>${all.filter(g=>filter==='all'||g.group==='共通業務'||g.names.some(n=>v59GroupNames().includes(n))).map(g=>`<details data-v59-list="all:${esc(g.group)}" ${query?'open':''}><summary>${esc(g.group)}</summary>${orderedActivityCategories('all:'+g.group,g.names).filter(matches).map(n=>card(n,'all')).join('')}</details>`).join('')}</details></div><footer>ドラッグで並べ替え・カレンダーに登録<br>ダブルクリックで既定値・右クリックで操作</footer>`;if(q&&document.activeElement===q){const n=panel.querySelector('#v59-search');n.focus();n.setSelectionRange(pos,pos);}}
-  function defaults(cat){const d=v59Default(cat),mask=document.createElement('div');mask.className='v59-mask';mask.innerHTML=`<section class="v59-default"><h2>既定値の設定 <button data-cancel>×</button></h2><p>${esc(cat)} ・ 個人別の設定</p><label>登録先プロジェクト<select id="v59-def-p">${projectOptionsById(d.p)}</select></label><label>タイトル<input id="v59-def-t" value="${esc(d.t)}"></label><label>既定工数（分）<input id="v59-def-m" type="number" min="15" step="15" value="${d.minutes}"></label><label>処理件数（任意）<input id="v59-def-q" type="number" min="0" value="${d.quantity??''}"></label><footer><button data-cancel>キャンセル</button><button data-save>保存</button></footer></section>`;document.body.append(mask);mask.onclick=e=>{if(e.target===mask||e.target.closest('[data-cancel]'))mask.remove();if(e.target.closest('[data-save]')){const p=+mask.querySelector('#v59-def-p').value,m=+mask.querySelector('#v59-def-m').value,q=mask.querySelector('#v59-def-q').value;if(!p||m<15||m%15)return;v59Pref().defaults[cat]={project:p,title:mask.querySelector('#v59-def-t').value||cat,minutes:m,quantity:q===''?null:+q};HUB.save();mask.remove();palette();}};}
-  panel.addEventListener('input',e=>{if(e.target.id==='v59-search'){query=e.target.value;const pos=e.target.selectionStart;palette();const n=panel.querySelector('#v59-search');n.focus();n.setSelectionRange(pos,pos);}});panel.addEventListener('change',e=>{if(e.target.id==='v59-scope'){filter=e.target.value;palette();}});panel.addEventListener('click',e=>{const star=e.target.closest('[data-v59-star]'),gr=e.target.closest('[data-v59-group]');if(star){const a=v59Pref().fav,n=star.dataset.v59Star;v59Pref().fav=a.includes(n)?a.filter(x=>x!==n):[...a,n];HUB.save();palette();}if(gr){const a=v59DeptFav(),i=a.indexOf(gr.dataset.v59Group);if(i>=0)a.splice(i,1);HUB.save();palette();}if(e.target.closest('[data-v59-panel]')){const a=v59Pref().layout;a.rightHide=!a.rightHide;HUB.save();layout();}});panel.addEventListener('dblclick',e=>{const c=e.target.closest('[data-v59-cat]');if(c&&!e.target.closest('button'))defaults(c.dataset.v59Cat);});
-  function closeContext(){ctx?.remove();ctx=null;}document.addEventListener('click',closeContext);document.addEventListener('keydown',e=>{if(e.key==='Escape')closeContext();});panel.addEventListener('contextmenu',e=>{const c=e.target.closest('[data-v59-cat]');if(!c)return;e.preventDefault();closeContext();const cat=c.dataset.v59Cat;ctx=document.createElement('div');ctx.className='v59-menu';const point=localPoint(e.clientX,e.clientY);ctx.style.left=Math.min(point.x,window.innerWidth-220)+'px';ctx.style.top=Math.min(point.y,window.innerHeight-160)+'px';const mgr=peopleList().find(p=>p.name===activeUser())?.manager;ctx.innerHTML='<button data-action="now">直前の実績を登録</button><button data-action="defaults">既定値を設定</button><button data-action="fav">お気に入りを切替</button>'+(mgr?'<button data-action="group">グループのお気に入りに追加</button>':'');document.body.append(ctx);ctx.onclick=ev=>{const a=ev.target.dataset.action;if(a==='now'){const d=v59Default(cat),end=Math.floor(NOW/STEP)*STEP;v59Place(d,'time',FIXED_TODAY,'act',Math.max(0,end-d.minutes));}if(a==='defaults')defaults(cat);if(a==='fav'){const f=v59Pref().fav;v59Pref().fav=f.includes(cat)?f.filter(n=>n!==cat):[...f,cat];HUB.save();palette();}if(a==='group'&&!v59DeptFav().includes(cat)){v59DeptFav().push(cat);HUB.save();palette();}closeContext();};});
+  function card(item){
+    const favorite=HUB.activity.favorites().includes(item.key);
+    return `<div class="v59-pal-card" draggable="true" data-v59-cat="${esc(item.key)}" tabindex="0">
+      <span class="v59-grip">⠿</span><span class="v59-pal-title">${esc(item.cat)}<small>${esc(item.scope)} · ${v59Default(item.key).minutes}分</small></span>
+      <button type="button" data-v59-star="${esc(item.key)}" aria-pressed="${favorite}" title="個人のお気に入り">${favorite?'★':'☆'}</button></div>`;
+  }
+  function palette(){
+    const pref=v59Pref(), all=HUB.activity.available(), opened=new Set([...panel.querySelectorAll('details[open]')].map(node=>node.dataset.v59List));
+    const matches=item=>item.cat.includes(query)||item.scope.includes(query);
+    const visible=all.filter(item=>matches(item)&&(filter==='all'||(filter==='group'?item.scopeType==='group':item.scopeType==='project'&&item.scopeId===String(filter))));
+    const favorites=HUB.activity.favorites().map(key=>all.find(item=>item.key===key)).filter(item=>item&&matches(item));
+    const departments=visible.filter(item=>item.scopeType==='group'), projects=visible.filter(item=>item.scopeType==='project');
+    panel.innerHTML=`<div class="sbc-head activity-pane-head"><button type="button" class="sp-toggle" data-v59-panel="settings" aria-expanded="${!pref.layout.rightHide}" aria-label="活動カテゴリを${pref.layout.rightHide?'開く':'畳む'}">${activityPaneIcon}</button><h2>活動カテゴリ</h2><button type="button" data-v59-move>${pref.layout.swap?'右に移動':'左に移動'}</button></div>
+    <div class="v59-pal-controls"><input id="v59-search" placeholder="活動カテゴリを検索" value="${esc(query)}">
+    <select id="v59-scope"><option value="all">利用可能なカテゴリ</option><option value="group" ${filter==='group'?'selected':''}>所属グループ</option>${allProjects().filter(p=>canReadProject(p.id)).map(p=>`<option value="${p.id}" ${String(filter)===String(p.id)?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+    <div class="v59-pal-scroll">
+      <details data-v59-list="personal" ${opened.has('personal')||!panel.childElementCount||query?'open':''}><summary>★ 個人のお気に入り</summary>${favorites.map(card).join('')||'<p class="v59-empty">利用可能なカテゴリの星で追加できます</p>'}</details>
+      <details data-v59-list="group" ${opened.has('group')||query?'open':''}><summary>所属グループのカテゴリ</summary>${departments.map(card).join('')}</details>
+      <details data-v59-list="projects" ${opened.has('projects')||query?'open':''}><summary>プロジェクトのカテゴリ</summary>${projects.map(card).join('')}</details>
+    </div><footer>ドラッグで配置・お気に入りを並べ替え<br>ダブルクリックで既定値・右クリックで操作</footer>`;
+  }
+  function defaults(key){
+    const d=v59Default(key);if(!d)return;
+    const mask=document.createElement('div');mask.className='v59-mask';
+    mask.innerHTML=`<section class="v59-default"><h2>既定値の設定 <button data-cancel>×</button></h2><p>${esc(d.cat)} · ${esc(d.scope)}</p>
+      <label>タイトル<input id="v59-def-t" value="${esc(d.t)}"></label><label>既定工数（分）<input id="v59-def-m" type="number" min="15" step="15" value="${d.minutes}"></label>
+      <label>処理件数（任意）<input id="v59-def-q" type="number" min="0" value="${d.quantity??''}"></label><footer><button data-cancel>キャンセル</button><button data-save>保存</button></footer></section>`;
+    document.body.append(mask);
+    mask.onclick=e=>{
+      if(e.target===mask||e.target.closest('[data-cancel]'))mask.remove();
+      if(!e.target.closest('[data-save]'))return;
+      const minutes=+mask.querySelector('#v59-def-m').value, quantity=mask.querySelector('#v59-def-q').value;
+      if(minutes<15||minutes%15)return;
+      v59Pref().defaults[key]={title:mask.querySelector('#v59-def-t').value||d.cat,minutes,quantity:quantity===''?null:+quantity};
+      HUB.save();mask.remove();palette();
+    };
+  }
+  panel.addEventListener('input',e=>{
+    if(e.target.id!=='v59-search')return;
+    query=e.target.value;const pos=e.target.selectionStart;palette();
+    const field=panel.querySelector('#v59-search');field.focus();field.setSelectionRange(pos,pos);
+  });
+  panel.addEventListener('change',e=>{if(e.target.id==='v59-scope'){filter=e.target.value;palette();}});
+  panel.addEventListener('click',e=>{
+    const star=e.target.closest('[data-v59-star]');
+    if(star){HUB.activity.toggleFavorite(star.dataset.v59Star);palette();}
+    if(e.target.closest('[data-v59-panel]')){const layoutPref=v59Pref().layout;layoutPref.rightHide=!layoutPref.rightHide;HUB.save();layout();}
+  });
+  panel.addEventListener('dblclick',e=>{
+    const item=e.target.closest('[data-v59-cat]');if(item&&!e.target.closest('button'))defaults(item.dataset.v59Cat);
+  });
+  function closeContext(){ctx?.remove();ctx=null;}
+  document.addEventListener('click',closeContext);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeContext();});
+  panel.addEventListener('contextmenu',e=>{
+    const item=e.target.closest('[data-v59-cat]');if(!item)return;
+    e.preventDefault();closeContext();
+    const key=item.dataset.v59Cat;
+    ctx=document.createElement('div');ctx.className='v59-menu';
+    const point=localPoint(e.clientX,e.clientY);
+    ctx.style.left=Math.min(point.x,window.innerWidth-220)+'px';ctx.style.top=Math.min(point.y,window.innerHeight-160)+'px';
+    ctx.innerHTML='<button data-action="now">直前の実績を登録</button><button data-action="defaults">既定値を設定</button><button data-action="fav">お気に入りを切替</button>';
+    document.body.append(ctx);
+    ctx.onclick=event=>{
+      const action=event.target.dataset.action;
+      if(action==='now'){
+        const d=v59Default(key),end=Math.floor(NOW/STEP)*STEP;
+        if(d)v59Place(d,'time',FIXED_TODAY,'act',Math.max(0,end-d.minutes));
+      }
+      if(action==='defaults')defaults(key);
+      if(action==='fav'){HUB.activity.toggleFavorite(key);palette();}
+      closeContext();
+    };
+  });
   // Capture custom sources before legacy drag code. Ticket sources retain the original time-grid behavior.
   document.addEventListener('dragstart',e=>{
     const category=e.target.closest('[data-v59-cat]'),chip=e.target.closest('[data-v59-entry]');
@@ -1121,10 +1190,13 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       <div class="v59-form-grid"><section class="v59-form-section v59-time"><h3>時間・予定</h3><label class="ef">時間指定<select id="eGran" ${readOnly?'disabled':''}><option value="time" ${gran==='time'?'selected':''}>時刻指定</option><option value="day" ${gran==='day'?'selected':''}>日単位（時刻なし）</option><option value="week" ${gran==='week'?'selected':''}>週単位（時刻なし）</option></select></label><label class="ef v59-duration">工数（時間）<input id="eHours" type="number" min="0.25" step="0.25" value="${o.duration??((o.e-o.s)/60||1)}" ${readOnly?'disabled':''}></label>${source?`<p class="source-note">${o.existingSource?'✓ 登録済みの実績を表示しています。再登録による二重計上を防ぎます。':'元の予定を残し、保存を押したときに実績として登録します。'}</p>`:''}
       ${o.copied?'<p class="source-note">コピーの内容・日付・時間を確認して登録してください。</p>':''}
       <div class="erow"><label>開始<select id="eS" ${readOnly?'disabled':''}>${timeOpts(o.s??540,START)}</select></label><span class="to">–</span><label>終了<select id="eE" ${readOnly?'disabled':''}>${timeOpts(o.e??600,START+STEP)}</select></label><span class="dur num" id="eDur">${fdur(o.e-o.s)}</span></div>
-      </section><section class="v59-form-section v59-where"><h3>業務の帰属</h3><label class="ef">プロジェクト<select id="eProj" ${o.id||readOnly?'disabled':''}>${projectOptionsById(pi,readOnly)}</select><span class="e-project-note" id="eProjNote">${o.id?'チケットの所属プロジェクトを使用します。':'チケットなしの実績はこのプロジェクトへ直接登録します。'}</span></label>
+      </section><section class="v59-form-section v59-where"><h3>業務の帰属</h3><label class="ef">帰属先<select id="eScope" ${o.id||readOnly?'disabled':''}>
+      <option value="group" ${!o.id&&(o.scopeType==='group'||!o.scopeType&&(!o.p||+o.p===+defaultProject()))?'selected':''}>グループ（${esc(o.scopeType==='group'?o.scopeId:HUB.activity.dept())}）</option>
+      <option value="project" ${o.id||o.scopeType==='project'||!o.scopeType&&o.p&&+o.p!==+defaultProject()?'selected':''}>プロジェクト</option>
+      </select></label><label class="ef">プロジェクト<select id="eProj" ${o.id||readOnly?'disabled':''}>${projectOptionsById(pi,readOnly)}</select><span class="e-project-note" id="eProjNote"></span></label>
       <label class="ef">チケット<div class="issue-row"><select id="eI" ${readOnly?'disabled':''}>${readOnly&&!canReadEntry(entry)?'<option>詳細の閲覧権限なし</option>':issueSelectOptionsHtml(o.id)}</select><button type="button" class="open-issue icon-only" id="eOpenIssue" ${!canReadEntry(entry)?'disabled':''}>↗</button></div></label>
       
-      <label class="ef">カテゴリ（作業分類）<select id="eC" ${readOnly?'disabled':''}>${!canReadEntry(entry)?'<option>詳細の閲覧権限なし</option>':CATS.map(c=>`<option ${c===(o.cat||hubState().settings?.defaultActivity||CATS[0])?'selected':''}>${c}</option>`).join('')}</select></label>
+      <label class="ef">カテゴリ（作業分類）<select id="eC" ${readOnly?'disabled':''}></select></label>
       </section><section class="v59-form-section v59-content"><h3>業務内容・実績</h3><label class="ef" id="eQtyWrap">処理件数（任意）<input type="number" id="eQty" min="0" step="1" value="${o.quantity??''}" ${readOnly?'disabled':''}></label><div class="entry-worktext">
         <label class="ef" for="eT"><span class="e-worklabel">タイトル<span class="e-text-hint">カレンダーに表示</span></span><input id="eT" value="${esc(safeText.title)}" ${readOnly?'readonly':''} placeholder="例：仮会議室の予約に関する問い合わせ対応"></label>
         <label class="ef" for="eContent"><span class="e-worklabel">内容・対応メモ<span class="e-text-hint" id="eContentCount"></span></span><textarea id="eContent" rows="6" ${readOnly?'readonly':''} aria-describedby="eContentHelp" placeholder="相談・依頼の背景、対応した内容、結果、あとで確認することなど。\n箇条書きや改行で記録できます。">${esc(safeText.body)}</textarea></label>
@@ -1134,7 +1206,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       </section><section class="v59-form-section v59-task"><h3>タスクの履行</h3><div class="prog-box" id="eProgBox" hidden></div><p class="v59-task-note">チケットに紐づく実績のみ変更できます。</p></section></div><p class="ehint">${readOnly?'他の人の記録は閲覧のみです。プロジェクトへの参加権限がない場合、名称と時間のみ確認できます。':'作業100%と依頼者の承認は別です。状態を選択すると工数と一緒に更新します。'}</p>
       <div class="ef2">${edit&&!readOnly?'<button type="button" class="btn sm ghost danger" id="eDel">削除</button><button type="button" class="btn sm" id="eCopy">コピー</button>':''}<span class="sp"></span>${!readOnly?'<span class="e-save-key">Ctrl＋Enter</span>':''}<button type="button" class="btn sm" data-close>${readOnly?'閉じる':'キャンセル'}</button>${!readOnly?`<button type="button" class="btn sm solid" id="eSave">${edit||o.fromPlan?'保存':'登録'}</button>`:''}</div>`;
     document.getElementById('eContent').value=safeText.body;
-    setEntryLayerVisible(true);dlg.scrollTop=0;showTip(null);syncSegThumb(dlg.querySelector('.ekind'));syncOpenIssueBtn();renderProgressBox(true);syncContentCount();v59Gran();v59Qty();
+    setEntryLayerVisible(true);dlg.scrollTop=0;showTip(null);syncSegThumb(dlg.querySelector('.ekind'));syncOpenIssueBtn();syncEntryProject();syncActivityCategory(o.cat);renderProgressBox(true);syncContentCount();v59Gran();v59Qty();
     if(readOnly){dlg.querySelectorAll('#eP,#eP100').forEach(el=>el.disabled=true);const ob=document.getElementById('eOpenIssue');if(ob&&!canReadEntry(entry))ob.disabled=true;}
     if(!edit && !readOnly&&gran==='time'){const tr=cal.querySelector(`.track[data-kind="${o.kind}"][data-day="${o.day}"]`);if(tr)renderGhost(tr,o.kind,o.s,o.e,true);}
     setTimeout(()=>{if(dlg.classList.contains('show')&&!document.body.classList.contains('entry-ticket-covered'))(document.getElementById('eT')||dlg).focus({preventScroll:true});},30);
@@ -1178,8 +1250,8 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if(e.target.id==='eGran'){v59Gran();syncGhostFromDlg();}
     if(e.target.id==='eC')v59Qty();
     if (e.target.id === 'eS' || e.target.id === 'eE') syncGhostFromDlg();
-    if (e.target.id === 'eI') { syncOpenIssueBtn(); syncEntryProject(); renderProgressBox(); announceCalendarIssue({...entry,id:+e.target.value||null,p:document.getElementById('eProj')?.value||entry.p},entry.kind); }
-    if (e.target.id === 'eProj') announceCalendarIssue({...entry,id:+document.getElementById('eI')?.value||null,p:e.target.value},entry.kind);
+    if (e.target.id === 'eI') { syncOpenIssueBtn(); syncEntryProject(); syncActivityCategory(); renderProgressBox(); announceCalendarIssue({...entry,id:+e.target.value||null,p:document.getElementById('eProj')?.value||entry.p},entry.kind); }
+    if (e.target.id === 'eProj' || e.target.id === 'eScope') { syncEntryProject(); syncActivityCategory(); }
     if (e.target.id === 'eDate') { entry.date=e.target.value; syncEntryKind(); }
     if (e.target.id === 'eTemplate' && e.target.value) applyEntryTemplate(e.target.value);
     if (e.target.id === 'eP') { const btn = document.getElementById('eP100'); if (btn) btn.classList.toggle('on', e.target.value === '100'); }
@@ -1257,7 +1329,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if (!Number.isFinite(+source.s) || !Number.isFinite(+source.e) || +source.s<0 || +source.e>1440 || +source.e<=+source.s) return toast('予定の開始・終了時刻を確認してください');
     if (project==null || project==='' || !canReadProject(project)) return toast('工数の登録先プロジェクトを確認してください');
     // Open a draft only. The common Save action is the sole write point.
-    openEntry({kind:'act',date,day:dd,user:activeUser(),p:project,id:source.id||null,s:+source.s,e:+source.e,cat:source.cat||'',t:source.t||'',sourceUid,fromPlan:{...source,uid:sourceUid},edit:null});
+    openEntry({kind:'act',date,day:dd,user:activeUser(),p:project,...activityAttribution(source),id:source.id||null,s:+source.s,e:+source.e,cat:source.cat||'',t:source.t||'',sourceUid,fromPlan:{...source,uid:sourceUid},edit:null});
   }
 
   // Keep the small copy control independent of event dragging/resizing and editing.
@@ -1465,7 +1537,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
           day: d.convert.day,
           s: d.convert.s,
           e: d.convert.e,
-          id: src.id, p: src.p, sourceUid: src.uid,
+          id: src.id, p: src.p, ...activityAttribution(src), sourceUid: src.uid,
           cat: src.cat || (src.outlook ? '打合せ・会議' : CATS[0]),
           t: src.t || '',
           fromPlan: src,
@@ -1831,7 +1903,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   function currentEntries(){
     const out=[];
     for(const d of days)for(const kind of ['plan','act'])for(const f of (kind==='plan'?plans:acts)[d.d]||[]){
-      out.push({uid:f.uid||(f.uid=uid()),kind,date:d.date||dateForDay(d.d),user:activeUser(),p:f.id?issues[f.id]?.p??f.p:f.p,id:f.id||null,s:+f.s,e:+f.e,cat:f.cat||'',t:f.t||'',...(f.outlook?{outlook:true}:{}),...(f.sourceUid?{sourceUid:f.sourceUid}:{}),...(f.ind?{ind:true}:{}),...(f.quantity!=null?{quantity:f.quantity,unit:f.unit}:{})});
+      out.push({uid:f.uid||(f.uid=uid()),kind,date:d.date||dateForDay(d.d),user:activeUser(),p:f.id?issues[f.id]?.p??f.p:f.p,id:f.id||null,s:+f.s,e:+f.e,cat:f.cat||'',...activityAttribution(f),t:f.t||'',...(f.outlook?{outlook:true}:{}),...(f.sourceUid?{sourceUid:f.sourceUid}:{}),...(f.ind?{ind:true}:{}),...(f.quantity!=null?{quantity:f.quantity,unit:f.unit}:{})});
     }
     return out;
   }
@@ -1853,10 +1925,36 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if(id&&HUB)return(hubState().entries||[]).find(f=>f.uid===id&&f.user===activeUser());
     return listOf(entry.edit.kind,entry.edit.day)[entry.edit.i]||null;
   }
+  function entryScope(){
+    const id=+document.getElementById('eI')?.value||0;
+    const scopeType=id?'project':document.getElementById('eScope')?.value||'project';
+    const scopeId=scopeType==='group'?(entry.scopeType==='group'?entry.scopeId:HUB.activity.dept()):String(issues[id]?.p||document.getElementById('eProj')?.value||entry.p||'');
+    return {id,scopeType,scopeId};
+  }
   function syncEntryProject(){
-    if(!entry)return;const id=+document.getElementById('eI')?.value||0,sel=document.getElementById('eProj'),note=document.getElementById('eProjNote');
-    if(!sel)return;sel.disabled=!!id||!editableViewer();if(id&&issues[id])sel.value=String(issues[id].p);
-    if(note)note.textContent=id?'チケットの所属プロジェクトを使用します。':'チケットなしの実績はこのプロジェクトへ直接登録します。';
+    if(!entry)return;
+    const {id,scopeType}=entryScope(),sel=document.getElementById('eProj'),scope=document.getElementById('eScope'),note=document.getElementById('eProjNote');
+    if(!sel)return;
+    const readOnly=!editableViewer()||!canReadEntry(entry);
+    scope.disabled=!!id||readOnly;
+    if(id)scope.value='project';
+    sel.disabled=!!id||scopeType==='group'||readOnly;
+    if(id&&issues[id])sel.value=String(issues[id].p);
+    note.textContent=id?'チケットの所属プロジェクトを使用します。':'';
+  }
+  function syncActivityCategory(preferred){
+    const select=document.getElementById('eC');
+    if(!select)return;
+    if(!canReadEntry(entry)){select.innerHTML='<option>詳細の閲覧権限なし</option>';return;}
+    const {scopeType,scopeId,id}=entryScope(), prev=preferred ?? select.selectedOptions[0]?.textContent;
+    const allowed=id?HUB.activity.data().catalog.map(c=>({activityId:c.id,cat:c.name})):HUB.activity.cards(scopeType,scopeId);
+    if((entry.uid||entry.sourceUid)&&entry.scopeType===scopeType&&String(entry.scopeId)===String(scopeId)&&!allowed.some(c=>c.activityId===entry.activityId)){
+      allowed.unshift({activityId:entry.activityId||'',cat:entry.cat||'未分類'});
+    }
+    select.innerHTML=allowed.map(c=>`<option value="${esc(c.activityId)}">${esc(c.cat)}</option>`).join('');
+    const selected=allowed.find(c=>c.cat===prev)||(!prev&&entry.uid&&allowed.find(c=>c.activityId===''))||allowed.find(c=>c.cat===hubState().settings.defaultActivity)||allowed[0];
+    select.value=selected?.activityId||'';
+    v59Qty();
   }
   function syncEntryKind(){
     if(!entry)return;const date=document.getElementById('eDate')?.value||entry.date;
@@ -1865,8 +1963,12 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     const day=days.find(d=>d.date===date);if(day)entry.day=day.d;clearGhost();syncGhostFromDlg();
   }
   function formValues(){
-    const id=+document.getElementById('eI')?.value||null;
-    return {kind:entry.kind,date:document.getElementById('eDate')?.value||entry.date,user:activeUser(),p:id?issues[id]?.p:projectId(document.getElementById('eProj')?.value),id,s:+document.getElementById('eS')?.value,e:+document.getElementById('eE')?.value,cat:document.getElementById('eC')?.value||'',t:joinWorkComment(document.getElementById('eT')?.value||'',document.getElementById('eContent')?.value||'')};
+    const {id,scopeType,scopeId}=entryScope(), category=document.getElementById('eC');
+    return {kind:entry.kind,date:document.getElementById('eDate')?.value||entry.date,user:activeUser(),
+      p:scopeType==='group' ? entry.scopeType==='group'&&entry.p||defaultProject() : projectId(scopeId),
+      id:id||null,scopeType,scopeId,activityId:category?.value||null,
+      s:+document.getElementById('eS')?.value,e:+document.getElementById('eE')?.value,
+      cat:category?.selectedOptions[0]?.textContent||'',t:joinWorkComment(document.getElementById('eT')?.value||'',document.getElementById('eContent')?.value||'')};
   }
   function saveEntry(){
     if(!entry||!editableViewer())return;
@@ -1877,7 +1979,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if(gran==='time'&&(!Number.isFinite(f.s)||!Number.isFinite(f.e)||f.s<0||f.e>1440||f.e<=f.s))return toast('開始・終了時刻を確認してください');
     if(f.kind==='act'&&(f.date>FIXED_TODAY||(gran==='time'&&f.date===FIXED_TODAY&&f.e>NOW)))return toast(`実績は${FIXED_TODAY} ${fm(NOW)}までの時刻に登録してください`);
     if(f.p==null||f.p===''){document.getElementById('eProj')?.focus();return toast('工数の登録先プロジェクトを選択してください');}
-    if(!canReadProject(f.p))return toast('このプロジェクトへの登録権限がありません');
+    if(f.scopeType==='project'&&!canReadProject(f.p))return toast('このプロジェクトへの登録権限がありません');
     if(!f.id&&!splitWorkComment(f.t).title.trim()){document.getElementById('eT')?.focus();return toast('チケットなしの作業にはタイトルを入力してください');}
     const old=findEditedEntry();
     if(entry.edit&&!old)return toast('この記録は変更されています。閉じて開き直してください');
@@ -1936,7 +2038,8 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   function applyEntryTemplate(id){
     const t=getEntryTemplates().find(t=>t.uid===id);if(!t||!entry)return;
     const sel=document.getElementById('eI');sel.value='';document.getElementById('eProj').value=String(t.p??defaultProject());
-    document.getElementById('eC').value=t.cat;setEntryComment(t.t);
+    document.getElementById('eScope').value=t.scopeType || (+t.p===+defaultProject()?'group':'project');
+    syncActivityCategory(t.cat);setEntryComment(t.t);
     const start=+document.getElementById('eS').value, end=Math.min(1440,start+t.minutes);document.getElementById('eE').innerHTML=timeOpts(end,STEP);
     syncEntryProject();syncOpenIssueBtn();renderProgressBox();syncGhostFromDlg();
   }
@@ -1945,7 +2048,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if(!f.p)return toast('プロジェクトを選択してください');
     const name=splitWorkComment(f.t).title.trim()||f.cat||'作業';const st=hubState();st.inputTemplates??=[];
     const owner=HUB.who(),list=st.inputTemplates;const existing=list.find(t=>t.name===name&&t.owner===owner);
-    const t={uid:existing?.uid||uid(),owner,name,p:f.p,cat:f.cat,t:f.t,minutes:Math.max(15,f.e-f.s)};
+    const t={uid:existing?.uid||uid(),owner,name,p:f.p,...activityAttribution(f),cat:f.cat,t:f.t,minutes:Math.max(15,f.e-f.s)};
     if(existing)Object.assign(existing,t);else list.push(t);
     withHubWrite(()=>{HUB.save();HUB.notify('calendar-template');});renderShelf();
     const sel=document.getElementById('eTemplate');sel.innerHTML='<option value="">入力定型を使う…</option>'+getEntryTemplates().map(t=>`<option value="${esc(t.uid)}">${esc(t.name)}</option>`).join('');
@@ -1989,7 +2092,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     const t=getEntryTemplates().find(t=>t.uid===b.dataset.entryTemplate);if(!t)return;
     if(!days.some(d=>d.today)){currentWeekStart=weekOf(FIXED_TODAY);selectedDayISO=FIXED_TODAY;receiveHub();}
     const end=Math.floor(NOW/STEP)*STEP,start=Math.max(START,end-t.minutes);
-    openEntry({kind:'act',day:+FIXED_TODAY.slice(-2),date:FIXED_TODAY,s:start,e:end,p:t.p,id:null,cat:t.cat,t:t.t,edit:null});
+    openEntry({kind:'act',day:+FIXED_TODAY.slice(-2),date:FIXED_TODAY,s:start,e:end,p:t.p,...activityAttribution(t),id:null,cat:t.cat,t:t.t,edit:null});
   });
   document.querySelector('.seg.nav')?.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const btns=[...b.parentElement.querySelectorAll('button')];movePeriod(b.classList.contains('mid')?0:btns.indexOf(b)===0?-1:1);});
   document.querySelector('.toolbar .seg[aria-label="表示単位"]')?.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;calendarUnit=b.textContent.trim()==='日'?'day':'week';if(!days.some(d=>d.date===selectedDayISO))selectedDayISO=currentWeekStart;renderCal();});
