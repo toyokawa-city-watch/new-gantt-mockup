@@ -1205,6 +1205,7 @@
               <label class="im-pitem"><span>バージョン</span><select data-im-f="v" ${ro ? 'disabled' : ''}><option value="">なし</option>${versions.filter(v => v.p === projectId).map(v => `<option value="${v.id}" ${String(v.id) === String(imDraft.v) ? 'selected' : ''}>${escHtml(v.name)}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>トラッカー（作業・手続き）</span><select data-im-f="tracker" ${ro ? 'disabled' : ''}>${TRACKERS.map(tr => `<option ${tr === imDraft.tracker ? 'selected' : ''}>${tr}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>カテゴリ（対象種別）</span><select data-im-f="category" ${ro ? 'disabled' : ''}><option value="">なし</option>${CATEGORIES.map(c => `<option ${c === imDraft.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>依頼者</span><select data-im-f="requester" ${ro || r.status === '承認待ち' || (r.requester && r.requester !== Hub.who() && !r.isNew) ? 'disabled' : ''}>${Object.keys(people).map(p=>`<option value="${escHtml(p)}" ${p === imDraft.requester ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
             </div>
             <div class="im-props-bar">
               <label class="im-pitem"><span>ステータス</span><select data-im-f="status" ${ro ? 'disabled' : ''}>${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st => `<option ${st === imDraft.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
@@ -1215,13 +1216,12 @@
               <label class="im-pitem"><span>予定工数 (h)</span><input type="number" step="0.5" min="0" data-im-f="est" value="${imDraft.est}" placeholder="h" ${ro ? 'disabled' : ''}></label>
             </div>
             <div class="im-props-bar2">
-              <div class="im-do-inline">
-                <span>${isNew ? '作成後の送り先:' : 'ホームへ送る:'}</span>
-                <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='today' ? 'on' : ''}" data-send-do="today" aria-pressed="${isNew && imNewContext.bucket==='today'}">今日やる</button>
-                <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='week' ? 'on' : ''}" data-send-do="week" aria-pressed="${isNew && imNewContext.bucket==='week'}">今週やる</button>
-                <button type="button" class="do-send-btn fav ${isNew && imNewContext.bucket==='fav' ? 'on' : ''}" data-send-do="fav" aria-pressed="${isNew && imNewContext.bucket==='fav'}">☆ お気に入り</button>
-              </div>
-              <label class="im-requester-inline im-pitem"><span>依頼者</span><select data-im-f="requester" ${ro || r.status === '承認待ち' || (r.requester && r.requester !== Hub.who() && !r.isNew) ? 'disabled' : ''}>${Object.keys(people).map(p=>`<option value="${escHtml(p)}" ${p === imDraft.requester ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
+              ${isNew ? `<div class="im-do-inline">
+                <span>作成後の送り先:</span>
+                <button type="button" class="do-send-btn ${imNewContext.bucket==='today' ? 'on' : ''}" data-send-do="today" aria-pressed="${imNewContext.bucket==='today'}">今日やる</button>
+                <button type="button" class="do-send-btn ${imNewContext.bucket==='week' ? 'on' : ''}" data-send-do="week" aria-pressed="${imNewContext.bucket==='week'}">今週やる</button>
+                <button type="button" class="do-send-btn fav ${imNewContext.bucket==='fav' ? 'on' : ''}" data-send-do="fav" aria-pressed="${imNewContext.bucket==='fav'}">☆ お気に入り</button>
+              </div>` : ''}
               <div class="im-watchers-inline">
                 <span>ウォッチャー</span>
                 <div class="watchers">${watchers.map(w => `<span class="w-pill" title="${w}"><i style="background:${people[w]}">${w[0]}</i>${w.split(' ')[0]}</span>`).join('')}</div>
@@ -1252,7 +1252,7 @@
                 ${relatedIssueButton(parentRow)}
               </section>` : ''}
 
-              <section class="im-block">
+              <section class="im-block im-related-children">
                 <div class="im-bh"><h3>子チケット</h3><span class="cnt num">${ch.length}</span><span class="sp"></span>${ro || isNew ? '' : '<button type="button" class="im-add" title="子チケットを足す">+</button>'}</div>
                 ${ch.length ? ch.map(relatedIssueButton).join('') : '<p class="im-empty">子チケットはありません</p>'}
               </section>
@@ -1451,16 +1451,6 @@
     if (attPrev && modalId) {
       const att = (ATTACHMENTS[modalId] || []).find(a => a.id === attPrev.dataset.attPreview);
       return openLightbox(att);
-    }
-    const sendDo = e.target.closest('[data-send-do]');
-    if (sendDo && modalId) {
-      const r = byId[modalId], b = sendDo.dataset.sendDo;
-      const proj = projects.find(p => p.id === r.p) || projects[0];
-      const lbl = b === 'today' ? '今日やる' : b === 'week' ? '今週やる' : '☆ お気に入り';
-      if (window.parent !== window) {
-        parent.postMessage({ ngAddToDo: { id: r.id, bucket: b, title: r.subject, proj: proj.name, due: r.d ? fdt(r.d) : '—', status: r.status, done: r.done } }, '*');
-      }
-      return toast(`#${r.id} をホームタブの「${lbl}」へ送りました`);
     }
     const ltab = e.target.closest('[data-ltab]');
     if (ltab) { imLeftTab = ltab.dataset.ltab; return renderIssue(); }

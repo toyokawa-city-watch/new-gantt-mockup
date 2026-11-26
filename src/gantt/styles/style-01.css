@@ -1280,16 +1280,19 @@
   .im-head .im-crumb { min-width: 0; overflow-wrap: anywhere; }
   .im-head .im-crumb i { flex: none; }
   .im-project-select select { min-width: 0; }
+  .im-top-row1, .im-props-bar-meta, .im-props-bar, .im-related-children { width: 50%; }
   .im-props-bar-meta, .im-props-bar {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px 10px;
   }
+  .im-pitem select, .im-pitem input, .im-pitem .prop-prog input { min-width: 0; }
   .im-do-inline { flex-wrap: wrap; }
 
   @media (max-width: 650px) {
     .im-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
     .im-jcol { border-left: 0; border-top: 1px solid var(--line); }
+    .im-top-row1, .im-props-bar-meta, .im-props-bar, .im-related-children { width: 100%; }
     .im-jcompose { padding: 6px 12px; }
     .im-jcompose textarea { min-height: 42px; }
     .im-foot { padding: 6px 12px; }

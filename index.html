@@ -2294,16 +2294,19 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .im-head .im-crumb { min-width: 0; overflow-wrap: anywhere; }
   .im-head .im-crumb i { flex: none; }
   .im-project-select select { min-width: 0; }
+  .im-top-row1, .im-props-bar-meta, .im-props-bar, .im-related-children { width: 50%; }
   .im-props-bar-meta, .im-props-bar {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap:calc(8px * var(--ng-style-spacing-scale, 1)) calc(10px * var(--ng-style-spacing-scale, 1));
   }
+  .im-pitem select, .im-pitem input, .im-pitem .prop-prog input { min-width: 0; }
   .im-do-inline { flex-wrap: wrap; }
 
   @media (max-width: 650px) {
     .im-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
     .im-jcol { border-left: 0; border-top: 1px solid var(--line); }
+    .im-top-row1, .im-props-bar-meta, .im-props-bar, .im-related-children { width: 100%; }
     .im-jcompose { padding: 6px 12px; }
     .im-jcompose textarea { min-height: 42px; }
     .im-foot { padding: 6px 12px; }
@@ -2339,7 +2342,7 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
 .mg-context{display:inline-flex;align-items:center;max-width:220px;padding:3px 8px;font-size:calc(11px * var(--ng-style-font-scale, 1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:calc(5px * var(--ng-style-radius-scale, 1));color:#385d84;background:#edf4fc;border:1px solid #c7d8ed}
 .mg-context.working{background:#fff2d8;color:#8a5313;border-color:#e6c788}.mg-context.saved{background:#eef0f4;color:#576475;border-color:#cbd2dd}
 .status.s-review{background:#fff3d7;color:#8e5908}.status.s-review i{background:#c08b21}.status.s-return{background:#fcecea;color:#ad4a36}.status.s-return i{background:#c45c47}
-.im-props-bar2{display:flex;gap:calc(16px * var(--ng-style-spacing-scale, 1));align-items:center;flex-wrap:wrap}.im-requester-inline{display:flex!important;align-items:center;gap:calc(7px * var(--ng-style-spacing-scale, 1))!important;min-width:155px}.im-requester-inline>span{white-space:nowrap!important}.im-requester-inline select{font-size:calc(12px * var(--ng-style-font-scale, 1));padding:4px 8px;max-width:150px}.im-watchers-inline{margin-left:auto}
+.im-props-bar2{display:flex;gap:calc(16px * var(--ng-style-spacing-scale, 1));align-items:center;flex-wrap:wrap}.im-watchers-inline{margin-left:auto}
 .im-foot{gap:calc(8px * var(--ng-style-spacing-scale, 1));min-height:54px;flex-wrap:wrap}.mg-flow-note{font-size:calc(11px * var(--ng-style-font-scale, 1));color:var(--sub);line-height:1.5}.btn.mg-report{border-color:#93b6e4;color:#205d9b;background:#eff6ff}.btn.mg-approve{background:#16785e;border-color:#16785e;color:white}.btn.mg-return{border-color:#ddaa91;color:#914721;background:#fff6f0}
 .mg-assign-link{border:1px solid #bfd0e4;border-radius:calc(4px * var(--ng-style-radius-scale, 1));background:#f5f9ff;color:#285d97;font:inherit;font-size:calc(10px * var(--ng-style-font-scale, 1));line-height:18px;margin-left:6px;padding:0 6px;cursor:pointer;white-space:nowrap}
 .mg-dialog{padding:0;width:min(720px,94cqw);max-height:88cqh;max-width:94cqw;overflow:auto;border:1px solid var(--line);border-radius:calc(12px * var(--ng-style-radius-scale, 1));background:var(--panel,#fff);box-shadow:0 20px 70px #16263f30;color:var(--text);font:inherit}.mg-dialog::backdrop{background:#13243e66;backdrop-filter:blur(2px)}.mg-dialog form{display:flex;flex-direction:column;max-height:88cqh}.mg-dhead{display:flex;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line);gap:calc(16px * var(--ng-style-spacing-scale, 1))}.mg-dhead h2{margin:0;font-size:calc(17px * var(--ng-style-font-scale, 1));font-weight:650}.mg-dhead button{margin-left:auto}.mg-dbody{overflow:auto;padding:22px;line-height:1.7}.mg-dfoot{display:flex;gap:calc(10px * var(--ng-style-spacing-scale, 1));justify-content:flex-end;padding:15px 22px;border-top:1px solid var(--line);background:var(--panel-2)}.mg-field{display:flex;flex-direction:column;gap:calc(6px * var(--ng-style-spacing-scale, 1));font-size:calc(12px * var(--ng-style-font-scale, 1));font-weight:600;margin-bottom:16px}.mg-field input,.mg-field textarea,.mg-field select{border:1px solid var(--control-border,#c4cedb);border-radius:calc(5px * var(--ng-style-radius-scale, 1));background:#fff;color:var(--text);padding:9px 11px;font:inherit;font-size:calc(13px * var(--ng-style-font-scale, 1));min-height:38px;max-width:100%}.mg-field textarea{min-height:115px;resize:vertical}.mg-field small{font-size:calc(11px * var(--ng-style-font-scale, 1));font-weight:400;color:var(--sub)}.mg-two{display:grid;grid-template-columns:1fr 1fr;gap:0 calc(18px * var(--ng-style-spacing-scale, 1))}.mg-hint{padding:10px 13px;background:#f1f6fb;border:1px solid #d6e2ef;border-radius:calc(6px * var(--ng-style-radius-scale, 1));font-size:calc(12px * var(--ng-style-font-scale, 1));margin:0 0 18px;line-height:1.8}.mg-empty{padding:30px;text-align:center;color:var(--sub);font-size:calc(13px * var(--ng-style-font-scale, 1))}.mg-diff{border-collapse:collapse;width:100%;font-size:calc(12px * var(--ng-style-font-scale, 1))}.mg-diff th,.mg-diff td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:normal;max-width:230px;word-break:break-word}.mg-diff th{background:#f1f4f8;font-weight:600;position:sticky;top:0}.mg-diff .old{color:#7d5250}.mg-diff .new{color:#226c53;font-weight:600}.mg-conflict{background:#fff6df}.mg-choice{display:flex;gap:calc(12px * var(--ng-style-spacing-scale, 1));flex-wrap:wrap;font-size:calc(11px * var(--ng-style-font-scale, 1));margin-top:8px}.mg-choice label{cursor:pointer;display:inline-flex;align-items:center;gap:calc(4px * var(--ng-style-spacing-scale, 1))}.mg-dialog .mg-error{padding:10px 13px;background:#fff0ec;border:1px solid #e5b3a4;color:#9c3e27;border-radius:calc(5px * var(--ng-style-radius-scale, 1));font-size:calc(12px * var(--ng-style-font-scale, 1));margin-bottom:15px}.mg-field-error{font-size:calc(12px * var(--ng-style-font-scale, 1));color:#ac422b;margin:0 0 12px}.mg-context-help{padding:8px 12px;background:#f6f8fb;border-bottom:1px solid var(--line);font-size:calc(11px * var(--ng-style-font-scale, 1));color:var(--sub);line-height:1.7}.mg-foot-hint{font-size:calc(11px * var(--ng-style-font-scale, 1));color:var(--sub);margin-right:auto;align-self:center}.worldbar .prov{min-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.worldbar .mg-plan-action{flex:none;white-space:nowrap}.worldbar .btn.sm{min-height:25px;font-size:calc(11px * var(--ng-style-font-scale, 1));padding:3px 8px}
@@ -3758,6 +3761,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
               <label class="im-pitem"><span>バージョン</span><select data-im-f="v" ${ro ? 'disabled' : ''}><option value="">なし</option>${versions.filter(v => v.p === projectId).map(v => `<option value="${v.id}" ${String(v.id) === String(imDraft.v) ? 'selected' : ''}>${escHtml(v.name)}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>トラッカー（作業・手続き）</span><select data-im-f="tracker" ${ro ? 'disabled' : ''}>${TRACKERS.map(tr => `<option ${tr === imDraft.tracker ? 'selected' : ''}>${tr}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>カテゴリ（対象種別）</span><select data-im-f="category" ${ro ? 'disabled' : ''}><option value="">なし</option>${CATEGORIES.map(c => `<option ${c === imDraft.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>依頼者</span><select data-im-f="requester" ${ro || r.status === '承認待ち' || (r.requester && r.requester !== Hub.who() && !r.isNew) ? 'disabled' : ''}>${Object.keys(people).map(p=>`<option value="${escHtml(p)}" ${p === imDraft.requester ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
             </div>
             <div class="im-props-bar">
               <label class="im-pitem"><span>ステータス</span><select data-im-f="status" ${ro ? 'disabled' : ''}>${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st => `<option ${st === imDraft.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
@@ -3768,13 +3772,12 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
               <label class="im-pitem"><span>予定工数 (h)</span><input type="number" step="0.5" min="0" data-im-f="est" value="${imDraft.est}" placeholder="h" ${ro ? 'disabled' : ''}></label>
             </div>
             <div class="im-props-bar2">
-              <div class="im-do-inline">
-                <span>${isNew ? '作成後の送り先:' : 'ホームへ送る:'}</span>
-                <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='today' ? 'on' : ''}" data-send-do="today" aria-pressed="${isNew && imNewContext.bucket==='today'}">今日やる</button>
-                <button type="button" class="do-send-btn ${isNew && imNewContext.bucket==='week' ? 'on' : ''}" data-send-do="week" aria-pressed="${isNew && imNewContext.bucket==='week'}">今週やる</button>
-                <button type="button" class="do-send-btn fav ${isNew && imNewContext.bucket==='fav' ? 'on' : ''}" data-send-do="fav" aria-pressed="${isNew && imNewContext.bucket==='fav'}">☆ お気に入り</button>
-              </div>
-              <label class="im-requester-inline im-pitem"><span>依頼者</span><select data-im-f="requester" ${ro || r.status === '承認待ち' || (r.requester && r.requester !== Hub.who() && !r.isNew) ? 'disabled' : ''}>${Object.keys(people).map(p=>`<option value="${escHtml(p)}" ${p === imDraft.requester ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
+              ${isNew ? `<div class="im-do-inline">
+                <span>作成後の送り先:</span>
+                <button type="button" class="do-send-btn ${imNewContext.bucket==='today' ? 'on' : ''}" data-send-do="today" aria-pressed="${imNewContext.bucket==='today'}">今日やる</button>
+                <button type="button" class="do-send-btn ${imNewContext.bucket==='week' ? 'on' : ''}" data-send-do="week" aria-pressed="${imNewContext.bucket==='week'}">今週やる</button>
+                <button type="button" class="do-send-btn fav ${imNewContext.bucket==='fav' ? 'on' : ''}" data-send-do="fav" aria-pressed="${imNewContext.bucket==='fav'}">☆ お気に入り</button>
+              </div>` : ''}
               <div class="im-watchers-inline">
                 <span>ウォッチャー</span>
                 <div class="watchers">${watchers.map(w => `<span class="w-pill" title="${w}"><i style="background:${people[w]}">${w[0]}</i>${w.split(' ')[0]}</span>`).join('')}</div>
@@ -3805,7 +3808,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
                 ${relatedIssueButton(parentRow)}
               </section>` : ''}
 
-              <section class="im-block">
+              <section class="im-block im-related-children">
                 <div class="im-bh"><h3>子チケット</h3><span class="cnt num">${ch.length}</span><span class="sp"></span>${ro || isNew ? '' : '<button type="button" class="im-add" title="子チケットを足す">+</button>'}</div>
                 ${ch.length ? ch.map(relatedIssueButton).join('') : '<p class="im-empty">子チケットはありません</p>'}
               </section>
@@ -4004,16 +4007,6 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     if (attPrev && modalId) {
       const att = (ATTACHMENTS[modalId] || []).find(a => a.id === attPrev.dataset.attPreview);
       return openLightbox(att);
-    }
-    const sendDo = e.target.closest('[data-send-do]');
-    if (sendDo && modalId) {
-      const r = byId[modalId], b = sendDo.dataset.sendDo;
-      const proj = projects.find(p => p.id === r.p) || projects[0];
-      const lbl = b === 'today' ? '今日やる' : b === 'week' ? '今週やる' : '☆ お気に入り';
-      if (window.parent !== window) {
-        parent.postMessage({ ngAddToDo: { id: r.id, bucket: b, title: r.subject, proj: proj.name, due: r.d ? fdt(r.d) : '—', status: r.status, done: r.done } }, '*');
-      }
-      return toast(`#${r.id} をホームタブの「${lbl}」へ送りました`);
     }
     const ltab = e.target.closest('[data-ltab]');
     if (ltab) { imLeftTab = ltab.dataset.ltab; return renderIssue(); }
