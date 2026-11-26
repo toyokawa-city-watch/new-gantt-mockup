@@ -395,8 +395,10 @@
   .im-sh { display: flex; align-items: center; gap: 8px; min-height: 28px; } .im-sh h3 { margin: 0; font-size: 13px; } .im-sh .sp { flex: 1; }
   .im-sh .cnt { font-size: 11px; color: var(--faint); background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
   .im-add { width: 26px; height: 26px; border: 1px solid var(--control-border); border-radius: var(--r-md); background: #fff; cursor: pointer; color: var(--sub); }
-  .im-child { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: #fff; cursor: pointer; text-align: left; font: inherit; min-width: 0; }
-  .im-child:hover { background: var(--hover); } .im-child .idn { color: var(--accent); font-size: 12px; } .im-child .sj { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .im-child .pr { width: 36px; text-align: right; color: var(--sub); font-size: 12px; }
+  .im-child { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 8px; min-height: 32px; padding: 5px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: #fff; cursor: pointer; text-align: left; font: inherit; min-width: 0; }
+  .im-child:hover { background: var(--hover); } .im-child .idn { color: var(--accent); font-size: 12px; } .im-child .sj { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .im-related-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: var(--sub); font-size: 11px; }
+  .im-related-meta > span { white-space: nowrap; }
   .im-empty { margin: 2px 0; color: var(--faint); font-size: 12px; }
   .wl-sum { display: inline-flex; gap: 6px; margin-left: 4px; }
   .wl-sum > span { padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 11px; color: var(--sub); line-height: 20px; white-space: nowrap; }
@@ -1300,15 +1302,8 @@
     .im-jcol { border-left: 0; border-top: 1px solid var(--line); }
     .im-top-row1, .im-props-bar-meta, .im-props-bar { width: 100%; }
     .im-related-dependencies { padding-inline-start: 8px; }
-    .im-related-grid .im-child {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      gap: 4px 6px;
-      padding: 4px 6px;
-    }
+    .im-related-grid .im-child { gap: 4px 6px; padding: 4px 6px; }
     .im-related-grid .im-child .sj { white-space: normal; overflow-wrap: anywhere; }
-    .im-related-grid .im-child .status { justify-self: start; white-space: nowrap; }
-    .im-related-grid .im-child .pr { justify-self: end; }
     .im-jcompose { padding: 6px 12px; }
     .im-jcompose textarea { min-height: 42px; }
     .im-foot { padding: 6px 12px; }

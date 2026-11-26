@@ -1417,8 +1417,10 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .im-sh { display: flex; align-items: center; gap:calc(8px * var(--ng-style-spacing-scale, 1)); min-height: 28px; } .im-sh h3 { margin: 0; font-size:calc(13px * var(--ng-style-font-scale, 1)); } .im-sh .sp { flex: 1; }
   .im-sh .cnt { font-size:calc(11px * var(--ng-style-font-scale, 1)); color: var(--faint); background: var(--panel-2); border: 1px solid var(--line); border-radius:calc(999px * var(--ng-style-radius-scale, 1)); padding: 0 7px; }
   .im-add { width: 26px; height: 26px; border: 1px solid var(--control-border); border-radius: var(--r-md); background: #fff; cursor: pointer; color: var(--sub); }
-  .im-child { display: flex; align-items: center; gap:calc(8px * var(--ng-style-spacing-scale, 1)); min-height: 32px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: #fff; cursor: pointer; text-align: left; font: inherit; min-width: 0; }
-  .im-child:hover { background: var(--hover); } .im-child .idn { color: var(--accent); font-size:calc(12px * var(--ng-style-font-scale, 1)); } .im-child .sj { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .im-child .pr { width: 36px; text-align: right; color: var(--sub); font-size:calc(12px * var(--ng-style-font-scale, 1)); }
+  .im-child { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap:calc(4px * var(--ng-style-spacing-scale, 1)) calc(8px * var(--ng-style-spacing-scale, 1)); min-height: 32px; padding: 5px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: #fff; cursor: pointer; text-align: left; font: inherit; min-width: 0; }
+  .im-child:hover { background: var(--hover); } .im-child .idn { color: var(--accent); font-size:calc(12px * var(--ng-style-font-scale, 1)); } .im-child .sj { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .im-related-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap:calc(2px * var(--ng-style-spacing-scale, 1)) calc(8px * var(--ng-style-spacing-scale, 1)); color: var(--sub); font-size:calc(11px * var(--ng-style-font-scale, 1)); }
+  .im-related-meta > span { white-space: nowrap; }
   .im-empty { margin: 2px 0; color: var(--faint); font-size:calc(12px * var(--ng-style-font-scale, 1)); }
   .wl-sum { display: inline-flex; gap:calc(6px * var(--ng-style-spacing-scale, 1)); margin-left: 4px; }
   .wl-sum > span { padding: 0 8px; border-radius:calc(999px * var(--ng-style-radius-scale, 1)); border: 1px solid var(--line); background: var(--panel-2); font-size:calc(11px * var(--ng-style-font-scale, 1)); color: var(--sub); line-height: 20px; white-space: nowrap; }
@@ -2322,15 +2324,8 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
     .im-jcol { border-left: 0; border-top: 1px solid var(--line); }
     .im-top-row1, .im-props-bar-meta, .im-props-bar { width: 100%; }
     .im-related-dependencies { padding-inline-start: 8px; }
-    .im-related-grid .im-child {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      gap:calc(4px * var(--ng-style-spacing-scale, 1)) calc(6px * var(--ng-style-spacing-scale, 1));
-      padding: 4px 6px;
-    }
+    .im-related-grid .im-child { gap:calc(4px * var(--ng-style-spacing-scale, 1)) calc(6px * var(--ng-style-spacing-scale, 1)); padding: 4px 6px; }
     .im-related-grid .im-child .sj { white-space: normal; overflow-wrap: anywhere; }
-    .im-related-grid .im-child .status { justify-self: start; white-space: nowrap; }
-    .im-related-grid .im-child .pr { justify-self: end; }
     .im-jcompose { padding: 6px 12px; }
     .im-jcompose textarea { min-height: 42px; }
     .im-foot { padding: 6px 12px; }
@@ -3702,7 +3697,17 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
   }
 
   function relatedIssueButton(issue) {
-    return `<button type="button" class="im-child" data-open="${issue.id}"><span class="num idn">#${issue.id}</span><span class="sj">${escHtml(issue.subject)}</span><span class="status ${statuses[issue.status]}"><i></i>${escHtml(issue.status)}</span><span class="num pr">${issue.done}%</span></button>`;
+    const [, due] = span(issue);
+    const assignee = issue.who || '未割当';
+    return `<button type="button" class="im-child" data-open="${issue.id}">
+      <span class="num idn">#${issue.id}</span>
+      <span class="sj">${escHtml(issue.subject)}</span>
+      <span class="im-related-meta">
+        <span class="status ${statuses[issue.status]}"><i></i>${escHtml(issue.status)}</span>
+        <span class="num">期日 ${escHtml(due ? fdt(due) : '—')}</span>
+        <span>担当 ${escHtml(assignee)}</span>
+      </span>
+    </button>`;
   }
 
   function renderIssue() {

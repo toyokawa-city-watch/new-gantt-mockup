@@ -1122,7 +1122,17 @@
   }
 
   function relatedIssueButton(issue) {
-    return `<button type="button" class="im-child" data-open="${issue.id}"><span class="num idn">#${issue.id}</span><span class="sj">${escHtml(issue.subject)}</span><span class="status ${statuses[issue.status]}"><i></i>${escHtml(issue.status)}</span><span class="num pr">${issue.done}%</span></button>`;
+    const [, due] = span(issue);
+    const assignee = issue.who || '未割当';
+    return `<button type="button" class="im-child" data-open="${issue.id}">
+      <span class="num idn">#${issue.id}</span>
+      <span class="sj">${escHtml(issue.subject)}</span>
+      <span class="im-related-meta">
+        <span class="status ${statuses[issue.status]}"><i></i>${escHtml(issue.status)}</span>
+        <span class="num">期日 ${escHtml(due ? fdt(due) : '—')}</span>
+        <span>担当 ${escHtml(assignee)}</span>
+      </span>
+    </button>`;
   }
 
   function renderIssue() {
