@@ -401,6 +401,8 @@
   .wl-sum { display: inline-flex; gap: 6px; margin-left: 4px; }
   .wl-sum > span { padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 11px; color: var(--sub); line-height: 20px; white-space: nowrap; }
   .wl-sum b { color: var(--text); } .wl-sum .over b { color: var(--error-text); }
+  .im-main .wl > .im-bh { flex-wrap: wrap; }
+  .wl-sum { flex-wrap: wrap; }
   .wl-seg button { padding: 1px 10px; font-size: 12px; }
   .wl-list { display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: var(--r-md); overflow: hidden; }
   .wl-row { display: grid; grid-template-columns: 74px 78px 38px 82px minmax(0, 1fr) 38px 20px; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; font-size: 12px; border-bottom: 1px solid var(--line-soft); }
@@ -1261,7 +1263,9 @@
     min-width: 0;
     background: #fff;
   }
-  .im-ticket-scroll { flex: 1; min-height: 0; overflow: auto; }
+  .im-ticket-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
+  .im-ticket-scroll > .im-main { flex: 1 0 auto; }
+  .im-attachments { margin-top: auto; }
   .im-lhead {
     flex: none;
     padding: 10px 22px;
@@ -1274,7 +1278,6 @@
   }
   .im-lhead .seg { width: min(280px, 100%); }
   .im-lhead .seg button { flex: 1; font-size: 12px; padding: 3px 10px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
-  .im-lhead .seg .lcnt { font-size: 10px; line-height: 15px; padding: 0 5px; border-radius: 999px; background: rgba(36,111,196,.12); color: var(--accent-strong); font-weight: 700; }
   .md-ta { min-height: 396px; }
 
   .im-head .im-crumb { min-width: 0; overflow-wrap: anywhere; }

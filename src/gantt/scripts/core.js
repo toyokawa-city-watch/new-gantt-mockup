@@ -1044,7 +1044,7 @@
     return out;
   }
 
-  let modalId = null, wlKind = 'all', imLeftTab = 'general', imDescEditing = false, imDescPreview = false, imDirty = false, imJournalTab = 'comments';
+  let modalId = null, wlKind = 'act', imLeftTab = 'general', imDescEditing = false, imDescPreview = false, imDirty = false, imJournalTab = 'comments';
   let imDraft = null, imCmtFiles = [], imCmtText = '', imCmtPrivate = false;
   // A new ticket belongs only to this dialog until the user creates it.
   let imNewContext = null, imPendingSequence = 0;
@@ -1077,9 +1077,9 @@
     if (e.target.id === 'lbDl') return toast('（モック）ファイルをダウンロードしました');
   });
 
-  function openIssue(id) {
+  function openIssue(id, tab = 'general') {
     const r = byId[id]; if (!r) return;
-    modalId = id; wlKind = 'all'; imLeftTab = 'general'; imDescEditing = false; imDescPreview = false; imDirty = false; imJournalTab = 'comments'; imCmtFiles = []; imCmtText = ''; imCmtPrivate = false;
+    modalId = id; wlKind = 'act'; imLeftTab = tab; imDescEditing = false; imDescPreview = false; imDirty = false; imJournalTab = 'comments'; imCmtFiles = []; imCmtText = ''; imCmtPrivate = false;
     const [s, d] = kids(r.id).length ? span(r) : [r.s, r.d];
     imDraft = { p: r.p, parent: r.parent || null, priority: r.priority || '通常', subject: r.subject, tracker: r.tracker || TRACKERS[0], category: r.category || '', status: r.status, who: r.who || '未割当', requester: r.requester || Hub.who(), s: s || '', d: d || '', est: r.est ?? '', done: r.done ?? 0, v: r.v || '', desc: r.desc || '' };
     renderIssue();
@@ -1143,7 +1143,7 @@
     const list = (isSnap(world) ? [] : (WORK[r.id] || [])).slice().sort((a, b) => wkey(a[0]) - wkey(b[0]) || (a[4] === 'act' ? -1 : 1));
     const actH = list.filter(x => x[4] === 'act').reduce((a, x) => a + x[7], 0);
     const aheadH = list.filter(x => x[4] === 'plan' && wkey(x[0]) >= wkey('11/17')).reduce((a, x) => a + x[7], 0);
-    const shown = list.filter(x => wlKind === 'all' || x[4] === wlKind);
+    const shown = list.filter(x => x[4] === wlKind);
     const rowsH = shown.map(x => {
       const comment=Hub.workComment.split(x[6]),hasContent=!!comment.body;
       const row=`<${hasContent?'summary':'div'} class="wl-row ${wkey(x[0]) > wkey('11/17') ? 'future' : ''}">
@@ -1236,9 +1236,9 @@
             </div>
           </div>
           <div class="im-lhead">
-            <div class="seg im-lseg" role="tablist" aria-label="チケット詳細切替">
-              <button type="button" data-ltab="general" class="${imLeftTab === 'general' ? 'on' : ''}">全般</button>
-              <button type="button" data-ltab="worklog" class="${imLeftTab === 'worklog' ? 'on' : ''}">作業の記録<span class="lcnt num">${list.length}</span></button>
+            <div class="seg im-lseg" role="group" aria-label="チケット詳細切替">
+              ${[['general', '全般'], ['related', '関連タスク'], ['worklog', '活動']].map(([key, label]) =>
+                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key}" class="${imLeftTab === key ? 'on' : ''}">${label}</button>`).join('')}
             </div>
           </div>
           <div class="im-main">
@@ -1248,12 +1248,12 @@
                 ${descBlock}
               </section>
 
-              <section class="im-block">
+              <section class="im-block im-attachments">
                 <div class="im-bh"><h3>添付ファイル</h3><span class="cnt num">${atts.length}</span><span class="sp"></span></div>
                 ${atts.length ? `<div class="att-grid">${attCardsHtml}</div>` : ''}
                 ${ro ? '' : `<label class="att-drop" id="imAttDrop"><input type="file" id="imAttInput" multiple hidden><span>📎 ファイルをここにドロップ、クリックして選択、または説明欄で Ctrl+V 画像貼付</span></label>`}
               </section>
-
+            ` : imLeftTab === 'related' ? `
               <div class="im-related-grid">
                 <div class="im-related-column im-related-hierarchy">
                   ${!isNew && parentRow ? `<section class="im-block">
@@ -1281,9 +1281,9 @@
               <section class="im-block wl">
                 <div class="im-bh">
                   <span class="wl-sum"><span class="${r.est != null && actH > r.est ? 'over' : ''}">実績 <b class="num">${actH.toFixed(1)}h</b></span><span>予定工数 <b class="num">${r.est != null ? r.est.toFixed(1) + 'h' : '—'}</b></span><span>これからの予定 <b class="num">${aheadH.toFixed(1)}h</b></span></span>
-                  <span class="sp"></span><div class="seg wl-seg">${[['all', 'すべて'], ['act', '実績'], ['plan', '予定']].map(([k, l]) => `<button type="button" data-wl="${k}" class="${wlKind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+                  <span class="sp"></span><div class="seg wl-seg">${[['act', '実績'], ['plan', '予定']].map(([k, l]) => `<button type="button" data-wl="${k}" aria-pressed="${wlKind === k}" class="${wlKind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
                 </div>
-                ${list.length ? `<div class="wl-list">${rowsH || '<p class="im-empty">ありません</p>'}</div>` : '<p class="im-empty">まだありません。ホームでこのチケットを予定に入れると、ここに並びます。</p>'}
+                ${shown.length ? `<div class="wl-list">${rowsH}</div>` : `<p class="im-empty">${wlKind === 'act' ? '実績はまだありません。' : '予定はまだありません。'}</p>`}
                 <div class="wl-foot"><span>ホームのカレンダーで入れた予定・実績です。</span><button type="button" class="btn sm ghost" id="toCal" ${isNew ? 'disabled title="作成後にホームへ移動できます"' : ''}>ホームで開く ↗</button></div>
               </section>
             `}
@@ -1474,7 +1474,12 @@
       return openLightbox(att);
     }
     const ltab = e.target.closest('[data-ltab]');
-    if (ltab) { imLeftTab = ltab.dataset.ltab; return renderIssue(); }
+    if (ltab) {
+      imLeftTab = ltab.dataset.ltab;
+      renderIssue();
+      mdl.querySelector(`[data-ltab="${imLeftTab}"]`).focus({ preventScroll: true });
+      return;
+    }
     const jtab = e.target.closest('[data-jtab]');
     if (jtab) { imJournalTab = jtab.dataset.jtab; mdl.querySelector('.im-jscroll').scrollTop = 0; renderIssue(); return mdl.querySelector(`[data-jtab="${imJournalTab}"]`).focus(); }
     const cmtRm = e.target.closest('[data-cmt-rm]');
@@ -1492,7 +1497,11 @@
       return toast('コメントを送信しました');
     }
     const w = e.target.closest('[data-wl]'); if (w) { wlKind = w.dataset.wl; return renderIssue(); }
-    const o = e.target.closest('[data-open]'); if (o) { e.preventDefault(); return openIssue(+o.dataset.open); }
+    const relatedLink = e.target.closest('[data-open]');
+    if (relatedLink) {
+      e.preventDefault();
+      return openIssue(+relatedLink.dataset.open, relatedLink.closest('.im-related-grid') ? 'related' : 'general');
+    }
     if (e.target.id === 'imSave') return saveIssueModal();
     if (e.target.id === 'toCal') { if (window.parent !== window) { closeIssue(); parent.postMessage({ ngTab: '稼働日' }, '*'); } else toast('一体化モックではホームタブへ移ります'); }
   });

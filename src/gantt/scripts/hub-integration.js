@@ -238,7 +238,7 @@ cellHtml=function(r,c){
 const mgOriginalEdit=edit;
 edit=function(td){const [id,c]=td.dataset.cell.split(':');if(c==='requester'){if(isSnap(world))return roToast();return openPop(td,Object.keys(people).map(p=>`<button class="opt" type="button" data-set="${id}:requester:${escHtml(p)}">${escHtml(p)}</button>`).join(''));}return mgOriginalEdit(td);};
 const mgOriginalOpenIssue=openIssue;
-openIssue=function(id){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このチケットの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id));};
+openIssue=function(id,tab){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このチケットの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id),tab);};
 const mgOriginalRenderIssue=renderIssue;
 renderIssue=function(){
   mgOriginalRenderIssue();if(!modalId)return;
@@ -296,12 +296,12 @@ function mgWorkflowButtons(r,ro){
   if(world!=='live')return '<span class="mg-flow-note">復命・検収は現在のチケットで行います</span>';
   if(r.status==='完了')return '<span class="mg-flow-note">✓ 検収完了</span>';
   if(r.status==='承認待ち')return r.requester===Hub.who()?'<button type="button" class="btn sm mg-approve" data-mg-workflow="approve">成果を承認</button><button type="button" class="btn sm mg-return" data-mg-workflow="return">差し戻し</button>':`<span class="mg-flow-note">${escHtml(r.requester||'依頼者')}の検収待ち</span>`;
-  return r.who===Hub.who()?'<button type="button" class="btn sm mg-report" data-mg-workflow="report">復命して検収を依頼</button><span class="mg-flow-note">進捗100%と検収完了は別です</span>':'<span class="mg-flow-note">担当者が復命し、依頼者が成果を検収します</span>';
+  return r.who===Hub.who()?'<button type="button" class="btn sm mg-report" data-mg-workflow="report">承認依頼</button><span class="mg-flow-note">進捗100%と検収完了は別です</span>':'<span class="mg-flow-note">担当者が復命し、依頼者が成果を検収します</span>';
 }
 function mgWorkflow(action){
   const r=byId[modalId];if(imNewContext||!r||world!=='live')return;
   if(imDirty&&!saveIssueModal())return;
-  const label={report:'復命して検収を依頼',approve:'成果を承認',return:'差し戻し'}[action];
+  const label={report:'承認依頼',approve:'成果を承認',return:'差し戻し'}[action];
   const status={report:'承認待ち',approve:'完了',return:'差し戻し'}[action];
   if(action==='report'&&r.who!==Hub.who())return toast('復命は担当者が行います');
   if(action!=='report'&&(r.requester!==Hub.who()||r.status!=='承認待ち'))return toast('承認・差し戻しは検収待ちの依頼者が行います');
@@ -376,7 +376,7 @@ function mgOpenNewIssue(options={}){
   if(!TRACKERS.includes(row.tracker))TRACKERS.push(row.tracker);
   if(row.category&&!CATEGORIES.includes(row.category))CATEGORIES.push(row.category);
   imNewContext={row,options,bucket:world==='live'&&['today','week','fav'].includes(options.bucket)?options.bucket:'',targetWorld:world,completed:false,cancelled:false,saving:false};
-  modalId=tempId;wlKind='all';imLeftTab='general';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];imCmtText='';imCmtPrivate=false;
+  modalId=tempId;wlKind='act';imLeftTab='general';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];imCmtText='';imCmtPrivate=false;
   imDraft={...row,who:row.who||'未割当',s:row.s||'',d:row.d||'',est:row.est??'',v:row.v||''};
   if(window.frameElement?.classList.contains('modal-overlay')){document.documentElement.classList.add('modal-only');document.body.classList.add('modal-only');}
   renderIssue();mdl.classList.add('open');mdl.setAttribute('aria-hidden','false');
