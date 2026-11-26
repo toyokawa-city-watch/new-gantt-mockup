@@ -6,7 +6,7 @@
   const CK = '<span class="box"><svg viewBox="0 0 12 12"><path class="tick" d="M2 6.3 4.8 9 10 3.2"/><path class="dash" d="M3 6h6"/></svg></span>';
   // 管財課（山田・佐藤）、営繕課（鈴木・高橋）、契約検査課（伊藤＝契約、渡辺＝検査員）
   const people = { '山田 太郎': '#5b8def', '佐藤 花子': '#e07a9b', '鈴木 一郎': '#3fae8a', '高橋 次郎': '#d99a3a', '伊藤 美咲': '#8e6bd8', '渡辺 健': '#6b7a8f' };
-  const statuses = { '新規': '', '進行中': 's-doing', '承認待ち': 's-review', '差し戻し': 's-return', '完了': 's-done' };
+  const statuses = { '新規': 's-new', '進行中': 's-doing', '承認待ち': 's-review', '差し戻し': 's-return', '完了': 's-done' };
   const COLS = { id: ['番号', 78], subject: ['題名', 317], description: ['説明', 300], status: ['状態', 100], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 124], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 88],
     estimated_hours: ['予定工数', 86], done_ratio: ['進捗率', 124], project: ['プロジェクト名', 200], fixed_version: ['バージョン', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
   const DEF_W = Object.fromEntries(Object.entries(COLS).map(([k, v]) => [k, v[1]]));
@@ -1016,7 +1016,7 @@
   }
 
   let modalId = null, wlKind = 'all', imLeftTab = 'general', imDescEditing = false, imDescPreview = false, imDirty = false, imJournalTab = 'comments';
-  let imDraft = null, imCmtFiles = [];
+  let imDraft = null, imCmtFiles = [], imCmtText = '', imCmtPrivate = false;
   // A new ticket belongs only to this dialog until the user creates it.
   let imNewContext = null, imPendingSequence = 0;
   const imCurrentRow = () => imNewContext?.row || byId[modalId];
@@ -1050,7 +1050,7 @@
 
   function openIssue(id) {
     const r = byId[id]; if (!r) return;
-    modalId = id; wlKind = 'all'; imLeftTab = 'general'; imDescEditing = false; imDescPreview = false; imDirty = false; imJournalTab = 'comments'; imCmtFiles = [];
+    modalId = id; wlKind = 'all'; imLeftTab = 'general'; imDescEditing = false; imDescPreview = false; imDirty = false; imJournalTab = 'comments'; imCmtFiles = []; imCmtText = ''; imCmtPrivate = false;
     const [s, d] = kids(r.id).length ? span(r) : [r.s, r.d];
     imDraft = { p: r.p, parent: r.parent || null, priority: r.priority || '通常', subject: r.subject, tracker: r.tracker || TRACKERS[0], category: r.category || '', status: r.status, who: r.who || '未割当', requester: r.requester || Hub.who(), s: s || '', d: d || '', est: r.est ?? '', done: r.done ?? 0, v: r.v || '', desc: r.desc || '' };
     renderIssue();
@@ -1113,7 +1113,11 @@
         <span class="who wl-who" title="${escHtml(x[8])}"><i style="background:${people[x[8]]}">${escHtml(x[8][0])}</i></span></${hasContent?'summary':'div'}>`;
       return hasContent?`<details class="wl-record">${row}<div class="wl-content">${escHtml(comment.body)}</div></details>`:row;
     }).join('');
-    const js = isSnap(world) ? [] : (JOURNALS[r.id] || []);
+    const journal = isSnap(world) ? [] : (JOURNALS[r.id] || []);
+    const comments = journal.filter(j => j[2].includes('コメント') || (!j[2] && j[3]));
+    const history = journal.filter(j => !comments.includes(j));
+    const entries = imJournalTab === 'comments' ? comments : history;
+    const journalScroll = mdl.querySelector('.im-jscroll')?.scrollTop || 0;
     const atts = ATTACHMENTS[r.id] || [];
 
     const descBlock = (!imDescEditing || ro)
@@ -1228,26 +1232,30 @@
           </div>
         </div>
 
-        <aside class="im-jcol">
+        <aside class="im-jcol" aria-label="チケットのコメントと履歴">
           <div class="im-jhead">
-            <div class="seg im-jseg" role="tablist">
-              <button type="button" data-jtab="comments" class="${imJournalTab === 'comments' ? 'on' : ''}">コメント <span class="num">${js.length}</span></button>
-              <button type="button" data-jtab="history" class="${imJournalTab === 'history' ? 'on' : ''}">履歴 <span class="num">${js.length}</span></button>
+            <div class="im-jseg" role="group" aria-label="表示する記録">
+              <button type="button" data-jtab="comments" aria-pressed="${imJournalTab === 'comments'}">コメント <span class="num">${comments.length}</span></button>
+              <button type="button" data-jtab="history" aria-pressed="${imJournalTab === 'history'}">履歴 <span class="num">${history.length}</span></button>
             </div>
           </div>
-          <div class="im-jscroll">
-            ${js.length ? js.map(j => `<div class="im-jcard"><div class="jh"><span class="who"><i style="background:${people[j[0]]}">${j[0][0]}</i><b>${escHtml(j[0])}</b></span><span class="muted">${j[1]}</span></div>${(imJournalTab === 'history' || j[2]) && j[2] ? `<ul><li>${escHtml(j[2])}</li></ul>` : ''}${j[3] ? `<p>${escHtml(j[3])}</p>` : ''}</div>`).join('') : '<p class="im-empty">まだコメントはありません</p>'}
-          </div>
-          ${ro ? '' : `<div class="im-jfoot"><div class="cmt-box">
-            <textarea id="imCmtTa" placeholder="コメントを入力…（Ctrl+Enter で送信）"></textarea>
-            ${imCmtFiles.length ? `<div class="cmt-chips">${imCmtFiles.map((f, idx) => `<span class="cmt-chip">📎 ${escHtml(f.name)}<button type="button" data-cmt-rm="${idx}">✕</button></span>`).join('')}</div>` : ''}
+          ${ro || imJournalTab !== 'comments' ? '' : `<div class="im-jcompose"><div class="cmt-box">
+            <textarea id="imCmtTa" aria-label="コメントを入力" placeholder="コメントを入力…（Ctrl+Enter で送信）"></textarea>
+            ${imCmtFiles.length ? `<div class="cmt-chips">${imCmtFiles.map((f, idx) => `<span class="cmt-chip">📎 ${escHtml(f.name)}<button type="button" data-cmt-rm="${idx}" aria-label="${escHtml(f.name)}を外す">✕</button></span>`).join('')}</div>` : ''}
             <div class="cmt-bar">
               <label class="cmt-clip"><input type="file" id="imCmtFile" multiple hidden>📎 添付</label>
-              <label class="ck"><input type="checkbox" id="imCmtPriv">${CK}<span>非公開</span></label>
+              <label class="ck"><input type="checkbox" id="imCmtPriv" ${imCmtPrivate ? 'checked' : ''}>${CK}<span>非公開</span></label>
               <span class="sp"></span>
               <button type="button" class="btn sm solid" id="imCmtSend">送信</button>
             </div>
           </div></div>`}
+          <div class="im-jscroll">
+            ${entries.length ? [...entries].reverse().map(([by, at, action, message]) => `<article class="im-jcard">
+              <span class="im-javatar" style="background:${people[by] || '#536b85'}" aria-hidden="true">${escHtml(by[0])}</span>
+              <div class="im-jcontent"><div class="jh"><b>${escHtml(by)}</b><span class="muted">${escHtml(at)}</span></div>
+              ${action && action !== 'コメント' ? `<div class="im-jaction">${escHtml(action)}</div>` : ''}
+              ${message ? `<p>${escHtml(message)}</p>` : ''}</div></article>`).join('') : `<p class="im-empty">${imJournalTab === 'comments' ? 'まだコメントはありません' : '変更履歴はありません'}</p>`}
+          </div>
         </aside>
       </div>
       <div class="im-foot">
@@ -1260,7 +1268,9 @@
     const descriptionInput=document.getElementById('imDescTa');
     if(descriptionInput)descriptionInput.value=imDraft.desc||'';
     syncSegThumbG(mdl.querySelector('.im-lseg'));
-    syncSegThumbG(mdl.querySelector('.im-jseg'));
+    const commentInput = document.getElementById('imCmtTa');
+    if (commentInput) commentInput.value = imCmtText;
+    mdl.querySelector('.im-jscroll').scrollTop = journalScroll;
     syncSegThumbG(mdl.querySelector('.wl-seg'));
   }
 
@@ -1286,6 +1296,8 @@
   }
 
   mdl.addEventListener('input', e => {
+    if (e.target.id === 'imCmtTa') imCmtText = e.target.value;
+    if (e.target.id === 'imCmtPriv') imCmtPrivate = e.target.checked;
     const f = e.target.dataset?.imF;
     if (f && imDraft) {
       imDraft[f] = e.target.value;
@@ -1415,7 +1427,7 @@
     const ltab = e.target.closest('[data-ltab]');
     if (ltab) { imLeftTab = ltab.dataset.ltab; return renderIssue(); }
     const jtab = e.target.closest('[data-jtab]');
-    if (jtab) { imJournalTab = jtab.dataset.jtab; return renderIssue(); }
+    if (jtab) { imJournalTab = jtab.dataset.jtab; mdl.querySelector('.im-jscroll').scrollTop = 0; renderIssue(); return mdl.querySelector(`[data-jtab="${imJournalTab}"]`).focus(); }
     const cmtRm = e.target.closest('[data-cmt-rm]');
     if (cmtRm) { imCmtFiles.splice(+cmtRm.dataset.cmtRm, 1); return renderIssue(); }
     if (e.target.id === 'imCmtSend' && modalId) {
@@ -1423,9 +1435,10 @@
       if (!txt && !imCmtFiles.length) return;
       imCmtFiles.forEach(f => addMockAttachment(modalId, f, false));
       JOURNALS[modalId] = JOURNALS[modalId] || [];
-      JOURNALS[modalId].push(['山田 太郎', 'たった今', imCmtFiles.length ? `添付 ${imCmtFiles.map(f => f.name).join(', ')}` : '', txt]);
+      JOURNALS[modalId].push(['山田 太郎', 'たった今', imCmtFiles.length ? `コメント・添付 ${imCmtFiles.map(f => f.name).join(', ')}` : 'コメント', txt]);
       if (typeof pushNotifComment === 'function') pushNotifComment(modalId, txt);
-      imCmtFiles = [];
+      imCmtFiles = []; imCmtText = ''; imCmtPrivate = false;
+      mdl.querySelector('.im-jscroll').scrollTop = 0;
       renderIssue();
       return toast('コメントを送信しました');
     }

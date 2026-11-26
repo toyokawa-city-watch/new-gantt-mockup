@@ -349,7 +349,7 @@
     save();emitInbox();return true;
   }
   function readInbox(key){const item=inboxIndex().find(x=>x.key===String(key));if(!item||!canViewIssue(item.row.id))return false;state.notificationReads??={};const reads=state.notificationReads[state.actor]??=[];if(!reads.includes(item.key))reads.push(item.key);save();emitInbox();return true;}
-  const inbox={read:readInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
+  const inbox={timestamp:inboxTime,read:readInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
   let entryOverlay=false;
   function openWorkEntry(uid){
     const cal=getCalendar();if(!cal?.openEntryByUid){toast('ホームを読み込み中です。もう一度開いてください');return false;}

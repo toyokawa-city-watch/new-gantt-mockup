@@ -82,7 +82,7 @@ function mgReadJournals(){
     if(!Hub.canViewIssue(Number(id)))continue;
     const r=liveRows.find(x=>x.id===Number(id));if(!r)continue;
     const visible=(Array.isArray(logs)?logs:[]).filter(j=>!j.private || j.by===Hub.who());
-    JOURNALS[id]=visible.map(j=>[j.by||'利用者',mgDateLabel(j.at),j.action||'',j.text||'']);
+    JOURNALS[id]=[...visible].sort((a,b)=>mgReadDate(a.at)-mgReadDate(b.at)).map(j=>[j.by||'利用者',mgDateLabel(j.at),j.action||'',j.text||'']);
     if(legacyFeed)visible.forEach((j,i)=>{const key=j.uid||`${id}_${i}`;list.push({id:String(key),tab:j.action==='変更'?'updates':'comments',issueId:Number(id),projId:r.p,user:j.by||'利用者',action:j.action||'コメント',time:mgDateLabel(j.at),unread:j.by!==Hub.who()&&!reads.includes(String(key)),excerpt:j.text||'',changes:[],at:j.at||''});});
   }
   if(legacyFeed)NOTIFS.splice(0,NOTIFS.length,...list.sort((a,b)=>(mgReadDate(b.at).getTime()||0)-(mgReadDate(a.at).getTime()||0)));
@@ -376,7 +376,7 @@ function mgOpenNewIssue(options={}){
   if(!TRACKERS.includes(row.tracker))TRACKERS.push(row.tracker);
   if(row.category&&!CATEGORIES.includes(row.category))CATEGORIES.push(row.category);
   imNewContext={row,options,bucket:world==='live'&&['today','week','fav'].includes(options.bucket)?options.bucket:'',targetWorld:world,completed:false,cancelled:false,saving:false};
-  modalId=tempId;wlKind='all';imLeftTab='general';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];
+  modalId=tempId;wlKind='all';imLeftTab='general';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];imCmtText='';imCmtPrivate=false;
   imDraft={...row,who:row.who||'未割当',s:row.s||'',d:row.d||'',est:row.est??'',v:row.v||''};
   if(window.frameElement?.classList.contains('modal-overlay')){document.documentElement.classList.add('modal-only');document.body.classList.add('modal-only');}
   renderIssue();mdl.classList.add('open');mdl.setAttribute('aria-hidden','false');
@@ -455,7 +455,7 @@ document.addEventListener('click',e=>{
   if(imNewContext&&pendingSend){e.preventDefault();e.stopImmediatePropagation();if(world!=='live')return;const bucket=pendingSend.dataset.sendDo;imNewContext.bucket=imNewContext.bucket===bucket?'':bucket;renderIssue();return;}
   const assignment=e.target.closest('[data-mg-assign]');if(assignment){e.preventDefault();e.stopImmediatePropagation();mgAssign([Number(assignment.dataset.mgAssign)]);return;}
   const flow=e.target.closest('[data-mg-workflow]');if(flow){e.preventDefault();e.stopImmediatePropagation();mgWorkflow(flow.dataset.mgWorkflow);return;}
-  if(e.target.closest('#imCmtSend')){e.preventDefault();e.stopImmediatePropagation();if(imNewContext||world!=='live'||!modalId)return;const txt=document.getElementById('imCmtTa')?.value.trim()||'';if(!txt&&!imCmtFiles.length)return;Hub.checkpoint('コメントを送信');const priv=!!document.getElementById('imCmtPriv')?.checked;imCmtFiles.forEach(f=>addMockAttachment(modalId,f,false));mgAppendJournal(modalId,txt+(imCmtFiles.length?'\n添付：'+imCmtFiles.map(f=>f.name).join('、'):''),'コメント',priv);imCmtFiles=[];renderIssue();toast('コメントを送信しました');return;}
+  if(e.target.closest('#imCmtSend')){e.preventDefault();e.stopImmediatePropagation();if(imNewContext||world!=='live'||!modalId)return;const txt=document.getElementById('imCmtTa')?.value.trim()||'';if(!txt&&!imCmtFiles.length)return;Hub.checkpoint('コメントを送信');const priv=!!document.getElementById('imCmtPriv')?.checked;imCmtFiles.forEach(f=>addMockAttachment(modalId,f,false));mgAppendJournal(modalId,txt+(imCmtFiles.length?'\n添付：'+imCmtFiles.map(f=>f.name).join('、'):''),'コメント',priv);imCmtFiles=[];imCmtText='';imCmtPrivate=false;mdl.querySelector('.im-jscroll').scrollTop=0;renderIssue();document.getElementById('imCmtTa')?.focus();toast('コメントを送信しました');return;}
   if(e.target.closest('.im-add')){e.preventDefault();e.stopImmediatePropagation();if(!imNewContext)mgNewIssue(modalId);return;}
   const addition=e.target.closest('[data-add]');if(addition&&addition.dataset.add!=='import'){e.preventDefault();e.stopImmediatePropagation();closePop();if(addition.dataset.add==='issue')mgNewIssue();else if(addition.dataset.add==='version')mgOpenVersionForm();else if(addition.dataset.add==='tpl')mgUseTemplate();else Hub.openPanel('settings',{section:addition.dataset.add});return;}
   if(e.target.closest('#saveTpl')){e.preventDefault();e.stopImmediatePropagation();closePop();mgSaveTemplate();return;}

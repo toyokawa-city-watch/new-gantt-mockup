@@ -18,7 +18,7 @@
       return issueHistory(item.issueId)
         .map((entry, index) => ({...entry, key:String(entry.uid || item.issueId + '_' + index)}))
         .filter(entry => !entry.private)
-        .sort((a,b) => String(a.at || '').localeCompare(String(b.at || '')))
+        .sort((a,b) => inbox.timestamp(b.at) - inbox.timestamp(a.at))
         .map(entry => {
           const current = entry.key === item.key;
           return `<div class="thread-item ${current ? 'thread-current' : ''}">
@@ -61,10 +61,13 @@
       get('detail').innerHTML = `<small>${escape(item.projectName)} / #${item.issueId}</small>
         <h3>${escape(item.issueTitle)}</h3>
         <button type="button" id="mock-inbox-openIssue">チケット単票を開く ↗</button>
-        <h4>コメント・更新履歴</h4><div id="mock-inbox-thread">${threadMarkup(item)}</div>
-        <h4>コメントを返信</h4><textarea id="mock-inbox-reply" placeholder="チケットにコメントを追加"></textarea>
-        <div class="toolbar"><button type="button" class="primary" id="mock-inbox-send">返信を登録</button>
-        <span id="mock-inbox-sent"></span></div>`;
+        <section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
+          <h4 id="mock-inbox-compose-title">コメントを追加</h4>
+          <textarea id="mock-inbox-reply" aria-labelledby="mock-inbox-compose-title" placeholder="チケットにコメントを追加"></textarea>
+          <div class="toolbar"><button type="button" class="primary" id="mock-inbox-send">返信を登録</button>
+          <span id="mock-inbox-sent" role="status"></span></div>
+        </section>
+        <h4>コメント・更新履歴</h4><div id="mock-inbox-thread">${threadMarkup(item)}</div>`;
       get('openIssue').onclick = () => openIssue(item.issueId);
       get('send').onclick = () => {
         const reply = get('reply');
@@ -76,7 +79,7 @@
       };
       inbox.read(item.key);
       render();
-      get('detail').querySelector('.thread-current')?.scrollIntoView({block:'nearest'});
+      get('detail').scrollTop = 0;
     }
 
     root.addEventListener('click', event => {
