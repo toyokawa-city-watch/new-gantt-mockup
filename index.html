@@ -71,6 +71,14 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
   overflow: hidden;
 }
 .ng-view-body { position: relative; min-height: 100%; }
+
+@media (max-width: 650px) {
+  /* Center the ticket on the viewport while the task board keeps its fixed width. */
+  .frames > #f-gantt:has(#issueModal.open) {
+    container-type: normal;
+    contain: style;
+  }
+}
 </style>
 <style>#f-inbox * { box-sizing:border-box }
 #f-inbox {margin:0;background:#eef1f6;color:#202a3a;font:13px Inter,'IBM Plex Sans JP','Yu Gothic UI',sans-serif}
@@ -2310,8 +2318,16 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
     .im-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
     .im-jcol { border-left: 0; border-top: 1px solid var(--line); }
     .im-top-row1, .im-props-bar-meta, .im-props-bar { width: 100%; }
-    .im-related-grid { grid-template-columns: minmax(0, 1fr); gap:calc(18px * var(--ng-style-spacing-scale, 1)); }
-    .im-related-dependencies { padding-inline-start: 0; }
+    .im-related-dependencies { padding-inline-start: 8px; }
+    .im-related-grid .im-child {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap:calc(4px * var(--ng-style-spacing-scale, 1)) calc(6px * var(--ng-style-spacing-scale, 1));
+      padding: 4px 6px;
+    }
+    .im-related-grid .im-child .sj { white-space: normal; overflow-wrap: anywhere; }
+    .im-related-grid .im-child .status { justify-self: start; white-space: nowrap; }
+    .im-related-grid .im-child .pr { justify-self: end; }
     .im-jcompose { padding: 6px 12px; }
     .im-jcompose textarea { min-height: 42px; }
     .im-foot { padding: 6px 12px; }

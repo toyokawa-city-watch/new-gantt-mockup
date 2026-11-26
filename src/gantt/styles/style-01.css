@@ -1296,8 +1296,16 @@
     .im-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
     .im-jcol { border-left: 0; border-top: 1px solid var(--line); }
     .im-top-row1, .im-props-bar-meta, .im-props-bar { width: 100%; }
-    .im-related-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-    .im-related-dependencies { padding-inline-start: 0; }
+    .im-related-dependencies { padding-inline-start: 8px; }
+    .im-related-grid .im-child {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 4px 6px;
+      padding: 4px 6px;
+    }
+    .im-related-grid .im-child .sj { white-space: normal; overflow-wrap: anywhere; }
+    .im-related-grid .im-child .status { justify-self: start; white-space: nowrap; }
+    .im-related-grid .im-child .pr { justify-self: end; }
     .im-jcompose { padding: 6px 12px; }
     .im-jcompose textarea { min-height: 42px; }
     .im-foot { padding: 6px 12px; }

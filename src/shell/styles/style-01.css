@@ -51,3 +51,11 @@
   overflow: hidden;
 }
 .ng-view-body { position: relative; min-height: 100%; }
+
+@media (max-width: 650px) {
+  /* Center the ticket on the viewport while the task board keeps its fixed width. */
+  .frames > #f-gantt:has(#issueModal.open) {
+    container-type: normal;
+    contain: style;
+  }
+}
