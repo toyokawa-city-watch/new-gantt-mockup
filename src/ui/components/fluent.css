@@ -1,0 +1,98 @@
+.ng-fluent-icon { display: none; }
+[data-ng-theme="fluent-teams"] .ng-fluent-icon {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline-end: var(--ng-space-inline);
+}
+[data-ng-theme="fluent-teams"] .ng-fluent-icon path { fill: currentColor; }
+[data-ng-theme="fluent-teams"] {
+  --ink: var(--lab-ink, var(--ng-text-primary));
+  --muted: var(--lab-muted, var(--ng-text-secondary));
+  --line: var(--lab-grid-line, var(--ng-divider));
+  --blue: var(--lab-accent, var(--ng-accent));
+  --pale: var(--ng-surface-subtle);
+  --radius: var(--ng-radius-control);
+}
+[data-ng-theme="fluent-teams"] body {
+  background: var(--lab-surface, var(--ng-surface-workspace));
+  font-family: var(--ng-font-family);
+}
+[data-ng-theme="fluent-teams"] :is(button,input,select,textarea,a,[tabindex]):focus-visible {
+  outline: 2px solid var(--lab-focus, var(--ng-focus));
+  outline-offset: 2px;
+}
+[data-ng-theme="fluent-teams"] :is(button,input,select,textarea):disabled {
+  color: var(--ng-control-disabled);
+  cursor: default;
+}
+[data-ng-theme="fluent-teams"] input[type="checkbox"] {
+  accent-color: var(--lab-accent, var(--ng-accent));
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn,.mockbar select) {
+  background: var(--ng-surface-panel);
+  border-color: var(--ng-control-border);
+  border-radius: var(--ng-radius-control);
+  color: var(--ink);
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn):hover:not(:disabled) {
+  background: var(--lab-hover, var(--ng-control-hover));
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn):active:not(:disabled) {
+  background: var(--ng-control-pressed);
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn).primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: var(--ng-on-accent);
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn).primary:hover:not(:disabled) {
+  background: var(--ng-accent-hover);
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn).primary:active:not(:disabled) {
+  background: var(--ng-accent-pressed);
+}
+[data-ng-theme="fluent-teams"] .hbtn.danger {
+  color: var(--ng-danger);
+}
+[data-ng-theme="fluent-teams"] :is(.hub-dialog,#mock-appearance) {
+  background: var(--ng-surface-panel);
+  color: var(--ink);
+  border-color: var(--line);
+  border-radius: var(--ng-radius-panel);
+  box-shadow: var(--ng-floating-shadow);
+}
+[data-ng-theme="fluent-teams"] .hub-dialog {
+  animation-duration: var(--ng-duration);
+  animation-timing-function: var(--ng-curve);
+}
+[data-ng-theme="fluent-teams"] :is(.hub-dialog,#mock-appearance) > :is(header,nav,footer) {
+  background: var(--ng-surface-subtle);
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] :is(.hfield,#mock-appearance,[data-ui]) :is(input:not([type="checkbox"],[type="radio"],[type="color"],[type="range"]),select,textarea) {
+  background-color: var(--ng-surface-panel);
+  border-color: var(--ng-control-border);
+  color: var(--ng-text-primary);
+}
+[data-ng-theme="fluent-teams"] :is(.hsettings-nav button.active,#mock-appearance nav button[aria-selected="true"]) {
+  background: var(--ng-selected);
+  color: var(--blue);
+}
+[data-ng-theme="fluent-teams"] #hub-toast {
+  background: var(--ng-text-primary);
+  color: var(--ng-on-accent);
+  border-radius: var(--ng-radius-panel);
+  box-shadow: var(--ng-floating-shadow);
+  transition-duration: var(--ng-duration);
+  transition-timing-function: var(--ng-curve);
+}
+[data-ng-theme="fluent-teams"]:has(.frames:is(.reduce-motion,[data-lab-filter="still"])) :is(.hub-dialog,#hub-toast) {
+  animation: none;
+  transition: none;
+}
+@media (forced-colors: active) {
+  [data-ng-theme="fluent-teams"] :is([aria-selected="true"],.mockbtn.primary,.hbtn.primary) {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+}

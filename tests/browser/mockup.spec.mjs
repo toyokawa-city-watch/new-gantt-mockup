@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 // Each case gets a fresh browser storage context and uses the built-in fictional seed.
 const ticket = 1214;
@@ -6,9 +7,14 @@ const todoParent = 8010;
 const titleField = page => page.getByPlaceholder('チケットの題名');
 const nav = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 
-test('B01 @smoke starts and switches between the four main screens', async ({ page }) => {
+test('B01 @smoke starts and switches between the four main screens', async ({ page, baseURL }) => {
   const errors = [];
+  const external = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.protocol.startsWith('http') && url.origin !== new URL(baseURL).origin) external.push(url.origin);
+  });
   const response = await page.goto('/');
   expect(response.ok()).toBe(true);
   expect(response.headers()['x-robots-tag']).toBe('noindex, nofollow');
@@ -19,9 +25,11 @@ test('B01 @smoke starts and switches between the four main screens', async ({ pa
   await expect(page.getByRole('heading', { name: '活動', exact: true })).toBeVisible();
   await nav(page, /^通知/).click();
   await expect(page.getByRole('heading', { name: '通知一覧', exact: true })).toBeVisible();
+  await expect(page.locator('#f-inbox header')).toHaveCSS('background-color','rgb(255, 255, 255)');
   await nav(page, 'ホーム').click();
   await expect(page.getByRole('heading', { name: '未了担当タスク' })).toBeVisible();
   expect(errors).toEqual([]);
+  expect(external).toEqual([]);
 });
 
 test('B02 @smoke saves a directly linked ticket and reflects the same ID in the Gantt and after reload', async ({ page }) => {
@@ -114,4 +122,78 @@ test('B05 drags a calendar card one 15-minute step on a 30-minute visual grid', 
   await expect.poll(() => card.evaluate(node => parseFloat(node.style.top))).toBeCloseTo(top + hourSize / 4);
   await page.reload();
   await expect.poll(() => card.evaluate(node => parseFloat(node.style.top))).toBeCloseTo(top + hourSize / 4);
+});
+
+test('B06 switches the design theme in place and restores it from storage', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  const root = page.locator('html');
+  const settings = page.getByRole('button', {name:'画面設定',exact:true});
+  await expect(root).toHaveAttribute('data-ng-theme', 'fluent-teams');
+  const box = await settings.boundingBox();
+  await settings.hover();
+  expect(await settings.boundingBox()).toEqual(box);
+  const card = page.locator('#f-cal .task[data-issue]').first();
+  await card.hover({position:{x:30,y:15}});
+  const cardBox = await card.boundingBox();
+  await page.mouse.down();
+  await expect(card).toHaveCSS('transform','none');
+  expect(await card.boundingBox()).toEqual(cardBox);
+  await page.mouse.up();
+  await settings.click();
+  const theme = page.locator('[data-lab-control="theme"]');
+  const record = page.locator('#f-cal .ev[data-issue="2103"]').first();
+  await expect(record).toBeAttached();
+  await record.evaluate(node => { node.dataset.themeTestSentinel = 'retained'; });
+  await theme.selectOption('current');
+  await expect(root).toHaveAttribute('data-ng-theme', 'current');
+  await expect(record).toHaveAttribute('data-theme-test-sentinel', 'retained');
+  await theme.selectOption('fluent-teams');
+  await expect(record).toHaveAttribute('data-theme-test-sentinel', 'retained');
+  await page.getByRole('tab', {name:'比較・出力'}).click();
+  await expect(theme).toBeHidden();
+  await nav(page, 'Aを表示').click();
+  await expect(root).toHaveAttribute('data-ng-theme', 'current');
+  await nav(page, 'Bを表示').click();
+  await expect(root).toHaveAttribute('data-ng-theme', 'fluent-teams');
+  await expect(record).toHaveAttribute('data-theme-test-sentinel', 'retained');
+  await page.getByRole('tab', {name:'表示',exact:true}).click();
+  await theme.selectOption('current');
+  await page.reload();
+  await expect(root).toHaveAttribute('data-ng-theme', 'current');
+});
+
+test('B07 exports and imports a Fluent preset with its assessment and effective colors', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  await nav(page, '画面設定').click();
+  const accent = page.locator('[data-lab-field="accent"]');
+  await accent.locator('input[type="color"]').fill('#123456');
+  await expect(accent).toContainText('#123456');
+  await accent.getByRole('button', {name:'解除'}).click();
+  await expect(accent).toContainText('有効 #5b5fc7');
+  await page.getByRole('tab', {name:'比較・出力'}).click();
+  await page.locator('[data-lab-name]').fill('Fluent比較');
+  await nav(page,'名前を付けて保存').click();
+  await page.locator('[data-lab-control="decision"]').selectOption('採用候補');
+  await nav(page,'採用判断を記録').click();
+
+  const download = async name => {
+    const pending = page.waitForEvent('download');
+    await nav(page,name).click();
+    return readFile(await (await pending).path(),'utf8');
+  };
+  const json = await download('JSON出力');
+  const spec = JSON.parse(json);
+  expect(spec.config.theme).toBe('fluent-teams');
+  expect(spec.decision.decision).toBe('採用候補');
+  expect(spec.changes).toContainEqual(expect.objectContaining({key:'planned',after:'#e8ebfa'}));
+  expect(await download('Markdown出力')).toContain('#e8ebfa');
+  await nav(page,'Aを表示').click();
+  await page.locator('[data-lab-import]').setInputFiles({
+    name:'fluent.json', mimeType:'application/json', buffer:Buffer.from(json)
+  });
+  await expect(page.locator('html')).toHaveAttribute('data-ng-theme','fluent-teams');
+  await page.locator('[data-lab-control="profile"]').selectOption({label:'Fluent比較'});
+  await expect(page.locator('[data-lab-control="decision"]')).toHaveValue('採用候補');
 });

@@ -60,6 +60,13 @@ export function checkContext(root = '.') {
   for (const name of readdirSync(resolve(root, specs))) {
     if (name !== 'README.md' && name.endsWith('.md')) checkLinks(root, `${specs}/${name}`, read(`${specs}/${name}`));
   }
+  const design = '.agents/project/design';
+  for (const folder of [design, `${design}/patterns`]) {
+    for (const name of readdirSync(resolve(root, folder)).filter(name => name.endsWith('.md'))) {
+      const path = `${folder}/${name}`;
+      checkLinks(root, path, read(path));
+    }
+  }
   const state = parseState(read(statePath));
   for (const task of state.run?.tasks ?? []) read(task.instruction);
   const plansIndex = read(`${plansPath}/README.md`);

@@ -1,0 +1,130 @@
+[data-ng-theme="fluent-teams"] .mockbar {
+  background: var(--ng-surface-subtle);
+  border-color: var(--line);
+  color: var(--ink);
+}
+[data-ng-theme="fluent-teams"] .mockbar :is(.hint,label,.tag) {
+  color: var(--muted);
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] .mockbar [aria-pressed="true"],
+[data-ng-theme="fluent-teams"] .mockbar [aria-expanded="true"] {
+  background: var(--ng-selected);
+  color: var(--blue);
+}
+[data-ng-theme="fluent-teams"] :is([data-ui],:where(#f-inbox)) {
+  --bg: var(--lab-surface, var(--ng-surface-workspace));
+  --panel: var(--ng-surface-panel);
+  --panel-2: var(--ng-surface-subtle);
+  --table-head: var(--ng-surface-subtle);
+  --line: var(--lab-grid-line, var(--ng-divider));
+  --line-soft: var(--ng-divider);
+  --control-border: var(--ng-control-border);
+  --text: var(--lab-ink, var(--ng-text-primary));
+  --sub: var(--lab-muted, var(--ng-text-secondary));
+  --muted: var(--lab-muted, var(--ng-text-secondary));
+  --accent: var(--lab-accent, var(--ng-accent));
+  --accent-strong: var(--lab-accent, var(--ng-accent-text));
+  --accent-tint: var(--ng-selected);
+  --selected: var(--ng-selected);
+  --hover: var(--lab-hover, var(--ng-control-hover));
+  --font: var(--ng-font-family);
+  --ease: var(--ng-curve);
+}
+[data-ng-theme="fluent-teams"] [data-ui] :is(header.app,.tabs,.seg,.assignment-tabs) {
+  background: var(--panel-2);
+  border-color: var(--line);
+  box-shadow: none;
+}
+[data-ng-theme="fluent-teams"] [data-ui] :is(.tabs,.seg) > .seg-thumb {
+  background: var(--selected);
+  box-shadow: none;
+  transition-duration: var(--ng-duration);
+  transition-timing-function: var(--ng-curve);
+}
+[data-ng-theme="fluent-teams"] [data-ui] :is(.tabs,.seg,.assignment-tabs,.im-tabs) > button:is(.on,[aria-pressed="true"],[aria-selected="true"]) {
+  color: var(--accent-strong);
+  box-shadow: none;
+}
+[data-ng-theme="fluent-teams"] [data-ui] .btn:not(.draft,.solid,.ghost,[aria-pressed="true"]) {
+  border-color: var(--ng-control-border);
+}
+[data-ng-theme="fluent-teams"] [data-ui] .btn:not(.draft,.solid,[aria-pressed="true"]):hover:not(:disabled) {
+  background: var(--hover);
+}
+[data-ng-theme="fluent-teams"] [data-ui] .btn:not(.draft,.solid):active:not(:disabled) {
+  background: var(--ng-control-pressed);
+}
+[data-ng-theme="fluent-teams"] [data-ui="calendar"] {
+  --lab-grid-line: var(--ng-divider);
+  --lab-minor-color: var(--ng-divider);
+  --ng-card-shadow: none;
+  --ng-card-hover-border: var(--ng-control-border);
+  --ng-card-press-transform: none;
+}
+[data-ng-theme="fluent-teams"] [data-ui="calendar"] :is(.v59-chip,.task[data-issue],[data-v59-cat]) {
+  border-radius: var(--ng-radius-control);
+}
+[data-ng-theme="fluent-teams"] [data-ui="gantt"] :is(.gridpane,.tlpane,.im-head,.im-tabs,.im-child) {
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] [data-ui="gantt"] .tlgrid .we {
+  background-color: var(--panel-2);
+}
+[data-ng-theme="fluent-teams"] [data-ui="gantt"] {
+  --ng-gantt-bar-radius: var(--ng-radius-control);
+  --ng-gantt-bar-fill: var(--ng-planned);
+  --ng-gantt-bar-border: var(--accent);
+  --ng-gantt-bar-done: var(--ng-done-fill);
+  --ng-gantt-bar-late: var(--ng-danger-fill);
+  --ng-gantt-bar-parent: var(--selected);
+  --ng-gantt-label-text: var(--text);
+}
+[data-ng-theme="fluent-teams"] [data-ui="gantt"] .gbar .lbl {
+  background: var(--panel);
+  width: max-content;
+}
+[data-ng-theme="fluent-teams"] [data-ui] :is(.dialog,.ctx-menu,.tip,.pop,.toast) {
+  border-radius: var(--ng-radius-panel);
+  box-shadow: var(--ng-floating-shadow);
+}
+[data-ng-theme="fluent-teams"] :is(.assignment-table,#tbl) :is(th,td) {
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] .assignment-table :is(thead,tfoot) :is(th,td) {
+  background: var(--panel-2);
+  font-weight: var(--ng-weight-heading);
+}
+[data-ng-theme="fluent-teams"] :is([data-ui] .ng-view-body,#f-inbox) {
+  font-family: var(--ng-font-family);
+}
+[data-ng-theme="fluent-teams"] #f-inbox {
+  background: var(--bg);
+  color: var(--text);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(header,aside,section,article,button,textarea) {
+  background-color: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(h2,pre) {
+  background-color: var(--panel-2);
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(small,.person,.muted,aside label,#mock-inbox-list p) {
+  color: var(--muted);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(#mock-inbox-list button.selected,aside button.on,.thread-current) {
+  background: var(--selected);
+}
+[data-ng-theme="fluent-teams"] #f-inbox #mock-inbox-list button:hover:not(.selected) {
+  background: var(--hover);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(header button.on,.thread-current,.thread-current-label,#mock-inbox-openIssue) {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(button.primary,.dot) {
+  background: var(--accent);
+  color: var(--ng-on-accent);
+}

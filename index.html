@@ -1,12 +1,17 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<!-- New Gantt UI
+<!-- # UI設計原則
+
+New Gantt UI
 Use semantic colors and reusable screen components. Keep display density separate from scheduling semantics.
 Use the same geometry for dragging, previewing and committing. Keep input focus, selection and the current
 record/time when comparing settings. Preserve readable card backgrounds and honor reduced motion.
 Use the data source for record identity, permissions and persistence. Keep fixture and Sites behavior outside the UI.
- -->
+
+無彩色の作業面に、主操作・現在の選択・リンクを示すアクセントを置く。業務状態にはラベルや形を併用する。面の階層に明度差を使い、浮遊面にだけ影を使う。高密度の既存寸法を基準とし、フォーカス・押下・選択で周囲の位置を変えない。
+
+通常文字は4.5:1、大きな文字と必要な操作境界は3:1を目安に確認する。強制カラーでも、枠とフォーカスで操作対象を判断できるようにする。 -->
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
 <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
 <meta name="noai" content="true">
@@ -15,9 +20,6 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="市役所の架空240チケットで試す、New Ganttの完成形モックアップ。ホーム（稼働日）、タスク（ガント）、活動、依頼と検収、部署グループの管理者、ドラフトと履歴、AIエクスポート。">
 <title>New Gantt 完成形モック — 市役所240チケット</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{color-scheme:light;--ink:#202a3a;--muted:#68768c;--line:#e3e7ed;--blue:#246fc4;--pale:#f4f7fb;--radius:7px}
   *{box-sizing:border-box}
@@ -153,7 +155,7 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
 #mock-appearance nav button[aria-selected="true"] { color:#165997;border-color:#7da8d3;background:#e8f2ff; }
 #mock-appearance button { min-height:25px;cursor:pointer; }
 #mock-appearance [data-lab-body] { overflow:auto;min-height:0;overscroll-behavior:contain; }
-#mock-appearance [data-lab-section] { padding:10px;display:grid;gap:10px; }
+#mock-appearance [data-lab-section]:not([hidden]) { padding:10px;display:grid;gap:10px; }
 #mock-appearance [data-appearance-fields] { display:grid;gap:7px; }
 #mock-appearance .lab-field { display:grid;grid-template-columns:minmax(110px,1fr) minmax(65px,108px) auto;align-items:center;gap:3px 6px; }
 #mock-appearance .lab-field > small { grid-column:1 / -1;color:#54657a; }
@@ -194,6 +196,306 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
   .frames * { animation-duration:0s !important;transition-duration:0s !important;scroll-behavior:auto !important; }
 }
 </style>
+<!-- @fluentui/tokens
+
+Copyright (c) Microsoft Corporation
+
+All rights reserved.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the ""Software""), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Note: Usage of the fonts and icons referenced in Fluent UI React is subject to the terms listed at https://aka.ms/fluentui-assets-license
+ -->
+<!-- MIT License
+
+Copyright (c) 2020 Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ -->
+<style>:root[data-ng-theme="fluent-teams"] {
+  --ng-surface-workspace: #f5f5f5;
+  --ng-surface-panel: #ffffff;
+  --ng-surface-subtle: #fafafa;
+  --ng-text-primary: #242424;
+  --ng-text-secondary: #424242;
+  --ng-divider: #e0e0e0;
+  --ng-control-border: #616161;
+  --ng-control-hover: #f5f5f5;
+  --ng-control-pressed: #e0e0e0;
+  --ng-control-disabled: #bdbdbd;
+  --ng-accent: #5b5fc7;
+  --ng-accent-hover: #4f52b2;
+  --ng-accent-pressed: #383966;
+  --ng-accent-text: #5b5fc7;
+  --ng-selected: #e8ebfa;
+  --ng-planned: #e8ebfa;
+  --ng-actual: #fafafa;
+  --ng-on-accent: #ffffff;
+  --ng-focus: #000000;
+  --ng-floating-shadow: 0 0 2px rgba(0,0,0,0.12), 0 8px 16px rgba(0,0,0,0.14);
+  --ng-radius-control: 4px;
+  --ng-radius-panel: 6px;
+  --ng-duration: 150ms;
+  --ng-curve: cubic-bezier(0.33,0,0.67,1);
+  --ng-weight-heading: 600;
+  --ng-space-inline: 2px;
+  --ng-danger-fill: #d13438;
+  --ng-done-fill: #107c10;
+  --ng-danger: #bc2f32;
+  --ng-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Yu Gothic UI", "Hiragino Sans", sans-serif;
+}
+.ng-fluent-icon { display: none; }
+[data-ng-theme="fluent-teams"] .ng-fluent-icon {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline-end: var(--ng-space-inline);
+}
+[data-ng-theme="fluent-teams"] .ng-fluent-icon path { fill: currentColor; }
+[data-ng-theme="fluent-teams"] {
+  --ink: var(--lab-ink, var(--ng-text-primary));
+  --muted: var(--lab-muted, var(--ng-text-secondary));
+  --line: var(--lab-grid-line, var(--ng-divider));
+  --blue: var(--lab-accent, var(--ng-accent));
+  --pale: var(--ng-surface-subtle);
+  --radius: var(--ng-radius-control);
+}
+[data-ng-theme="fluent-teams"] body {
+  background: var(--lab-surface, var(--ng-surface-workspace));
+  font-family: var(--ng-font-family);
+}
+[data-ng-theme="fluent-teams"] :is(button,input,select,textarea,a,[tabindex]):focus-visible {
+  outline: 2px solid var(--lab-focus, var(--ng-focus));
+  outline-offset: 2px;
+}
+[data-ng-theme="fluent-teams"] :is(button,input,select,textarea):disabled {
+  color: var(--ng-control-disabled);
+  cursor: default;
+}
+[data-ng-theme="fluent-teams"] input[type="checkbox"] {
+  accent-color: var(--lab-accent, var(--ng-accent));
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn,.mockbar select) {
+  background: var(--ng-surface-panel);
+  border-color: var(--ng-control-border);
+  border-radius: var(--ng-radius-control);
+  color: var(--ink);
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn):hover:not(:disabled) {
+  background: var(--lab-hover, var(--ng-control-hover));
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn):active:not(:disabled) {
+  background: var(--ng-control-pressed);
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn).primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: var(--ng-on-accent);
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn).primary:hover:not(:disabled) {
+  background: var(--ng-accent-hover);
+}
+[data-ng-theme="fluent-teams"] :is(.mockbtn,.hbtn).primary:active:not(:disabled) {
+  background: var(--ng-accent-pressed);
+}
+[data-ng-theme="fluent-teams"] .hbtn.danger {
+  color: var(--ng-danger);
+}
+[data-ng-theme="fluent-teams"] :is(.hub-dialog,#mock-appearance) {
+  background: var(--ng-surface-panel);
+  color: var(--ink);
+  border-color: var(--line);
+  border-radius: var(--ng-radius-panel);
+  box-shadow: var(--ng-floating-shadow);
+}
+[data-ng-theme="fluent-teams"] .hub-dialog {
+  animation-duration: var(--ng-duration);
+  animation-timing-function: var(--ng-curve);
+}
+[data-ng-theme="fluent-teams"] :is(.hub-dialog,#mock-appearance) > :is(header,nav,footer) {
+  background: var(--ng-surface-subtle);
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] :is(.hfield,#mock-appearance,[data-ui]) :is(input:not([type="checkbox"],[type="radio"],[type="color"],[type="range"]),select,textarea) {
+  background-color: var(--ng-surface-panel);
+  border-color: var(--ng-control-border);
+  color: var(--ng-text-primary);
+}
+[data-ng-theme="fluent-teams"] :is(.hsettings-nav button.active,#mock-appearance nav button[aria-selected="true"]) {
+  background: var(--ng-selected);
+  color: var(--blue);
+}
+[data-ng-theme="fluent-teams"] #hub-toast {
+  background: var(--ng-text-primary);
+  color: var(--ng-on-accent);
+  border-radius: var(--ng-radius-panel);
+  box-shadow: var(--ng-floating-shadow);
+  transition-duration: var(--ng-duration);
+  transition-timing-function: var(--ng-curve);
+}
+[data-ng-theme="fluent-teams"]:has(.frames:is(.reduce-motion,[data-lab-filter="still"])) :is(.hub-dialog,#hub-toast) {
+  animation: none;
+  transition: none;
+}
+@media (forced-colors: active) {
+  [data-ng-theme="fluent-teams"] :is([aria-selected="true"],.mockbtn.primary,.hbtn.primary) {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+}
+
+[data-ng-theme="fluent-teams"] .mockbar {
+  background: var(--ng-surface-subtle);
+  border-color: var(--line);
+  color: var(--ink);
+}
+[data-ng-theme="fluent-teams"] .mockbar :is(.hint,label,.tag) {
+  color: var(--muted);
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] .mockbar [aria-pressed="true"],
+[data-ng-theme="fluent-teams"] .mockbar [aria-expanded="true"] {
+  background: var(--ng-selected);
+  color: var(--blue);
+}
+[data-ng-theme="fluent-teams"] :is([data-ui],:where(#f-inbox)) {
+  --bg: var(--lab-surface, var(--ng-surface-workspace));
+  --panel: var(--ng-surface-panel);
+  --panel-2: var(--ng-surface-subtle);
+  --table-head: var(--ng-surface-subtle);
+  --line: var(--lab-grid-line, var(--ng-divider));
+  --line-soft: var(--ng-divider);
+  --control-border: var(--ng-control-border);
+  --text: var(--lab-ink, var(--ng-text-primary));
+  --sub: var(--lab-muted, var(--ng-text-secondary));
+  --muted: var(--lab-muted, var(--ng-text-secondary));
+  --accent: var(--lab-accent, var(--ng-accent));
+  --accent-strong: var(--lab-accent, var(--ng-accent-text));
+  --accent-tint: var(--ng-selected);
+  --selected: var(--ng-selected);
+  --hover: var(--lab-hover, var(--ng-control-hover));
+  --font: var(--ng-font-family);
+  --ease: var(--ng-curve);
+}
+[data-ng-theme="fluent-teams"] [data-ui] :is(header.app,.tabs,.seg,.assignment-tabs) {
+  background: var(--panel-2);
+  border-color: var(--line);
+  box-shadow: none;
+}
+[data-ng-theme="fluent-teams"] [data-ui] :is(.tabs,.seg) > .seg-thumb {
+  background: var(--selected);
+  box-shadow: none;
+  transition-duration: var(--ng-duration);
+  transition-timing-function: var(--ng-curve);
+}
+[data-ng-theme="fluent-teams"] [data-ui] :is(.tabs,.seg,.assignment-tabs,.im-tabs) > button:is(.on,[aria-pressed="true"],[aria-selected="true"]) {
+  color: var(--accent-strong);
+  box-shadow: none;
+}
+[data-ng-theme="fluent-teams"] [data-ui] .btn:not(.draft,.solid,.ghost,[aria-pressed="true"]) {
+  border-color: var(--ng-control-border);
+}
+[data-ng-theme="fluent-teams"] [data-ui] .btn:not(.draft,.solid,[aria-pressed="true"]):hover:not(:disabled) {
+  background: var(--hover);
+}
+[data-ng-theme="fluent-teams"] [data-ui] .btn:not(.draft,.solid):active:not(:disabled) {
+  background: var(--ng-control-pressed);
+}
+[data-ng-theme="fluent-teams"] [data-ui="calendar"] {
+  --lab-grid-line: var(--ng-divider);
+  --lab-minor-color: var(--ng-divider);
+  --ng-card-shadow: none;
+  --ng-card-hover-border: var(--ng-control-border);
+  --ng-card-press-transform: none;
+}
+[data-ng-theme="fluent-teams"] [data-ui="calendar"] :is(.v59-chip,.task[data-issue],[data-v59-cat]) {
+  border-radius: var(--ng-radius-control);
+}
+[data-ng-theme="fluent-teams"] [data-ui="gantt"] :is(.gridpane,.tlpane,.im-head,.im-tabs,.im-child) {
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] [data-ui="gantt"] .tlgrid .we {
+  background-color: var(--panel-2);
+}
+[data-ng-theme="fluent-teams"] [data-ui="gantt"] {
+  --ng-gantt-bar-radius: var(--ng-radius-control);
+  --ng-gantt-bar-fill: var(--ng-planned);
+  --ng-gantt-bar-border: var(--accent);
+  --ng-gantt-bar-done: var(--ng-done-fill);
+  --ng-gantt-bar-late: var(--ng-danger-fill);
+  --ng-gantt-bar-parent: var(--selected);
+  --ng-gantt-label-text: var(--text);
+}
+[data-ng-theme="fluent-teams"] [data-ui="gantt"] .gbar .lbl {
+  background: var(--panel);
+  width: max-content;
+}
+[data-ng-theme="fluent-teams"] [data-ui] :is(.dialog,.ctx-menu,.tip,.pop,.toast) {
+  border-radius: var(--ng-radius-panel);
+  box-shadow: var(--ng-floating-shadow);
+}
+[data-ng-theme="fluent-teams"] :is(.assignment-table,#tbl) :is(th,td) {
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] .assignment-table :is(thead,tfoot) :is(th,td) {
+  background: var(--panel-2);
+  font-weight: var(--ng-weight-heading);
+}
+[data-ng-theme="fluent-teams"] :is([data-ui] .ng-view-body,#f-inbox) {
+  font-family: var(--ng-font-family);
+}
+[data-ng-theme="fluent-teams"] #f-inbox {
+  background: var(--bg);
+  color: var(--text);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(header,aside,section,article,button,textarea) {
+  background-color: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(h2,pre) {
+  background-color: var(--panel-2);
+  border-color: var(--line);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(small,.person,.muted,aside label,#mock-inbox-list p) {
+  color: var(--muted);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(#mock-inbox-list button.selected,aside button.on,.thread-current) {
+  background: var(--selected);
+}
+[data-ng-theme="fluent-teams"] #f-inbox #mock-inbox-list button:hover:not(.selected) {
+  background: var(--hover);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(header button.on,.thread-current,.thread-current-label,#mock-inbox-openIssue) {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+[data-ng-theme="fluent-teams"] #f-inbox :is(button.primary,.dot) {
+  background: var(--accent);
+  color: var(--ng-on-accent);
+}
+</style>
 </head>
 <body>
 <div class="mockbar">
@@ -203,7 +505,10 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
   <label>操作する人 <select id="actor" aria-label="操作する人"></select></label>
   <button class="mockbtn" id="hub-undo" title="直前の変更を取り消します">元に戻す</button>
   <button class="mockbtn" id="hub-external" title="仮登録中に他の職員が本登録を変更した場合を試します">他の人が変更</button>
-  <button class="mockbtn" id="hub-settings">設定</button>
+  <button class="mockbtn" id="hub-settings"><span class="ng-fluent-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M7.99994 6C6.89537 6 5.99994 6.89543 5.99994 8C5.99994 9.10457 6.89537 10 7.99994 10C9.10451 10 9.99994 9.10457 9.99994 8C9.99994 6.89543 9.10451 6 7.99994 6ZM6.99994 8C6.99994 7.44772 7.44765 7 7.99994 7C8.55222 7 8.99994 7.44772 8.99994 8C8.99994 8.55228 8.55222 9 7.99994 9C7.44765 9 6.99994 8.55228 6.99994 8ZM10.618 4.39833C10.233 4.46825 9.86392 4.21413 9.7937 3.83074L9.53397 2.41496C9.50816 2.27427 9.39961 2.16301 9.25912 2.13325C8.84818 2.04621 8.42685 2.00195 8 2.00195C7.57289 2.00195 7.1513 2.04627 6.74013 2.13341C6.5996 2.1632 6.49104 2.27452 6.46529 2.41527L6.20629 3.8308C6.1994 3.86844 6.18942 3.90551 6.17647 3.9416C6.04476 4.30859 5.6392 4.49978 5.27062 4.36863L3.91115 3.88463C3.77603 3.83652 3.62511 3.87431 3.52891 3.98033C2.96005 4.60729 2.52892 5.34708 2.2672 6.15302C2.22305 6.28899 2.26562 6.43805 2.37502 6.53053L3.47694 7.46206C3.50626 7.48685 3.53352 7.51399 3.55843 7.5432C3.81177 7.84027 3.77528 8.28558 3.47693 8.53783L2.37502 9.46935C2.26562 9.56183 2.22305 9.71089 2.2672 9.84685C2.52892 10.6528 2.96005 11.3926 3.52891 12.0196C3.62511 12.1256 3.77603 12.1634 3.91115 12.1153L5.27068 11.6312C5.30687 11.6184 5.3441 11.6084 5.38196 11.6015C5.76701 11.5316 6.13608 11.7857 6.2063 12.1691L6.46529 13.5846C6.49104 13.7254 6.5996 13.8367 6.74013 13.8665C7.1513 13.9536 7.57289 13.9979 8 13.9979C8.42685 13.9979 8.84818 13.9537 9.25912 13.8666C9.39961 13.8369 9.50816 13.7256 9.53397 13.5849L9.79368 12.1692C9.8006 12.1314 9.81058 12.0944 9.82353 12.0583C9.95524 11.6913 10.3608 11.5001 10.7294 11.6312L12.0888 12.1153C12.224 12.1634 12.3749 12.1256 12.4711 12.0196C13.04 11.3926 13.4711 10.6528 13.7328 9.84685C13.777 9.71089 13.7344 9.56183 13.625 9.46935L12.5231 8.53782C12.4937 8.51303 12.4665 8.48589 12.4416 8.45667C12.1882 8.1596 12.2247 7.71429 12.5231 7.46205L13.625 6.53053C13.7344 6.43805 13.777 6.28899 13.7328 6.15302C13.4711 5.34708 13.04 4.60729 12.4711 3.98033C12.3749 3.87431 12.224 3.83652 12.0888 3.88463L10.7293 4.36865C10.6931 4.38152 10.6559 4.39146 10.618 4.39833ZM3.99863 4.97726L4.93522 5.3107C5.82017 5.62559 6.79872 5.16815 7.11769 4.2794C7.14903 4.19207 7.17324 4.1021 7.18996 4.01078L7.36738 3.04113C7.5757 3.01512 7.78684 3.00195 8 3.00195C8.213 3.00195 8.42397 3.0151 8.63214 3.04107L8.81011 4.01117C8.98053 4.9408 9.87266 5.55003 10.7967 5.38225C10.8877 5.36572 10.9775 5.34176 11.0647 5.31073L12.0014 4.97726C12.2564 5.31084 12.4684 5.67476 12.6319 6.06064L11.8774 6.6984C11.1566 7.30787 11.0675 8.38649 11.6807 9.10555C11.7408 9.17609 11.8067 9.24166 11.8775 9.3015L12.6319 9.93924C12.4684 10.3251 12.2564 10.689 12.0014 11.0226L11.0646 10.6891C10.1797 10.3742 9.20128 10.8317 8.88231 11.7205C8.85096 11.8078 8.82677 11.8978 8.81004 11.9891L8.63214 12.9588C8.42397 12.9848 8.213 12.9979 8 12.9979C7.78684 12.9979 7.5757 12.9848 7.36738 12.9587L7.18994 11.989C7.01965 11.0592 6.12743 10.4498 5.2033 10.6176C5.11227 10.6342 5.0225 10.6581 4.93528 10.6892L3.99863 11.0226C3.74357 10.689 3.53161 10.3251 3.36814 9.93924L4.12257 9.30148C4.84343 8.69201 4.93254 7.61339 4.31933 6.89433C4.25917 6.82378 4.19332 6.75822 4.12254 6.69838L3.36814 6.06064C3.53161 5.67476 3.74357 5.31084 3.99863 4.97726Z" fill="#212121"/>
+</svg>
+</span>設定</button>
   <button type="button" class="mockbtn" id="hub-appearance-toggle" aria-expanded="false" aria-controls="mock-appearance">画面設定</button>
   <button class="mockbtn primary" id="hub-help">操作ガイド</button>
   <span class="hint" id="save-label"></span>
@@ -2986,13 +3291,13 @@ tr.project .subj .dot{display:none}
 
 
 /* v61: quiet, square, flat Gantt bars */
-.gbar,.gbar.parent,.gbar.done,.gbar.late,.gbar.newbar{border-radius:var(--lab-bar-radius,0)!important;background:var(--lab-planned,#91adc9)!important;border:1px solid #a9b9ca!important;box-shadow:none!important;filter:none!important;transform:none!important;}
-.gbar.done{background:#a1b9a8!important;border-color:#a7b9ab!important;}
-.gbar.late{background:#cba7a3!important;border-color:#c8b0ad!important;}
+.gbar,.gbar.parent,.gbar.done,.gbar.late,.gbar.newbar{border-radius:var(--lab-bar-radius,var(--ng-gantt-bar-radius,0))!important;background:var(--lab-planned,var(--ng-gantt-bar-fill,#91adc9))!important;border:1px solid var(--ng-gantt-bar-border,#a9b9ca)!important;box-shadow:none!important;filter:none!important;transform:none!important;}
+.gbar.done{background:var(--ng-gantt-bar-done,#a1b9a8)!important;border-color:var(--ng-gantt-bar-done,#a7b9ab)!important;}
+.gbar.late{background:var(--ng-gantt-bar-late,#cba7a3)!important;border-color:var(--ng-gantt-bar-late,#c8b0ad)!important;}
 .gbar.newbar{background:#d4bd94!important;border-color:#cdbda4!important;}
-.gbar.parent{background:#d0dce8!important;border-color:#bcc9d7!important;}
+.gbar.parent{background:var(--ng-gantt-bar-parent,#d0dce8)!important;border-color:var(--ng-gantt-bar-border,#bcc9d7)!important;}
 .gbar .rem{background:rgba(255,255,255,.60)!important;border-radius:0!important;}
-.gbar .lbl{color:#34495e!important;text-shadow:none!important;font-weight:500;line-height:18px;}
+.gbar .lbl{color:var(--ng-gantt-label-text,#34495e)!important;text-shadow:none!important;font-weight:500;line-height:18px;}
 .gbar:hover,.gbar.drag{border-color:#728ba8!important;box-shadow:none!important;transform:none!important;}
 .gbar.picked{outline:1px solid var(--accent);outline-offset:1px;}
 .dragghost{border-radius:0!important;}
@@ -7979,15 +8284,15 @@ section.do-zone.drop-ok{box-shadow:none}
 /* v61: calm calendar / flat molded white cards */
 :is(#modernView,[data-view-id="modernView"]) .task,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card,:is(#modernView,[data-view-id="modernView"]) .v59-chip,:is(#modernView,[data-view-id="modernView"]) .uchip,:is(#modernView,[data-view-id="modernView"]) .wchip,:is(#modernView,[data-view-id="modernView"]) .ev {
  background:var(--calendar-card-bg,#fff) !important; border:var(--lab-border-scale,1px) solid #d0d6df !important; border-radius:calc(7px * var(--ng-style-radius-scale, 1));
- box-shadow:var(--lab-shadow,0 2px 0 #d5dbe3,0 3px 5px #24364c12) !important;
+ box-shadow:var(--lab-shadow,var(--ng-card-shadow,0 2px 0 #d5dbe3,0 3px 5px #24364c12)) !important;
 }
-:is(#modernView,[data-view-id="modernView"]) :is(.ev:not(.act):not(.ind):not(.outlook),.v59-chip:not(.actual)){--calendar-card-bg:var(--lab-planned,#fff)}
-:is(#modernView,[data-view-id="modernView"]) :is(.ev.act,.v59-chip.actual){--calendar-card-bg:var(--lab-actual,#fff)}
+:is(#modernView,[data-view-id="modernView"]) :is(.ev:not(.act):not(.ind):not(.outlook),.v59-chip:not(.actual)){--calendar-card-bg:var(--lab-planned,var(--ng-planned,#fff))}
+:is(#modernView,[data-view-id="modernView"]) :is(.ev.act,.v59-chip.actual){--calendar-card-bg:var(--lab-actual,var(--ng-actual,#fff))}
 :is(#modernView,[data-view-id="modernView"]) .ev{border-radius:calc(5px * var(--ng-style-radius-scale, 1));color:var(--text);}
 :is(#modernView,[data-view-id="modernView"]) .ev.tiny{border-radius:calc(3px * var(--ng-style-radius-scale, 1));}
 :is(#modernView,[data-view-id="modernView"]) .ev.outlook{border-style:dashed !important;box-shadow:0 1px 2px #24364c12 !important;}
-:is(#modernView,[data-view-id="modernView"]) .task:hover,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card:hover,:is(#modernView,[data-view-id="modernView"]) .v59-chip:hover,:is(#modernView,[data-view-id="modernView"]) .ev:hover,:is(#modernView,[data-view-id="modernView"]) .uchip:hover,:is(#modernView,[data-view-id="modernView"]) .wchip:hover{filter:none; border-color:#a9b7c8 !important;box-shadow:0 2px 0 #d1d8e2,0 4px 8px #24364c20 !important;}
-:is(#modernView,[data-view-id="modernView"]) .task:active,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card:active,:is(#modernView,[data-view-id="modernView"]) .v59-chip:active{transform:translateY(1px);box-shadow:0 1px 2px #24364c20 !important;}
+:is(#modernView,[data-view-id="modernView"]) .task:hover,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card:hover,:is(#modernView,[data-view-id="modernView"]) .v59-chip:hover,:is(#modernView,[data-view-id="modernView"]) .ev:hover,:is(#modernView,[data-view-id="modernView"]) .uchip:hover,:is(#modernView,[data-view-id="modernView"]) .wchip:hover{filter:none; border-color:var(--ng-card-hover-border,#a9b7c8) !important;box-shadow:var(--ng-card-shadow,0 2px 0 #d1d8e2,0 4px 8px #24364c20) !important;}
+:is(#modernView,[data-view-id="modernView"]) .task:active,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card:active,:is(#modernView,[data-view-id="modernView"]) .v59-chip:active{transform:var(--ng-card-press-transform,translateY(1px));box-shadow:var(--ng-card-shadow,0 1px 2px #24364c20) !important;}
 :is(#modernView,[data-view-id="modernView"]) .ev.moving,:is(#modernView,[data-view-id="modernView"]) .ev.resizing{outline:1px solid var(--accent);box-shadow:0 4px 10px #24364c30 !important;}
 :is(#modernView,[data-view-id="modernView"]) .task:focus-visible,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card:focus-visible,:is(#modernView,[data-view-id="modernView"]) .v59-chip:focus-visible,:is(#modernView,[data-view-id="modernView"]) .ev:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
 .ng-view-body :is(#modernView,[data-view-id="modernView"]) .col.today::after{display:none !important;}
@@ -11349,6 +11654,7 @@ remountMockScreens();
 window.MockHub.openIssueFromUrl();
 </script>
 <script>
+const labFluentColors = {"surface":"#f5f5f5","ink":"#242424","muted":"#424242","grid-line":"#e0e0e0","accent":"#5b5fc7","status":"#5b5fc7","hover":"#f5f5f5","focus":"#000000","planned":"#e8ebfa","actual":"#fafafa"};
 const labGroups = {
   calendar:'カレンダー', gantt:'ガント', cards:'カード', table:'表', controls:'共通操作部品'
 };
@@ -11430,6 +11736,7 @@ for (const [key,label] of [['progress','進捗'],['dependencies','依存線'],['
   labChoice('operation',key,label,'on','gantt',{on:'表示',off:'非表示'});
 }
 const labThemes = {
+  'fluent-teams':labFluentColors,
   current:{}, muted:{surface:'#f2f2f0','grid-line':'#c2c7cb',accent:'#526d82',status:'#526d82',planned:'#e8edf1',actual:'#e8efe8'},
   blue:{surface:'#eef3fa',ink:'#162640',muted:'#435c77',accent:'#285995',status:'#285995',planned:'#dfeeff',actual:'#edf1f8'},
   accessible:{ink:'#172132',accent:'#005a91',status:'#005a91',warning:'#a94400',done:'#006453',pending:'#684700',returned:'#882467',planned:'#e1effe',actual:'#fff0ce'}
@@ -11441,6 +11748,7 @@ const labDevices = {real:'実際のウィンドウ',desktop:'PC（1440px）',lap
 const labStorageKey = 'new-gantt-mockup-design-lab-v2';
 const labVersion = 2;
 const labBlank = () => ({theme:'current',filter:'none',scopes:{}});
+const labDefault = () => ({...labBlank(),theme:'fluent-teams'});
 const labOwn = (object, key) => Object.hasOwn(object ?? {}, key);
 const labText = (value, limit=1000) => typeof value === 'string' ? value.trim().slice(0,limit) : '';
 
@@ -11507,12 +11815,26 @@ function labLoad(storage) {
   }
   let legacy;
   try { legacy = JSON.parse(storage.getItem('new-gantt-mockup-appearance-v1')); } catch {}
-  return {version:labVersion,config:labNormalize({scopes:{global:legacy}}),profiles:[],active:'',history:[]};
+  const isFresh = !input && !legacy;
+  const config = isFresh ? labDefault() : labNormalize({scopes:{global:legacy}});
+  const profiles = isFresh ? [labProfile({
+    id:'fluent-teams-candidate',name:'Fluent 2 / Teams',config,
+    decision:'採用候補',reason:'公式Teamsライトテーマを適用したモック評価用の候補'
+  })] : [];
+  return {version:labVersion,config,profiles,active:'',history:[]};
 }
 function labChanges(before,after) {
   const changes=[];
   for (const key of ['theme','filter']) if (before[key]!==after[key]) {
     changes.push({type:'display',scope:labScopes.global,key,label:key==='theme'?'配色':'評価条件',before:before[key],after:after[key]});
+  }
+  if (before.theme!==after.theme) {
+    for (const field of labFields) {
+      if (before.scopes.global?.[field.key]!==after.scopes.global?.[field.key]) continue;
+      const a=labResolve(before,field).value, b=labResolve(after,field).value;
+      if (a!==b) changes.push({type:field.tab,scope:labScopes.global,key:field.key,label:field.label,
+        before:a,after:b,inheritance:'配色プリセット'});
+    }
   }
   for (const [scope,scopeLabel] of Object.entries(labScopes)) {
     for (const field of labFields) {
@@ -11592,6 +11914,10 @@ const labGroupTargets = {
   gantt:'[data-ui="gantt"]', calendar:'[data-ui="calendar"]'
 };
 const labScreenIds = {'f-cal':'home','f-gantt':'gantt','f-kousu':'activity','f-inbox':'inbox'};
+function labNeedsOverride(config, result) {
+  return result.source !== '初期値' &&
+    (config.theme !== 'fluent-teams' || result.source !== '配色プリセット');
+}
 const labAnnotations = {
   '.grid-lines':'calendar.time-grid','.track':'calendar.time-track','.v59-chip':'calendar.todo-card',
   '.gbar':'gantt.bar','.tlrow':'gantt.timeline-row','tr[data-key]':'gantt.table-row',
@@ -11649,7 +11975,7 @@ function labMountSurface(surface) {
       const settings={reduced:config.filter==='still'||surface.classList.contains('reduce-motion')||matchMedia('(prefers-reduced-motion: reduce)').matches};
       for(const field of labFields.filter(field=>labFieldApplies(field,group))) {
         const result=labResolve(config,field,{group,screen});
-        if(result.source!=='初期値') settings[field.key]=result.value;
+        if(labNeedsOverride(config,result)) settings[field.key]=result.value;
       }
       const serialized=JSON.stringify(settings), body=element.firstElementChild;
       const previous=applied.get(element);
@@ -11709,7 +12035,7 @@ function labMountSurface(surface) {
     for (const field of labFields) {
       if(!labFieldApplies(field,group)) continue;
       const result=labResolve(config,field,{group,part,screen});
-      if (result.source!=='初期値') declarations+=declaration(field,result.value);
+      if (labNeedsOverride(config,result)) declarations+=declaration(field,result.value);
     }
     for (const [name,fallback] of [['pane',160],['drop',180]]) {
       const motion=labResolve(config,labFields.find(f=>f.key==='motion'),{group,part,screen});
@@ -11728,10 +12054,12 @@ function labMountSurface(surface) {
   }
   function apply(next,device,pointer) {
     config=next;inputMode=pointer;
+    surface.ownerDocument.documentElement.dataset.ngTheme=config.theme;
     surface.dataset.labFilter=config.filter;
     surface.dataset.labDevice=device;
     surface.dataset.labPointer=pointer;
     const css=[];
+    if (config.theme==='fluent-teams') addTarget(css, ':root', undefined, undefined, undefined);
     for (const [id,screen] of Object.entries(labScreenIds)) {
       const root='.frames > #'+id;
       addTarget(css,root,undefined,undefined,screen);
@@ -11758,9 +12086,9 @@ function mountAppearance(panel, opener, surface, storage) {
   const adapter = labMountSurface(surface);
   const hub = window.MockHub;
   const tabs={display:'表示',operation:'操作',scenario:'シナリオ',compare:'比較・出力'};
-  const themes={current:'現行',muted:'既存の低彩度',blue:'青系・無彩色',accessible:'色覚の多様性に配慮'};
+  const themes={current:'現行（旧UI）','fluent-teams':'Fluent 2 / Teams',muted:'既存の低彩度',blue:'青系・無彩色',accessible:'色覚の多様性に配慮'};
   const inputs={real:'実際の入力',mouse:'マウス',touch:'タッチ'};
-  const baseline='06a187cd93796b2997c65ca0f59c5a40acd93b3e';
+  const baseline='7592fbf995ea1765e2f12cd31856661cbc83d19a';
   let release='';
   const by = selector => panel.querySelector(selector);
   let activeTab='display', scope='global', compareA='', compareB='', device='real', input='real';
@@ -11771,7 +12099,7 @@ function mountAppearance(panel, opener, surface, storage) {
   const button = (action,label,disabled=false) => `<button type="button" class="hbtn" data-lab-action="${action}" ${disabled?'disabled':''}>${label}</button>`;
   const getProfile = id => saved.profiles.find(p=>p.id===id);
   const current = () => getProfile(saved.active);
-  const isDirty = () => labChanges(current()?.config??labBlank(),saved.config).length>0;
+  const isDirty = () => labChanges(current()?.config??(saved.config.theme==='fluent-teams'?labDefault():labBlank()),saved.config).length>0;
 
   function persist(message) {
     if (message) {
@@ -11836,14 +12164,14 @@ function mountAppearance(panel, opener, surface, storage) {
       <p class="lab-detail">ウィンドウ内で幅を制限します。実端末の描画と入力方式の確認は個別に記録してください。</p>`;
   }
   function compareMarkup() {
-    const profile=current(), before=getProfile(compareA)?.config??labBlank(), after=getProfile(compareB)?.config??saved.config;
+    const profile=current(), before=getProfile(compareA)?.config??labBlank(), after=getProfile(compareB)?.config??workingB?.config??saved.config;
     const changes=labChanges(before,after);
     const profileOptions=Object.fromEntries(saved.profiles.map(p=>[p.id,p.name]));
     return `<p class="lab-detail">比較基準 ${baseline.slice(0,7)} · 配信 <span data-lab-release>${release?release.slice(0,7):'開発プレビュー'}</span> · プリセット ${esc(profile?.name??'作業中')} · ${isDirty()?'未保存の変更あり':'保存済みの内容'}</p>
       <div class="lab-line">${select('profile','プリセット',{'':'作業中',...profileOptions},saved.active)}${button('restore','復元',!profile)}</div>
       <label>プリセット名 <input data-lab-name maxlength="80" value="${esc(profile?.name??'')}"></label>
       <div class="lab-line">${button('save','名前を付けて保存')}${button('update','上書き保存',!profile)}${button('duplicate','複製',!profile)}</div>
-      <div class="lab-line">${select('a','A',{'':'初期値',...profileOptions},compareA)}${button('show-a','Aを表示')}</div>
+      <div class="lab-line">${select('a','A',{'':themes.current,...profileOptions},compareA)}${button('show-a','Aを表示')}</div>
       <div class="lab-line">${select('b','B',{'':'現在の設定',...profileOptions},compareB)}${button('show-b','Bを表示')}</div>
       <details open><summary>差分 ${changes.length}件</summary><ul class="lab-diff">${changes.map(d=>`<li>${esc(d.scope)} / ${esc(d.label)}　${esc(d.before)} → ${esc(d.after)}</li>`).join('')}</ul></details>
       ${select('decision','採否',Object.fromEntries(labDecisions.map(d=>[d,d])),profile?.decision)}
@@ -11998,7 +12326,7 @@ function mountAppearance(panel, opener, surface, storage) {
     }
     if(action==='unset'){patch(control.closest('[data-lab-field]').dataset.labField);return renderFields();}
     if(action==='scope-reset'){const next=structuredClone(saved.config);delete next.scopes[scope];setConfig(next,'範囲の上書きを解除');return renderFields();}
-    if(action==='reset'){saved.active='';setConfig(labBlank(),'画面設定を初期値に復元');return render();}
+    if(action==='reset'){saved.active='';setConfig(labDefault(),'画面設定を初期値に復元');return render();}
     if(action==='save'||action==='update'||action==='duplicate')return saveProfile(action==='update',action==='duplicate');
     if(action==='restore'&&current()){setConfig(current().config,'プリセットを復元');return render();}
     if(action==='show-a'||action==='show-b')return compare(action.slice(-1));

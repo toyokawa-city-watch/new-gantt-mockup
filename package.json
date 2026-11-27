@@ -17,6 +17,7 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "@fluentui/tokens": "1.0.0-alpha.25",
     "@playwright/test": "1.61.1"
   }
 }
