@@ -7,9 +7,14 @@ const todoParent = 8010;
 const titleField = page => page.getByPlaceholder('チケットの題名');
 const nav = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 
-test('B01 @smoke starts and switches between the four main screens', async ({ page }) => {
+test('B01 @smoke starts and switches between the four main screens', async ({ page, baseURL }) => {
   const errors = [];
+  const external = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.protocol.startsWith('http') && url.origin !== new URL(baseURL).origin) external.push(url.origin);
+  });
   const response = await page.goto('/');
   expect(response.ok()).toBe(true);
   expect(response.headers()['x-robots-tag']).toBe('noindex, nofollow');
@@ -24,6 +29,7 @@ test('B01 @smoke starts and switches between the four main screens', async ({ pa
   await nav(page, 'ホーム').click();
   await expect(page.getByRole('heading', { name: '未了担当タスク' })).toBeVisible();
   expect(errors).toEqual([]);
+  expect(external).toEqual([]);
 });
 
 test('B02 @smoke saves a directly linked ticket and reflects the same ID in the Gantt and after reload', async ({ page }) => {
