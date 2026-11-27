@@ -158,8 +158,13 @@ function labLoad(storage) {
   }
   let legacy;
   try { legacy = JSON.parse(storage.getItem('new-gantt-mockup-appearance-v1')); } catch {}
-  const config = input || legacy ? labNormalize({scopes:{global:legacy}}) : labDefault();
-  return {version:labVersion,config,profiles:[],active:'',history:[]};
+  const isFresh = !input && !legacy;
+  const config = isFresh ? labDefault() : labNormalize({scopes:{global:legacy}});
+  const profiles = isFresh ? [labProfile({
+    id:'fluent-teams-candidate',name:'Fluent 2 / Teams',config,
+    decision:'採用候補',reason:'公式Teamsライトテーマを適用したモック評価用の候補'
+  })] : [];
+  return {version:labVersion,config,profiles,active:'',history:[]};
 }
 function labChanges(before,after) {
   const changes=[];

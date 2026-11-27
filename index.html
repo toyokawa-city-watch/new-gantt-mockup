@@ -428,10 +428,12 @@ SOFTWARE.
 [data-ng-theme="fluent-teams"] [data-ui="calendar"] {
   --lab-grid-line: var(--ng-divider);
   --lab-minor-color: var(--ng-divider);
+  --ng-card-shadow: none;
+  --ng-card-hover-border: var(--ng-control-border);
+  --ng-card-press-transform: none;
 }
 [data-ng-theme="fluent-teams"] [data-ui="calendar"] :is(.v59-chip,.task[data-issue],[data-v59-cat]) {
   border-radius: var(--ng-radius-control);
-  box-shadow: none;
 }
 [data-ng-theme="fluent-teams"] [data-ui="gantt"] :is(.gridpane,.tlpane,.im-head,.im-tabs,.im-child) {
   border-color: var(--line);
@@ -8285,15 +8287,15 @@ section.do-zone.drop-ok{box-shadow:none}
 /* v61: calm calendar / flat molded white cards */
 :is(#modernView,[data-view-id="modernView"]) .task,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card,:is(#modernView,[data-view-id="modernView"]) .v59-chip,:is(#modernView,[data-view-id="modernView"]) .uchip,:is(#modernView,[data-view-id="modernView"]) .wchip,:is(#modernView,[data-view-id="modernView"]) .ev {
  background:var(--calendar-card-bg,#fff) !important; border:var(--lab-border-scale,1px) solid #d0d6df !important; border-radius:calc(7px * var(--ng-style-radius-scale, 1));
- box-shadow:var(--lab-shadow,0 2px 0 #d5dbe3,0 3px 5px #24364c12) !important;
+ box-shadow:var(--lab-shadow,var(--ng-card-shadow,0 2px 0 #d5dbe3,0 3px 5px #24364c12)) !important;
 }
 :is(#modernView,[data-view-id="modernView"]) :is(.ev:not(.act):not(.ind):not(.outlook),.v59-chip:not(.actual)){--calendar-card-bg:var(--lab-planned,var(--ng-planned,#fff))}
 :is(#modernView,[data-view-id="modernView"]) :is(.ev.act,.v59-chip.actual){--calendar-card-bg:var(--lab-actual,var(--ng-actual,#fff))}
 :is(#modernView,[data-view-id="modernView"]) .ev{border-radius:calc(5px * var(--ng-style-radius-scale, 1));color:var(--text);}
 :is(#modernView,[data-view-id="modernView"]) .ev.tiny{border-radius:calc(3px * var(--ng-style-radius-scale, 1));}
 :is(#modernView,[data-view-id="modernView"]) .ev.outlook{border-style:dashed !important;box-shadow:0 1px 2px #24364c12 !important;}
-:is(#modernView,[data-view-id="modernView"]) .task:hover,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card:hover,:is(#modernView,[data-view-id="modernView"]) .v59-chip:hover,:is(#modernView,[data-view-id="modernView"]) .ev:hover,:is(#modernView,[data-view-id="modernView"]) .uchip:hover,:is(#modernView,[data-view-id="modernView"]) .wchip:hover{filter:none; border-color:#a9b7c8 !important;box-shadow:0 2px 0 #d1d8e2,0 4px 8px #24364c20 !important;}
-:is(#modernView,[data-view-id="modernView"]) .task:active,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card:active,:is(#modernView,[data-view-id="modernView"]) .v59-chip:active{transform:translateY(1px);box-shadow:0 1px 2px #24364c20 !important;}
+:is(#modernView,[data-view-id="modernView"]) .task:hover,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card:hover,:is(#modernView,[data-view-id="modernView"]) .v59-chip:hover,:is(#modernView,[data-view-id="modernView"]) .ev:hover,:is(#modernView,[data-view-id="modernView"]) .uchip:hover,:is(#modernView,[data-view-id="modernView"]) .wchip:hover{filter:none; border-color:var(--ng-card-hover-border,#a9b7c8) !important;box-shadow:var(--ng-card-shadow,0 2px 0 #d1d8e2,0 4px 8px #24364c20) !important;}
+:is(#modernView,[data-view-id="modernView"]) .task:active,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card:active,:is(#modernView,[data-view-id="modernView"]) .v59-chip:active{transform:var(--ng-card-press-transform,translateY(1px));box-shadow:var(--ng-card-shadow,0 1px 2px #24364c20) !important;}
 :is(#modernView,[data-view-id="modernView"]) .ev.moving,:is(#modernView,[data-view-id="modernView"]) .ev.resizing{outline:1px solid var(--accent);box-shadow:0 4px 10px #24364c30 !important;}
 :is(#modernView,[data-view-id="modernView"]) .task:focus-visible,:is(#modernView,[data-view-id="modernView"]) .v59-pal-card:focus-visible,:is(#modernView,[data-view-id="modernView"]) .v59-chip:focus-visible,:is(#modernView,[data-view-id="modernView"]) .ev:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
 .ng-view-body :is(#modernView,[data-view-id="modernView"]) .col.today::after{display:none !important;}
@@ -11816,8 +11818,13 @@ function labLoad(storage) {
   }
   let legacy;
   try { legacy = JSON.parse(storage.getItem('new-gantt-mockup-appearance-v1')); } catch {}
-  const config = input || legacy ? labNormalize({scopes:{global:legacy}}) : labDefault();
-  return {version:labVersion,config,profiles:[],active:'',history:[]};
+  const isFresh = !input && !legacy;
+  const config = isFresh ? labDefault() : labNormalize({scopes:{global:legacy}});
+  const profiles = isFresh ? [labProfile({
+    id:'fluent-teams-candidate',name:'Fluent 2 / Teams',config,
+    decision:'採用候補',reason:'公式Teamsライトテーマを適用したモック評価用の候補'
+  })] : [];
+  return {version:labVersion,config,profiles,active:'',history:[]};
 }
 function labChanges(before,after) {
   const changes=[];

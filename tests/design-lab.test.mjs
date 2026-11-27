@@ -33,11 +33,14 @@ test('Fluent defaults apply only to a fresh installation and survive a JSON roun
     const accent = labFields.find(field=>field.key==='accent');
     return {
       fresh:fresh.config, existing:existing.config, restored:restored.config,
+      decision:restored.profiles[0].decision, existingProfiles:existing.profiles,
       accent:labResolve(fresh.config,accent).value
     };
   `);
   assert.equal(result.fresh.theme, 'fluent-teams');
   assert.deepEqual(result.restored, result.fresh);
+  assert.equal(result.decision, '採用候補');
+  assert.deepEqual(result.existingProfiles, []);
   assert.deepEqual(result.existing, {theme:'current',filter:'none',scopes:{global:{accent:'#123456'}}});
   assert.equal(result.accent, teamsLightTheme.colorBrandBackground);
 });

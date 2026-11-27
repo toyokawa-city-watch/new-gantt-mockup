@@ -127,6 +127,13 @@ test('B06 switches the design theme in place and restores it from storage', asyn
   const box = await settings.boundingBox();
   await settings.hover();
   expect(await settings.boundingBox()).toEqual(box);
+  const card = page.locator('#f-cal .task[data-issue]').first();
+  await card.hover({position:{x:30,y:15}});
+  const cardBox = await card.boundingBox();
+  await page.mouse.down();
+  await expect(card).toHaveCSS('transform','none');
+  expect(await card.boundingBox()).toEqual(cardBox);
+  await page.mouse.up();
   await settings.click();
   const theme = page.locator('[data-lab-control="theme"]');
   const record = page.locator('#f-cal .ev[data-issue="2103"]').first();

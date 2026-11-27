@@ -58,10 +58,12 @@
 [data-ng-theme="fluent-teams"] [data-ui="calendar"] {
   --lab-grid-line: var(--ng-divider);
   --lab-minor-color: var(--ng-divider);
+  --ng-card-shadow: none;
+  --ng-card-hover-border: var(--ng-control-border);
+  --ng-card-press-transform: none;
 }
 [data-ng-theme="fluent-teams"] [data-ui="calendar"] :is(.v59-chip,.task[data-issue],[data-v59-cat]) {
   border-radius: var(--ng-radius-control);
-  box-shadow: none;
 }
 [data-ng-theme="fluent-teams"] [data-ui="gantt"] :is(.gridpane,.tlpane,.im-head,.im-tabs,.im-child) {
   border-color: var(--line);
