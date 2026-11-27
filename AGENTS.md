@@ -1,4 +1,8 @@
 # 開発ルール
+
+- 最初に [CURRENT](.agents/project/context/CURRENT.md)、[STATE](.agents/project/context/STATE.md)、[正本の区分](.agents/project/context/SOURCE_OF_TRUTH.md) を読む。対象の指示書は [指示書一覧](.agents/project/plans/README.md) から特定する。実行時は [実行スキル](.agents/skills/executing-task-instruction/SKILL.md) を使い、追加参照は変更範囲に絞る。
+- 指示書の保存と実装開始は別。利用者が実装を明示した対象だけ着手する。通常は単一Task、明示された一括実行は日付バッチとする。
+- 作業開始・再開前に利用者の差分と既存ブランチ・PRを照合し、`main` は直接編集しない。PRと統合の条件は [PR運用](.agents/project/notes/pr-driven-development.md) に従う。
 - `index.html` は生成物。画面を修正するときは `src/` のソースを編集し、ビルドで再生成する。
 - 既存の仕様と見た目は指示がない限り維持する。共有状態の正本は shell の hub。
 - iframe の撤去を含む構成変更では、画面間の連携、既存の操作、保存済みデータの互換性を維持する。スクリプトの初期化順序と CSS の適用範囲を確認する。

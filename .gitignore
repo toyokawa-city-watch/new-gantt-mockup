@@ -1,3 +1,5 @@
 dist/
 node_modules/
 index.html.tmp
+test-results/
+playwright-report/

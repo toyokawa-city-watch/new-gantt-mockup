@@ -1,16 +1,63 @@
 name: Build and verify
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm run check
-      - run: npm test
-      - run: npm run build
-      - run: git diff --exit-code -- index.html
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          scope=$(node scripts/verify.mjs --mode classify --base "$BASE" --head "$HEAD")
+          case "$scope" in
+            docs|full) echo "verification=$scope" >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
+      - name: Verify instructions and context
+        if: steps.scope.outputs.verification == 'docs'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: npm run verify:docs -- --base "$BASE" --head "$HEAD"
+      - if: steps.scope.outputs.verification == 'full'
+        run: npm ci
+      - if: steps.scope.outputs.verification == 'full'
+        run: npx playwright install --with-deps chromium
+      - name: Verify application and development workflow
+        if: steps.scope.outputs.verification == 'full'
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$EVENT" == pull_request ]]; then
+            npm run verify -- --base "$BASE" --head "$HEAD"
+          else
+            npm run verify
+          fi
+      - name: Checked PR revisions ${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}
+        if: github.event_name == 'pull_request'
+        run: echo 'Verification completed for the pull request revisions.'
+      - name: Save browser diagnostics
+        if: failure() && steps.scope.outputs.verification == 'full'
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-diagnostics
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

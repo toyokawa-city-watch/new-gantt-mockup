@@ -5,7 +5,7 @@
 定例業務は原則としてチケットではなく活動カードで扱う。管理者はグループメンバーが部署業務と各プロジェクト業務にどれだけ時間を使っているかを一つの表で概観する。一般事務員は少数のお気に入り活動カード（通常5個程度）と通常チケット・TODOタスクで日常業務を処理できるようにする。本指示書はモックアップのみを対象とし、本体DB/API・Redmine標準機能の変更は対象外。既存の活動記録画面、ホーム、タスク、通知、チケット単票および別指示書のTODO拡張を維持する。
 
 ## 1. 現行実装との接続
-調査対象は main の AGENTS.md、package.json、src/kousu/page.html、src/kousu/scripts/core.js、src/shell/scripts/hub.js、src/calendar/scripts/core.js、および plan/2026-11-27-todo-tasks.md。
+調査対象は main の AGENTS.md、package.json、src/kousu/page.html、src/kousu/scripts/core.js、src/shell/scripts/hub.js、src/calendar/scripts/core.js、および [TODO指示書](001_todo-tasks.md)。
 - 活動画面は src/kousu/。既存 core の scopeOptions、personTree、ranges、hours、render と右端の「期間の実績」「比率」の見た目を参照する。既存画面を「活動記録」サブタブに収め、「業務分担」を追加する。既存の部署／プロジェクト切替、週表示、個人カレンダーペインは従来通り。
 - shell hub が状態の正本。既存 people.dept、managedDepts、projects.members、entries、actor、today、setEntries、save/notify を利用する。工数は entries の kind（act/plan）、user、date、duration または s/e、id（チケット）、p（プロジェクト）、cat を確認して集計する。チケットの est は総見積であり期間予定工数に混ぜない。
 - 現行 setEntries は p を間接業務プロジェクトへ補完し、チケットがあればチケットの p に揃える。部署活動を既存 p のみから判定せず、明示的な帰属種別・帰属IDを追加し、部署活動では互換用 p と実際の帰属を区別する。既存データの読み込み・保存・カレンダー変換・コピー・ドラッグを壊さない。
