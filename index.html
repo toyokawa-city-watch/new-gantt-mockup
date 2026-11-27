@@ -9004,7 +9004,10 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
         if(p.g==='time'&&p.end>p.start){const g=renderGhost(el,p.kind,p.start,p.end,false);if(g){g.classList.add('v68-aligned');const card=document.createElement('div');card.className='v68-drag-card';card.textContent=active.obj.t||active.obj.cat||'工数';g.appendChild(card);}}
       }
       if(!active.float){const d=document.createElement('div');d.className='v71-touch-float';d.textContent=active.obj.t||active.obj.cat||'工数';document.body.appendChild(d);active.float=d;}
-      active.float.style.display=el||lab.ghost==='off'?'none':'block';const point=localPoint(t.clientX,t.clientY);active.float.style.left=(point.x+(lab['ghost-offset']??0))+'px';active.float.style.top=point.y+'px';
+      active.float.style.display=el||lab.ghost==='off'?'none':'block';
+      const localPosition=localPoint(t.clientX,t.clientY);
+      active.float.style.left=(localPosition.x+(lab['ghost-offset']??0))+'px';
+      active.float.style.top=localPosition.y+'px';
     },{capture:true,passive:false});
     document.addEventListener('touchend',e=>{
       if(!active)return;const t=point(e,active.id);if(!t)return;e.preventDefault();

@@ -197,3 +197,50 @@ test('B07 exports and imports a Fluent preset with its assessment and effective 
   await page.locator('[data-lab-control="profile"]').selectOption({label:'Fluent比較'});
   await expect(page.locator('[data-lab-control="decision"]')).toHaveValue('採用候補');
 });
+
+test.describe('Calendar touch placement', () => {
+  test.use({hasTouch:true,viewport:{width:1024,height:768}});
+
+  for (const theme of ['fluent-teams','current']) {
+    test('B08 places a shelf card at the previewed time by touch in ' + theme, async ({page, context, browserName}) => {
+      test.skip(browserName !== 'chromium', 'Native touch injection uses the Chromium DevTools protocol');
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      if (theme === 'current') {
+        await page.addInitScript(() => localStorage.setItem('new-gantt-mockup-design-lab-v2',
+          JSON.stringify({version:2,config:{theme:'current'}})));
+      }
+      await page.goto('/');
+      await expect(page.locator('html')).toHaveAttribute('data-ng-theme',theme);
+      const shelfCard = page.locator('#f-cal #shelf .task[data-issue="1212"]:visible').first();
+      const track = page.locator('#f-cal .track[data-kind="plan"][data-day="17"]');
+      const placed = track.locator('.ev[data-issue="1212"]');
+      await expect(placed).toHaveCount(0);
+      await expect(shelfCard).toBeVisible();
+      const [source, target] = await Promise.all([shelfCard.boundingBox(),track.boundingBox()]);
+      const hour = await track.locator('.grid-lines').evaluate(node =>
+        parseFloat(getComputedStyle(node).backgroundSize.split(',')[0].trim().split(' ')[1])
+      );
+      const start = {x:source.x+30,y:source.y+15};
+      const end = {x:target.x+30,y:target.y+hour*12.28};
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});
+      for (let step=1;step<=5;step++) {
+        const x=start.x+(end.x-start.x)*step/5, y=start.y+(end.y-start.y)*step/5;
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});
+      }
+      expect(errors).toEqual([]);
+      const preview = track.locator('.v68-aligned');
+      await expect(preview).toBeVisible();
+      await expect(preview).toContainText('12:15');
+      const previewTop = await preview.evaluate(node=>parseFloat(node.style.top));
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await expect(placed).toBeAttached();
+      const placedTop = await placed.evaluate(node=>parseFloat(node.style.top));
+      expect(Math.abs(placedTop-previewTop)).toBeLessThanOrEqual(1);
+      await page.reload();
+      await expect(placed).toBeAttached();
+      expect(await placed.evaluate(node=>parseFloat(node.style.top))).toBe(placedTop);
+    });
+  }
+});
