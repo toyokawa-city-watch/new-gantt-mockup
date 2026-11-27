@@ -1,0 +1,117 @@
+import { expect, test } from '@playwright/test';
+
+// Each case gets a fresh browser storage context and uses the built-in fictional seed.
+const ticket = 1214;
+const todoParent = 8010;
+const titleField = page => page.getByPlaceholder('チケットの題名');
+const nav = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
+
+test('B01 @smoke starts and switches between the four main screens', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const response = await page.goto('/');
+  expect(response.ok()).toBe(true);
+  expect(response.headers()['x-robots-tag']).toBe('noindex, nofollow');
+  await expect(page.getByRole('heading', { name: '未了担当タスク' })).toBeVisible();
+  await nav(page, 'タスク').click();
+  await expect(page.locator('#f-gantt #tbl tbody tr').first()).toBeVisible();
+  await nav(page, '活動').click();
+  await expect(page.getByRole('heading', { name: '活動', exact: true })).toBeVisible();
+  await nav(page, /^通知/).click();
+  await expect(page.getByRole('heading', { name: '通知一覧', exact: true })).toBeVisible();
+  await nav(page, 'ホーム').click();
+  await expect(page.getByRole('heading', { name: '未了担当タスク' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('B02 @smoke saves a directly linked ticket and reflects the same ID in the Gantt and after reload', async ({ page }) => {
+  const changedTitle = 'ブラウザ検証用の架空チケット名';
+  await page.goto(`/?issue=${ticket}`);
+  await expect(page.locator('.im-head .im-num')).toHaveText(`#${ticket}`);
+  await expect(titleField(page)).toHaveValue('庁内説明会の質問への回答（庁内掲示板）');
+  await titleField(page).fill(changedTitle);
+  await nav(page, '保存').click();
+  await expect(titleField(page)).toHaveValue(changedTitle);
+  await page.reload();
+  await expect(page.locator('.im-head .im-num')).toHaveText(`#${ticket}`);
+  await expect(titleField(page)).toHaveValue(changedTitle);
+  await page.locator('#imCloseFoot').click();
+  await nav(page, 'タスク').click();
+  await expect(page.locator(`#f-gantt [data-bar="${ticket}"]`)).toContainText(changedTitle);
+});
+
+test('B03 saves an editable TODO and refuses to complete its parent while TODOs remain', async ({ page }) => {
+  test.setTimeout(60_000);
+  const memo = '試験用の架空メモ';
+  await page.goto(`/?issue=${todoParent}`);
+  await expect(page.getByRole('textbox', { name: 'TODO 1のメモ', exact: true })).toBeEditable();
+  await expect(page.getByRole('textbox', { name: 'TODO 2のメモ', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('cell', { name: '添付書類を確認中', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /TODOを追加|TODO \d+を削除/ })).toHaveCount(0);
+  await page.locator('#imCloseFoot').click();
+  await page.getByRole('combobox', { name: '操作する人' }).selectOption('佐藤 花子');
+  await page.goto(`/?issue=${todoParent}`);
+  await expect(page.locator('.im-head .im-num')).toHaveText(`#${todoParent}`);
+  const todoMemo = page.getByRole('textbox', { name: 'TODO 2のメモ', exact: true });
+  await todoMemo.fill(memo);
+  await todoMemo.press('Enter');
+  await page.reload();
+  await expect(todoMemo).toHaveValue(memo);
+  const dialog = page.locator('dialog[open]');
+  await nav(page, '承認依頼').click();
+  await dialog.getByRole('textbox', { name: '成果・対応内容' }).fill('ブラウザ検証用の架空の成果');
+  await dialog.getByRole('button', { name: '承認依頼', exact: true }).click();
+  await nav(page, '成果を承認').click();
+  await dialog.getByRole('button', { name: '成果を承認', exact: true }).click();
+  await expect(page.getByText('未完了のTODOがあるため、チケットを完了できません', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('select[data-im-f="status"]')).toHaveValue('承認待ち');
+  await expect(todoMemo).toHaveValue(memo);
+  const todoStatuses = page.getByRole('combobox', { name: /^TODO \d+のステータス$/ });
+  for (const field of await todoStatuses.all()) await field.selectOption('完了');
+  await expect(page.locator('select[data-im-f="status"]')).toHaveValue('承認待ち');
+  await nav(page, '成果を承認').click();
+  await dialog.getByRole('button', { name: '成果を承認', exact: true }).click();
+  await page.reload();
+  await expect(page.locator('select[data-im-f="status"]')).toHaveValue('完了');
+});
+
+test('B04 shows the fixed day result for one person and updates it when the period moves', async ({ page }) => {
+  await page.goto('/');
+  await nav(page, '活動').click();
+  await nav(page, '業務分担').click();
+  const panel = page.locator('#activity-assignment');
+  await panel.getByRole('combobox', { name: 'グループ' }).selectOption('管財課');
+  await panel.getByRole('combobox', { name: '粒度' }).selectOption('day');
+  await panel.getByRole('button', { name: '全解除', exact: true }).click();
+  await panel.getByRole('checkbox', { name: '山田 太郎', exact: true }).check();
+  const total = panel.getByRole('row', { name: /^合計 \(h\)/ });
+  await expect(panel.getByText('2026-11-17', { exact: true })).toBeVisible();
+  await expect(total.getByRole('cell').first()).toHaveText('1.83');
+  await panel.getByRole('button', { name: '次へ' }).click();
+  await expect(panel.getByText('2026-11-18', { exact: true })).toBeVisible();
+  await expect(total.getByRole('cell').first()).toHaveText('0');
+});
+
+test('B05 drags a calendar card one 15-minute step on a 30-minute visual grid', async ({ page }) => {
+  await page.goto('/');
+  const track = page.locator('#f-cal .track[data-kind="plan"][data-day="17"]');
+  const card = track.locator('.ev[data-issue="2103"]');
+  await card.scrollIntoViewIfNeeded();
+  const [hourSize, ruleSize] = (await track.locator('.grid-lines').evaluate(node => getComputedStyle(node).backgroundSize))
+    .split(',').map(layer => parseFloat(layer.trim().split(' ')[1]));
+  expect(hourSize).toBeGreaterThan(0);
+  expect(ruleSize * 2).toBeCloseTo(hourSize);
+  const top = await card.evaluate(node => parseFloat(node.style.top));
+  expect((top - 1) / hourSize).toBeCloseTo(13);
+  const box = await card.boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + hourSize * 19 / 60, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => card.evaluate(node => parseFloat(node.style.top))).toBeCloseTo(top + hourSize / 4);
+  await page.reload();
+  await expect.poll(() => card.evaluate(node => parseFloat(node.style.top))).toBeCloseTo(top + hourSize / 4);
+});
