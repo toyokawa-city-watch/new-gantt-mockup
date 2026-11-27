@@ -26,7 +26,7 @@
 #mock-appearance nav button[aria-selected="true"] { color:#165997;border-color:#7da8d3;background:#e8f2ff; }
 #mock-appearance button { min-height:25px;cursor:pointer; }
 #mock-appearance [data-lab-body] { overflow:auto;min-height:0;overscroll-behavior:contain; }
-#mock-appearance [data-lab-section] { padding:10px;display:grid;gap:10px; }
+#mock-appearance [data-lab-section]:not([hidden]) { padding:10px;display:grid;gap:10px; }
 #mock-appearance [data-appearance-fields] { display:grid;gap:7px; }
 #mock-appearance .lab-field { display:grid;grid-template-columns:minmax(110px,1fr) minmax(65px,108px) auto;align-items:center;gap:3px 6px; }
 #mock-appearance .lab-field > small { grid-column:1 / -1;color:#54657a; }

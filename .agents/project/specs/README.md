@@ -2,7 +2,7 @@
 
 | 区分 | 参照 |
 |---|---|
-| 現行の横断ルール | [AGENTS](../../../AGENTS.md) のhub、保存、カレンダー操作、検索拒否。UI調整は [設計原則](../../../src/ui/design-principles.txt) に沿う。 |
+| 現行の横断ルール | [AGENTS](../../../AGENTS.md) のhub、保存、カレンダー操作、検索拒否。UI調整は [UI設計索引](../design/README.md) に沿う。 |
 | 承認された変更を調べる入口 | [iframe撤去](../plans/2026-11-26/001_iframe-free-ui.md)、[調整と比較](../plans/2026-11-26/002_design-lab.md)、[TODO・単票](../plans/2026-11-27/001_todo-tasks.md)、[活動・業務分担](../plans/2026-11-27/002_activity-assignment.md)。各文書の対象・補足・未決事項を確認する。 |
 | モックの仮仕様・未決事項 | TODOの初期値と完了済みの親に対する操作制限はモックの仮仕様。本体の移行・同期・工数帰属は未決。活動は架空のデータと現行のモック集計で評価する。 |
 | 現状の観測 | [CURRENT](../context/CURRENT.md) の実装と [ブラウザ受入](../tests/browser-test-checklist.md) を照合する。後の履歴で単票の直接リンク・会話ペインが追加された（`4d3b27e`）。 |

@@ -9,6 +9,10 @@ const labGroupTargets = {
   gantt:'[data-ui="gantt"]', calendar:'[data-ui="calendar"]'
 };
 const labScreenIds = {'f-cal':'home','f-gantt':'gantt','f-kousu':'activity','f-inbox':'inbox'};
+function labNeedsOverride(config, result) {
+  return result.source !== '初期値' &&
+    (config.theme !== 'fluent-teams' || result.source !== '配色プリセット');
+}
 const labAnnotations = {
   '.grid-lines':'calendar.time-grid','.track':'calendar.time-track','.v59-chip':'calendar.todo-card',
   '.gbar':'gantt.bar','.tlrow':'gantt.timeline-row','tr[data-key]':'gantt.table-row',
@@ -66,7 +70,7 @@ function labMountSurface(surface) {
       const settings={reduced:config.filter==='still'||surface.classList.contains('reduce-motion')||matchMedia('(prefers-reduced-motion: reduce)').matches};
       for(const field of labFields.filter(field=>labFieldApplies(field,group))) {
         const result=labResolve(config,field,{group,screen});
-        if(result.source!=='初期値') settings[field.key]=result.value;
+        if(labNeedsOverride(config,result)) settings[field.key]=result.value;
       }
       const serialized=JSON.stringify(settings), body=element.firstElementChild;
       const previous=applied.get(element);
@@ -126,7 +130,7 @@ function labMountSurface(surface) {
     for (const field of labFields) {
       if(!labFieldApplies(field,group)) continue;
       const result=labResolve(config,field,{group,part,screen});
-      if (result.source!=='初期値') declarations+=declaration(field,result.value);
+      if (labNeedsOverride(config,result)) declarations+=declaration(field,result.value);
     }
     for (const [name,fallback] of [['pane',160],['drop',180]]) {
       const motion=labResolve(config,labFields.find(f=>f.key==='motion'),{group,part,screen});
@@ -145,10 +149,12 @@ function labMountSurface(surface) {
   }
   function apply(next,device,pointer) {
     config=next;inputMode=pointer;
+    surface.ownerDocument.documentElement.dataset.ngTheme=config.theme;
     surface.dataset.labFilter=config.filter;
     surface.dataset.labDevice=device;
     surface.dataset.labPointer=pointer;
     const css=[];
+    if (config.theme==='fluent-teams') addTarget(css, ':root', undefined, undefined, undefined);
     for (const [id,screen] of Object.entries(labScreenIds)) {
       const root='.frames > #'+id;
       addTarget(css,root,undefined,undefined,screen);

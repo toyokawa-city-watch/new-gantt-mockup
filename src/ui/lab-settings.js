@@ -79,6 +79,7 @@ for (const [key,label] of [['progress','進捗'],['dependencies','依存線'],['
   labChoice('operation',key,label,'on','gantt',{on:'表示',off:'非表示'});
 }
 const labThemes = {
+  'fluent-teams':labFluentColors,
   current:{}, muted:{surface:'#f2f2f0','grid-line':'#c2c7cb',accent:'#526d82',status:'#526d82',planned:'#e8edf1',actual:'#e8efe8'},
   blue:{surface:'#eef3fa',ink:'#162640',muted:'#435c77',accent:'#285995',status:'#285995',planned:'#dfeeff',actual:'#edf1f8'},
   accessible:{ink:'#172132',accent:'#005a91',status:'#005a91',warning:'#a94400',done:'#006453',pending:'#684700',returned:'#882467',planned:'#e1effe',actual:'#fff0ce'}
@@ -90,6 +91,7 @@ const labDevices = {real:'実際のウィンドウ',desktop:'PC（1440px）',lap
 const labStorageKey = 'new-gantt-mockup-design-lab-v2';
 const labVersion = 2;
 const labBlank = () => ({theme:'current',filter:'none',scopes:{}});
+const labDefault = () => ({...labBlank(),theme:'fluent-teams'});
 const labOwn = (object, key) => Object.hasOwn(object ?? {}, key);
 const labText = (value, limit=1000) => typeof value === 'string' ? value.trim().slice(0,limit) : '';
 
@@ -156,12 +158,21 @@ function labLoad(storage) {
   }
   let legacy;
   try { legacy = JSON.parse(storage.getItem('new-gantt-mockup-appearance-v1')); } catch {}
-  return {version:labVersion,config:labNormalize({scopes:{global:legacy}}),profiles:[],active:'',history:[]};
+  const config = input || legacy ? labNormalize({scopes:{global:legacy}}) : labDefault();
+  return {version:labVersion,config,profiles:[],active:'',history:[]};
 }
 function labChanges(before,after) {
   const changes=[];
   for (const key of ['theme','filter']) if (before[key]!==after[key]) {
     changes.push({type:'display',scope:labScopes.global,key,label:key==='theme'?'配色':'評価条件',before:before[key],after:after[key]});
+  }
+  if (before.theme!==after.theme) {
+    for (const field of labFields) {
+      if (before.scopes.global?.[field.key]!==after.scopes.global?.[field.key]) continue;
+      const a=labResolve(before,field).value, b=labResolve(after,field).value;
+      if (a!==b) changes.push({type:field.tab,scope:labScopes.global,key:field.key,label:field.label,
+        before:a,after:b,inheritance:'配色プリセット'});
+    }
   }
   for (const [scope,scopeLabel] of Object.entries(labScopes)) {
     for (const field of labFields) {

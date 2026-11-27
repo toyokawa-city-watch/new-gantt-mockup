@@ -3,9 +3,9 @@ function mountAppearance(panel, opener, surface, storage) {
   const adapter = labMountSurface(surface);
   const hub = window.MockHub;
   const tabs={display:'表示',operation:'操作',scenario:'シナリオ',compare:'比較・出力'};
-  const themes={current:'現行',muted:'既存の低彩度',blue:'青系・無彩色',accessible:'色覚の多様性に配慮'};
+  const themes={current:'現行（旧UI）','fluent-teams':'Fluent 2 / Teams',muted:'既存の低彩度',blue:'青系・無彩色',accessible:'色覚の多様性に配慮'};
   const inputs={real:'実際の入力',mouse:'マウス',touch:'タッチ'};
-  const baseline='06a187cd93796b2997c65ca0f59c5a40acd93b3e';
+  const baseline='7592fbf995ea1765e2f12cd31856661cbc83d19a';
   let release='';
   const by = selector => panel.querySelector(selector);
   let activeTab='display', scope='global', compareA='', compareB='', device='real', input='real';
@@ -16,7 +16,7 @@ function mountAppearance(panel, opener, surface, storage) {
   const button = (action,label,disabled=false) => `<button type="button" class="hbtn" data-lab-action="${action}" ${disabled?'disabled':''}>${label}</button>`;
   const getProfile = id => saved.profiles.find(p=>p.id===id);
   const current = () => getProfile(saved.active);
-  const isDirty = () => labChanges(current()?.config??labBlank(),saved.config).length>0;
+  const isDirty = () => labChanges(current()?.config??(saved.config.theme==='fluent-teams'?labDefault():labBlank()),saved.config).length>0;
 
   function persist(message) {
     if (message) {
@@ -81,14 +81,14 @@ function mountAppearance(panel, opener, surface, storage) {
       <p class="lab-detail">ウィンドウ内で幅を制限します。実端末の描画と入力方式の確認は個別に記録してください。</p>`;
   }
   function compareMarkup() {
-    const profile=current(), before=getProfile(compareA)?.config??labBlank(), after=getProfile(compareB)?.config??saved.config;
+    const profile=current(), before=getProfile(compareA)?.config??labBlank(), after=getProfile(compareB)?.config??workingB?.config??saved.config;
     const changes=labChanges(before,after);
     const profileOptions=Object.fromEntries(saved.profiles.map(p=>[p.id,p.name]));
     return `<p class="lab-detail">比較基準 ${baseline.slice(0,7)} · 配信 <span data-lab-release>${release?release.slice(0,7):'開発プレビュー'}</span> · プリセット ${esc(profile?.name??'作業中')} · ${isDirty()?'未保存の変更あり':'保存済みの内容'}</p>
       <div class="lab-line">${select('profile','プリセット',{'':'作業中',...profileOptions},saved.active)}${button('restore','復元',!profile)}</div>
       <label>プリセット名 <input data-lab-name maxlength="80" value="${esc(profile?.name??'')}"></label>
       <div class="lab-line">${button('save','名前を付けて保存')}${button('update','上書き保存',!profile)}${button('duplicate','複製',!profile)}</div>
-      <div class="lab-line">${select('a','A',{'':'初期値',...profileOptions},compareA)}${button('show-a','Aを表示')}</div>
+      <div class="lab-line">${select('a','A',{'':themes.current,...profileOptions},compareA)}${button('show-a','Aを表示')}</div>
       <div class="lab-line">${select('b','B',{'':'現在の設定',...profileOptions},compareB)}${button('show-b','Bを表示')}</div>
       <details open><summary>差分 ${changes.length}件</summary><ul class="lab-diff">${changes.map(d=>`<li>${esc(d.scope)} / ${esc(d.label)}　${esc(d.before)} → ${esc(d.after)}</li>`).join('')}</ul></details>
       ${select('decision','採否',Object.fromEntries(labDecisions.map(d=>[d,d])),profile?.decision)}
@@ -243,7 +243,7 @@ function mountAppearance(panel, opener, surface, storage) {
     }
     if(action==='unset'){patch(control.closest('[data-lab-field]').dataset.labField);return renderFields();}
     if(action==='scope-reset'){const next=structuredClone(saved.config);delete next.scopes[scope];setConfig(next,'範囲の上書きを解除');return renderFields();}
-    if(action==='reset'){saved.active='';setConfig(labBlank(),'画面設定を初期値に復元');return render();}
+    if(action==='reset'){saved.active='';setConfig(labDefault(),'画面設定を初期値に復元');return render();}
     if(action==='save'||action==='update'||action==='duplicate')return saveProfile(action==='update',action==='duplicate');
     if(action==='restore'&&current()){setConfig(current().config,'プリセットを復元');return render();}
     if(action==='show-a'||action==='show-b')return compare(action.slice(-1));
