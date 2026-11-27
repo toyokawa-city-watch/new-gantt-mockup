@@ -61,7 +61,11 @@ test('B03 saves an editable TODO and refuses to complete its parent while TODOs 
   await page.goto(`/?issue=${todoParent}`);
   await expect(page.locator('.im-head .im-num')).toHaveText(`#${todoParent}`);
   const todoMemo = page.getByRole('textbox', { name: 'TODO 2のメモ', exact: true });
+  const readMemo = () => page.evaluate(parent => window.MockHub.issueTodos.rows(parent)[1].memo,todoParent);
+  const savedMemo = await readMemo();
   await todoMemo.fill(memo);
+  await todoMemo.dispatchEvent('keydown',{key:'Enter',isComposing:true,bubbles:true,cancelable:true});
+  expect(await readMemo()).toBe(savedMemo);
   await todoMemo.press('Enter');
   await page.reload();
   await expect(todoMemo).toHaveValue(memo);
