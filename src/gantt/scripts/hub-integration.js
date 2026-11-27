@@ -381,6 +381,7 @@ function mgOpenNewIssue(options={}){
   imDraft={...row,who:row.who||'未割当',s:row.s||'',d:row.d||'',est:row.est??'',v:row.v||''};
   if(window.frameElement?.classList.contains('modal-overlay')){document.documentElement.classList.add('modal-only');document.body.classList.add('modal-only');}
   renderIssue();mdl.classList.add('open');mdl.setAttribute('aria-hidden','false');
+  Hub.setIssueUrl(null);
   setTimeout(()=>document.getElementById('imTitle')?.focus(),30);
   return true;
 }

@@ -2,6 +2,7 @@ let mountedMockScreens = [];
 function remountMockScreens() {
   const hub = window.MockHub;
   const bridge = {MockHub:hub, postMessage:message => hub.receiveViewMessage(message)};
+  if (mountedMockScreens.length) hub.setIssueUrl(null);
   mountedMockScreens.forEach(screen => screen.destroy());
   mountedMockScreens = [];
   for (const [id, name] of [['f-gantt','gantt'], ['f-cal','calendar'], ['f-kousu','kousu']]) {
@@ -13,3 +14,5 @@ function remountMockScreens() {
 }
 
 remountMockScreens();
+
+window.MockHub.openIssueFromUrl();

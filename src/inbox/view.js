@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  function mountInbox(root, { inbox, who, canViewIssue, issueHistory, openIssue, addComment, switchTab }) {
+  function mountInbox(root, { inbox, who, canViewIssue, issueHistory, openIssue, issueHref, addComment, switchTab }) {
     const get = name => root.querySelector('#mock-inbox-' + name);
     const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
       '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -60,7 +60,7 @@
 
     function show(item) {
       pinned = item;
-      get('detail').innerHTML = `<small>${escape(item.projectName)} / <a href="#issueModal" id="mock-inbox-openIssue" aria-label="チケット #${item.issueId} の単票を開く">#${item.issueId}</a></small>
+      get('detail').innerHTML = `<small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="チケット #${item.issueId} の単票を開く">#${item.issueId}</a></small>
         <h3>${escape(item.issueTitle)}</h3>
         <section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
           <h4 id="mock-inbox-compose-title">コメントを追加</h4>
@@ -74,6 +74,7 @@
         </div>
         <div id="mock-inbox-thread">${threadMarkup(item)}</div>`;
       get('openIssue').onclick = event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         openIssue(item.issueId);
       };
@@ -135,6 +136,7 @@
     canViewIssue:hub.canViewIssue,
     issueHistory:id => hub.state.journals[id] || [],
     openIssue:hub.openIssue,
+    issueHref:hub.issueHref,
     addComment:hub.addComment,
     switchTab:hub.switchTab
   }));

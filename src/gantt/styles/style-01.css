@@ -1180,6 +1180,15 @@
   }
   .im-jhead { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line-soft); }
   .im-jhead .im-close { flex-shrink: 0; }
+  .im-jactions { display: flex; align-items: center; gap: 2px; }
+  .im-jtoggle { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; color: var(--sub); background: transparent; border: 0; border-radius: var(--r-md); cursor: pointer; }
+  .im-jtoggle:hover { color: var(--text); background: var(--hover); }
+  .im-panel.im-jcollapsed { grid-template-columns: minmax(0, 1fr) 44px; }
+  .im-jcollapsed .im-jhead { justify-content: center; padding: 4px 0; border-bottom: 0; }
+  .im-jcollapsed .im-jactions { flex-direction: column; }
+  .im-jcollapsed .im-jtoggle svg { transform: scaleX(-1); }
+  .im-jcollapsed .im-jseg, .im-jcollapsed .im-jhead .mg-context-help,
+  .im-jcollapsed .im-jcompose, .im-jcollapsed .im-jscroll { display: none; }
   .im-jseg { display: flex; gap: 8px; }
   .im-jseg button {
     padding: 10px 3px 8px;
@@ -1314,6 +1323,9 @@
   @media (max-width: 650px) {
     .im-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
     .im-jcol { border-left: 0; border-top: 1px solid var(--line); }
+    .im-panel.im-jcollapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 40px; }
+    .im-jcollapsed .im-jhead { justify-content: flex-end; padding: 4px 12px; }
+    .im-jcollapsed .im-jactions { flex-direction: row; }
     .im-top { grid-template-columns:minmax(0,1fr); }
     .im-related-dependencies { padding-inline-start: 8px; }
     .im-related-grid .im-child { gap: 4px 6px; padding: 4px 6px; }

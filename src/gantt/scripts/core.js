@@ -387,7 +387,7 @@
     if (r.snap && SNAPS[world]?.availableFields && !SNAPS[world].availableFields.includes(({description:'desc',assigned_to:'who',start_date:'s',due_date:'d',estimated_hours:'est',done_ratio:'done',project:'p',fixed_version:'v'})[c] || c)) return '<span class="muted" title="記録には残していない項目です">記録なし</span>';
     switch (c) {
       case 'id': { const ex = world === 'draft' ? extFor(r.id) : [];
-        return r.isNew ? '<span class="newtag">新規</span>' : `<a class="idlink num" href="#">#${r.id}</a>` + (ex.length ? `<span class="extdot" title="仮登録の作成後に Redmine で変更：${ex.map(x => `${x.at} ${x.who}`).join('、')}"></span>` : ''); }
+        return r.isNew ? '<span class="newtag">新規</span>' : `<a class="idlink num" href="${escHtml(Hub.issueHref(r.id))}">#${r.id}</a>` + (ex.length ? `<span class="extdot" title="仮登録の作成後に Redmine で変更：${ex.map(x => `${x.at} ${x.who}`).join('、')}"></span>` : ''); }
       case 'status': return `<span data-lab-state="${({完了:'done',承認待ち:'pending',差し戻し:'returned'})[r.status]||''}" class="status ${statuses[r.status]}"><i></i>${r.status}</span>`;
       case 'status_updated_on': {
         if (r.isNew) return '<span class="muted" title="本登録時に確定します">—</span>';
@@ -1055,6 +1055,7 @@
     return out;
   }
 
+  let imJournalCollapsed = false;
   let modalId = null, wlKind = 'act', imLeftTab = 'todo', imDescEditing = false, imDescPreview = false, imDirty = false, imJournalTab = 'comments';
   let imDraft = null, imCmtFiles = [], imCmtText = '', imCmtPrivate = false;
   // A new ticket belongs only to this dialog until the user creates it.
@@ -1096,11 +1097,13 @@
     renderIssue();
     mdl.classList.add('open');
     mdl.setAttribute('aria-hidden', 'false');
+    Hub.setIssueUrl(world === 'live' && !r.isNew ? r.id : null);
     setTimeout(() => mdl.querySelector('.im-close')?.focus(), 30);
   }
   function closeIssue() {
     const pending = imDiscardPending();
     mdl.classList.remove('open'); mdl.setAttribute('aria-hidden', 'true'); modalId = null; imDirty = false;
+    Hub.setIssueUrl(null);
     if (document.body.classList.contains('modal-only')) {
       // The parent first hides the overlay frame, then restores its Gantt background.
       if (window.parent !== window) parent.postMessage({ ngModalClosed: true }, '*');
@@ -1210,7 +1213,8 @@
 
     const watchers = (Hub.inbox?.watchersFor?.(r.id) || [r.who, '佐藤 花子', '伊藤 美咲']).filter((v, i, arr) => v && people[v] && arr.indexOf(v) === i);
 
-    mdl.querySelector('.im-panel').innerHTML = `
+    const panel = mdl.querySelector('.im-panel');
+    panel.innerHTML = `
       <div class="im-ticket">
         <div class="im-head">
           <span class="im-num num">${isNew ? '未登録' : '#'+r.id}</span>
@@ -1321,7 +1325,12 @@
             <button type="button" data-jtab="comments" aria-pressed="${imJournalTab === 'comments'}">コメント <span class="num">${comments.length}</span></button>
             <button type="button" data-jtab="history" aria-pressed="${imJournalTab === 'history'}">履歴 <span class="num">${history.length}</span></button>
           </div>
-          <button type="button" class="im-close" aria-label="閉じる">✕</button>
+          <div class="im-jactions">
+            <button type="button" class="im-jtoggle">
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M10.5 3v10M5 6l2 2-2 2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="im-close" aria-label="閉じる">✕</button>
+          </div>
         </div>
         ${ro || imJournalTab !== 'comments' ? '' : `<div class="im-jcompose"><div class="cmt-box">
           <textarea id="imCmtTa" aria-label="コメントを入力" placeholder="コメントを入力…（Ctrl+Enter で送信）"></textarea>
@@ -1349,6 +1358,17 @@
     mdl.querySelector('.im-jscroll').scrollTop = journalScroll;
     mdl.querySelector('.im-ticket-scroll').scrollTop = ticketScroll;
     syncSegThumbG(mdl.querySelector('.wl-seg'));
+    syncIssueJournalPane();
+  }
+
+  function syncIssueJournalPane() {
+    const panel = mdl.querySelector('.im-panel');
+    const toggle = panel.querySelector('.im-jtoggle');
+    panel.classList.toggle('im-jcollapsed', imJournalCollapsed);
+    toggle.setAttribute('aria-expanded', String(!imJournalCollapsed));
+    const label = imJournalCollapsed ? 'コメント・履歴ペインを開く' : 'コメント・履歴ペインを畳む';
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
   }
 
   function saveIssueModal() {
@@ -1498,6 +1518,11 @@
       mdl.querySelector(`[data-ltab="${imLeftTab}"]`).focus({ preventScroll: true });
       return;
     }
+    if (e.target.closest('.im-jtoggle')) {
+      imJournalCollapsed = !imJournalCollapsed;
+      syncIssueJournalPane();
+      return;
+    }
     const jtab = e.target.closest('[data-jtab]');
     if (jtab) { imJournalTab = jtab.dataset.jtab; mdl.querySelector('.im-jscroll').scrollTop = 0; renderIssue(); return mdl.querySelector(`[data-jtab="${imJournalTab}"]`).focus(); }
     const cmtRm = e.target.closest('[data-cmt-rm]');
@@ -1536,7 +1561,7 @@
     }
   });
   // 表の番号をクリックするとポップアップ
-  document.addEventListener('click', e => { const a = e.target.closest('a.idlink'); if (!a) return; e.preventDefault(); e.stopPropagation(); openIssue(+a.closest('tr').dataset.key.slice(1)); }, true);
+  document.addEventListener('click', e => { const a = e.target.closest('a.idlink'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); e.stopPropagation(); openIssue(+a.closest('tr').dataset.key.slice(1)); }, true);
 
   // ===== フィルターペイン（現物 filter_pane.js と同じ構成：ビュー → よく使う条件 → プロジェクト → 条件 → 表示） =====
   // 文言・演算子・既定の条件・よく使う条件は filter_view_selector.js / filter_conditions.js / filter_summary.js / filter/project_tree.js の日本語のまま。

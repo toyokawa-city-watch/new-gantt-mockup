@@ -903,6 +903,31 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     if(fromOther){if(current.id==='f-cal')getCalendar()?.setTicketCovered?.(true);const f=document.getElementById('f-gantt');f.classList.add('modal-overlay');f.inert=false;f.setAttribute('aria-hidden','false');current.inert=true;}
     return fromOther;
   }
+  function issueUrl(id){
+    const url=new URL(window.location.href);
+    if(id==null)url.searchParams.delete('issue');
+    else url.searchParams.set('issue',String(id));
+    return url;
+  }
+  function issueHref(id){
+    const url=issueUrl(id);
+    return url.search+url.hash;
+  }
+  function setIssueUrl(id){
+    const url=issueUrl(id);
+    if(url.href!==window.location.href)window.history.replaceState(window.history.state,'',url);
+  }
+  function openIssueFromUrl(){
+    const value=new URLSearchParams(window.location.search).get('issue');
+    if(value===null)return;
+    const id=Number(value);
+    if(!/^[1-9][0-9]*$/.test(value)||!Number.isSafeInteger(id)||!canViewIssue(id)){
+      setIssueUrl(null);
+      toast('指定されたチケットを開けません');
+      return;
+    }
+    openIssue(id);
+  }
   function openIssue(id){
     if(!canViewIssue(id)){toast('プロジェクト名と工数まで表示できます。チケット詳細は閲覧対象外です');return false;}
     const gantt=getGantt();if(!gantt?.openIssue){toast('チケット画面を読み込み中です');return false;}
@@ -1062,7 +1087,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     lastFocus=document.activeElement;
@@ -2579,6 +2604,15 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   }
   .im-jhead { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line-soft); }
   .im-jhead .im-close { flex-shrink: 0; }
+  .im-jactions { display: flex; align-items: center; gap:calc(2px * var(--ng-style-spacing-scale, 1)); }
+  .im-jtoggle { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; color: var(--sub); background: transparent; border: 0; border-radius: var(--r-md); cursor: pointer; }
+  .im-jtoggle:hover { color: var(--text); background: var(--hover); }
+  .im-panel.im-jcollapsed { grid-template-columns: minmax(0, 1fr) 44px; }
+  .im-jcollapsed .im-jhead { justify-content: center; padding: 4px 0; border-bottom: 0; }
+  .im-jcollapsed .im-jactions { flex-direction: column; }
+  .im-jcollapsed .im-jtoggle svg { transform: scaleX(-1); }
+  .im-jcollapsed .im-jseg, .im-jcollapsed .im-jhead .mg-context-help,
+  .im-jcollapsed .im-jcompose, .im-jcollapsed .im-jscroll { display: none; }
   .im-jseg { display: flex; gap:calc(8px * var(--ng-style-spacing-scale, 1)); }
   .im-jseg button {
     padding: 10px 3px 8px;
@@ -2713,6 +2747,9 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   @media (max-width: 650px) {
     .im-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
     .im-jcol { border-left: 0; border-top: 1px solid var(--line); }
+    .im-panel.im-jcollapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 40px; }
+    .im-jcollapsed .im-jhead { justify-content: flex-end; padding: 4px 12px; }
+    .im-jcollapsed .im-jactions { flex-direction: row; }
     .im-top { grid-template-columns:minmax(0,1fr); }
     .im-related-dependencies { padding-inline-start: 8px; }
     .im-related-grid .im-child { gap:calc(4px * var(--ng-style-spacing-scale, 1)) calc(6px * var(--ng-style-spacing-scale, 1)); padding: 4px 6px; }
@@ -3353,7 +3390,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     if (r.snap && SNAPS[world]?.availableFields && !SNAPS[world].availableFields.includes(({description:'desc',assigned_to:'who',start_date:'s',due_date:'d',estimated_hours:'est',done_ratio:'done',project:'p',fixed_version:'v'})[c] || c)) return '<span class="muted" title="記録には残していない項目です">記録なし</span>';
     switch (c) {
       case 'id': { const ex = world === 'draft' ? extFor(r.id) : [];
-        return r.isNew ? '<span class="newtag">新規</span>' : `<a class="idlink num" href="#">#${r.id}</a>` + (ex.length ? `<span class="extdot" title="仮登録の作成後に Redmine で変更：${ex.map(x => `${x.at} ${x.who}`).join('、')}"></span>` : ''); }
+        return r.isNew ? '<span class="newtag">新規</span>' : `<a class="idlink num" href="${escHtml(Hub.issueHref(r.id))}">#${r.id}</a>` + (ex.length ? `<span class="extdot" title="仮登録の作成後に Redmine で変更：${ex.map(x => `${x.at} ${x.who}`).join('、')}"></span>` : ''); }
       case 'status': return `<span data-lab-state="${({完了:'done',承認待ち:'pending',差し戻し:'returned'})[r.status]||''}" class="status ${statuses[r.status]}"><i></i>${r.status}</span>`;
       case 'status_updated_on': {
         if (r.isNew) return '<span class="muted" title="本登録時に確定します">—</span>';
@@ -4021,6 +4058,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     return out;
   }
 
+  let imJournalCollapsed = false;
   let modalId = null, wlKind = 'act', imLeftTab = 'todo', imDescEditing = false, imDescPreview = false, imDirty = false, imJournalTab = 'comments';
   let imDraft = null, imCmtFiles = [], imCmtText = '', imCmtPrivate = false;
   // A new ticket belongs only to this dialog until the user creates it.
@@ -4062,11 +4100,13 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     renderIssue();
     mdl.classList.add('open');
     mdl.setAttribute('aria-hidden', 'false');
+    Hub.setIssueUrl(world === 'live' && !r.isNew ? r.id : null);
     setTimeout(() => mdl.querySelector('.im-close')?.focus(), 30);
   }
   function closeIssue() {
     const pending = imDiscardPending();
     mdl.classList.remove('open'); mdl.setAttribute('aria-hidden', 'true'); modalId = null; imDirty = false;
+    Hub.setIssueUrl(null);
     if (document.body.classList.contains('modal-only')) {
       // The parent first hides the overlay frame, then restores its Gantt background.
       if (window.parent !== window) parent.postMessage({ ngModalClosed: true }, '*');
@@ -4176,7 +4216,8 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
 
     const watchers = (Hub.inbox?.watchersFor?.(r.id) || [r.who, '佐藤 花子', '伊藤 美咲']).filter((v, i, arr) => v && people[v] && arr.indexOf(v) === i);
 
-    mdl.querySelector('.im-panel').innerHTML = `
+    const panel = mdl.querySelector('.im-panel');
+    panel.innerHTML = `
       <div class="im-ticket">
         <div class="im-head">
           <span class="im-num num">${isNew ? '未登録' : '#'+r.id}</span>
@@ -4287,7 +4328,12 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
             <button type="button" data-jtab="comments" aria-pressed="${imJournalTab === 'comments'}">コメント <span class="num">${comments.length}</span></button>
             <button type="button" data-jtab="history" aria-pressed="${imJournalTab === 'history'}">履歴 <span class="num">${history.length}</span></button>
           </div>
-          <button type="button" class="im-close" aria-label="閉じる">✕</button>
+          <div class="im-jactions">
+            <button type="button" class="im-jtoggle">
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M10.5 3v10M5 6l2 2-2 2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="im-close" aria-label="閉じる">✕</button>
+          </div>
         </div>
         ${ro || imJournalTab !== 'comments' ? '' : `<div class="im-jcompose"><div class="cmt-box">
           <textarea id="imCmtTa" aria-label="コメントを入力" placeholder="コメントを入力…（Ctrl+Enter で送信）"></textarea>
@@ -4315,6 +4361,17 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     mdl.querySelector('.im-jscroll').scrollTop = journalScroll;
     mdl.querySelector('.im-ticket-scroll').scrollTop = ticketScroll;
     syncSegThumbG(mdl.querySelector('.wl-seg'));
+    syncIssueJournalPane();
+  }
+
+  function syncIssueJournalPane() {
+    const panel = mdl.querySelector('.im-panel');
+    const toggle = panel.querySelector('.im-jtoggle');
+    panel.classList.toggle('im-jcollapsed', imJournalCollapsed);
+    toggle.setAttribute('aria-expanded', String(!imJournalCollapsed));
+    const label = imJournalCollapsed ? 'コメント・履歴ペインを開く' : 'コメント・履歴ペインを畳む';
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
   }
 
   function saveIssueModal() {
@@ -4464,6 +4521,11 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
       mdl.querySelector(`[data-ltab="${imLeftTab}"]`).focus({ preventScroll: true });
       return;
     }
+    if (e.target.closest('.im-jtoggle')) {
+      imJournalCollapsed = !imJournalCollapsed;
+      syncIssueJournalPane();
+      return;
+    }
     const jtab = e.target.closest('[data-jtab]');
     if (jtab) { imJournalTab = jtab.dataset.jtab; mdl.querySelector('.im-jscroll').scrollTop = 0; renderIssue(); return mdl.querySelector(`[data-jtab="${imJournalTab}"]`).focus(); }
     const cmtRm = e.target.closest('[data-cmt-rm]');
@@ -4502,7 +4564,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     }
   });
   // 表の番号をクリックするとポップアップ
-  document.addEventListener('click', e => { const a = e.target.closest('a.idlink'); if (!a) return; e.preventDefault(); e.stopPropagation(); openIssue(+a.closest('tr').dataset.key.slice(1)); }, true);
+  document.addEventListener('click', e => { const a = e.target.closest('a.idlink'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); e.stopPropagation(); openIssue(+a.closest('tr').dataset.key.slice(1)); }, true);
 
   // ===== フィルターペイン（現物 filter_pane.js と同じ構成：ビュー → よく使う条件 → プロジェクト → 条件 → 表示） =====
   // 文言・演算子・既定の条件・よく使う条件は filter_view_selector.js / filter_conditions.js / filter_summary.js / filter/project_tree.js の日本語のまま。
@@ -5442,6 +5504,7 @@ function mgOpenNewIssue(options={}){
   imDraft={...row,who:row.who||'未割当',s:row.s||'',d:row.d||'',est:row.est??'',v:row.v||''};
   if(window.frameElement?.classList.contains('modal-overlay')){document.documentElement.classList.add('modal-only');document.body.classList.add('modal-only');}
   renderIssue();mdl.classList.add('open');mdl.setAttribute('aria-hidden','false');
+  Hub.setIssueUrl(null);
   setTimeout(()=>document.getElementById('imTitle')?.focus(),30);
   return true;
 }
@@ -11125,7 +11188,7 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
 <script>(function () {
   'use strict';
 
-  function mountInbox(root, { inbox, who, canViewIssue, issueHistory, openIssue, addComment, switchTab }) {
+  function mountInbox(root, { inbox, who, canViewIssue, issueHistory, openIssue, issueHref, addComment, switchTab }) {
     const get = name => root.querySelector('#mock-inbox-' + name);
     const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
       '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -11184,7 +11247,7 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
 
     function show(item) {
       pinned = item;
-      get('detail').innerHTML = `<small>${escape(item.projectName)} / <a href="#issueModal" id="mock-inbox-openIssue" aria-label="チケット #${item.issueId} の単票を開く">#${item.issueId}</a></small>
+      get('detail').innerHTML = `<small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="チケット #${item.issueId} の単票を開く">#${item.issueId}</a></small>
         <h3>${escape(item.issueTitle)}</h3>
         <section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
           <h4 id="mock-inbox-compose-title">コメントを追加</h4>
@@ -11198,6 +11261,7 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
         </div>
         <div id="mock-inbox-thread">${threadMarkup(item)}</div>`;
       get('openIssue').onclick = event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         openIssue(item.issueId);
       };
@@ -11259,6 +11323,7 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
     canViewIssue:hub.canViewIssue,
     issueHistory:id => hub.state.journals[id] || [],
     openIssue:hub.openIssue,
+    issueHref:hub.issueHref,
     addComment:hub.addComment,
     switchTab:hub.switchTab
   }));
@@ -11268,6 +11333,7 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
 function remountMockScreens() {
   const hub = window.MockHub;
   const bridge = {MockHub:hub, postMessage:message => hub.receiveViewMessage(message)};
+  if (mountedMockScreens.length) hub.setIssueUrl(null);
   mountedMockScreens.forEach(screen => screen.destroy());
   mountedMockScreens = [];
   for (const [id, name] of [['f-gantt','gantt'], ['f-cal','calendar'], ['f-kousu','kousu']]) {
@@ -11279,6 +11345,8 @@ function remountMockScreens() {
 }
 
 remountMockScreens();
+
+window.MockHub.openIssueFromUrl();
 </script>
 <script>
 const labGroups = {

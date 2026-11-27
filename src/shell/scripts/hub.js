@@ -246,6 +246,31 @@
     if(fromOther){if(current.id==='f-cal')getCalendar()?.setTicketCovered?.(true);const f=document.getElementById('f-gantt');f.classList.add('modal-overlay');f.inert=false;f.setAttribute('aria-hidden','false');current.inert=true;}
     return fromOther;
   }
+  function issueUrl(id){
+    const url=new URL(window.location.href);
+    if(id==null)url.searchParams.delete('issue');
+    else url.searchParams.set('issue',String(id));
+    return url;
+  }
+  function issueHref(id){
+    const url=issueUrl(id);
+    return url.search+url.hash;
+  }
+  function setIssueUrl(id){
+    const url=issueUrl(id);
+    if(url.href!==window.location.href)window.history.replaceState(window.history.state,'',url);
+  }
+  function openIssueFromUrl(){
+    const value=new URLSearchParams(window.location.search).get('issue');
+    if(value===null)return;
+    const id=Number(value);
+    if(!/^[1-9][0-9]*$/.test(value)||!Number.isSafeInteger(id)||!canViewIssue(id)){
+      setIssueUrl(null);
+      toast('指定されたチケットを開けません');
+      return;
+    }
+    openIssue(id);
+  }
   function openIssue(id){
     if(!canViewIssue(id)){toast('プロジェクト名と工数まで表示できます。チケット詳細は閲覧対象外です');return false;}
     const gantt=getGantt();if(!gantt?.openIssue){toast('チケット画面を読み込み中です');return false;}
@@ -405,7 +430,7 @@
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     lastFocus=document.activeElement;
