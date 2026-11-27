@@ -19,10 +19,10 @@
         "revision": "8b5ad5d6b6a50f5d7831f15f35a207d399306b4d",
         "authorization": null,
         "status": "ready",
-        "summary": "共通検証と単体18件、Chromium 9件、WebKit 7件に合格。Chromiumの1024pxタッチで新旧の着地・保存、Edgeで画面設定のA/B、ガント列メニュー、通知を確認。",
+        "summary": "5777461でChromium 9件、WebKit 7件合格。bfac62dで共通検証、単体18件、IME回帰B03をChromium・WebKitともに再確認。EdgeでA/Bと列メニュー・通知を確認。",
         "unverified": [],
-        "verifiedRevision": "577746167c2d6732d8b51254f58589ba402342d8",
-        "review": "独立レビュー /root/review。初回実装の最終448ed14と、統合済みcfa3db0をbaseとするタッチ追補5777461を再確認して合格。",
+        "verifiedRevision": "bfac62d44040c7d445e798b85a96b697b9837979",
+        "review": "独立レビュー /root/review。初回実装448ed14、タッチ追補5777461、IME追補bfac62dを再確認して合格。",
         "highImpact": true
       }
     ],
