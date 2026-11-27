@@ -35,6 +35,7 @@ mdl.addEventListener('change', event => {
   if (event.target.matches('[data-todo-field]')) commitIssueTodoField(event.target);
 });
 mdl.addEventListener('keydown', event => {
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === 'Enter' && event.target.matches('[data-todo-field="memo"]')) {
     event.preventDefault();
     commitIssueTodoField(event.target);
