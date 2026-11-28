@@ -436,9 +436,10 @@
           cs.map(c => { const k = r.id + ':' + c;
             const cls = ['cell', c === 'subject' ? 'subj' : '', c === 'estimated_hours' ? 'r-est' : '', c === 'due_date' && isLate(r) ? 'late' : '', changed.has(k) ? 'changed' : '', sel === k ? 'sel' : ''].join(' ');
             const lock=c==='subject'&&typeof mgBlockReason==='function'?mgBlockReason(r.id):'';
-            const inner = c === 'subject' ? (x.flat ? `<span style="padding-left:20px"></span><span class="sp18"></span><span class="t">${r.subject}</span>${r.parent && byId[r.parent] ? `<span class="pp">（${byId[r.parent].subject}）</span>` : ''}`
-              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したチケットの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
-            return `<td class="${cls}" data-cell="${k}" ${changed.has(k) ? `title="変更前: ${changed.get(k).label}"` : ''}>${inner}${lock?`<button type="button" class="btn sm" data-block-details="${r.id}" title="${escHtml(lock)}" aria-label="${escHtml(lock)}">🔒</button>`:''}</td>`; }).join('') + '</tr>';
+            const lockButton=lock?`<button type="button" class="gantt-block-lock" data-block-details="${r.id}" title="${escHtml(lock)}" aria-label="${escHtml(lock)}">🔒</button>`:'';
+            const inner = c === 'subject' ? (x.flat ? `<span style="padding-left:20px"></span><span class="sp18"></span>${lockButton}<span class="t">${r.subject}</span>${r.parent && byId[r.parent] ? `<span class="pp">（${byId[r.parent].subject}）</span>` : ''}`
+              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したチケットの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
+            return `<td class="${cls}" data-cell="${k}" ${changed.has(k) ? `title="変更前: ${changed.get(k).label}"` : ''}>${inner}</td>`; }).join('') + '</tr>';
       }
     }
     const tbl = document.getElementById('tbl'); tbl.innerHTML = h + '</tbody>'; tbl.style.width = tableWidth() + 'px';

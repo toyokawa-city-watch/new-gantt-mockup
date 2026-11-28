@@ -19,6 +19,32 @@ test('adds a blocker in the issue and preserves its direction after reloading', 
   expect(errors).toEqual([]);
 });
 
+test('shows the block on Home and opens its reason from the Gantt row', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  await page.evaluate(() => window.MockHub.editBlockRelation(2108, 1214));
+  await expect(page.locator('[data-v59-entry][title*="ブロック中"][title*="#2108"]').first()).toBeVisible();
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  const lock = page.locator('[data-block-details="1214"]');
+  await page.locator('#blockFilter').selectOption('blocked');
+  await expect(lock).toBeVisible();
+  await page.locator('#blockFilter').selectOption('blocking');
+  await expect(lock).toHaveCount(0);
+  await page.locator('#blockFilter').selectOption('');
+  await page.locator('#colBtn').click();
+  const schedule = page.locator('[data-relation-display="schedule"]');
+  const blocks = page.locator('[data-relation-display="blocks"]');
+  const blockLines = page.locator('#depg path[style*="stroke-dasharray"]');
+  await blocks.locator('..').click();
+  await expect(schedule).toBeChecked();
+  await expect(blockLines).toHaveCount(0);
+  await blocks.locator('..').click();
+  await expect(blockLines.first()).toBeAttached();
+  await page.keyboard.press('Escape');
+  await lock.click();
+  await expect(page.getByRole('heading', { name: 'ブロック関係', exact: true })).toBeVisible();
+});
+
 test('validates completion in the hub and persists one release notification', async ({ page }) => {
   await page.goto('/');
   const result = await page.evaluate(() => {

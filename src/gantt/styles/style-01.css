@@ -1326,6 +1326,9 @@
   .im-block-edge > span { color: var(--sub); }
   .fp-block-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; }
   .fpane.collapsed .fp-block-filter { display: none; }
+  .gantt-block-lock { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; cursor: pointer; }
+  .gantt-block-lock:hover { background: var(--hover); }
+  .gantt-block-lock:focus-visible { outline: none; box-shadow: var(--focus); }
 
   @media (max-width: 650px) {
     .im-block-grid { grid-template-columns: minmax(0, 1fr); }
