@@ -91,6 +91,37 @@ function mgVersionUpdateSequence(patches){
   return plan;
 }
 
+function mgKeepUnpublishedBudget(versionIds){
+  const state=mgState(),actor=Hub.who(),plan=state.workingPlans[actor];
+  const changes=budgetModel.changedCards(plan);
+  if(!changes.length){delete state.workingPlans[actor];return;}
+  const {versions:baseVersions,budgetCards:liveCards}=Hub.budgets.capture({type:'live'});
+  const baseCards=new Map(liveCards.map(card=>[card.id,card]));
+  const cards=new Map(baseCards);
+  const versions=new Map(baseVersions.map(version=>[version.id,version]));
+  const working=new Map(plan.versions.map(version=>[version.id,version]));
+  function retainVersion(id){
+    const resolved=versionIds.get(id)??id;
+    if(!versions.has(resolved)&&working.has(id)){
+      const version={...working.get(id)};
+      versions.set(id,version);
+      if(version.parentVersionId!=null)version.parentVersionId=retainVersion(version.parentVersionId);
+    }
+    return resolved;
+  }
+  for(const card of changes){
+    const previous=plan.baseBudgetCards?.find(item=>item.id===card.id);
+    if(previous)baseCards.set(card.id,previous);
+    else baseCards.delete(card.id);
+    cards.set(card.id,{...card,versionId:retainVersion(card.versionId)});
+  }
+  const currentRows=state.rows.filter(mgPermitted).map(mgClean);
+  state.workingPlans[actor]={
+    rows:currentRows,baseRows:mgDeep(currentRows),versions:[...versions.values()],baseVersions,
+    budgetCards:[...cards.values()],baseBudgetCards:[...baseCards.values()],name:plan.name,baseAt:mgNow()
+  };
+}
+
 function mgReviewWorkingWithVersions(){
   if(world!=='draft'){toast('本登録する仮登録を開いてください');return false;}
   mgEnsureWorking();const openedActor=Hub.who(),registered=new Map(liveRows.map(r=>[r.id,mgDeep(r)])),base=new Map((mgBaseRows||[]).map(r=>[r.id,r])),items=mgCollectVersionChanges();
@@ -186,7 +217,7 @@ function mgReviewWorkingWithVersions(){
       // The mock uses one synchronous in-memory state: restore it before notify listeners run.
       const state=mgState();Object.keys(state).forEach(k=>delete state[k]);Object.assign(state,before);Hub.save();Hub.notify('本登録の中断');mgReceive('publish-failed');return mgDialogError(`${error.message}。反映前へ戻しました。仮登録の内容は保持しています。`);
     }
-    const state=mgState();delete state.workingPlans[Hub.who()];Hub.save();mgWorkingRows=null;mgBaseRows=null;mgWorkingVersions=null;mgBaseVersions=null;mgWorkingName='';mgBaseAt='';changed.clear();world='live';overlay='none';imDirty=false;mgReceive('published');Hub.notify('published');toast('選択した変更を本登録へ反映しました');return true;
+    mgKeepUnpublishedBudget(versionIds);Hub.save();mgWorkingRows=null;mgBaseRows=null;mgWorkingVersions=null;mgBaseVersions=null;mgWorkingName='';mgBaseAt='';changed.clear();world='live';overlay='none';imDirty=false;mgReceive('published');Hub.notify('published');toast('選択した変更を本登録へ反映しました');return true;
   },{wide:true});
 }
 
