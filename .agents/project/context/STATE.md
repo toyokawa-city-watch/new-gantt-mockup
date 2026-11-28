@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-11-29/002_budget-rollup.md",
         "revision": "72fcc8b1dd717fd99338b76eb5e0f31552bd6778",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build・単体28件・check合格。ChromiumとWebKitで親子作成・カード編集・循環拒否と480／490／500万円を確認。Edge 158でキーボード行メニューから集計を開き、直接額・配下合計・根拠の表示を目視確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "8c5ae131e45a4a050ad31334228a7cac8935c6e3",
+        "review": "独立レビュー /root/review001。大きい合計の円精度と担当者別の階層順に対する指摘を修正し、再レビュー合格。",
+        "highImpact": true
       },
       {
         "id": "003",
@@ -53,7 +53,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "002",
+    "nextTask": "003",
     "stop": null
   }
 }

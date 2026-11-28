@@ -1,10 +1,10 @@
 const budgetModel = (() => {
   function read(source, canView) {
     const versions = (source?.versions ?? []).filter(version => canView(version.p));
-    const visibleIds = new Set(versions.map(version => version.id));
+    const projectsByVersion = new Map(versions.map(version => [version.id, version.p]));
     const recorded = Array.isArray(source?.budgetCards);
     const cards = (recorded ? source.budgetCards : []).filter(card =>
-      canView(card.projectId) && visibleIds.has(card.versionId));
+      projectsByVersion.get(card.versionId) === card.projectId && canView(card.projectId));
     return structuredClone({ recorded, versions, cards });
   }
 
@@ -16,6 +16,57 @@ const budgetModel = (() => {
   function changedCards(plan) {
     const base = new Map((plan?.baseBudgetCards ?? []).map(card => [card.id, card]));
     return (plan?.budgetCards ?? []).filter(card => JSON.stringify(card) !== JSON.stringify(base.get(card.id)));
+  }
+
+  function versionChildren(versions) {
+    const byId = new Map(versions.map(version => [version.id, version]));
+    const children = new Map();
+    for (const version of versions) {
+      const parent = byId.get(version.parentVersionId);
+      const key = parent && parent.p === version.p ? parent.id : null;
+      if (!children.has(key)) children.set(key, []);
+      children.get(key).push(version);
+    }
+    return children;
+  }
+
+  function orderedVersions(versions) {
+    const children = versionChildren(versions);
+    const ordered = [];
+    function visit(version) {
+      ordered.push(version);
+      for (const child of children.get(version.id) ?? []) visit(child);
+    }
+    for (const root of children.get(null) ?? []) visit(root);
+    return ordered;
+  }
+
+  function rollup(source, { versionId, fiscalYear, month }, canView) {
+    const { recorded, versions, cards } = read(source, canView);
+    const version = versions.find(entry => entry.id === versionId);
+    if (!version) return null;
+    const names = new Map(versions.map(entry => [entry.id, entry.name]));
+    const children = versionChildren(versions);
+    const scope = new Set([version.id]);
+    for (const id of scope) for (const child of children.get(id) ?? []) scope.add(child.id);
+
+    const details = [];
+    const seen = new Set();
+    let directAmount = null;
+    let totalAmount = null;
+    for (const card of cards) {
+      if (!scope.has(card.versionId) || seen.has(card.id)) continue;
+      if (fiscalYear != null && card.fiscalYear !== fiscalYear) continue;
+      if (month != null && card.month !== month) continue;
+      seen.add(card.id);
+      details.push({ card, versionName: names.get(card.versionId) });
+      if (!Number.isSafeInteger(card.amount)) continue;
+      const amount = BigInt(card.amount);
+      totalAmount = (totalAmount ?? 0n) + amount;
+      if (card.versionId === version.id) directAmount = (directAmount ?? 0n) + amount;
+    }
+    const jsonAmount = amount => amount === null ? null : amount <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(amount) : String(amount);
+    return { recorded, version, directAmount: jsonAmount(directAmount), totalAmount: jsonAmount(totalAmount), details };
   }
 
   function parentError(version, catalog) {
@@ -45,7 +96,8 @@ const budgetModel = (() => {
     if (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)) throw new Error('月を1〜12で入力してください');
     if (amount !== null && (!/^\d+$/.test(rawAmount) || !Number.isSafeInteger(amount))) throw new Error('概算額を0以上の円整数で入力してください');
     return { name, account: String(fields.account ?? '').trim(), fiscalYear, month,
-      versionId: version.id, projectId: version.p, amount, basis: String(fields.basis ?? '').trim() };
+      versionId: version.id, projectId: version.p, amount, basis: String(fields.basis ?? '').trim(),
+      managementTarget: String(fields.managementTarget ?? '').trim() };
   }
 
   function createStore({ state, canView, canManage, checkpoint, notify, toast }) {
@@ -82,9 +134,10 @@ const budgetModel = (() => {
     return {
       read: options => read(source(options), canView),
       capture: options => capture(source(options), canView),
+      rollup: (options, period) => rollup(source(options), period, canView),
       saveCard
     };
   }
 
-  return { read, capture, changedCards, prepareCard, parentError, createStore };
+  return { read, capture, changedCards, prepareCard, parentError, versionChildren, orderedVersions, rollup, createStore };
 })();

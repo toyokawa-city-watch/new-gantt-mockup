@@ -56,3 +56,43 @@ test('zero, missing amount and bad values are distinct', () => {
   assert.throws(() => budget.prepareCard({ ...fields, amount: '1.5' }, versions), /整数/);
   assert.throws(() => budget.prepareCard({ ...fields, month: 13 }, versions), /月/);
 });
+
+test('rollup uses the selected hierarchy, period, viewer and one amount per card ID', () => {
+  const versions = [
+    { id: 1, p: 1 }, { id: 2, p: 1, parentVersionId: 1 },
+    { id: 3, p: 1, parentVersionId: 1 }, { id: 4, p: 1, parentVersionId: 1 },
+    { id: 5, p: 2, parentVersionId: 1 }
+  ];
+  const card = (id, versionId, amount, month = 11, projectId = 1) =>
+    ({ id, versionId, amount, month, fiscalYear: 2026, projectId });
+  const second = card('second', 3, 1800000);
+  const source = { versions, budgetCards: [
+    card('direct', 1, 0), card('first', 2, 3000000), second, { ...second },
+    card('missing', 2, null), card('different-month', 2, 1000, 12), card('secret', 5, 99999, 11, 2)
+  ] };
+  const period = { versionId: 1, fiscalYear: 2026, month: 11 };
+  const total = budget.rollup(source, period, visible);
+  assert.equal(total.directAmount, 0);
+  assert.equal(total.totalAmount, 4800000);
+  assert.deepEqual(Array.from(total.details, item => item.card.id), ['direct', 'first', 'second', 'missing']);
+  assert.equal(budget.rollup(source, { ...period, versionId: 4 }, visible).totalAmount, null);
+  assert.equal(budget.rollup(source, { ...period, versionId: 5 }, visible), null);
+  assert.equal(budget.rollup({ versions }, period, visible).recorded, false);
+  assert.equal(budget.rollup(source, { versionId: 1, fiscalYear: 2026 }, visible).totalAmount, 4801000);
+});
+
+test('amount totals remain exact across the safe integer limit', () => {
+  const version = { id: 1, p: 1 };
+  const makeCard = (id, amount) => ({ id, amount, projectId: 1, versionId: 1 });
+  const source = { versions: [version], budgetCards: [makeCard('a', Number.MAX_SAFE_INTEGER), makeCard('b', 2)] };
+  const result = budget.rollup(source, { versionId: 1 }, visible);
+  assert.equal(result.directAmount, '9007199254740993');
+  assert.equal(roundTrip(result).totalAmount, '9007199254740993');
+});
+
+test('version order visits each family before the following root', () => {
+  const versions = [
+    { id: 1, p: 1 }, { id: 2, p: 1 }, { id: 3, p: 1, parentVersionId: 1 }, { id: 4, p: 1, parentVersionId: 3 }
+  ];
+  assert.deepEqual(Array.from(budget.orderedVersions(versions), version => version.id), [1, 3, 4, 2]);
+});

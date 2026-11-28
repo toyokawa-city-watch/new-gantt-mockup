@@ -84,3 +84,71 @@ test('publishing a new draft version retains its pending estimate under the publ
   expect(actual.current).toBeUndefined();
   expect(actual.pending).toMatchObject({ versionId: actual.publishedId, amount: 4900000 });
 });
+
+test('edits the budget hierarchy and aggregates each point in time', async ({ page }) => {
+  test.setTimeout(150_000);
+  page.setDefaultTimeout(7000);
+  await page.goto('/');
+  await page.evaluate(() => {
+    const hub = window.MockHub;
+    const parent = hub.addVersion({ p: 1, name: '庁舎改修の予算' });
+    hub.budgets.saveCard('live', { name: '親の概算', versionId: parent.id, fiscalYear: 2026, amount: 5000000 });
+  });
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  const dialog = page.locator('#mgDialog');
+  const parentRow = page.locator('#tbl tr.version').filter({ hasText: '庁舎改修の予算' });
+  const menu = async (row, name) => {
+    await row.locator('.ckcol').click({ button: 'right' });
+    await page.getByRole('menuitem', { name, exact: true }).click();
+  };
+  const save = () => dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await page.locator('#mgSavePlan').click();
+  await dialog.getByLabel('名前').fill('改修予算の固定版');
+  await save();
+  await menu(parentRow, '子バージョンを追加');
+  await dialog.getByLabel('名前', { exact: true }).fill('設計');
+  await save();
+  await menu(parentRow, '子バージョンを追加');
+  await dialog.getByLabel('名前', { exact: true }).fill('施工');
+  await save();
+  const designRow = page.locator('#tbl tr.version').filter({ hasText: '設計' }).filter({ has: page.getByText('設計', { exact: true }) });
+  const buildRow = page.locator('#tbl tr.version').filter({ hasText: '施工' }).filter({ has: page.getByText('施工', { exact: true }) });
+  for (const [row, name, amount] of [[designRow, '設計見積', '3000000'], [buildRow, '施工見積', '1800000'], [buildRow, '予備費', '']]) {
+    await menu(row, '予算カードを追加');
+    await dialog.getByLabel('カード名').fill(name);
+    if (amount) await dialog.getByLabel('直接見込額（円）').fill(amount);
+    await save();
+  }
+  const openRollup = () => menu(parentRow, '予算カード・集計を開く');
+  const card = name => dialog.getByRole('button', { name, exact: true }).click();
+  const close = () => dialog.locator('footer').getByRole('button', { name: '閉じる', exact: true }).click();
+  await openRollup();
+  await card('親の概算');
+  await dialog.getByLabel('直接見込額（円）').fill('0');
+  await save();
+  await menu(parentRow, 'バージョンを編集');
+  await dialog.getByLabel('親バージョン').selectOption({ label: '設計' });
+  await save();
+  await expect(dialog.locator('#mgDialogError')).toContainText('循環');
+  await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  await openRollup();
+  await expect(dialog.locator('.mg-hint')).toHaveText('直接額 0円　配下合計 4,800,000円');
+  await expect(dialog.getByRole('row', { name: /予備費/ })).toContainText('未入力');
+  await close();
+  await page.locator('[data-mode="draft"]').click();
+  await openRollup();
+  await card('施工見積');
+  await dialog.getByLabel('直接見込額（円）').fill('1900000');
+  await save();
+  await openRollup();
+  await expect(dialog.locator('.mg-hint')).toContainText('4,900,000円');
+  await close();
+  await page.locator('#worldBtn').click();
+  await page.getByRole('button', { name: /履歴「改修予算の固定版」/ }).click();
+  await openRollup();
+  await expect(dialog.locator('.mg-hint')).toContainText('5,000,000円');
+  await expect(dialog.getByRole('button', { name: '設計見積', exact: true })).toHaveCount(0);
+  await close();
+  await page.locator('#actor').selectOption('田中 直樹');
+  await expect(parentRow).toHaveCount(0);
+});
