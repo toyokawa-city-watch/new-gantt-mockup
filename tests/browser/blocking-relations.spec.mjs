@@ -40,7 +40,8 @@ test('shows the block on Home and opens its reason from the Gantt row', async ({
   await expect(blockLines).toHaveCount(0);
   await blocks.locator('..').click();
   await expect(blockLines.first()).toBeAttached();
-  await page.keyboard.press('Escape');
+  await page.locator('#colBtn').click();
+  await expect(page.locator('#pop')).toBeHidden();
   await lock.click();
   await expect(page.getByRole('heading', { name: 'ブロック関係', exact: true })).toBeVisible();
 });
