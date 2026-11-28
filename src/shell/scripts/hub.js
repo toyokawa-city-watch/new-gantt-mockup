@@ -26,7 +26,7 @@
   ].filter(([from,to]) => seed.rows.some(row => row.id === from) && seed.rows.some(row => row.id === to))
     .map(([from,to]) => ({type:'blocks',from,to}));
   const defaults = {
-    actor:'山田 太郎', drafts:[], histories:[], workingPlans:{}, inboxDefaultsVersion:2,
+    actor:'山田 太郎', drafts:[], histories:[], workingPlans:{}, budgetCards:[], inboxDefaultsVersion:2,
     issueWatchers:{2108:['佐藤 花子','伊藤 美咲'],2109:['高橋 次郎'],2808:['山田 太郎'],2902:['山田 太郎']},
     settings:{indirectProject:0,defaultActivity:'調整・連絡',reducedMotion:false,aiLimit:2000,historyLimit:30,showActualMarks:true},
     prompts:[
@@ -97,6 +97,10 @@
   function canViewIssue(id){const row=state.rows.find(r=>+r.id===+id);return !!row&&canViewProject(row.p);}
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
+  state.budgetCards ??= [];
+  const budgets = budgetModel.createStore({
+    state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast
+  });
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   function save(){
     if(designOriginal){
@@ -204,7 +208,7 @@
     state.rows.push(r);journal(id,'チケットを作成しました','作成');notify('チケットの作成');return r;
   }
   function normalizeVersion(fields){
-    return {p:Number(fields.p),name:String(fields.name||'').trim(),due:String(fields.due||'').trim()||null,closed:fields.closed===true,description:String(fields.description||'')};
+    return {p:Number(fields.p),name:String(fields.name||'').trim(),due:String(fields.due||'').trim()||null,closed:fields.closed===true,description:String(fields.description||''),parentVersionId:fields.parentVersionId == null || fields.parentVersionId === '' ? null : Number(fields.parentVersionId)};
   }
   function validateVersion(fields,excludeId=null){
     const value=normalizeVersion(fields);
@@ -216,7 +220,7 @@
       if(!/^\d{4}-\d{2}-\d{2}$/.test(value.due)||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==value.due)return '期日を正しい日付で入力してください';
     }
     if(state.versions.some(v=>+v.id!==+excludeId&&+v.p===value.p&&v.name===value.name))return '同じプロジェクトに同名のバージョンがあります';
-    return null;
+    return budgetModel.parentError({...value,id:excludeId},state.versions);
   }
   function addVersion(fields){
     const next=normalizeVersion(fields),error=validateVersion(next);
@@ -470,7 +474,7 @@
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     lastFocus=document.activeElement;
