@@ -4,7 +4,7 @@ const MG_FIELDS = ['id','p','v','subject','status','who','requester','s','d','es
 // Save recorded timestamps with snapshots, but never treat them as editable plan changes.
 const MG_READONLY_FIELDS = ['created_on','status_updated_on'];
 const MG_LABELS = {subject:'題名',status:'状態',who:'担当者',requester:'依頼者',s:'開始日',d:'期日',est:'予定工数',done:'進捗率',v:'バージョン',parent:'親チケット',tracker:'トラッカー',category:'カテゴリ',priority:'優先度',desc:'説明',p:'プロジェクト'};
-const MG_VERSION_FIELDS = ['name','due','closed','description'];
+const MG_VERSION_FIELDS = ['name','due','closed','description','parentVersionId'];
 let mgActor = Hub.who(), mgWorkingRows = null, mgBaseRows = null, mgWorkingVersions = null, mgBaseVersions = null, mgWorkingName = '', mgBaseAt = '', mgReceiving = false;
 const mgDeep = o => JSON.parse(JSON.stringify(o));
 function mgState(){return Hub.getState();}
@@ -112,7 +112,7 @@ function mgDraftBudgetChanges(){return budgetModel.changedCards(mgState().workin
 function mgLiveVersions(){return (mgState().versions||[]).filter(v=>Hub.canViewProject(v.p));}
 function mgVersionsForWorld(w=world){return w==='draft'?(mgWorkingVersions||mgLiveVersions()):isSnap(w)?(SNAPS[w].versions||[]):mgLiveVersions();}
 function mgSyncVersionCatalog(){versions.splice(0,versions.length,...mgDeep(mgVersionsForWorld()));}
-function mgVersionValue(v,f){return f==='closed'?!!v?.[f]:f==='due'?(v?.[f]||null):String(v?.[f]||'');}
+function mgVersionValue(v,f){return f==='closed'?!!v?.[f]:['due','parentVersionId'].includes(f)?(v?.[f]??null):String(v?.[f]||'');}
 function mgVersionChangeCount(){const base=new Map((mgBaseVersions||[]).map(v=>[v.id,v]));return (mgWorkingVersions||[]).filter(v=>!base.has(v.id)||MG_VERSION_FIELDS.some(f=>mgVersionValue(v,f)!==mgVersionValue(base.get(v.id),f))).length;}
 function mgRebuildChanges(){
   changed.clear();if(!mgWorkingRows)return;
