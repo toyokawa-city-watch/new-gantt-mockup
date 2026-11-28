@@ -6,28 +6,54 @@
 {
   "version": 1,
   "run": {
-    "batch": "2026-11-28",
-    "mode": "normal",
+    "batch": "2026-11-29",
+    "mode": "batch",
     "executor": "codex",
-    "baseBranch": "main",
-    "baseSha": "60dab8c5df66f9e3f01b452d849880edf7d17abb",
+    "baseBranch": "day/2026-11-29",
+    "baseSha": "7c28985ed8dc4a3651b7a0cc468f009c6a819a1c",
     "tasks": [
       {
-        "id": "002",
-        "branch": "codex/2026-11-28/002-blocking-relations",
-        "instruction": ".agents/project/plans/2026-11-28/002_blocking-relations.md",
-        "revision": "2c9f55356af061290484990c101de17f78a4adec",
+        "id": "001",
+        "branch": "codex/2026-11-29/001-budget-state",
+        "instruction": ".agents/project/plans/2026-11-29/001_budget-state.md",
+        "revision": "b1fb5de6ff99a9b3de778dbae75f131672454f98",
         "authorization": null,
         "status": "ready",
-        "summary": "6263b9bでbuild・単体21件・check合格。Chromium・Edge・WebKitでホーム、ガントの線・絞り込み、鍵からの単票遷移を確認。5288275で関係の保存、通知、仮登録と仮ID衝突、TODOの回帰を3ブラウザ各5件確認。",
+        "summary": "build・単体25件・check合格。Chromium と WebKit で、チケットなし500万円の固定版、改名、ドラフトの再読込・破棄、上書き確認、仮バージョン本登録時の予算の保持を各2件確認。",
         "unverified": [],
-        "verifiedRevision": "6263b9b800df03207e330cd86c2226d51eb5e15c",
-        "review": "独立レビュー /root/review。初期化、仮登録ID、通知条件、操作領域の修正と最終の架空例を再確認し合格。",
+        "verifiedRevision": "7125f108c6e9e08803a16b02f0d1b2a7c18f173f",
+        "review": "独立レビュー /root/review001。予算のみの仮登録の上書き確認と他の変更を本登録した場合の未反映見積保持を修正・再確認し合格。",
         "highImpact": true
+      },
+      {
+        "id": "002",
+        "branch": "codex/2026-11-29/002-budget-rollup",
+        "instruction": ".agents/project/plans/2026-11-29/002_budget-rollup.md",
+        "revision": "72fcc8b1dd717fd99338b76eb5e0f31552bd6778",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
+      },
+      {
+        "id": "003",
+        "branch": "codex/2026-11-29/003-budget-views",
+        "instruction": ".agents/project/plans/2026-11-29/003_budget-views.md",
+        "revision": "c10f7ce47649e2c1d7d7e96ca349859e48a87ffa",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
       }
     ],
     "currentTask": null,
-    "nextTask": null,
+    "nextTask": "002",
     "stop": null
   }
 }
