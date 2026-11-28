@@ -705,7 +705,9 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
     return afterRows.filter(row => {
       if (!endpoints.has(row.id) || completed.has(row.id) || blockers(afterRows, afterRelations, row.id).length) return false;
       const previous = blockers(beforeRows, beforeRelations, row.id);
-      return previous.length > 0 && previous.every(source => completed.has(source.id));
+      return previous.some(source => completed.has(source.id) && afterRelations.some(edge =>
+        edge.type === 'blocks' && edge.from === source.id && edge.to === row.id
+      ));
     });
   }
 
@@ -6862,14 +6864,23 @@ function mgReviewWorkingWithVersions(){
       if(!current||JSON.stringify(value)!==JSON.stringify(i.oldValue))return mgDialogError('本登録の内容が更新されました。閉じて差分を確認し直してください');
       const target=i.kind==='version'?versionPatches:issuePatches,patch=target.get(i.id)||{};patch[i.field]=i.newValue;target.set(i.id,patch);
     }
-    const candidateRows=mgState().rows.map(row=>({...row,...issuePatches.get(row.id)})).concat(news);
+    const stagedNewIds=new Set(mgWorkingRows.filter(row=>row.isNew).map(row=>row.id));
+    let nextCandidateId=Math.max(9000,...mgState().rows.map(row=>row.id),...stagedNewIds)+1;
+    const candidateIds=new Map(news.map(row=>[row.id,nextCandidateId++]));
+    const candidateRows=mgState().rows.map(row=>({...row,...issuePatches.get(row.id)}))
+      .concat(news.map(row=>({...row,id:candidateIds.get(row.id),status:'新規'})));
     const removeKeys=new Set(selectedBlocks.filter(item=>item.operation==='removed').map(item=>mgBlockKey(item.edge)));
     const candidateBlocks=mgState().blockRelations.filter(edge=>!removeKeys.has(mgBlockKey(edge)));
     for(const {edge,operation} of selectedBlocks){
-      if(operation!=='added'||candidateBlocks.some(current=>mgBlockKey(current)===mgBlockKey(edge)))continue;
-      const error=blockingRelations.addError(candidateRows,candidateBlocks,edge.from,edge.to);
+      if(operation!=='added')continue;
+      if([edge.from,edge.to].some(id=>stagedNewIds.has(id)&&!candidateIds.has(id))){
+        return mgDialogError('ブロック関係の対象となる新規チケットも反映対象に選んでください');
+      }
+      const candidate={...edge,from:candidateIds.get(edge.from)??edge.from,to:candidateIds.get(edge.to)??edge.to};
+      if(candidateBlocks.some(current=>mgBlockKey(current)===mgBlockKey(candidate)))continue;
+      const error=blockingRelations.addError(candidateRows,candidateBlocks,candidate.from,candidate.to);
       if(error)return mgDialogError(error);
-      candidateBlocks.push(edge);
+      candidateBlocks.push(candidate);
     }
     const projectedVersions=mgDeep(mgState().versions).map(v=>({...v,...versionPatches.get(v.id)})).concat(versionNews);
     for(const v of [...versionNews,...projectedVersions.filter(v=>versionPatches.has(v.id))]){
@@ -6897,7 +6908,8 @@ function mgReviewWorkingWithVersions(){
         const resolve=(row)=>({...row,v:versionIds.get(row.v)??row.v,parent:issueIds.get(row.parent)??row.parent});
         for(const r of sortedNews){const saved=Hub.addIssue(resolve({...mgClean(r),id:undefined,isNew:undefined,status:'新規',done:r.done||0}));if(!saved)throw new Error('チケットを追加できませんでした');issueIds.set(r.id,saved.id);}
         for(const {edge,operation} of selectedBlocks.sort((a,b)=>Number(b.operation==='removed')-Number(a.operation==='removed'))){
-          const from=issueIds.get(edge.from)??edge.from,to=issueIds.get(edge.to)??edge.to;
+          const from=operation==='added'?(issueIds.get(edge.from)??edge.from):edge.from;
+          const to=operation==='added'?(issueIds.get(edge.to)??edge.to):edge.to;
           const exists=mgState().blockRelations.some(current=>current.from===from&&current.to===to);
           if(exists===(operation==='added'))continue;
           if(!Hub.editBlockRelation(from,to,operation==='removed'))throw new Error('ブロック関係を更新できませんでした');

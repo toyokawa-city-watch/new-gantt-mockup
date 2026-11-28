@@ -32,4 +32,6 @@ test('only the last blocker completing releases a target', () => {
   assert.equal(model.released(partial, final, edges, edges)[0].id, 2);
   assert.equal(model.released(final, final, edges, edges).length, 0);
   assert.equal(model.released(partial, partial, edges, []).length, 0);
+  assert.equal(model.released(before, partial, edges, [edge(1, 2)])[0].id, 2);
+  assert.equal(model.released(before, final, edges, []).length, 0);
 });

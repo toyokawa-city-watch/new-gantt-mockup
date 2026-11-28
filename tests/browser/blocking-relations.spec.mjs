@@ -11,7 +11,7 @@ test('adds a blocker in the issue and preserves its direction after reloading', 
   await incoming.selectOption(blocker);
   await page.locator('[data-block-add="in"]').click();
   await expect(page.locator(`[data-block-remove="${blocker}:1214"]`)).toBeVisible();
-  await expect(page.getByRole('button', { name: /ブロック中.*#2108/ })).toBeVisible();
+  await expect(page.locator('.im-panel').getByRole('button', { name: /ブロック中.*#2108/ })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: '関連タスク', exact: true }).click();
   await page.locator(`[data-block-remove="${blocker}:1214"]`).click();
@@ -63,4 +63,40 @@ test('publishes draft approvals in dependency order', async ({ page }) => {
   await page.locator('#review').click();
   await page.getByRole('button', { name: '選んだ変更を本登録', exact: true }).click();
   expect(await page.evaluate(ids => window.MockHub.state.rows.filter(row => ids.includes(row.id)).map(row => row.status), ids)).toEqual(['完了', '完了']);
+});
+
+test('publishing a draft relation resolves a provisional ID reused in live data', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  const ids = await page.evaluate(() => {
+    const hub = window.MockHub;
+    const target = hub.addIssue({ p: 1, subject: 'ブロック先' });
+    const baseRows = hub.state.rows.map(row => ({ ...row }));
+    const baseBlockRelations = hub.state.blockRelations.slice();
+    const live = hub.addIssue({ p: 1, subject: '後から作成した本登録' });
+    hub.editBlockRelation(target.id, live.id);
+    hub.state.workingPlans[hub.who()] = {
+      rows: [...baseRows, { ...live, subject: '仮登録で作成したブロック元', isNew: true }],
+      baseRows, baseBlockRelations,
+      blockRelations: [...baseBlockRelations, { type: 'blocks', from: live.id, to: target.id }]
+    };
+    hub.save();
+    return { target: target.id, live: live.id };
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  await page.locator('[data-mode="draft"]').click();
+  await page.locator('#review').click();
+  await page.getByRole('button', { name: '選んだ変更を本登録', exact: true }).click();
+  const edges = await page.evaluate(({ target, live }) => {
+    const { rows, blockRelations } = window.MockHub.state;
+    const draft = rows.find(row => row.subject === '仮登録で作成したブロック元');
+    return {
+      draft: draft?.id,
+      preserved: blockRelations.some(edge => edge.from === target && edge.to === live),
+      added: blockRelations.some(edge => edge.from === draft?.id && edge.to === target)
+    };
+  }, ids);
+  expect(edges.draft).toBeGreaterThan(ids.live);
+  expect(edges).toMatchObject({ preserved: true, added: true });
 });

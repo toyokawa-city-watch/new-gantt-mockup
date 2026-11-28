@@ -35,7 +35,9 @@ const blockingRelations = (() => {
     return afterRows.filter(row => {
       if (!endpoints.has(row.id) || completed.has(row.id) || blockers(afterRows, afterRelations, row.id).length) return false;
       const previous = blockers(beforeRows, beforeRelations, row.id);
-      return previous.length > 0 && previous.every(source => completed.has(source.id));
+      return previous.some(source => completed.has(source.id) && afterRelations.some(edge =>
+        edge.type === 'blocks' && edge.from === source.id && edge.to === row.id
+      ));
     });
   }
 
