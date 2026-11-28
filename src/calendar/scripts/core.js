@@ -26,6 +26,15 @@
   const activeUser = () => viewer === '自分' ? (HUB?.who?.() || '山田 太郎') : viewer;
   const editableViewer = () => !HUB || activeUser() === HUB.who();
   const hubState = () => HUB?.getState?.() || HUB?.state || {};
+  function calendarBlockReason(id){
+    const state=hubState();
+    const pending=blockingRelations.blockers(state.rows||[],state.blockRelations,Number(id));
+    return pending.length?`ブロック中（${pending.length}件） ${pending.filter(row=>HUB.canViewIssue(row.id)).map(row=>'#'+row.id).join('、')}`:'';
+  }
+  function calendarBlockBadge(id){
+    const reason=calendarBlockReason(id);
+    return reason?`<span title="${esc(reason)}" aria-label="${esc(reason)}">🔒</span> `:'';
+  }
   const asList = value => Array.isArray(value) ? value : value && typeof value === 'object' ? Object.values(value) : [];
   const allProjects = () => asList(hubState().projects);
   const projectRecord = value => allProjects().find(p => String(p.id) === String(value) || p.name === value);
@@ -80,7 +89,7 @@
   const h1 = v => fh(v);
   const projColor = name => { const walk = list => { for (const p of list) { if (p.name === name) return p.color; const r = walk(p.children || []); if (r) return r; } }; return walk(projects) || '#8b95a7'; };
   const issueRows = (id, includeWorkSummary = true) => { const k = issues[id]; return [['ステータス / 進捗', `${k.status || '進行中'} / ${k.done ?? 0}%`], ['バージョン', k.ver || 'なし'], ['期日', k.due], ['自分の締め切り', k.mine], ...(includeWorkSummary ? [['予定 / 実績 / 工数', `${h1(k.pl)} / ${h1(k.ac)} / ${h1(k.est)}`]] : [])]; };
-  const issueFlags = (id) => { const k = issues[id]; return [...(k.late ? [['red', '期日超過']] : []), ...(k.flags || [])]; };
+  const issueFlags = (id) => { const k = issues[id],reason=calendarBlockReason(id); return [...(reason?[['red',reason]]:[]),...(k.late ? [['red', '期日超過']] : []), ...(k.flags || [])]; };
   // ティップの中身：{t: タイトル, sub: 補足行, rows: [[項目, 値]], flags: [[色, 文言]], late}
   const tip = (o) => `tabindex="0" data-tip="${esc(JSON.stringify(o))}" aria-label="${esc([o.t, o.sub, ...(o.rows || []).map(r => r.join(' ')), ...(o.flags || []).map(f => f[1])].filter(Boolean).join(' '))}"`;
 
@@ -212,7 +221,7 @@
     const secName = inFav ? 'fav' : inDueWeek ? 'dueweek' : inDo ? b : null;
     const arrivedCls = (lastArrived && lastArrived.id === +id && lastArrived.section === secName) ? (window.__placedDrop ? 'placed' : 'arriving') : '';
     return `<div class="task ${k.late ? 'late' : ''} ${inDo || inFav || inDueWeek ? 'in-do' : ''} ${arrivedCls}" data-issue="${id}" draggable="true" ${tip({ t: k.t, sub: `${k.proj} #${id}`, rows, flags: issueFlags(id), late: k.late })}>
-      ${actsHtml}<span class="grip" aria-hidden="true">⠿</span><div class="ttl" data-lab-title>${esc(k.t)}</div>
+      ${actsHtml}<span class="grip" aria-hidden="true">⠿</span><div class="ttl" data-lab-title>${calendarBlockBadge(id)}${esc(k.t)}</div>
       <div class="tmeta"><b class="ticket-number num">#${id}</b>${dueLabel}${badge}<span class="lab-card-meta" data-lab-detail="card-project">${esc(k.proj)}</span><span class="lab-card-meta" data-lab-detail="card-status">${esc(k.status||'')}</span>${k.parent?'<span class="lab-card-meta" data-lab-detail="card-parent">親チケットあり</span>':''}</div></div>`;
   };
 
@@ -554,7 +563,7 @@
     const copy = copyState ? `<button type="button" class="plan-copy${copyState.registered?' registered':''}" data-copy-plan="${esc(f.uid||'')}" title="${esc(copyState.label)}" aria-label="${esc(copyState.label)}${canReadEntry(f)?'：'+esc(title):''}" ${copyState.blocked?'disabled':''}>＞</button>` : '';
     const cls = ['ev', kind === 'act' ? (f.ind ? 'ind' : 'act') : 'plan-with-copy', f.outlook ? 'outlook' : '', f.logged ? 'done-logged' : '', tiny ? 'tiny' : compact ? 'compact' : '', f.stack ? 'stack' : '', k?.late ? 'late' : '', !f.id && !f.outlook && !f.ind ? 'noissue' : ''].join(' ');
     return `<div class="${cls}" data-ev="${kind}:${dd}:${i}" data-issue="${canReadEntry(f)?esc(f.id||''):''}" data-lab-state="${({完了:'done',承認待ち:'pending',差し戻し:'returned'})[k?.status]||''}" data-entry-uid="${esc(f.uid||'')}" data-entry-date="${esc(f.date||dateForDay(dd))}" data-project="${esc(f.p??k?.p??'')}" style="top:${top + (tiny ? 0.5 : 1)}px;height:${h}px;--lines:${lines};${f.stack && lab.overlap !== 'stack' ? 'left:42%;' : ''}" ${tip(frameTip(f, kind))}>
-      <span class="tt" data-lab-title>${esc(title)}</span><span class="lab-card-meta" data-lab-detail="card-time">${fm(f.s)}–${fm(f.e)}</span>${k?.status?`<span class="lab-card-meta" data-lab-detail="card-status">${k.status}</span>`:''}${k?.proj?`<span class="lab-card-meta" data-lab-detail="card-project">${esc(k.proj)}</span>`:''}${showSub ? `<span class="iss">${esc(sub)}</span>` : ''}${f.outlook || !editableViewer() || !canReadEntry(f) ? '' : '<span class="rs" aria-hidden="true"></span>'}${copy}</div>`;
+      <span class="tt" data-lab-title>${k?calendarBlockBadge(f.id):''}${esc(title)}</span><span class="lab-card-meta" data-lab-detail="card-time">${fm(f.s)}–${fm(f.e)}</span>${k?.status?`<span class="lab-card-meta" data-lab-detail="card-status">${k.status}</span>`:''}${k?.proj?`<span class="lab-card-meta" data-lab-detail="card-project">${esc(k.proj)}</span>`:''}${showSub ? `<span class="iss">${esc(sub)}</span>` : ''}${f.outlook || !editableViewer() || !canReadEntry(f) ? '' : '<span class="rs" aria-hidden="true"></span>'}${copy}</div>`;
   }
   const grid = '<div class="grid-lines"></div>';
   const calwrap = document.querySelector('.calwrap');
@@ -563,6 +572,7 @@
   function v59Card(entry) {
     return renderPlanningCard({
       id:entry.uid, title:boxTitle(entry), hours:entry.duration,
+      blockReason:canReadEntry(entry)?calendarBlockReason(entry.id):'',
       actual:entry.kind === 'act', editable:editableViewer(),
       project:canReadEntry(entry)?activityScopeLabel(entry):'', status:canReadEntry(entry)?issues[entry.id]?.status:''
     }, esc);
@@ -2006,7 +2016,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       const all=(hubState().entries||[]).filter(x=>x.user===activeUser()&&x.uid!==f.uid);all.push(f);
       const saved=withHubWrite(()=>{
         if(HUB.setEntries(activeUser(),all,label)===false)return false;
-        if(f.kind==='act'&&f.id){const prev=issues[f.id]?.done||0,oldStatus=issues[f.id]?.status;const patch={};if(pVal!==''&&pVal!=null)patch.done=+pVal;if(stVal)patch.status=stVal;if(Object.keys(patch).length)HUB.updateIssue(f.id,patch,'実績登録時のチケット更新');if(comment?.trim())HUB.addComment(f.id,comment);if(undoStack.length)undoStack[undoStack.length-1].issueProgress={id:f.id,before:prev,after:patch.done??prev,statusBefore:oldStatus,statusAfter:patch.status??oldStatus};}
+        if(f.kind==='act'&&f.id){const prev=issues[f.id]?.done||0,oldStatus=issues[f.id]?.status;const patch={};if(pVal!==''&&pVal!=null)patch.done=+pVal;if(stVal)patch.status=stVal;const updated=Object.keys(patch).length?HUB.updateIssue(f.id,patch,'実績登録時のチケット更新'):null;if(comment?.trim())HUB.addComment(f.id,comment);if(undoStack.length)undoStack[undoStack.length-1].issueProgress={id:f.id,before:prev,after:updated?.done??prev,statusBefore:oldStatus,statusAfter:updated?.status??oldStatus};}
         return true;
       });
       if(saved===false){undoStack.pop();return;}

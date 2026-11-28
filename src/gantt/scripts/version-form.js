@@ -94,6 +94,11 @@ function mgVersionUpdateSequence(patches){
 function mgReviewWorkingWithVersions(){
   if(world!=='draft'){toast('本登録する仮登録を開いてください');return false;}
   mgEnsureWorking();const openedActor=Hub.who(),registered=new Map(liveRows.map(r=>[r.id,mgDeep(r)])),base=new Map((mgBaseRows||[]).map(r=>[r.id,r])),items=mgCollectVersionChanges();
+  const blockChanges=mgDraftBlockChanges();
+  for(const [operation,edges] of Object.entries(blockChanges)){
+    for(const edge of edges)items.push({kind:'block',id:edge.to,field:'ブロック関係',edge,operation,
+      r:{subject:`#${edge.from} → #${edge.to}`},oldValue:operation==='added'?'なし':'あり',newValue:operation==='added'?'追加':'削除'});
+  }
   for(const r of mgWorkingRows){
     const b=base.get(r.id),current=registered.get(r.id);
     if(r.isNew){items.push({kind:'issue',id:r.id,field:'new',r:mgDeep(r),newValue:r.subject,oldValue:'未登録',conflict:false});continue;}
@@ -101,18 +106,28 @@ function mgReviewWorkingWithVersions(){
     for(const field of MG_FIELDS.filter(f=>f!=='id')){const proposed=r[field]??null,original=b[field]??null,now=current[field]??null;if(JSON.stringify(proposed)!==JSON.stringify(original)&&JSON.stringify(proposed)!==JSON.stringify(now))items.push({kind:'issue',id:r.id,field,r:mgDeep(r),newValue:proposed,oldValue:now,baseValue:original,conflict:JSON.stringify(now)!==JSON.stringify(original)});}
   }
   if(!items.length)return toast('本登録へ反映する変更はありません');
-  const blocked=i=>i.kind==='issue'&&i.field==='status'&&['完了','承認待ち','差し戻し'].includes(i.newValue);
+  const blocked=i=>i.kind==='issue'&&i.field==='status'&&['承認待ち','差し戻し'].includes(i.newValue);
   const body=`<p class="mg-hint">変更した項目だけを本登録へ反映します。現在の値も変わっている項目は、どちらを残すか選択してください。${items.some(blocked)?'<br>復命・検収の状態は現在の単票から操作してください。':''}</p><table class="mg-diff"><thead><tr><th>対象・項目</th><th>現在の本登録</th><th>仮登録</th></tr></thead><tbody>${items.map((i,n)=>`<tr class="${i.conflict?'mg-conflict':''}"><td>${i.kind==='version'?`バージョン「${escHtml(i.r.name)}」`:`#${i.id} ${escHtml(i.r.subject)}`}<br><b>${escHtml(i.field==='new'?(i.kind==='version'?'新規バージョン':'新規チケット'):(i.kind==='version'?MG_VERSION_LABELS:MG_LABELS)[i.field]||i.field)}</b>${i.kind==='version'?'<br><small>'+escHtml(projects.find(p=>p.id===i.r.p)?.name||'')+'</small>':''}${i.conflict?'<br><small>保存後、現在の値も変更</small>':''}</td><td>${escHtml(mgReviewDisplay(i,i.oldValue))}</td><td><strong class="new">${escHtml(mgReviewDisplay(i,i.newValue,true))}</strong>${blocked(i)?'<div class="mg-flow-note">状態は反映対象外</div>':`<div class="mg-choice"><label><input type="radio" name="change${n}" value="mine" ${i.conflict?'':'checked'} required>案を反映</label><label><input type="radio" name="change${n}" value="live">現在を維持</label></div>`}</td></tr>`).join('')}</tbody></table>`;
   mgDialog('差分を確認して本登録',body,'選んだ変更を本登録',fd=>{
     if(world!=='draft'||Hub.who()!==openedActor)return mgDialogError('操作する状態が変わりました。差分を開き直してください');
     const selected=items.filter((i,n)=>!blocked(i)&&fd.get('change'+n)==='mine');
     if(!selected.length)return mgDialogError('反映する変更を選択してください');
-    const issuePatches=new Map(),versionPatches=new Map(),news=[],versionNews=[];
+    const issuePatches=new Map(),versionPatches=new Map(),news=[],versionNews=[],selectedBlocks=[];
     for(const i of selected){
+      if(i.kind==='block'){selectedBlocks.push(i);continue;}
       if(i.field==='new'){(i.kind==='version'?versionNews:news).push(i.r);continue;}
       const current=(i.kind==='version'?mgState().versions:mgState().rows).find(r=>r.id===i.id),value=i.kind==='version'?mgVersionValue(current,i.field):(current?.[i.field]??null);
       if(!current||JSON.stringify(value)!==JSON.stringify(i.oldValue))return mgDialogError('本登録の内容が更新されました。閉じて差分を確認し直してください');
       const target=i.kind==='version'?versionPatches:issuePatches,patch=target.get(i.id)||{};patch[i.field]=i.newValue;target.set(i.id,patch);
+    }
+    const candidateRows=mgState().rows.map(row=>({...row,...issuePatches.get(row.id)})).concat(news);
+    const removeKeys=new Set(selectedBlocks.filter(item=>item.operation==='removed').map(item=>mgBlockKey(item.edge)));
+    const candidateBlocks=mgState().blockRelations.filter(edge=>!removeKeys.has(mgBlockKey(edge)));
+    for(const {edge,operation} of selectedBlocks){
+      if(operation!=='added'||candidateBlocks.some(current=>mgBlockKey(current)===mgBlockKey(edge)))continue;
+      const error=blockingRelations.addError(candidateRows,candidateBlocks,edge.from,edge.to);
+      if(error)return mgDialogError(error);
+      candidateBlocks.push(edge);
     }
     const projectedVersions=mgDeep(mgState().versions).map(v=>({...v,...versionPatches.get(v.id)})).concat(versionNews);
     for(const v of [...versionNews,...projectedVersions.filter(v=>versionPatches.has(v.id))]){
@@ -120,7 +135,7 @@ function mgReviewWorkingWithVersions(){
     }
     const validateIssue=(r,patch,isNew=false)=>{
       if(!r||(!isNew&&!Hub.canViewIssue(r.id)))return '変更するチケットの権限を確認してください';
-      const target={...r,...patch},error=mgValidatePatch(r,patch);if(error)return error;
+      const target={...r,...patch},error=mgValidatePatch(r,patch,patch.status==='完了',{rows:candidateRows,edges:candidateBlocks});if(error)return error;
       if(!String(target.subject||'').trim())return 'チケットの題名を入力してください';
       if(!Hub.canViewProject(target.p))return 'チケットの登録先プロジェクトの権限を確認してください';
       if(target.v&&!projectedVersions.some(v=>v.id===target.v&&v.p===target.p))return target.v<0?'チケットの登録先となる仮バージョンも反映対象に選択してください':'チケットのバージョンとプロジェクトを確認してください';
@@ -139,7 +154,23 @@ function mgReviewWorkingWithVersions(){
         for(const v of versionNews){const saved=Hub.addVersion({p:v.p,...Object.fromEntries(MG_VERSION_FIELDS.map(f=>[f,mgVersionValue(v,f)]))});if(!saved)throw new Error('バージョンを追加できませんでした');versionIds.set(v.id,saved.id);}
         const resolve=(row)=>({...row,v:versionIds.get(row.v)??row.v,parent:issueIds.get(row.parent)??row.parent});
         for(const r of sortedNews){const saved=Hub.addIssue(resolve({...mgClean(r),id:undefined,isNew:undefined,status:'新規',done:r.done||0}));if(!saved)throw new Error('チケットを追加できませんでした');issueIds.set(r.id,saved.id);}
-        for(const [id,patch] of issuePatches){const resolved={...patch};if(Object.hasOwn(patch,'v'))resolved.v=versionIds.get(patch.v)??patch.v;if(Object.hasOwn(patch,'parent'))resolved.parent=issueIds.get(patch.parent)??patch.parent;if(!Hub.updateIssue(id,resolved,'仮登録を本登録へ反映'))throw new Error('チケットを更新できませんでした');}
+        for(const {edge,operation} of selectedBlocks.sort((a,b)=>Number(b.operation==='removed')-Number(a.operation==='removed'))){
+          const from=issueIds.get(edge.from)??edge.from,to=issueIds.get(edge.to)??edge.to;
+          const exists=mgState().blockRelations.some(current=>current.from===from&&current.to===to);
+          if(exists===(operation==='added'))continue;
+          if(!Hub.editBlockRelation(from,to,operation==='removed'))throw new Error('ブロック関係を更新できませんでした');
+        }
+        const pendingPatches=new Map(issuePatches);
+        while(pendingPatches.size){
+          const next=[...pendingPatches].find(([id,patch])=>!todoIsClosed(patch.status)||!blockingRelations.completionError(mgState().rows,mgState().blockRelations,id));
+          if(!next)throw new Error('未完了のブロック元があります');
+          const [id,patch]=next;pendingPatches.delete(id);
+          const resolved={...patch};
+          if(Object.hasOwn(patch,'v'))resolved.v=versionIds.get(patch.v)??patch.v;
+          if(Object.hasOwn(patch,'parent'))resolved.parent=issueIds.get(patch.parent)??patch.parent;
+          if(!Hub.updateIssue(id,resolved,'仮登録を本登録へ反映',{deferBlockNotices:true}))throw new Error('チケットを更新できませんでした');
+        }
+        Hub.blockReleaseNotices(before.rows,before.blockRelations);
       });
     }catch(error){
       // The mock uses one synchronous in-memory state: restore it before notify listeners run.

@@ -21,6 +21,10 @@
   document.head.appendChild(workCommentStyle);
   const stamp = () => new Date().toLocaleString('ja-JP', {hour12:false,timeZone:'Asia/Tokyo'});
   const seed = clone(window.MOCK_SEED);
+  seed.blockRelations = [
+    [2107, 2109], [2108, 2109], [2109, 2111], [1107, 2110], [1210, 2112]
+  ].filter(([from,to]) => seed.rows.some(row => row.id === from) && seed.rows.some(row => row.id === to))
+    .map(([from,to]) => ({type:'blocks',from,to}));
   const defaults = {
     actor:'山田 太郎', drafts:[], histories:[], workingPlans:{}, inboxDefaultsVersion:2,
     issueWatchers:{2108:['佐藤 花子','伊藤 美咲'],2109:['高橋 次郎'],2808:['山田 太郎'],2902:['山田 太郎']},
@@ -57,6 +61,7 @@
   seedTodoTasks(state);
   activityModel(state);
   state.workingPlans=state.workingPlans||{};
+  state.blockRelations??=[];
   state.journals=state.journals||{};
   // Upgrade saved demo rows without overwriting timestamps recorded by this version.
   const seedRowsById=new Map(seed.rows.map(row=>[+row.id,row]));
@@ -131,12 +136,44 @@
     notify('コメントを追加');return entry;
   }
   const issueTodos = createIssueTodoStore({state:()=>state, canView:canViewIssue, toast, save, checkpoint, notify});
-  function updateIssue(id,patch,label='チケットを更新'){
+  function editDraftBlockRelation(rows,from,to,remove=false){
+    const plan=state.workingPlans[state.actor];
+    if(!plan)return false;
+    const edges=plan.blockRelations??state.blockRelations;
+    const error=remove?'':blockingRelations.addError(rows,edges,from,to);
+    if(error){toast(error);return false;}
+    checkpoint('ブロック関係を仮登録');
+    plan.baseBlockRelations??=clone(state.blockRelations);
+    plan.blockRelations=remove?edges.filter(edge=>edge.from!==from||edge.to!==to):[...edges,{type:'blocks',from,to}];
+    save();
+    return true;
+  }
+  function editBlockRelation(from,to,remove=false){
+    if(!canViewIssue(from)||!canViewIssue(to)){toast('チケットが見つかりません');return false;}
+    const edges=state.blockRelations;
+    const error=remove?'':blockingRelations.addError(state.rows,edges,from,to);
+    if(error){toast(error);return false;}
+    checkpoint(remove?'ブロック関係を削除':'ブロック関係を追加');
+    state.blockRelations=remove?edges.filter(edge=>edge.from!==from||edge.to!==to):[...edges,{type:'blocks',from,to}];
+    notify('ブロック関係');
+    return true;
+  }
+  function blockReleaseNotices(before,beforeRelations=state.blockRelations){
+    if(designOriginal)return;
+    for(const row of blockingRelations.released(before,state.rows,beforeRelations,state.blockRelations)){
+      if(!row.who)continue;
+      journal(row.id,'未完了のブロック元がすべて完了しました','ブロック解除');
+      Object.assign(state.journals[row.id].at(-1),{recipient:row.who,blockRelease:true});
+    }
+  }
+  function updateIssue(id,patch,label='チケットを更新',options={}){
     const r=state.rows.find(x=>+x.id===+id);if(!r||!canViewIssue(id)){toast('このチケットの詳細を更新する権限がありません');return false;}
     const next={...patch};
     delete next.created_on;delete next.status_updated_on;
     if(next.requester && next.requester!==r.requester && (r.status==='承認待ち'||r.requester!==state.actor)){toast('依頼者の変更は現在の依頼者が、承認待ち以外で行います');return false;}
     if(next.status && next.status!==r.status){
+      const error=todoIsClosed(next.status)&&blockingRelations.completionError(state.rows,state.blockRelations,Number(id),canViewIssue);
+      if(error){toast(error);return false;}
       if(todoIsClosed(next.status)&&issueTodos.hasOpen(id)){toast('未完了のTODOがあるため、チケットを完了できません');return false;}
       const self=r.requester===state.actor&&r.who===state.actor;
       if(next.status==='承認待ち'&&r.who!==state.actor){toast('担当者として復命してください');return false;}
@@ -151,7 +188,9 @@
     checkpoint(label);const names={subject:'題名',who:'担当者',requester:'依頼者',status:'状態',s:'開始日',d:'期日',done:'作業進捗',est:'予定工数',desc:'説明',tracker:'トラッカー',category:'カテゴリ'};
     const text=diff.map(k=>`${names[k]||k}：${String(r[k]??'未設定')} → ${String(next[k]??'未設定')}`).join('\n');
     const statusChanged=diff.includes('status');
+    const before=next.status==='完了'&&statusChanged&&!options.deferBlockNotices?state.rows.map(row=>row===r?{...r}:row):null;
     Object.assign(r,next);if(statusChanged)r.status_updated_on=new Date().toISOString();if(next.status==='完了')r.done=100;
+    if(before)blockReleaseNotices(before);
     journal(id,text);notify(label);return r;
   }
   function addIssue(fields){
@@ -324,6 +363,7 @@
   }
   function inboxReasons(row,journal){
     const actor=state.actor,normalized=normalizeInboxName(actor),reasons=[];
+    if(journal.blockRelease)return journal.recipient===actor?['宛先']:[];
     if(row.who===actor)reasons.push('担当');
     if(row.requester===actor)reasons.push('依頼者');
     if(watchersFor(row.id).some(n=>normalizeInboxName(n)===normalized))reasons.push('ウォッチ');
@@ -336,14 +376,14 @@
     const normalized=m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}T${m[4].padStart(2,'0')}:${m[5]}:${m[6]||'00'}+09:00`:raw;
     const ms=Date.parse(normalized);return Number.isFinite(ms)?ms:0;
   }
-  const isInboxUpdate = entry => ['変更','作成','更新'].includes(entry.action);
+  const isInboxUpdate = entry => ['変更','作成','更新','ブロック解除'].includes(entry.action);
   function inboxIndex(){
     if(inboxCache?.state===state&&inboxCache.actor===state.actor&&inboxCache.revision===inboxRevision)return inboxCache.items;
     const rows=new Map(state.rows.map(r=>[+r.id,r])),items=[];
     for(const [issueId,journals] of Object.entries(state.journals||{})){
       const row=rows.get(+issueId);if(!row||!canViewProject(row.p))continue;
       (Array.isArray(journals)?journals:[]).forEach((j,index)=>{
-        if(j.by===state.actor||j.private)return;
+        if((j.by===state.actor&&!j.blockRelease)||j.private)return;
         const reasons=inboxReasons(row,j);if(!reasons.length)return;
         const type=isInboxUpdate(j)?'updates':'comments';
         items.push({key:String(j.uid||`${issueId}_${index}`),row,j,type,reasons,time:inboxTime(j.at)});
@@ -430,7 +470,7 @@
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     lastFocus=document.activeElement;
@@ -500,6 +540,10 @@
       if(!savedSource)for(const id of ids){for(const j of state.journals[id]||[]){const isChange=j.action==='変更';if(isChange?!document.getElementById('ex-journal').checked:!document.getElementById('ex-notes').checked)continue;if(j.private&&j.by!==state.actor)continue;const jd=String(j.at||'').replace(/\//g,'-').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(jd)&&(jd<from||jd>to))continue;history.push({issue_id:id,...j});}}
       const data={source:{kind:opts.workload?'actuals':current.type,name:opts.workload?'登録工数の内訳':current.name,exported_by:state.actor,exported_at:stamp(),demo_date:state.today,available_fields:current.availableFields||'このモックで保持する属性',missing_policy:'未保存・非公開・対象外は、ゼロや存在なしとは扱わない'},scope:{items_before_limit:allCount,items_exported:rows.length,limit,truncated:allCount>limit,from,to},issues:exportedRows};
       if(!opts.workload)data.relations=savedSource&&!current.availableFields?.includes?.('relations')?{availability:'not_recorded',value:null}:(current.relations||state.relations).filter(pair=>pair.every(id=>ids.has(+id)));
+      if(!opts.workload){
+        const edges=current.blockRelations??(savedSource?null:state.blockRelations);
+        data.block_relations=edges?edges.filter(edge=>ids.has(edge.from)&&ids.has(edge.to)):{availability:'not_recorded',value:null};
+      }
       data.source.saved_at=opts.workload?null:(current.savedAt||null);
       if(savedSource){data.journals={availability:'not_recorded',value:null};data.work_records={availability:'not_recorded',value:null};data.source.unsaved_fields=['comments','journals','work_records'];}
       else if(history.length)data.journals={source:'current',items:history};
