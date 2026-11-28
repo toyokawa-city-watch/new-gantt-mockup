@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test('keeps an empty version estimate isolated in a history and a working draft', async ({ page }) => {
@@ -98,7 +99,10 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
   const dialog = page.locator('#mgDialog');
   const parentRow = page.locator('#tbl tr.version').filter({ hasText: '庁舎改修の予算' });
   const menu = async (row, name) => {
-    await row.locator('.ckcol').click({ button: 'right' });
+    const anchor = row.locator('[data-tw]');
+    await anchor.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await anchor.press('Shift+F10');
     await page.getByRole('menuitem', { name, exact: true }).click();
   };
   const save = () => dialog.getByRole('button', { name: '保存', exact: true }).click();
@@ -151,4 +155,187 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
   await close();
   await page.locator('#actor').selectOption('田中 直樹');
   await expect(parentRow).toHaveCount(0);
+});
+
+test('opens the same budget and materials from Gantt, the budget sheet, and the issue', async ({ page }) => {
+  test.setTimeout(170_000);
+  page.setDefaultTimeout(9000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  const { parentId, cardId } = await page.evaluate(() => {
+    const hub = window.MockHub;
+    const version = hub.addVersion({ p: 1, name: '庁舎改修' });
+    const card = hub.budgets.saveCard('live', { name: '元の工事概算', amount: 5000000, versionId: version.id, fiscalYear: 2026 });
+    return { parentId: version.id, cardId: card.id };
+  });
+  const task = () => page.getByRole('button', { name: 'タスク', exact: true }).click();
+  const dialog = page.locator('#mgDialog');
+  const gantt = page.locator(`[data-budget-rollup-version="${parentId}"]`);
+  const sheet = async () => {
+    await page.getByRole('button', { name: '予実表', exact: true }).click();
+    await dialog.getByLabel('対象バージョン').selectOption(String(parentId));
+  };
+  const cardButton = (name, container = dialog) => container.getByRole('button', { name, exact: true });
+  const save = () => dialog.getByRole('button', { name: '保存', exact: true }).click();
+  const close = () => dialog.locator('header').getByRole('button', { name: '閉じる', exact: true }).click();
+  await task();
+  await gantt.click();
+  await cardButton('元の工事概算').click();
+  await dialog.getByLabel('外部資料URL').fill('https://example.invalid/estimate');
+  await cardButton('架空の決裁URLを入力').click();
+  await dialog.locator('input[name="budgetFiles"]').setInputFiles({
+    name: '架空の見積.txt', mimeType: 'text/plain', buffer: Buffer.from('fictional estimate')
+  });
+  await expect(cardButton('架空の見積.txt')).toBeVisible();
+  await save();
+  await page.locator('#mgSavePlan').click();
+  await dialog.getByLabel('名前').fill('資料付き固定版');
+  await save();
+  const { issueId, constructionId } = await page.evaluate(({ parentId, cardId }) => {
+    const hub = window.MockHub;
+    hub.updateVersion(parentId, { name: '庁舎改修 第1期' });
+    const card = hub.budgets.read({ type: 'live' }).cards.find(entry => entry.id === cardId);
+    hub.budgets.saveCard('live', { ...card, amount: 0 }, cardId);
+    const design = hub.addVersion({ p: 1, name: '設計', parentVersionId: parentId });
+    const construction = hub.addVersion({ p: 1, name: '施工', parentVersionId: parentId });
+    const draftable = hub.budgets.saveCard('live', { name: '施工見積', versionId: construction.id, amount: 1800000, fiscalYear: 2026 });
+    hub.budgets.saveCard('live', { name: '設計見積', versionId: design.id, amount: 3000000, fiscalYear: 2026 });
+    const issue = hub.addIssue({ p: 1, v: parentId, subject: '見積を確認する' });
+    return { issueId: issue.id, constructionId: draftable.id };
+  }, { parentId, cardId });
+  await expect(gantt).toHaveAccessibleName('庁舎改修 第1期の予算集計');
+  const total = amount => expect(dialog.locator('[data-budget-rollup] .mg-hint')).toContainText(amount);
+  await sheet();
+  await total('4,800,000円');
+  await cardButton('元の工事概算').click();
+  await dialog.getByLabel('根拠').fill('更新した架空の見積根拠');
+  await save();
+  await gantt.click();
+  await cardButton('元の工事概算').click();
+  await expect(dialog.getByLabel('根拠')).toHaveValue('更新した架空の見積根拠');
+  await close();
+  await page.locator(`#tbl .idlink[href*="issue=${issueId}"]`).click();
+  await page.getByRole('button', { name: '予実', exact: true }).click();
+  await cardButton('元の工事概算', page.locator('.mg-budget-issue')).click();
+  await expect(dialog.getByRole('link', { name: '外部資料', exact: true })).toHaveAttribute('href', 'https://example.invalid/estimate');
+  await expect(dialog.getByRole('link', { name: '架空の決裁資料', exact: true })).toHaveAttribute('href', /example.invalid\/decision/);
+  const downloadEvent = page.waitForEvent('download');
+  await cardButton('架空の見積.txt').click();
+  const material = await downloadEvent;
+  expect(await readFile(await material.path(), 'utf8')).toBe('fictional estimate');
+  await close();
+  await page.locator('#imCloseFoot').click();
+  await page.locator('[data-mode="draft"]').click();
+  await page.evaluate(id => {
+    const hub = window.MockHub;
+    const card = hub.budgets.read({ type: 'working' }).cards.find(entry => entry.id === id);
+    hub.budgets.saveCard('working', { ...card, amount: 1900000 }, id);
+  }, constructionId);
+  await page.reload();
+  await task();
+  for (const [view, amount] of [['live', '4,800,000円'], ['draft', '4,900,000円'], ['fixed', '5,000,000円']]) {
+    if (view === 'draft') await page.locator('[data-mode="draft"]').click();
+    if (view === 'fixed') {
+      await page.locator('#worldBtn').click();
+      await page.getByRole('button', { name: /履歴「資料付き固定版」/ }).click();
+    }
+    await gantt.click();
+    await total(amount);
+    await close();
+    await sheet();
+    await total(amount);
+    if (view === 'fixed') {
+      await cardButton('元の工事概算').click();
+      await expect(dialog.getByLabel('直接見込額（円）')).toBeDisabled();
+      await expect(cardButton('架空の見積.txt')).toBeVisible();
+    }
+    await close();
+  }
+  const exportPreview = async () => {
+    await page.getByRole('button', { name: '書き出し', exact: true }).click();
+    await page.locator('#ex-scope').selectOption('all');
+    await page.locator('#ex-budget').check();
+    return page.locator('#ex-preview');
+  };
+  await expect(await exportPreview()).toHaveValue(/"totalAmount": 5000000/);
+  await expect(page.locator('#ex-preview')).toHaveValue(/架空の見積.txt/);
+  await page.locator('#ex-close').click();
+  await page.locator('#actor').selectOption('田中 直樹');
+  await expect(gantt).toHaveCount(0);
+  await page.getByRole('button', { name: '予実表', exact: true }).click();
+  await expect(dialog.locator('option').filter({ hasText: '庁舎改修' })).toHaveCount(0);
+  await expect(cardButton('元の工事概算')).toHaveCount(0);
+  await close();
+  await expect(await exportPreview()).not.toHaveValue(/元の工事概算|架空の見積.txt|5000000|4800000|4900000/);
+  const exportEvent = page.waitForEvent('download');
+  await page.locator('#ex-save').click();
+  expect(await readFile(await (await exportEvent).path(), 'utf8'))
+    .not.toMatch(/元の工事概算|架空の見積.txt|5000000|4800000|4900000/);
+  expect(errors).toEqual([]);
+});
+
+test('a storage quota failure preserves the current view and the existing working draft', async ({ page }) => {
+  test.setTimeout(70_000);
+  await page.goto('/');
+  const cardId = await page.evaluate(() => {
+    const hub = window.MockHub;
+    const version = hub.addVersion({ p: 1, name: '容量不足の試験' });
+    return hub.budgets.saveCard('live', {
+      name: '見積', versionId: version.id, fiscalYear: 2026, amount: 5000000,
+      files: [{ name: '架空資料.txt', size: 3, data: 'YWJj' }]
+    }).id;
+  });
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  const dialog = page.locator('#mgDialog');
+  await page.locator('#mgSavePlan').click();
+  await dialog.getByLabel('名前').fill('容量確認用の固定版');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await page.evaluate(() => {
+    window.rejectBudgetDraftWrite = 'any';
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'new-gantt-municipal-complete-v1') {
+        const state = JSON.parse(value);
+        const plan = state.workingPlans?.[state.actor];
+        if (plan?.budgetCards?.length && (window.rejectBudgetDraftWrite === 'any' || plan.name === window.rejectBudgetDraftWrite)) {
+          throw new DOMException('Quota exhausted in fixture', 'QuotaExceededError');
+        }
+      }
+      return original.call(this, key, value);
+    };
+  });
+  await page.locator('[data-mode="draft"]').click();
+  await expect(page.locator('#gantt-toast')).toContainText('保存できませんでした');
+  await expect(page.locator('#worldName')).toHaveText('現在（本登録）');
+  const hasDraft = () => page.evaluate(() => Boolean(window.MockHub.state.workingPlans[window.MockHub.who()]));
+  expect(await hasDraft()).toBe(false);
+  await page.evaluate(() => { window.rejectBudgetDraftWrite = '容量確認用の固定版'; });
+  await page.locator('[data-mode="draft"]').click();
+  await page.evaluate(id => {
+    const hub = window.MockHub;
+    const card = hub.budgets.read({ type: 'working' }).cards.find(item => item.id === id);
+    hub.budgets.saveCard('working', { ...card, amount: 4900000 }, id);
+  }, cardId);
+  await page.locator('#worldBtn').click();
+  await page.getByRole('button', { name: /履歴「容量確認用の固定版」/ }).click();
+  await page.locator('#mgLoadPlan').click();
+  await dialog.locator('input[name="replace"]').check();
+  await dialog.getByRole('button', { name: '仮登録へ読み込む', exact: true }).click();
+  await expect(dialog.locator('#mgDialogError')).toContainText('保存できませんでした');
+  await expect(page.locator('#worldName')).toContainText('履歴');
+  const read = () => page.evaluate(id => window.MockHub.budgets.read({ type: 'working' }).cards.find(item => item.id === id)?.amount, cardId);
+  expect(await read()).toBe(4900000);
+  await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  await page.locator('[data-mode="draft"]').click();
+  await page.getByRole('button', { name: 'ホーム', exact: true }).click();
+  const opened = await page.evaluate(() => {
+    window.rejectBudgetDraftWrite = 'any';
+    return window.MockHub.openIssue(1214);
+  });
+  expect(opened).toBe(false);
+  await expect(page.locator('#f-gantt')).not.toHaveClass(/modal-overlay/);
+  await expect(page.locator('#f-cal')).not.toHaveAttribute('inert', '');
+  await page.reload();
+  expect(await read()).toBe(4900000);
 });

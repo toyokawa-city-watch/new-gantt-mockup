@@ -44,16 +44,16 @@
         "instruction": ".agents/project/plans/2026-11-29/003_budget-views.md",
         "revision": "c10f7ce47649e2c1d7d7e96ca349859e48a87ffa",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build・単体31件・check合格。ChromiumとWebKitの予算回帰各5件で、ガント・予実表・単票の資料と480／490／500万円の再読込、権限・容量不足を確認。Chromium既存回帰4件とEdge 158の予実表・資料欄の目視も合格。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "70eb4bf230f0a66740a5b981492fc4f0de91d4f5",
+        "review": "独立レビュー /root/review001。表示範囲の書き出しと失敗時のドラフト保持・現在への遷移・成功表示に対する指摘を解消。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "003",
+    "nextTask": null,
     "stop": null
   }
 }

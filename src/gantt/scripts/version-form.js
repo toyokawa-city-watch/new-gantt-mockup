@@ -39,10 +39,12 @@ function mgOpenVersionForm({projectId,versionId,parentVersionId}={}){
       const error=mgValidateVersionFields(value,editing?current.id:null,mgVersionsForWorld());if(error)return mgDialogError(error);
       if(editing){const latest=mgVersionsForWorld().find(v=>v.id===current.id);if(!latest||MG_VERSION_FIELDS.some(f=>mgVersionValue(latest,f)!==mgVersionValue(current,f)))return mgDialogError('バージョンの内容が更新されました。画面を開き直してください');}
       if(world==='draft'){
-        mgEnsureWorking();Hub.checkpoint(editing?'仮登録のバージョンを編集':'仮登録へバージョン追加');
+        if(!mgEnsureWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);
+        Hub.checkpoint(editing?'仮登録のバージョンを編集':'仮登録へバージョン追加');
         if(editing)Object.assign(mgWorkingVersions.find(v=>v.id===current.id),value);
         else mgWorkingVersions.push({...value,id:Math.min(0,...mgWorkingVersions.map(v=>Number(v.id)||0))-1,isNew:true});
-        mgStoreWorking();mgSyncVersionCatalog();mgUpdateFilterData();
+        if(!mgStoreWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);
+        mgSyncVersionCatalog();mgUpdateFilterData();
       }else{
         const saved=editing?Hub.updateVersion(current.id,value):Hub.addVersion(value);
         if(!saved)return mgDialogError('保存できませんでした。内容と操作権限を確認してください');
@@ -129,7 +131,8 @@ function mgKeepUnpublishedBudget(versionIds){
 
 function mgReviewWorkingWithVersions(){
   if(world!=='draft'){toast('本登録する仮登録を開いてください');return false;}
-  mgEnsureWorking();const openedActor=Hub.who(),registered=new Map(liveRows.map(r=>[r.id,mgDeep(r)])),base=new Map((mgBaseRows||[]).map(r=>[r.id,r])),items=mgCollectVersionChanges();
+  if(!mgEnsureWorking())return toast(MG_DRAFT_SAVE_ERROR);
+  const openedActor=Hub.who(),registered=new Map(liveRows.map(r=>[r.id,mgDeep(r)])),base=new Map((mgBaseRows||[]).map(r=>[r.id,r])),items=mgCollectVersionChanges();
   const blockChanges=mgDraftBlockChanges();
   for(const [operation,edges] of Object.entries(blockChanges)){
     for(const edge of edges)items.push({kind:'block',id:edge.to,field:'ブロック関係',edge,operation,
