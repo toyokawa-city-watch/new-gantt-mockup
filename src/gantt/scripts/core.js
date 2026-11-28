@@ -435,8 +435,10 @@
           <td class="ckcol"><label class="ck"><input type="checkbox" data-ck="${r.id}" ${checked.has(r.id) ? 'checked' : ''} aria-label="${r.subject} を選択">${CK}</label></td>` +
           cs.map(c => { const k = r.id + ':' + c;
             const cls = ['cell', c === 'subject' ? 'subj' : '', c === 'estimated_hours' ? 'r-est' : '', c === 'due_date' && isLate(r) ? 'late' : '', changed.has(k) ? 'changed' : '', sel === k ? 'sel' : ''].join(' ');
-            const inner = c === 'subject' ? (x.flat ? `<span style="padding-left:20px"></span><span class="sp18"></span><span class="t">${r.subject}</span>${r.parent && byId[r.parent] ? `<span class="pp">（${byId[r.parent].subject}）</span>` : ''}`
-              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したチケットの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
+            const lock=c==='subject'&&typeof mgBlockReason==='function'?mgBlockReason(r.id):'';
+            const lockButton=lock?`<button type="button" class="gantt-block-lock" data-block-details="${r.id}" title="${escHtml(lock)}" aria-label="${escHtml(lock)}">🔒</button>`:'';
+            const inner = c === 'subject' ? (x.flat ? `<span style="padding-left:20px"></span><span class="sp18"></span>${lockButton}<span class="t">${r.subject}</span>${r.parent && byId[r.parent] ? `<span class="pp">（${byId[r.parent].subject}）</span>` : ''}`
+              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したチケットの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
             return `<td class="${cls}" data-cell="${k}" ${changed.has(k) ? `title="変更前: ${changed.get(k).label}"` : ''}>${inner}</td>`; }).join('') + '</tr>';
       }
     }
@@ -547,14 +549,21 @@
   }
   // 依存関係の矢印：選んだチケット（チェック・選んだセルの行・クリックしたバー）につながる分だけ出す
   let lastRowY = {}, lastRowCount = 0, pickedBar = null;
+  const relationDisplay = { schedule: true, blocks: true };
   function drawDeps() {
     const g = document.getElementById('depg'); if (!g) return;
     const focus = new Set(checked); if (sel) focus.add(+sel.split(':')[0]); if (pickedBar) focus.add(pickedBar);
     const rowY = lastRowY;
-    g.innerHTML = rels.filter(([a, b]) => (focus.has(a) || focus.has(b)) && rowY[a] != null && rowY[b] != null).map(([a, b]) => {
+    g.innerHTML = (relationDisplay.schedule ? rels : []).filter(([a, b]) => (focus.has(a) || focus.has(b)) && rowY[a] != null && rowY[b] != null).map(([a, b]) => {
       const A = byId[a], B = byId[b], x1 = (idx(A.d) + 1) * DW - 2, y1 = rowY[a], x2 = idx(B.s) * DW + 2, y2 = rowY[b];
       const mx = Math.max(x1 + 8, Math.min(x2 - 8, x1 + 8));
       return `<path d="M${x1} ${y1} H${mx} V${y2} H${x2 - 2}" marker-end="url(#arr)"/>`;
+    }).join('');
+    if(!relationDisplay.blocks||typeof mgBlockRelations!=='function')return;
+    g.innerHTML += (mgBlockRelations()||[]).filter(({from,to})=>rowY[from]!=null&&rowY[to]!=null&&byId[from]?.d&&byId[to]?.d).map(({from,to})=>{
+      const x1=(idx(byId[from].d)+1)*DW-2,x2=(idx(byId[to].d)+1)*DW-2;
+      const resolved=todoIsClosed(byId[from].status),bend=Math.max(x1,x2)+12;
+      return `<path d="M${x1} ${rowY[from]} H${bend} V${rowY[to]} H${x2}" style="stroke:var(${resolved?'--text-muted':'--warning-text'},${resolved?'#68748a':'#995900'});stroke-dasharray:${resolved?'2 4':'7 4'}" marker-end="url(#arr)"><title>${resolved?'解消済み':'未解消'} #${from} → #${to}</title></path>`;
     }).join('');
   }
 
@@ -858,8 +867,13 @@
   document.getElementById('colBtn').onclick = e => {
     if (pop.classList.contains('show')) return closePop();
     openPop(e.currentTarget, `<h5>表示する列（${tlOn ? 'タイムラインあり' : '表だけ'}）</h5>` + columnOrder().map(k => `<label class="ck"><input type="checkbox" data-col="${k}" ${cur().has(k) ? 'checked' : ''} ${k === 'id' || k === 'subject' ? 'disabled' : ''}>${CK}<span>${COLS[k][0]}</span>${(tlOn ? GANTT_DEFAULT.includes(k) : true) ? '<small>初期</small>' : ''}</label>`).join('') +
+      '<hr><h5>関係線</h5>'+[['schedule','先行・後続線'],['blocks','ブロック線']].map(([key,label])=>`<label class="ck"><input type="checkbox" data-relation-display="${key}" ${relationDisplay[key]?'checked':''}>${CK}<span>${label}</span></label>`).join('')+
       '<hr><button class="opt" id="resetCols">初期の列と幅に戻す</button>', true);
   };
+  pop.addEventListener('change', e=>{
+    const key=e.target.dataset.relationDisplay;
+    if(key){relationDisplay[key]=e.target.checked;drawDeps();}
+  });
   pop.addEventListener('click', e => { if (e.target.id === 'resetCols') { cur().clear(); (tlOn ? GANTT_DEFAULT : ORDER).forEach(k => cur().add(k)); ORDER.forEach(k => COLS[k][1] = DEF_W[k]); gw = null; closePop(); render(); } });
   document.getElementById('addBtn').onclick = e => {
     if (pop.classList.contains('show')) return closePop();
@@ -1238,6 +1252,7 @@
             </div>
             <div class="im-props-bar">
               <label class="im-pitem"><span>ステータス</span><select data-im-f="status" ${ro ? 'disabled' : ''}>${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st => `<option ${st === imDraft.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
+              ${mgBlockReason(r.id)?`<button type="button" class="btn sm" data-ltab="related">🔒 ${escHtml(mgBlockReason(r.id))}${todoIsClosed(r.status)?'・チケットは完了済み':''}</button>`:''}
               <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>開始日</span><input type="date" data-im-f="s" value="${imDraft.s}" ${ro ? 'disabled' : ''}></label>
               <label class="im-pitem"><span>期日</span><input type="date" data-im-f="d" value="${imDraft.d}" ${ro ? 'disabled' : ''} ${isLate(r) ? 'style="color:var(--error-text);font-weight:600"' : ''}></label>
@@ -1299,6 +1314,7 @@
                   </section>
                 </div>`}
               </div>
+              ${isNew ? '' : mgBlockPanel(r.id,ro)}
             ` : `
               <section class="im-block wl">
                 <div class="im-bh">
@@ -1540,6 +1556,15 @@
       return toast('コメントを送信しました');
     }
     const w = e.target.closest('[data-wl]'); if (w) { wlKind = w.dataset.wl; return renderIssue(); }
+    const blockAdd=e.target.closest('[data-block-add]'),blockRemove=e.target.closest('[data-block-remove]');
+    if(blockAdd||blockRemove){
+      const chosen=Number(blockAdd?.parentElement.querySelector('select').value);
+      if(blockAdd&&!chosen)return toast('チケットを選択してください');
+      const [from,to]=blockRemove?blockRemove.dataset.blockRemove.split(':').map(Number):blockAdd.dataset.blockAdd==='in'?[chosen,modalId]:[modalId,chosen];
+      const changed=world==='draft'?Hub.editDraftBlockRelation(rows,from,to,!!blockRemove):Hub.editBlockRelation(from,to,!!blockRemove);
+      if(changed){render();renderIssue();}
+      return;
+    }
     const relatedLink = e.target.closest('[data-open]');
     if (relatedLink) {
       e.preventDefault();
@@ -1672,10 +1697,20 @@
   // 一致したチケット（match）と、文脈として出す親（ctx）
   function fsets() {
     const keys = Object.keys(fst.f), pool = rows.filter(r => fst.p.includes(r.p));
-    const match = new Set(pool.filter(r => keys.every(k => fmatch(r, k, fst.f[k]))).map(r => r.id)), ctx = new Set();
-    if (keys.length && fst.anc) for (const id of match) for (let p = byId[id]?.parent; p; p = byId[p]?.parent) if (!match.has(p)) ctx.add(p);
-    return lastFS = { all: !keys.length, match, ctx, total: pool.length };
+    const filter=document.getElementById('blockFilter')?.value||'';
+    const match = new Set(pool.filter(r => keys.every(k => fmatch(r, k, fst.f[k])) && (
+      !filter || (filter==='blocked' ? mgBlockers(r.id).length : !todoIsClosed(r.status)&&(mgBlockRelations()||[]).some(edge=>edge.from===r.id&&byId[edge.to]&&!todoIsClosed(byId[edge.to].status)))
+    )).map(r => r.id)), ctx = new Set();
+    if ((keys.length||filter) && fst.anc) for (const id of match) for (let p = byId[id]?.parent; p; p = byId[p]?.parent) if (!match.has(p)) ctx.add(p);
+    return lastFS = { all: !keys.length&&!filter, match, ctx, total: pool.length };
   }
+  document.getElementById('blockFilter').addEventListener('change',()=>{render();renderFP();});
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-block-details]');
+    if(!button)return;
+    event.stopImmediatePropagation();
+    openIssue(Number(button.dataset.blockDetails),'related');
+  },true);
   const countText = () => { const f = lastFS || fsets(); return `該当 ${f.match.size} 件／全 ${f.total} 件`; };
   function describeVal(k, x) {
     const def = FDEF[k], o = operatorsFor(def.kind).find(e => e[0] === x.op); if (!o) return '';

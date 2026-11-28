@@ -1,9 +1,9 @@
 // The caller supplies the displayed entry and edit permission. The view does
 // not need to know whether entries came from mock storage or a Redmine API.
-function renderPlanningCard({id, title, hours, actual, editable, project, status}, escape) {
+function renderPlanningCard({id, title, hours, actual, editable, project, status, blockReason}, escape) {
   return `<button type="button" draggable="${editable}" class="v59-chip ${actual ? 'actual' : ''}"
-    data-v59-entry="${escape(id)}" title="${escape(title)}・${escape(hours)}h／ダブルクリックで編集">
-    <span data-lab-title>${escape(title)}</span><b data-lab-detail="card-time">${escape(hours)}h</b>
+    data-v59-entry="${escape(id)}" title="${escape(title)}・${escape(hours)}h／ダブルクリックで編集${blockReason?'／'+escape(blockReason):''}">
+    <span data-lab-title>${blockReason?'<span aria-label="'+escape(blockReason)+'">🔒</span> ':''}${escape(title)}</span><b data-lab-detail="card-time">${escape(hours)}h</b>
     ${project?`<span class="lab-card-meta" data-lab-detail="card-project">${escape(project)}</span>`:''}
     ${status?`<span class="lab-card-meta" data-lab-detail="card-status">${escape(status)}</span>`:''}</button>`;
 }
