@@ -4,7 +4,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../src/shell/scripts/budget-model.js', import.meta.url), 'utf8');
-const budget = runInNewContext(source + '\nbudgetModel', { structuredClone });
+const budget = runInNewContext(source + '\nbudgetModel', { structuredClone, URL, atob });
 const roundTrip = value => JSON.parse(JSON.stringify(value));
 const visible = project => project === 1;
 
@@ -95,4 +95,49 @@ test('version order visits each family before the following root', () => {
     { id: 1, p: 1 }, { id: 2, p: 1 }, { id: 3, p: 1, parentVersionId: 1 }, { id: 4, p: 1, parentVersionId: 3 }
   ];
   assert.deepEqual(Array.from(budget.orderedVersions(versions), version => version.id), [1, 3, 4, 2]);
+});
+
+test('budget materials survive fixed capture and export only their authorized metadata', () => {
+  const versions = [{ id: 1, p: 1, name: '庁舎改修' }, { id: 2, p: 2, name: '別部署' }];
+  const files = [{ name: '架空の見積.txt', size: 3, data: 'YWJj' }];
+  const fields = {
+    fiscalYear: 2026, amount: 5000000, files,
+    referenceUrl: 'https://example.invalid/estimate', decisionUrl: 'https://example.invalid/decision'
+  };
+  const first = budget.prepareCard({ ...fields, name: '工事見積', versionId: 1 }, versions);
+  const other = budget.prepareCard({ ...fields, name: '非公開見積', versionId: 2 }, versions);
+  const fixed = roundTrip(budget.capture({ versions, budgetCards: [{ ...first, id: 'a' }, { ...other, id: 'b' }] }, () => true));
+  assert.equal(budget.read(fixed, visible).cards[0].files[0].data, 'YWJj');
+  const exported = roundTrip(budget.exportBudget(fixed, null, visible));
+  assert.deepEqual(exported.versions.map(entry => entry.totalAmount), [5000000]);
+  assert.equal(exported.cards.length, 1);
+  assert.deepEqual(exported.cards[0].files, [{ name: files[0].name, size: 3 }]);
+  assert.equal(exported.cards[0].decisionUrl, fields.decisionUrl);
+  assert.throws(() => budget.prepareCard({ ...fields, versionId: 1, name: '概算', decisionUrl: 'javascript:alert(1)' }, versions), /URL/);
+  assert.throws(() => budget.prepareCard({ ...fields, versionId: 1, name: '概算', files: [{ name: '大きい.txt', size: 131073, data: 'AA==' }] }, versions), /ファイル/);
+});
+
+test('failed browser persistence rolls back a budget edit', () => {
+  const state = { versions: [{ id: 1, p: 1 }], budgetCards: [{
+    id: 'a', versionId: 1, projectId: 1, name: '見積', fiscalYear: 2026, amount: 4800000
+  }] };
+  const messages = [];
+  const store = budget.createStore({
+    state: () => state, canView: visible, canManage: visible,
+    checkpoint() {}, notify: () => false, toast: message => messages.push(message)
+  });
+  assert.equal(store.saveCard('live', { ...state.budgetCards[0], amount: 4900000 }, 'a'), false);
+  assert.equal(state.budgetCards[0].amount, 4800000);
+  assert.match(messages.at(-1), /保存/);
+});
+
+test('visible export excludes material and totals from versions outside its selection', () => {
+  const versions = [{ id: 1, p: 1, name: '親' }, { id: 2, p: 1, parentVersionId: 1, name: '子' }];
+  const cards = [
+    { id: 'parent', versionId: 1, projectId: 1, amount: 0 },
+    { id: 'filtered', versionId: 2, projectId: 1, amount: 120, decisionUrl: 'https://example.invalid/filtered' }
+  ];
+  const exported = roundTrip(budget.exportBudget({ versions, budgetCards: cards }, [1], visible));
+  assert.equal(exported.versions[0].totalAmount, 0);
+  assert.deepEqual(exported.cards.map(card => card.id), ['parent']);
 });

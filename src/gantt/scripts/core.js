@@ -426,6 +426,7 @@
     if (!overlayOptions().some(([k]) => k === overlay)) overlay = 'none';
     buildOverlay();
     const cs = cols(), vr = visibleRows();
+    const budgetVersions=typeof mgBudgetMarkedVersions==='function'?mgBudgetMarkedVersions():new Set();
     let h = `<colgroup><col style="width:44px">${cs.map(k => `<col data-colw="${k}" style="width:${COLS[k][1]}px">`).join('')}</colgroup>
       <thead><tr><th class="ckcol"><label class="ck"><input type="checkbox" id="all" aria-label="すべて選択">${CK}</label></th>${cs.map(k => `<th class="${k === 'estimated_hours' ? 'r-est' : ''}">${COLS[k][0]}<span class="colrs" data-rs="${k}" title="ドラッグで幅を変更・ダブルクリックで初期の幅" aria-hidden="true"></span></th>`).join('')}</tr></thead><tbody>`;
     for (const x of vr) {
@@ -433,7 +434,8 @@
         const related = new Set([x.p.id]); for(let pass=0;pass<projects.length;pass++) projects.forEach(p=>{if(related.has(p.parent))related.add(p.id);}); const n = rows.filter(r => related.has(r.p)).length;
         h += `<tr class="project ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span>${x.p.name}<span class="meta num">${n}件</span></td></tr>`;
       } else if (x.kind === 'version') {
-        h += `<tr class="version ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth} * var(--lab-indent,20px))"></span>${tw(x.key)}<span class="vlabel"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</span><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span></td></tr>`;
+        const budgetButton=budgetVersions.has(x.v.id)?` <button class="btn sm ghost" type="button" data-budget-rollup-version="${x.v.id}" aria-label="${escHtml(x.v.name)}の予算集計">予算</button>`:'';
+        h += `<tr class="version ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth} * var(--lab-indent,20px))"></span>${tw(x.key)}<span class="vlabel"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</span><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}</td></tr>`;
       } else if (x.kind === 'person') {
         const ov = overlapDays(x.list).length;
         h += `<tr class="person ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}">${tw(x.key)}${x.n ? `<span class="who"><i style="background:${people[x.n]}">${x.n[0]}</i>${x.n}</span>` : '<span class="who none">未割当</span>'}<span class="meta num">${x.list.length}件${ov ? `・重なり ${ov}日` : ''}</span></td></tr>`;
@@ -822,7 +824,7 @@
         if (lr.who !== sr.who) patch.who = sr.who;
         if (Object.keys(patch).length) patches.push([lr.id, patch]);
       }
-      setWorld('draft');
+      if (setWorld('draft') === false) return;
       if (patches.length) apply(patches, `${scName} の差分 ${patches.length} 件を「仮登録」へ取り込みました`);
       else toast(`${scName} と現在の差分はありませんでした`, true);
       return;
@@ -981,7 +983,7 @@
   dlg.addEventListener('click', e => { if (e.target === dlg) closeImport(); });
   ['impText', 'impStart'].forEach(id => document.getElementById(id).addEventListener('input', renderImport));
   document.getElementById('impAdd').onclick = () => {
-    if (world !== 'draft') setWorld('draft');
+    if (world !== 'draft' && setWorld('draft') === false) return;
     nextId = Math.max(9000, ...Hub.getState().rows.map(r=>r.id), ...rows.map(r=>r.id))+1;
     const items = parseImport(), p = +document.getElementById('impProj').value, v = +document.getElementById('impVer').value || null;
     const top = +document.getElementById('impParent').value || null, stack = [];
@@ -991,9 +993,9 @@
       const r = R(nextId++, top ? byId[top].p : p, top ? byId[top].v : v, it.title, '新規', null, it.s, it.d, null, 0, stack.at(-1)?.id ?? top);
       r.isNew = true; r.desc = ''; r.requester = Hub.who(); rows.push(r); byId[r.id] = r; stack.push({ depth: it.depth, id: r.id });
     }
+    if(typeof mgStoreWorking==='function'&&!mgStoreWorking())return;
     closeImport();
     const switched = mode !== 'draft'; if (switched) setMode('draft');
-    if(typeof mgStoreWorking==='function') mgStoreWorking();
     render(); toast(`${items.length} 件を仮登録に追加しました` + (switched ? '（仮登録に切り替えました）' : ''), true);
   };
   // ===== チケットのポップアップ（New Gantt の単票）：作業の記録（予定・実績）を子チケットのように並べる =====
@@ -1292,7 +1294,7 @@
           </div>
           <div class="im-lhead">
             <div class="seg im-lseg" role="group" aria-label="チケット詳細切替">
-              ${[['todo', 'TODO'], ['related', '関連タスク'], ['worklog', '活動']].map(([key, label]) =>
+              ${[['todo', 'TODO'], ['related', '関連タスク'], ['worklog', '活動'], ['budget', '予実']].map(([key, label]) =>
                 `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key}" class="${imLeftTab === key ? 'on' : ''}">${label}</button>`).join('')}
             </div>
           </div>
@@ -1323,6 +1325,8 @@
                 </div>`}
               </div>
               ${isNew ? '' : mgBlockPanel(r.id,ro)}
+            ` : imLeftTab === 'budget' ? `
+              <section class="im-block mg-budget-issue" aria-label="チケットの予実">${mgIssueBudget(r.v)}</section>
             ` : `
               <section class="im-block wl">
                 <div class="im-bh">

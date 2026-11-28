@@ -1,11 +1,28 @@
 const budgetModel = (() => {
-  function read(source, canView) {
+  const fileLimit = 128 * 1024;
+  function visibleBudget(source, canView) {
     const versions = (source?.versions ?? []).filter(version => canView(version.p));
     const projectsByVersion = new Map(versions.map(version => [version.id, version.p]));
     const recorded = Array.isArray(source?.budgetCards);
     const cards = (recorded ? source.budgetCards : []).filter(card =>
       projectsByVersion.get(card.versionId) === card.projectId && canView(card.projectId));
-    return structuredClone({ recorded, versions, cards });
+    return { recorded, versions, cards };
+  }
+
+  function read(source, canView) {
+    return structuredClone(visibleBudget(source, canView));
+  }
+
+  function markedVersions(source, canView) {
+    const { versions, cards } = visibleBudget(source, canView);
+    const catalog = new Map(versions.map(version => [version.id, version]));
+    const marked = new Set(cards.map(card => card.versionId));
+    for (const id of marked) {
+      const version = catalog.get(id);
+      const parent = catalog.get(version.parentVersionId);
+      if (parent && parent.p === version.p) marked.add(parent.id);
+    }
+    return marked;
   }
 
   function capture(source, canView) {
@@ -41,8 +58,7 @@ const budgetModel = (() => {
     return ordered;
   }
 
-  function rollup(source, { versionId, fiscalYear, month }, canView) {
-    const { recorded, versions, cards } = read(source, canView);
+  function rollupView({ recorded, versions, cards }, { versionId, fiscalYear, month }) {
     const version = versions.find(entry => entry.id === versionId);
     if (!version) return null;
     const names = new Map(versions.map(entry => [entry.id, entry.name]));
@@ -67,6 +83,55 @@ const budgetModel = (() => {
     }
     const jsonAmount = amount => amount === null ? null : amount <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(amount) : String(amount);
     return { recorded, version, directAmount: jsonAmount(directAmount), totalAmount: jsonAmount(totalAmount), details };
+  }
+
+  function rollup(source, period, canView) {
+    return rollupView(read(source, canView), period);
+  }
+
+  function exportBudget(source, versionIds, canView) {
+    const view = read(source, canView);
+    if (!view.recorded) return { availability: 'not_recorded' };
+    const cards = new Map();
+    const versions = [];
+    const selected = versionIds == null ? null : new Set(versionIds);
+    if (selected) view.cards = view.cards.filter(card => selected.has(card.versionId));
+    for (const version of view.versions) {
+      if (selected && !selected.has(version.id)) continue;
+      const { directAmount, totalAmount, details } = rollupView(view, { versionId: version.id });
+      if (!details.length) continue;
+      versions.push({ id: version.id, name: version.name, directAmount, totalAmount });
+      for (const { card } of details) {
+        const { files, ...fields } = card;
+        cards.set(card.id, { ...fields, files: (files ?? []).map(({ name, size }) => ({ name, size })) });
+      }
+    }
+    return { versions, cards: [...cards.values()] };
+  }
+
+  function documentUrl(value) {
+    const raw = String(value ?? '').trim();
+    if (!raw) return '';
+    try {
+      const url = new URL(raw);
+      if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+    } catch {}
+    return null;
+  }
+
+  function documentFiles(input = []) {
+    let remaining = fileLimit;
+    return input.map(file => {
+      const { name, size, data } = file;
+      remaining -= size;
+      if (typeof name !== 'string' || !name || !Number.isSafeInteger(size) || size < 0 || remaining < 0) {
+        throw new Error('ファイルは1カードにつき合計128 KBまでです');
+      }
+      if (typeof data !== 'string' || data.length !== Math.ceil(size / 3) * 4 || atob(data).length !== size) {
+        throw new Error('ファイルの内容を確認してください');
+      }
+      return { name, size, data };
+    });
   }
 
   function parentError(version, catalog) {
@@ -95,9 +160,13 @@ const budgetModel = (() => {
     if (!Number.isInteger(fiscalYear) || fiscalYear < 1 || fiscalYear > 9999) throw new Error('年度を入力してください');
     if (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)) throw new Error('月を1〜12で入力してください');
     if (amount !== null && (!/^\d+$/.test(rawAmount) || !Number.isSafeInteger(amount))) throw new Error('概算額を0以上の円整数で入力してください');
+    const referenceUrl = documentUrl(fields.referenceUrl);
+    const decisionUrl = documentUrl(fields.decisionUrl);
+    if (referenceUrl === null || decisionUrl === null) throw new Error('資料URLは http または https のURLを入力してください');
     return { name, account: String(fields.account ?? '').trim(), fiscalYear, month,
       versionId: version.id, projectId: version.p, amount, basis: String(fields.basis ?? '').trim(),
-      managementTarget: String(fields.managementTarget ?? '').trim() };
+      managementTarget: String(fields.managementTarget ?? '').trim(), files: documentFiles(fields.files),
+      referenceUrl, decisionUrl };
   }
 
   function createStore({ state, canView, canManage, checkpoint, notify, toast }) {
@@ -119,7 +188,7 @@ const budgetModel = (() => {
       if (id != null && (!previous || !canManage(previous.projectId))) return false;
       let card;
       try {
-        card = prepareCard(fields, target.versions);
+        card = prepareCard({ files: previous?.files, referenceUrl: previous?.referenceUrl, decisionUrl: previous?.decisionUrl, ...fields }, target.versions);
         if (!canManage(card.projectId)) throw new Error('予算カードを管理する権限がありません');
       } catch (error) {
         toast(error.message);
@@ -128,16 +197,22 @@ const budgetModel = (() => {
       checkpoint('予算カードを保存');
       const saved = { ...card, id: previous?.id ?? crypto.randomUUID() };
       target.budgetCards = previous ? cards.map(entry => entry.id === id ? saved : entry) : [...cards, saved];
-      notify('予算カードを保存');
+      if (notify('予算カードを保存') === false) {
+        target.budgetCards = cards;
+        toast('ブラウザに保存できませんでした。空き容量を確認してください');
+        return false;
+      }
       return structuredClone(saved);
     }
     return {
       read: options => read(source(options), canView),
       capture: options => capture(source(options), canView),
       rollup: (options, period) => rollup(source(options), period, canView),
+      markedVersions: options => markedVersions(source(options), canView),
+      exportBudget: (options, versionIds) => exportBudget(source(options), versionIds, canView),
       saveCard
     };
   }
 
-  return { read, capture, changedCards, prepareCard, parentError, versionChildren, orderedVersions, rollup, createStore };
+  return { read, capture, changedCards, prepareCard, parentError, versionChildren, orderedVersions, rollup, exportBudget, documentUrl, fileLimit, createStore };
 })();
