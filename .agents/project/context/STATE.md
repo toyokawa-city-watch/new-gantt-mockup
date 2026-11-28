@@ -10,19 +10,19 @@
     "mode": "normal",
     "executor": "codex",
     "baseBranch": "main",
-    "baseSha": "70c9274249cd947bc2b75a5bd0d46e99402926a3",
+    "baseSha": "60dab8c5df66f9e3f01b452d849880edf7d17abb",
     "tasks": [
       {
-        "id": "001",
-        "branch": "codex/2026-11-28/001-fluent2-teams-design-system",
-        "instruction": ".agents/project/plans/2026-11-28/001_fluent2-teams-design-system.md",
-        "revision": "8b5ad5d6b6a50f5d7831f15f35a207d399306b4d",
+        "id": "002",
+        "branch": "codex/2026-11-28/002-blocking-relations",
+        "instruction": ".agents/project/plans/2026-11-28/002_blocking-relations.md",
+        "revision": "2c9f55356af061290484990c101de17f78a4adec",
         "authorization": null,
         "status": "ready",
-        "summary": "5777461でChromium 9件、WebKit 7件合格。bfac62dで共通検証、単体18件、IME回帰B03をChromium・WebKitともに再確認。EdgeでA/Bと列メニュー・通知を確認。",
+        "summary": "6263b9bでbuild・単体21件・check合格。Chromium・Edge・WebKitでホーム、ガントの線・絞り込み、鍵からの単票遷移を確認。5288275で関係の保存、通知、仮登録と仮ID衝突、TODOの回帰を3ブラウザ各5件確認。",
         "unverified": [],
-        "verifiedRevision": "bfac62d44040c7d445e798b85a96b697b9837979",
-        "review": "独立レビュー /root/review。初回実装448ed14、タッチ追補5777461、IME追補bfac62dを再確認して合格。",
+        "verifiedRevision": "6263b9b800df03207e330cd86c2226d51eb5e15c",
+        "review": "独立レビュー /root/review。初期化、仮登録ID、通知条件、操作領域の修正と最終の架空例を再確認し合格。",
         "highImpact": true
       }
     ],
