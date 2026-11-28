@@ -334,7 +334,11 @@
           if (apply(t.patches, label) === false) return;
         }
         // 兄弟の並び順（Redmine本体にはないため、プラグインの表示順として保存）
-        if (world === 'draft') { reorderRows(mgWorkingRows, fresh, pl); rows = mgWorkingRows; mgStoreWorking(); render(); }
+        if (world === 'draft') {
+          reorderRows(mgWorkingRows, fresh, pl);rows=mgWorkingRows;
+          if(!mgStoreWorking())return;
+          render();
+        }
         else { const st = mgState(); reorderRows(st.rows, fresh, pl); Hub.save(); Hub.notify('並び順の変更'); mgReceive('local-issue'); }
         if (pl.reorderOnly) toast(label);
         // 確定した場所が分かるように、移動した行を見える位置に出して光らせる
@@ -357,8 +361,7 @@
     mgDialog('チケットの所属先を変更', `<p class="mg-hint">行左端のつまみをドラッグしても変更できます。チケットに移動するとその子になります。</p><label class="mg-field">移動先<select name="target" required>${options.map(x=>`<option value="${x.key}">${escHtml(x.label)}</option>`).join('')}</select></label>`, '移動', fd => {
       const target=targetFor(source,fd.get('target'));
       if(!target.allowed) return mgDialogError(target.reason);
-      apply(target.patches,`#${source.id} を ${target.title} へ移動しました${world==='draft'?'（仮登録）':''}`);
-      return true;
+      return apply(target.patches,`#${source.id} を ${target.title} へ移動しました${world==='draft'?'（仮登録）':''}`);
     });
   }
 

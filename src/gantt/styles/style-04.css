@@ -26,3 +26,11 @@ body{padding-top:0!important}main{padding-top:12px!important}
 .worldbar #worldBtn{min-width:0;max-width:100%}.worldbar #ovBtn{flex:0 1 268px;max-width:100%;min-width:0}
 .worldbar .wchip b{min-width:0;overflow:hidden;text-overflow:ellipsis}.worldbar .wchip svg,.worldbar .wdot{flex-shrink:0}
 
+.mg-budget-materials{min-width:0;margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:6px}
+.mg-budget-materials p{margin:0 0 8px}
+.mg-budget-materials [data-budget-files]{margin:0 0 8px;padding:0;list-style:none}
+.mg-budget-materials [data-budget-files]:empty{display:none}
+.mg-budget-materials [data-budget-files] li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mg-budget-materials a{color:var(--accent)}
+.mg-budget-issue{overflow-x:auto}
+

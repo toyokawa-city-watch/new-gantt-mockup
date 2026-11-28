@@ -1,6 +1,6 @@
 
 /* Shared version form and draft publication. The editable version catalog belongs to its world. */
-const MG_VERSION_LABELS = {name:'名前',due:'期日',closed:'状態',description:'説明'};
+const MG_VERSION_LABELS = {name:'名前',due:'期日',closed:'状態',description:'説明',parentVersionId:'親バージョン'};
 
 function mgValidateVersionFields(value,excludeId=null,catalog=versions){
   if(!Number.isInteger(Number(value.p))||!Hub.canManageVersions(Number(value.p)))return 'このプロジェクトのバージョンを管理する権限がありません';
@@ -9,10 +9,10 @@ function mgValidateVersionFields(value,excludeId=null,catalog=versions){
   if(name.length>200)return 'バージョン名は200文字以内で入力してください';
   if(value.due){const d=new Date(value.due+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(value.due)||!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==value.due)return '期日を正しい日付で入力してください';}
   if(catalog.some(v=>Number(v.id)!==Number(excludeId)&&Number(v.p)===Number(value.p)&&String(v.name).trim()===name))return '同じプロジェクトに同名のバージョンがあります';
-  return null;
+  return budgetModel.parentError({...value,id:excludeId},catalog);
 }
 
-function mgOpenVersionForm({projectId,versionId}={}){
+function mgOpenVersionForm({projectId,versionId,parentVersionId}={}){
   if(isSnap(world)){roToast();return false;}
   const openedWorld=world,openedActor=Hub.who(),editing=versionId!=null;
   const original=editing?versions.find(v=>v.id===Number(versionId)):null;
@@ -23,29 +23,35 @@ function mgOpenVersionForm({projectId,versionId}={}){
   const requestedProject=original?.p??(projectId==null?selectedIssue?.p:Number(projectId));
   if(requestedProject!=null&&!writable.some(p=>p.id===requestedProject)){toast('このプロジェクトのバージョンを管理する権限がありません');return false;}
   const p=writable.find(p=>p.id===requestedProject)||writable.find(p=>fst.p.includes(p.id))||writable[0];
-  const current=original?mgDeep(original):{p:p.id,name:'',due:null,closed:false,description:''};
-  mgDialog(editing?'バージョンを編集':'バージョンを追加',
+  const current=original?mgDeep(original):{p:p.id,name:'',due:null,closed:false,description:'',parentVersionId};
+  const parentOptions=versions.filter(v=>v.p===current.p&&v.id!==current.id).map(v=>
+    `<option value="${v.id}" ${v.id===current.parentVersionId?'selected':''}>${escHtml(v.name)}</option>`).join('');
+  mgDialog(editing?'バージョンを編集':parentVersionId!=null?'子バージョンを追加':'バージョンを追加',
     `<p class="mg-hint">${world==='draft'?'仮登録に保存します。本登録するまでは現在のバージョンは変わりません。':'プロジェクトのバージョンを保存します。チケットは作成後、このバージョンへ追加できます。'}</p>`+
-    `<label class="mg-field">プロジェクト<select name="project" required ${editing?'disabled':''}>${writable.map(p=>`<option value="${p.id}" ${p.id===current.p?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>`+
+    `<label class="mg-field">プロジェクト<select name="project" required ${editing||parentVersionId!=null?'disabled':''}>${writable.map(p=>`<option value="${p.id}" ${p.id===current.p?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>`+
+    (editing||parentVersionId!=null?`<label class="mg-field">親バージョン<select name="parentVersion"><option value="">なし</option>${parentOptions}</select></label>`:'')+
     `<label class="mg-field">名前<input name="name" required maxlength="200" value="${escHtml(current.name)}" placeholder="例：令和9年度 市民向け説明会"></label>`+
     `<div class="mg-two"><label class="mg-field">期日（任意）<input name="due" type="date" value="${escHtml(current.due||'')}"></label><label class="mg-field">状態<select name="status"><option value="open" ${current.closed?'':'selected'}>オープン</option><option value="closed" ${current.closed?'selected':''}>終了</option></select></label></div>`+
     `<label class="mg-field">説明（任意）<textarea name="description" rows="4" placeholder="このバージョンの目的や対象を記録">${escHtml(current.description||'')}</textarea></label>`,
     world==='draft'?(editing?'仮登録へ保存':'仮登録へ追加'):'保存',fd=>{
       if(world!==openedWorld||Hub.who()!==openedActor||isSnap(world))return mgDialogError('操作する状態が変わりました。画面を開き直してください');
-      const value={p:editing?current.p:Number(fd.get('project')),name:String(fd.get('name')||'').trim(),due:String(fd.get('due')||'').trim()||null,closed:fd.get('status')==='closed',description:String(fd.get('description')||'')};
+      const value={p:editing||parentVersionId!=null?current.p:Number(fd.get('project')),name:String(fd.get('name')||'').trim(),due:String(fd.get('due')||'').trim()||null,closed:fd.get('status')==='closed',description:String(fd.get('description')||''),parentVersionId:fd.get('parentVersion')?Number(fd.get('parentVersion')):null};
       const error=mgValidateVersionFields(value,editing?current.id:null,mgVersionsForWorld());if(error)return mgDialogError(error);
       if(editing){const latest=mgVersionsForWorld().find(v=>v.id===current.id);if(!latest||MG_VERSION_FIELDS.some(f=>mgVersionValue(latest,f)!==mgVersionValue(current,f)))return mgDialogError('バージョンの内容が更新されました。画面を開き直してください');}
       if(world==='draft'){
-        mgEnsureWorking();Hub.checkpoint(editing?'仮登録のバージョンを編集':'仮登録へバージョン追加');
+        if(!mgEnsureWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);
+        Hub.checkpoint(editing?'仮登録のバージョンを編集':'仮登録へバージョン追加');
         if(editing)Object.assign(mgWorkingVersions.find(v=>v.id===current.id),value);
         else mgWorkingVersions.push({...value,id:Math.min(0,...mgWorkingVersions.map(v=>Number(v.id)||0))-1,isNew:true});
-        mgStoreWorking();mgSyncVersionCatalog();mgUpdateFilterData();
+        if(!mgStoreWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);
+        mgSyncVersionCatalog();mgUpdateFilterData();
       }else{
         const saved=editing?Hub.updateVersion(current.id,value):Hub.addVersion(value);
         if(!saved)return mgDialogError('保存できませんでした。内容と操作権限を確認してください');
         mgReceive('version-saved');
       }
       if(!editing){if(!fst.p.includes(value.p))fst.p.push(value.p);let project=projects.find(p=>p.id===value.p);const seen=new Set();while(project&&!seen.has(project.id)){seen.add(project.id);collapsed.delete('p'+project.id);project=projects.find(p=>p.id===project.parent);}}
+      for(let parent=value.parentVersionId;parent!=null;parent=versions.find(v=>v.id===parent)?.parentVersionId)collapsed.delete('v'+parent);
       render();renderFP();toast(world==='draft'?'バージョンを仮登録へ保存しました':'バージョンを保存しました');return true;
     });
   return true;
@@ -71,6 +77,7 @@ function mgVersionDiffTable(a,b){
 
 function mgReviewDisplay(item,value,proposed=false){
   if(item.kind==='version'&&item.field==='closed')return value?'終了':'オープン';
+  if(item.kind==='version'&&item.field==='parentVersionId')return mgVersionsForWorld(proposed?'draft':'live').find(v=>v.id===value)?.name||'なし';
   if(item.kind!=='version'&&item.field==='v'&&value)return mgVersionsForWorld(proposed?'draft':'live').find(v=>v.id===Number(value))?.name||'未設定';
   if(item.field==='p'&&value)return projects.find(p=>p.id===Number(value))?.name||String(value);
   return mgFormat(value);
@@ -91,9 +98,41 @@ function mgVersionUpdateSequence(patches){
   return plan;
 }
 
+function mgKeepUnpublishedBudget(versionIds){
+  const state=mgState(),actor=Hub.who(),plan=state.workingPlans[actor];
+  const changes=budgetModel.changedCards(plan);
+  if(!changes.length){delete state.workingPlans[actor];return;}
+  const {versions:baseVersions,budgetCards:liveCards}=Hub.budgets.capture({type:'live'});
+  const baseCards=new Map(liveCards.map(card=>[card.id,card]));
+  const cards=new Map(baseCards);
+  const versions=new Map(baseVersions.map(version=>[version.id,version]));
+  const working=new Map(plan.versions.map(version=>[version.id,version]));
+  function retainVersion(id){
+    const resolved=versionIds.get(id)??id;
+    if(!versions.has(resolved)&&working.has(id)){
+      const version={...working.get(id)};
+      versions.set(id,version);
+      if(version.parentVersionId!=null)version.parentVersionId=retainVersion(version.parentVersionId);
+    }
+    return resolved;
+  }
+  for(const card of changes){
+    const previous=plan.baseBudgetCards?.find(item=>item.id===card.id);
+    if(previous)baseCards.set(card.id,previous);
+    else baseCards.delete(card.id);
+    cards.set(card.id,{...card,versionId:retainVersion(card.versionId)});
+  }
+  const currentRows=state.rows.filter(mgPermitted).map(mgClean);
+  state.workingPlans[actor]={
+    rows:currentRows,baseRows:mgDeep(currentRows),versions:[...versions.values()],baseVersions,
+    budgetCards:[...cards.values()],baseBudgetCards:[...baseCards.values()],name:plan.name,baseAt:mgNow()
+  };
+}
+
 function mgReviewWorkingWithVersions(){
   if(world!=='draft'){toast('本登録する仮登録を開いてください');return false;}
-  mgEnsureWorking();const openedActor=Hub.who(),registered=new Map(liveRows.map(r=>[r.id,mgDeep(r)])),base=new Map((mgBaseRows||[]).map(r=>[r.id,r])),items=mgCollectVersionChanges();
+  if(!mgEnsureWorking())return toast(MG_DRAFT_SAVE_ERROR);
+  const openedActor=Hub.who(),registered=new Map(liveRows.map(r=>[r.id,mgDeep(r)])),base=new Map((mgBaseRows||[]).map(r=>[r.id,r])),items=mgCollectVersionChanges();
   const blockChanges=mgDraftBlockChanges();
   for(const [operation,edges] of Object.entries(blockChanges)){
     for(const edge of edges)items.push({kind:'block',id:edge.to,field:'ブロック関係',edge,operation,
@@ -156,11 +195,15 @@ function mgReviewWorkingWithVersions(){
     // Resolve parents before their newly created children, including restored drafts.
     const sortedNews=[],pending=[...news],newIds=new Set(news.map(r=>r.id));
     while(pending.length){const index=pending.findIndex(r=>!newIds.has(r.parent)||sortedNews.some(p=>p.id===r.parent));if(index<0)return mgDialogError('新規チケットの親子関係が循環しています');sortedNews.push(pending.splice(index,1)[0]);}
-    const versionUpdates=mgVersionUpdateSequence(versionPatches),before=mgDeep(mgState()),versionIds=new Map(),issueIds=new Map();
+    const parentUpdates=new Map([...versionPatches].filter(([,patch])=>Object.hasOwn(patch,'parentVersionId')).map(([id,patch])=>[id,patch.parentVersionId]));
+    for(const v of versionNews)if(v.parentVersionId!=null)parentUpdates.set(v.id,v.parentVersionId);
+    const versionUpdates=mgVersionUpdateSequence(new Map([...versionPatches].map(([id,{parentVersionId,...patch}])=>[id,patch]))),before=mgDeep(mgState()),versionIds=new Map(),issueIds=new Map();
     try{
       mgBatch('仮登録を本登録へ反映',()=>{
         for(const {id,patch} of versionUpdates)if(!Hub.updateVersion(id,patch))throw new Error('バージョンを更新できませんでした');
-        for(const v of versionNews){const saved=Hub.addVersion({p:v.p,...Object.fromEntries(MG_VERSION_FIELDS.map(f=>[f,mgVersionValue(v,f)]))});if(!saved)throw new Error('バージョンを追加できませんでした');versionIds.set(v.id,saved.id);}
+        for(const v of versionNews){const saved=Hub.addVersion({p:v.p,name:v.name,due:v.due,closed:v.closed,description:v.description});if(!saved)throw new Error('バージョンを追加できませんでした');versionIds.set(v.id,saved.id);}
+        for(const id of parentUpdates.keys())if(id>0&&!Hub.updateVersion(id,{parentVersionId:null}))throw new Error('親バージョンを変更できませんでした');
+        for(const [id,parent] of parentUpdates)if(parent!=null&&!Hub.updateVersion(versionIds.get(id)??id,{parentVersionId:versionIds.get(parent)??parent}))throw new Error('親バージョンを変更できませんでした');
         const resolve=(row)=>({...row,v:versionIds.get(row.v)??row.v,parent:issueIds.get(row.parent)??row.parent});
         for(const r of sortedNews){const saved=Hub.addIssue(resolve({...mgClean(r),id:undefined,isNew:undefined,status:'新規',done:r.done||0}));if(!saved)throw new Error('チケットを追加できませんでした');issueIds.set(r.id,saved.id);}
         for(const {edge,operation} of selectedBlocks.sort((a,b)=>Number(b.operation==='removed')-Number(a.operation==='removed'))){
@@ -186,7 +229,7 @@ function mgReviewWorkingWithVersions(){
       // The mock uses one synchronous in-memory state: restore it before notify listeners run.
       const state=mgState();Object.keys(state).forEach(k=>delete state[k]);Object.assign(state,before);Hub.save();Hub.notify('本登録の中断');mgReceive('publish-failed');return mgDialogError(`${error.message}。反映前へ戻しました。仮登録の内容は保持しています。`);
     }
-    const state=mgState();delete state.workingPlans[Hub.who()];Hub.save();mgWorkingRows=null;mgBaseRows=null;mgWorkingVersions=null;mgBaseVersions=null;mgWorkingName='';mgBaseAt='';changed.clear();world='live';overlay='none';imDirty=false;mgReceive('published');Hub.notify('published');toast('選択した変更を本登録へ反映しました');return true;
+    mgKeepUnpublishedBudget(versionIds);Hub.save();mgWorkingRows=null;mgBaseRows=null;mgWorkingVersions=null;mgBaseVersions=null;mgWorkingName='';mgBaseAt='';changed.clear();world='live';overlay='none';imDirty=false;mgReceive('published');Hub.notify('published');toast('選択した変更を本登録へ反映しました');return true;
   },{wide:true});
 }
 

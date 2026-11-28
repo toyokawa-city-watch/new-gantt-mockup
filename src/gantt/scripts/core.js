@@ -353,7 +353,7 @@
       const leaves = rows.filter(r => !kids(r.id).length && FS.match.has(r.id));
       const projectRank = new Map(projects.map((p, i) => [Number(p.id), i]));
       const versionCatalog = isSnap(world) && Array.isArray(SNAPS[world]?.versions) ? SNAPS[world].versions : versions;
-      const versionRank = new Map(versionCatalog.map((v, i) => [Number(v.id), i]));
+      const versionRank = new Map(budgetModel.orderedVersions(versionCatalog).map((v, i) => [Number(v.id), i]));
       const ranked = (a, b, ranks) => (ranks.get(Number(a)) ?? Number.MAX_SAFE_INTEGER) - (ranks.get(Number(b)) ?? Number.MAX_SAFE_INTEGER) || String(a ?? '').localeCompare(String(b ?? ''), 'ja', {numeric:true});
       const compare = (a, b) => ranked(a.p, b.p, projectRank)
         || Number(!a.v) - Number(!b.v)
@@ -370,14 +370,22 @@
       return out;
     }
     // 条件に合わない親は出さない（「一致したチケットの親も表示する」の時は灰色の文脈行として出す）
-    const walk = (r, hidden) => { const show = vis(r.id); if (!hidden && show) out.push({ kind: 'issue', r, key: 'i' + r.id, ctx: FS.ctx.has(r.id) }); kids(r.id).forEach(k => walk(k, hidden || (show && collapsed.has('i' + r.id)))); };
+    const walk = (r, hidden, versionDepth=0) => { const show = vis(r.id); if (!hidden && show) out.push({ kind: 'issue', r, key: 'i' + r.id, ctx: FS.ctx.has(r.id), versionDepth }); kids(r.id).forEach(k => walk(k, hidden || (show && collapsed.has('i' + r.id)),versionDepth)); };
     for (const p of projects.filter(p => fst.p.includes(p.id) && (!isSnap(world) || SNAPS[world].p.includes(p.id)))) {
       out.push({ kind: 'project', p, key: 'p' + p.id });
       if (collapsed.has('p' + p.id)) continue;
-      for (const v of versions.filter(v => v.p === p.id && (FS.all || rows.some(r => r.v === v.id && vis(r.id))))) {
-        out.push({ kind: 'version', v, key: 'v' + v.id });
-        if (!collapsed.has('v' + v.id)) rows.filter(r => r.v === v.id && !r.parent).forEach(r => walk(r, false));
+      const catalog=new Map(versions.filter(v=>v.p===p.id).map(v=>[v.id,v]));
+      const shown=new Set(FS.all?catalog.keys():rows.filter(r=>r.p===p.id&&vis(r.id)&&catalog.has(r.v)).map(r=>r.v));
+      for(const id of shown){const parent=catalog.get(id)?.parentVersionId;if(catalog.has(parent))shown.add(parent);}
+      const children=budgetModel.versionChildren([...catalog.values()].filter(v=>shown.has(v.id)));
+      function walkVersion(v,versionDepth){
+        const key='v'+v.id;
+        out.push({kind:'version',v,key,versionDepth});
+        if(collapsed.has(key))return;
+        for(const child of children.get(v.id)??[])walkVersion(child,versionDepth+1);
+        rows.filter(r=>r.v===v.id&&!r.parent).forEach(r=>walk(r,false,versionDepth));
       }
+      for(const v of children.get(null)??[])walkVersion(v,0);
       rows.filter(r => r.p === p.id && !r.v && !r.parent).forEach(r => walk(r, false));
     }
     return out;
@@ -418,6 +426,7 @@
     if (!overlayOptions().some(([k]) => k === overlay)) overlay = 'none';
     buildOverlay();
     const cs = cols(), vr = visibleRows();
+    const budgetVersions=typeof mgBudgetMarkedVersions==='function'?mgBudgetMarkedVersions():new Set();
     let h = `<colgroup><col style="width:44px">${cs.map(k => `<col data-colw="${k}" style="width:${COLS[k][1]}px">`).join('')}</colgroup>
       <thead><tr><th class="ckcol"><label class="ck"><input type="checkbox" id="all" aria-label="すべて選択">${CK}</label></th>${cs.map(k => `<th class="${k === 'estimated_hours' ? 'r-est' : ''}">${COLS[k][0]}<span class="colrs" data-rs="${k}" title="ドラッグで幅を変更・ダブルクリックで初期の幅" aria-hidden="true"></span></th>`).join('')}</tr></thead><tbody>`;
     for (const x of vr) {
@@ -425,7 +434,8 @@
         const related = new Set([x.p.id]); for(let pass=0;pass<projects.length;pass++) projects.forEach(p=>{if(related.has(p.parent))related.add(p.id);}); const n = rows.filter(r => related.has(r.p)).length;
         h += `<tr class="project ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span>${x.p.name}<span class="meta num">${n}件</span></td></tr>`;
       } else if (x.kind === 'version') {
-        h += `<tr class="version ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:20px"></span>${tw(x.key)}<span class="vlabel"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</span><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span></td></tr>`;
+        const budgetButton=budgetVersions.has(x.v.id)?` <button class="btn sm ghost" type="button" data-budget-rollup-version="${x.v.id}" aria-label="${escHtml(x.v.name)}の予算集計">予算</button>`:'';
+        h += `<tr class="version ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth} * var(--lab-indent,20px))"></span>${tw(x.key)}<span class="vlabel"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</span><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}</td></tr>`;
       } else if (x.kind === 'person') {
         const ov = overlapDays(x.list).length;
         h += `<tr class="person ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}">${tw(x.key)}${x.n ? `<span class="who"><i style="background:${people[x.n]}">${x.n[0]}</i>${x.n}</span>` : '<span class="who none">未割当</span>'}<span class="meta num">${x.list.length}件${ov ? `・重なり ${ov}日` : ''}</span></td></tr>`;
@@ -438,7 +448,7 @@
             const lock=c==='subject'&&typeof mgBlockReason==='function'?mgBlockReason(r.id):'';
             const lockButton=lock?`<button type="button" class="gantt-block-lock" data-block-details="${r.id}" title="${escHtml(lock)}" aria-label="${escHtml(lock)}">🔒</button>`:'';
             const inner = c === 'subject' ? (x.flat ? `<span style="padding-left:20px"></span><span class="sp18"></span>${lockButton}<span class="t">${r.subject}</span>${r.parent && byId[r.parent] ? `<span class="pp">（${byId[r.parent].subject}）</span>` : ''}`
-              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したチケットの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
+              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 + x.versionDepth : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したチケットの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
             return `<td class="${cls}" data-cell="${k}" ${changed.has(k) ? `title="変更前: ${changed.get(k).label}"` : ''}>${inner}</td>`; }).join('') + '</tr>';
       }
     }
@@ -814,7 +824,7 @@
         if (lr.who !== sr.who) patch.who = sr.who;
         if (Object.keys(patch).length) patches.push([lr.id, patch]);
       }
-      setWorld('draft');
+      if (setWorld('draft') === false) return;
       if (patches.length) apply(patches, `${scName} の差分 ${patches.length} 件を「仮登録」へ取り込みました`);
       else toast(`${scName} と現在の差分はありませんでした`, true);
       return;
@@ -973,7 +983,7 @@
   dlg.addEventListener('click', e => { if (e.target === dlg) closeImport(); });
   ['impText', 'impStart'].forEach(id => document.getElementById(id).addEventListener('input', renderImport));
   document.getElementById('impAdd').onclick = () => {
-    if (world !== 'draft') setWorld('draft');
+    if (world !== 'draft' && setWorld('draft') === false) return;
     nextId = Math.max(9000, ...Hub.getState().rows.map(r=>r.id), ...rows.map(r=>r.id))+1;
     const items = parseImport(), p = +document.getElementById('impProj').value, v = +document.getElementById('impVer').value || null;
     const top = +document.getElementById('impParent').value || null, stack = [];
@@ -983,9 +993,9 @@
       const r = R(nextId++, top ? byId[top].p : p, top ? byId[top].v : v, it.title, '新規', null, it.s, it.d, null, 0, stack.at(-1)?.id ?? top);
       r.isNew = true; r.desc = ''; r.requester = Hub.who(); rows.push(r); byId[r.id] = r; stack.push({ depth: it.depth, id: r.id });
     }
+    if(typeof mgStoreWorking==='function'&&!mgStoreWorking())return;
     closeImport();
     const switched = mode !== 'draft'; if (switched) setMode('draft');
-    if(typeof mgStoreWorking==='function') mgStoreWorking();
     render(); toast(`${items.length} 件を仮登録に追加しました` + (switched ? '（仮登録に切り替えました）' : ''), true);
   };
   // ===== チケットのポップアップ（New Gantt の単票）：作業の記録（予定・実績）を子チケットのように並べる =====
@@ -1284,7 +1294,7 @@
           </div>
           <div class="im-lhead">
             <div class="seg im-lseg" role="group" aria-label="チケット詳細切替">
-              ${[['todo', 'TODO'], ['related', '関連タスク'], ['worklog', '活動']].map(([key, label]) =>
+              ${[['todo', 'TODO'], ['related', '関連タスク'], ['worklog', '活動'], ['budget', '予実']].map(([key, label]) =>
                 `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key}" class="${imLeftTab === key ? 'on' : ''}">${label}</button>`).join('')}
             </div>
           </div>
@@ -1315,6 +1325,8 @@
                 </div>`}
               </div>
               ${isNew ? '' : mgBlockPanel(r.id,ro)}
+            ` : imLeftTab === 'budget' ? `
+              <section class="im-block mg-budget-issue" aria-label="チケットの予実">${mgIssueBudget(r.v)}</section>
             ` : `
               <section class="im-block wl">
                 <div class="im-bh">

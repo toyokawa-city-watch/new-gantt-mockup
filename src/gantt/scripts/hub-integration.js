@@ -4,7 +4,7 @@ const MG_FIELDS = ['id','p','v','subject','status','who','requester','s','d','es
 // Save recorded timestamps with snapshots, but never treat them as editable plan changes.
 const MG_READONLY_FIELDS = ['created_on','status_updated_on'];
 const MG_LABELS = {subject:'題名',status:'状態',who:'担当者',requester:'依頼者',s:'開始日',d:'期日',est:'予定工数',done:'進捗率',v:'バージョン',parent:'親チケット',tracker:'トラッカー',category:'カテゴリ',priority:'優先度',desc:'説明',p:'プロジェクト'};
-const MG_VERSION_FIELDS = ['name','due','closed','description'];
+const MG_VERSION_FIELDS = ['name','due','closed','description','parentVersionId'];
 let mgActor = Hub.who(), mgWorkingRows = null, mgBaseRows = null, mgWorkingVersions = null, mgBaseVersions = null, mgWorkingName = '', mgBaseAt = '', mgReceiving = false;
 const mgDeep = o => JSON.parse(JSON.stringify(o));
 function mgState(){return Hub.getState();}
@@ -97,18 +97,44 @@ function mgRestoreWorking(){
   if(buf){mgWorkingRows=mgDeep(buf.rows||[]).filter(mgPermitted).map(mgClean);mgBaseRows=mgDeep(buf.baseRows||[]).filter(mgPermitted).map(mgClean);mgWorkingVersions=mgDeep(buf.versions||mgLiveVersions()).filter(v=>Hub.canViewProject(v.p));mgBaseVersions=mgDeep(buf.baseVersions||mgLiveVersions()).filter(v=>Hub.canViewProject(v.p));mgWorkingName=buf.name||'';mgBaseAt=buf.baseAt||'';}
   else{mgWorkingRows=null;mgBaseRows=null;mgWorkingVersions=null;mgBaseVersions=null;mgWorkingName='';mgBaseAt='';}
 }
+const MG_DRAFT_SAVE_ERROR='仮登録をこのブラウザに保存できませんでした。空き容量を確認してください';
+function mgSaveWorkingPlan(plan){
+  const plans=mgState().workingPlans,actor=Hub.who(),previous=plans[actor];
+  plans[actor]=plan;
+  if(Hub.save()!==false)return true;
+  if(previous)plans[actor]=previous;
+  else delete plans[actor];
+  return false;
+}
+function mgFreshWorkingPlan(){
+  const {versions,budgetCards}=Hub.budgets.capture({type:'live'});
+  return {
+    rows:liveRows.map(mgClean),baseRows:liveRows.map(mgClean),versions,baseVersions:mgDeep(versions),
+    budgetCards,baseBudgetCards:mgDeep(budgetCards),name:'',baseAt:mgNow()
+  };
+}
 function mgEnsureWorking(){
-  if(!mgWorkingRows){mgWorkingRows=mgDeep(liveRows);mgBaseRows=mgDeep(liveRows);mgWorkingVersions=mgDeep(mgLiveVersions());mgBaseVersions=mgDeep(mgWorkingVersions);mgWorkingName='';mgBaseAt=mgNow();mgStoreWorking();}
+  if(mgWorkingRows)return true;
+  if(!mgSaveWorkingPlan(mgFreshWorkingPlan()))return false;
+  mgRestoreWorking();
+  return true;
 }
 function mgStoreWorking(){
-  if(!mgWorkingRows)return;
+  if(!mgWorkingRows)return false;
   const st=mgState();st.workingPlans=st.workingPlans||{};
-  st.workingPlans[Hub.who()]={...st.workingPlans[Hub.who()],rows:mgDeep(mgWorkingRows.map(mgClean)),baseRows:mgDeep(mgBaseRows||[]),versions:mgDeep(mgWorkingVersions||[]),baseVersions:mgDeep(mgBaseVersions||[]),name:mgWorkingName,baseAt:mgBaseAt};Hub.save();
+  const plan=st.workingPlans[Hub.who()];
+  const budgetCards=plan?.budgetCards??Hub.budgets.capture({type:'live'}).budgetCards;
+  const baseBudgetCards=plan?.baseBudgetCards??mgDeep(budgetCards);
+  if(mgSaveWorkingPlan({...plan,budgetCards,baseBudgetCards,rows:mgDeep(mgWorkingRows.map(mgClean)),baseRows:mgDeep(mgBaseRows||[]),versions:mgDeep(mgWorkingVersions||[]),baseVersions:mgDeep(mgBaseVersions||[]),name:mgWorkingName,baseAt:mgBaseAt}))return true;
+  mgReceive('draft-save-failed');
+  toast(MG_DRAFT_SAVE_ERROR);
+  return false;
 }
+function mgDraftBudgetChanges(){return budgetModel.changedCards(mgState().workingPlans[Hub.who()]).filter(card=>Hub.canViewProject(card.projectId));}
 function mgLiveVersions(){return (mgState().versions||[]).filter(v=>Hub.canViewProject(v.p));}
 function mgVersionsForWorld(w=world){return w==='draft'?(mgWorkingVersions||mgLiveVersions()):isSnap(w)?(SNAPS[w].versions||[]):mgLiveVersions();}
 function mgSyncVersionCatalog(){versions.splice(0,versions.length,...mgDeep(mgVersionsForWorld()));}
-function mgVersionValue(v,f){return f==='closed'?!!v?.[f]:f==='due'?(v?.[f]||null):String(v?.[f]||'');}
+function mgVersionValue(v,f){return f==='closed'?!!v?.[f]:['due','parentVersionId'].includes(f)?(v?.[f]??null):String(v?.[f]||'');}
 function mgVersionChangeCount(){const base=new Map((mgBaseVersions||[]).map(v=>[v.id,v]));return (mgWorkingVersions||[]).filter(v=>!base.has(v.id)||MG_VERSION_FIELDS.some(f=>mgVersionValue(v,f)!==mgVersionValue(base.get(v.id),f))).length;}
 function mgRebuildChanges(){
   changed.clear();if(!mgWorkingRows)return;
@@ -170,7 +196,8 @@ function mgReceive(reason){
     mgRestoreWorking();mgRebuildSnapshots();mgReadWork();mgReadJournals();
     if(actorChanged){fst.p=projects.map(p=>p.id);FPV.views.filter(v=>[1,4,5,6].includes(v.id)).forEach(v=>v.st.p=[...fst.p]);}
     mgRebuildChanges();
-    if(world==='draft'){mgEnsureWorking();rows=mgWorkingRows;rels=LIVE_RELS;}
+    if(world==='draft'&&!mgEnsureWorking()){world='live';toast(MG_DRAFT_SAVE_ERROR);}
+    if(world==='draft'){rows=mgWorkingRows;rels=LIVE_RELS;}
     else if(isSnap(world)){rows=snapRows(world);rels=SNAPS[world].relations||[];}
     else{world='live';rows=liveRows;rels=LIVE_RELS;}
     mgSyncVersionCatalog();mgUpdateFilterData();mode=world==='draft'?'draft':'immediate';byId=Object.fromEntries(rows.map(r=>[r.id,r]));
@@ -184,13 +211,15 @@ dsOf=function(w){if(w==='live')return mgDeep(liveRows);if(w==='draft')return mgD
 overlayOptions=function(){return [['none','なし'],...['live','draft',...Object.keys(SNAPS)].filter(k=>k!==world && (k!=='draft'||mgWorkingRows)).map(k=>[k,WORLD[k].name])];};
 setWorld=function(w){
   if(w!=='live'&&w!=='draft'&&!isSnap(w))w='live';
-  if(world==='draft')mgStoreWorking();
+  if(w==='draft'&&!mgEnsureWorking()){toast(MG_DRAFT_SAVE_ERROR);return false;}
+  if(world==='draft'&&!mgStoreWorking())return false;
   checked.clear();sel=null;pickedBar=null;world=w;mode=w==='draft'?'draft':'immediate';
-  if(w==='draft'){mgEnsureWorking();rows=mgWorkingRows;rels=LIVE_RELS;draftAt=mgDateLabel(mgBaseAt);if(overlay==='none')overlay='live';}
+  if(w==='draft'){rows=mgWorkingRows;rels=LIVE_RELS;draftAt=mgDateLabel(mgBaseAt);if(overlay==='none')overlay='live';}
   else if(isSnap(w)){rows=snapRows(w);rels=SNAPS[w].relations||[];if(overlay===w)overlay='none';}
   else{rows=liveRows;rels=LIVE_RELS;if(overlay==='live')overlay='none';}
   mgSyncVersionCatalog();mgUpdateFilterData();byId=Object.fromEntries(rows.map(r=>[r.id,r]));mgRebuildChanges();closePop();render();renderFP();
   if(modalId){if(imNewContext){closeIssue();}else{imDirty=false;openIssue(modalId);}}
+  return true;
 };
 syncWorld=function(){
   const saved=isSnap(world),W=WORLD[world]||WORLD.live;
@@ -210,9 +239,9 @@ syncWorld=function(){
 };
 syncDraft=function(){
   const added=(mgWorkingRows||[]).filter(r=>r.isNew).length,ids=new Set([...changed.values()].map(c=>c.id)),versionCount=mgVersionChangeCount();
-  const blockChanges=mgDraftBlockChanges(),blockCount=blockChanges.added.length+blockChanges.removed.length,n=ids.size+added+versionCount+blockCount;
+  const blockChanges=mgDraftBlockChanges(),blockCount=blockChanges.added.length+blockChanges.removed.length,budgetCount=mgDraftBudgetChanges().length,n=ids.size+added+versionCount+blockCount+budgetCount;
   document.getElementById('dgroup').hidden=world!=='draft';
-  document.getElementById('draftcount').textContent=n?`変更${ids.size}・追加${added}${versionCount?'・バージョン'+versionCount:''}${blockCount?'・ブロック関係'+blockCount:''}`:'変更なし';
+  document.getElementById('draftcount').textContent=n?`変更${ids.size}・追加${added}${versionCount?'・バージョン'+versionCount:''}${blockCount?'・ブロック関係'+blockCount:''}${budgetCount?'・予算カード'+budgetCount:''}`:'変更なし';
   document.getElementById('staleBtn').hidden=true;
   const badge=document.getElementById('modeBadge');badge.hidden=!n;badge.textContent=n;badge.title=`仮登録の変更 ${n}件`;
 };
@@ -241,7 +270,7 @@ apply=function(list,msg){
   for(const [id,patch] of list){const r=byId[id];if(!r)continue;const error=mgValidatePatch(r,patch);if(error){toast(error);return false;}const diff=Object.fromEntries(Object.entries(patch).filter(([k,v])=>JSON.stringify(r[k]??null)!==JSON.stringify(v??null)));if(Object.keys(diff).length)changes.push([id,diff]);}
   if(!changes.length)return true;
   if(world==='draft'){
-    Hub.checkpoint(msg||'仮登録の変更');for(const [id,patch] of changes)Object.assign(byId[id],patch);mgWorkingRows=rows;mgRebuildChanges();mgStoreWorking();render();toast(msg||'仮登録へ保存しました',true);return true;
+    Hub.checkpoint(msg||'仮登録の変更');for(const [id,patch] of changes)Object.assign(byId[id],patch);mgWorkingRows=rows;mgRebuildChanges();if(!mgStoreWorking())return false;render();toast(msg||'仮登録へ保存しました',true);return true;
   }
   let ok=true;mgBatch(msg||'チケットを更新',()=>{for(const [id,patch] of changes){if(Hub.updateIssue(id,patch,msg||'チケットを更新')===false)ok=false;}});
   mgReceive('local-issue');if(ok)toast(msg||'保存しました');return ok;
@@ -361,7 +390,7 @@ function mgWorkflow(action){
     if(error)return toast(error);
     Hub.checkpoint('検収を仮登録');
     Object.assign(r,{status,done:100});
-    mgRebuildChanges();mgStoreWorking();render();openIssue(r.id);
+    mgRebuildChanges();if(!mgStoreWorking())return false;render();openIssue(r.id);
     return toast('検収を仮登録しました',true);
   }
   mgDialog(label,`<p class="mg-hint">#${r.id} ${escHtml(r.subject)}<br>担当者：${escHtml(r.who||'未割当')} ／ 依頼者：${escHtml(r.requester||'未設定')}</p><label class="mg-field">${action==='report'?'成果・対応内容':action==='return'?'差し戻し理由':'検収コメント（任意）'}<textarea name="comment" ${action==='approve'?'':'required'} placeholder="${action==='return'?'再対応してほしい点を記入':'成果と確認事項を記入'}"></textarea></label><p class="mg-flow-note">${action==='report'?'進捗を100%にし、検収待ちへ進めます。完了は依頼者の承認時です。':action==='return'?'担当者に再対応を依頼し、理由を会話に残します。':'成果を受け入れ、チケットを完了にします。'}</p>`,label,fd=>{
@@ -373,23 +402,48 @@ function mgWorkflow(action){
 }
 
 function mgSaveSnapshot(type){
-  if(type==='draft'){if(world!=='draft'){setWorld('draft');}mgStoreWorking();}
-  const isDraft=type==='draft',rs=mgDeep(isDraft?mgWorkingRows:liveRows),vs=mgDeep(isDraft?mgWorkingVersions:mgLiveVersions()),defaultName=isDraft?(mgWorkingName||'日程・担当の検討案'):`本登録 ${TODAY}`;
+  if(type==='draft'&&((world!=='draft'&&!setWorld('draft'))||!mgStoreWorking())){
+    toast(MG_DRAFT_SAVE_ERROR);return;
+  }
+  const isDraft=type==='draft',rs=mgDeep(isDraft?mgWorkingRows:liveRows),defaultName=isDraft?(mgWorkingName||'日程・担当の検討案'):`本登録 ${TODAY}`;
+  const openedWorld=world,openedActor=Hub.who();
+  const {versions:vs,budgetCards}=Hub.budgets.capture({type:isDraft?'working':'live'});
   mgDialog(isDraft?'仮登録をドラフトとして保存':'本登録を履歴として保存',`<p class="mg-hint">${isDraft?'編集中の仮登録を保存します。本登録の情報は変わりません。':'現在の本登録を保存します。過去の状態を参照・比較できます。'}</p><label class="mg-field">名前<input name="name" value="${escHtml(defaultName)}" required maxlength="100"></label><p class="mg-flow-note">保存対象：閲覧できる${rs.length}件のチケット・依存関係・バージョン。作業の記録と会話は含めません。</p>`,'保存',fd=>{
     const name=String(fd.get('name')||'').trim();if(!name)return mgDialogError('名前を入力してください');
+    if(openedActor!==Hub.who()||openedWorld!==world)return mgDialogError('操作する状態が変わりました。画面を開き直してください');
     Hub.checkpoint(isDraft?'ドラフトを保存':'履歴を保存');const st=mgState(),target=isDraft?'drafts':'histories';st[target]=st[target]||[];
-    const record={id:target+'_'+Date.now(),type,name,savedAt:mgNow(),by:Hub.who(),rows:rs.map(mgClean),baseRows:mgDeep(isDraft?mgBaseRows:rs),availableFields:[...MG_FIELDS,...MG_READONLY_FIELDS,'relations'],relations:mgDeep(LIVE_RELS.filter(([a,b])=>rs.some(r=>r.id===a)&&rs.some(r=>r.id===b))),versions:vs,baseVersions:mgDeep(isDraft?mgBaseVersions:vs)};
+    const record={id:target+'_'+Date.now(),type,name,savedAt:mgNow(),by:Hub.who(),rows:rs.map(mgClean),baseRows:mgDeep(isDraft?mgBaseRows:rs),availableFields:[...MG_FIELDS,...MG_READONLY_FIELDS,'relations'],relations:mgDeep(LIVE_RELS.filter(([a,b])=>rs.some(r=>r.id===a)&&rs.some(r=>r.id===b))),versions:vs,baseVersions:mgDeep(isDraft?mgBaseVersions:vs),budgetCards};
     const plan=st.workingPlans[Hub.who()];
+    if(isDraft)record.baseBudgetCards=mgDeep((plan?.baseBudgetCards??[]).filter(card=>Hub.canViewProject(card.projectId)));
     record.blockRelations=mgDeep(mgBlockRelations().filter(edge=>rs.some(row=>row.id===edge.from)&&rs.some(row=>row.id===edge.to)));
     if(isDraft)record.baseBlockRelations=mgDeep((plan?.baseBlockRelations??mgBlockRelations()).filter(edge=>rs.some(row=>row.id===edge.from)&&rs.some(row=>row.id===edge.to)));
-    st[target].unshift(record);if(!isDraft){const limit=Math.max(1,Number(st.settings?.historyLimit)||30);st.histories.splice(limit);}Hub.save();Hub.notify('snapshot');mgRebuildSnapshots();render();toast(`${isDraft?'ドラフト':'履歴'}「${name}」を保存しました`);
+    const previous=st[target];
+    const limit=isDraft?previous.length+1:Math.max(1,Number(st.settings?.historyLimit)||30);
+    st[target]=[record,...previous].slice(0,limit);
+    if(Hub.notify('snapshot')===false){
+      st[target]=previous;
+      return mgDialogError('このブラウザに保存できませんでした。空き容量を確認してください');
+    }
+    mgRebuildSnapshots();render();toast(`${isDraft?'ドラフト':'履歴'}「${name}」を保存しました`);
   });
 }
 function mgLoadSnapshot(key=world){
   const snap=SNAPS[key];if(!snap)return;
-  const blockChanges=mgDraftBlockChanges();const count=blockChanges.added.length+blockChanges.removed.length+changed.size+(mgWorkingRows||[]).filter(r=>r.isNew).length+mgVersionChangeCount();
+  const openedActor=Hub.who(),openedWorld=world;
+  const blockChanges=mgDraftBlockChanges();const count=blockChanges.added.length+blockChanges.removed.length+changed.size+(mgWorkingRows||[]).filter(r=>r.isNew).length+mgVersionChangeCount()+mgDraftBudgetChanges().length;
   mgDialog('保存内容から仮登録を再開',`<p class="mg-hint">${escHtml(WORLD[key].name)}<br>${mgDateLabel(snap.savedAt)}・${escHtml(snap.by||'')}</p><p>${snap.type==='draft'?'保存した案を仮登録へ読み込みます。':'保存時点を基に変更案を作ります。履歴自体は変わりません。'}本登録へ反映する前に差分を確認できます。</p>${count?'<label class="mg-field"><span>現在の仮登録には変更があります。</span><span><input type="checkbox" name="replace" required> 保存済みの案で仮登録を置き換える</span><small>残したい場合は、先に現在の仮登録をドラフト保存してください。</small></label>':''}`,'仮登録へ読み込む',()=>{
-    Hub.checkpoint('保存内容を仮登録へ読み込み');mgWorkingRows=mgDeep(snap.rows).map(mgClean);mgBaseRows=mgDeep(snap.baseRows||snap.rows).map(mgClean);mgWorkingVersions=mgDeep(snap.versions||[]).filter(v=>Hub.canViewProject(v.p));mgBaseVersions=mgDeep(snap.baseVersions||(snap.versions||[]).filter(v=>v.id>0&&!v.isNew)).filter(v=>Hub.canViewProject(v.p));mgWorkingName=snap.name;mgBaseAt=snap.savedAt;mgState().workingPlans[Hub.who()]={blockRelations:snap.type==='draft'?snap.blockRelations:undefined,baseBlockRelations:snap.baseBlockRelations};mgStoreWorking();world='live';setWorld('draft');toast('仮登録へ読み込みました。本登録は変わっていません',true);
+    if(Hub.who()!==openedActor||world!==openedWorld)return mgDialogError('操作する状態が変わりました。画面を開き直してください');
+    const {versions,budgetCards}=Hub.budgets.capture({type:snap.type,id:snap.id});
+    const plan={
+      rows:snap.rows.map(mgClean),baseRows:(snap.baseRows||snap.rows).filter(mgPermitted).map(mgClean),versions,
+      baseVersions:mgDeep(snap.baseVersions||versions.filter(v=>v.id>0&&!v.isNew)).filter(v=>Hub.canViewProject(v.p)),
+      blockRelations:snap.type==='draft'?snap.blockRelations:undefined,baseBlockRelations:snap.baseBlockRelations,
+      budgetCards,baseBudgetCards:mgDeep(snap.baseBudgetCards?.filter(card=>Hub.canViewProject(card.projectId))??budgetCards),
+      name:snap.name,baseAt:snap.savedAt
+    };
+    Hub.checkpoint('保存内容を仮登録へ読み込み');
+    if(!mgSaveWorkingPlan(plan))return mgDialogError(MG_DRAFT_SAVE_ERROR);
+    mgRestoreWorking();world='live';setWorld('draft');toast('仮登録へ読み込みました。本登録は変わっていません',true);
   });
 }
 function mgDiffRows(a,b,available=MG_FIELDS){
@@ -417,13 +471,13 @@ function mgAssign(ids){
   const target=ids.map(Number).map(id=>byId[id]).filter(Boolean);if(!target.length)return toast('未割当のチケット、または配分するチケットを選択してください');
   if(isSnap(world))return roToast();
   const multi=target.length>1;
-  mgDialog('担当者へ割り当てる',`<p class="mg-hint">${target.length}件の担当者を変更します。依頼者・期日・本人の予定は変わりません。${multi&&world!=='draft'?'<br>複数チケットの配分は仮登録へ入ります。':''}</p><label class="mg-field">割り当てる担当者<select name="person" required><option value="">選択してください</option>${Object.keys(people).map(p=>`<option>${escHtml(p)}</option>`).join('')}</select></label><div class="mg-flow-note">${target.slice(0,12).map(r=>`#${r.id} ${escHtml(r.subject)}`).join('<br>')}${target.length>12?`<br>ほか${target.length-12}件`:''}</div>`,multi&&world!=='draft'?'仮登録で割り当て':'割り当て',fd=>{const p=String(fd.get('person')||'');if(!people[p])return mgDialogError('担当者を選択してください');if(multi&&world!=='draft')setWorld('draft');return apply(target.map(r=>[r.id,{who:p}]),`${target.length}件を${p}へ割り当てました`);});
+  mgDialog('担当者へ割り当てる',`<p class="mg-hint">${target.length}件の担当者を変更します。依頼者・期日・本人の予定は変わりません。${multi&&world!=='draft'?'<br>複数チケットの配分は仮登録へ入ります。':''}</p><label class="mg-field">割り当てる担当者<select name="person" required><option value="">選択してください</option>${Object.keys(people).map(p=>`<option>${escHtml(p)}</option>`).join('')}</select></label><div class="mg-flow-note">${target.slice(0,12).map(r=>`#${r.id} ${escHtml(r.subject)}`).join('<br>')}${target.length>12?`<br>ほか${target.length-12}件`:''}</div>`,multi&&world!=='draft'?'仮登録で割り当て':'割り当て',fd=>{const p=String(fd.get('person')||'');if(!people[p])return mgDialogError('担当者を選択してください');if(multi&&world!=='draft'&&!setWorld('draft'))return mgDialogError(MG_DRAFT_SAVE_ERROR);return apply(target.map(r=>[r.id,{who:p}]),`${target.length}件を${p}へ割り当てました`);});
 }
 function mgOpenNewIssue(options={}){
   // Shared renderer, local editing state; neither Hub rows nor the working plan changes here.
+  if(options.forceLive&&world!=='live'&&!setWorld('live'))return false;
   if(Object.hasOwn(options,'modalOnly'))mgSetModalOnly(options.modalOnly);
   const abandoned=imDiscardPending();imNotifyCancelled(abandoned);
-  if(options.forceLive&&world!=='live')setWorld('live');
   if(isSnap(world)){roToast();return false;}
   mgReceive('open-new-issue');
   const fields=options.fields||{},writable=projects.filter(p=>Hub.canViewProject(p.id));
@@ -463,9 +517,12 @@ function mgCreateIssueFromModal(){
   const validation=mgValidatePatch({...fields,isNew:true},fields);if(validation){toast(validation);return false;}
   pending.saving=true;let created;
   if(world==='draft'){
-    mgEnsureWorking();Hub.checkpoint('仮登録へチケット追加');
+    if(!mgEnsureWorking()){pending.saving=false;toast(MG_DRAFT_SAVE_ERROR);return false;}
+    Hub.checkpoint('仮登録へチケット追加');
     created={...fields,id:Math.max(9000,...mgState().rows.map(r=>r.id),...mgWorkingRows.map(r=>r.id))+1,isNew:true};
-    mgWorkingRows.push(created);rows=mgWorkingRows;byId[created.id]=created;mgStoreWorking();render();
+    mgWorkingRows.push(created);rows=mgWorkingRows;byId[created.id]=created;
+    if(!mgStoreWorking()){pending.saving=false;return false;}
+    render();
   }else{
     created=mgBatch('チケットの作成',()=>{
       const row=Hub.addIssue(fields);if(!row)return false;
@@ -495,7 +552,7 @@ function mgSaveTemplate(){
 function mgUseTemplate(){
   const templates=(mgState().issueTemplates||[]).filter(t=>t.by===Hub.who()&&Array.isArray(t.rows));
   if(!templates.length)return mgDialog('テンプレートから追加','<p class="mg-empty">保存したテンプレートはありません。行を選択し、選択メニューから保存できます。</p>',null);
-  mgDialog('テンプレートから追加',`<label class="mg-field">テンプレート<select name="template">${templates.map(t=>`<option value="${t.id}">${escHtml(t.name)}（${t.rows.length}件）</option>`).join('')}</select></label><label class="mg-field">作成先プロジェクト<select name="project">${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('')}</select></label>`,'仮登録へ追加',fd=>{const t=templates.find(t=>t.id===fd.get('template'));if(!t||!Hub.canViewProject(Number(fd.get('project'))))return mgDialogError('登録先プロジェクトの権限を確認してください');setWorld('draft');Hub.checkpoint('テンプレートから追加');const ids=new Map();let next=Math.max(9000,...rows.map(r=>r.id),...mgState().rows.map(r=>r.id))+1;t.rows.forEach(r=>ids.set(r.id,next++));for(const r of t.rows)rows.push({...mgClean(r),id:ids.get(r.id),p:Number(fd.get('project')),v:null,parent:ids.get(r.parent)||null,s:null,d:null,status:'新規',done:0,who:null,requester:Hub.who(),isNew:true});for(const edge of t.blockRelations||[])Hub.editDraftBlockRelation(rows,ids.get(edge.from),ids.get(edge.to));mgWorkingRows=rows;byId=Object.fromEntries(rows.map(r=>[r.id,r]));mgStoreWorking();render();toast(`${t.rows.length}件を仮登録へ追加しました`,true);});
+  mgDialog('テンプレートから追加',`<label class="mg-field">テンプレート<select name="template">${templates.map(t=>`<option value="${t.id}">${escHtml(t.name)}（${t.rows.length}件）</option>`).join('')}</select></label><label class="mg-field">作成先プロジェクト<select name="project">${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('')}</select></label>`,'仮登録へ追加',fd=>{const t=templates.find(t=>t.id===fd.get('template'));if(!t||!Hub.canViewProject(Number(fd.get('project'))))return mgDialogError('登録先プロジェクトの権限を確認してください');if(!setWorld('draft'))return mgDialogError(MG_DRAFT_SAVE_ERROR);Hub.checkpoint('テンプレートから追加');const ids=new Map();let next=Math.max(9000,...rows.map(r=>r.id),...mgState().rows.map(r=>r.id))+1;t.rows.forEach(r=>ids.set(r.id,next++));for(const r of t.rows)rows.push({...mgClean(r),id:ids.get(r.id),p:Number(fd.get('project')),v:null,parent:ids.get(r.parent)||null,s:null,d:null,status:'新規',done:0,who:null,requester:Hub.who(),isNew:true});mgWorkingRows=rows;byId=Object.fromEntries(rows.map(r=>[r.id,r]));if(!mgStoreWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);for(const edge of t.blockRelations||[])Hub.editDraftBlockRelation(rows,ids.get(edge.from),ids.get(edge.to));render();toast(`${t.rows.length}件を仮登録へ追加しました`,true);});
 }
 
 // Wire existing controls into actual shared operations.
@@ -508,7 +565,11 @@ const mgAssignmentBtn=document.createElement('button');mgAssignmentBtn.id='mgAss
 mgAssignmentBtn.onclick=()=>mgAssign(checked.size?[...checked]:rows.filter(r=>!r.who&&fsets().match.has(r.id)&&!kids(r.id).length).map(r=>r.id));
 document.getElementById('worldBtn').onclick=e=>{mgRebuildSnapshots();if(pop.classList.contains('show'))return closePop();const it=k=>`<button class="opt world" type="button" data-world="${k}"><i class="wdot ${WORLD[k].dot}"></i><span><b>${escHtml(WORLD[k].name)}</b><small>${escHtml(WORLD[k].sub)}</small></span>${world===k?'<span class="chk">✓</span>':''}</button>`;const ds=Object.keys(SNAPS).filter(k=>SNAPS[k].type==='draft'),hs=Object.keys(SNAPS).filter(k=>SNAPS[k].type==='history');openPop(e.currentTarget,it('live')+it('draft')+'<hr><h5>自分のドラフト（仮登録の保存）</h5>'+ (ds.length?ds.map(it).join(''):'<p class="pophint">仮登録で「ドラフト保存」を使います。</p>')+'<hr><h5>履歴（本登録の保存）</h5>'+(hs.length?hs.map(it).join(''):'<p class="pophint">現在で「履歴を保存」を使います。</p>'));};
 document.getElementById('ovBtn').onclick=e=>{if(pop.classList.contains('show'))return closePop();openPop(e.currentTarget,`<h5>${escHtml(WORLD[world].name)}と比べる</h5>`+overlayOptions().map(([k,l])=>`<button type="button" class="opt" data-ov="${k}">${escHtml(l)}${overlay===k?'<span class="chk">✓</span>':''}</button>`).join('')+'<p class="pophint">相手の日程を細い線で重ねます。属性の違いは「差分一覧」から確認できます。</p>',true);};
-document.getElementById('discard').onclick=()=>mgDialog('仮登録の変更を破棄','<p>編集中の仮登録を破棄し、現在の本登録からやり直します。保存済みのドラフトは残ります。</p>','破棄',()=>{Hub.checkpoint('仮登録を破棄');delete mgState().workingPlans[Hub.who()];mgWorkingRows=mgDeep(liveRows);mgBaseRows=mgDeep(liveRows);mgWorkingVersions=mgDeep(mgLiveVersions());mgBaseVersions=mgDeep(mgWorkingVersions);mgWorkingName='';mgBaseAt=mgNow();rows=mgWorkingRows;mgSyncVersionCatalog();mgUpdateFilterData();byId=Object.fromEntries(rows.map(r=>[r.id,r]));checked.clear();mgRebuildChanges();mgStoreWorking();render();renderFP();toast('仮登録の変更を破棄しました');});
+document.getElementById('discard').onclick=()=>mgDialog('仮登録の変更を破棄','<p>編集中の仮登録を破棄し、現在の本登録からやり直します。保存済みのドラフトは残ります。</p>','破棄',()=>{
+  Hub.checkpoint('仮登録を破棄');
+  if(!mgSaveWorkingPlan(mgFreshWorkingPlan()))return mgDialogError(MG_DRAFT_SAVE_ERROR);
+  checked.clear();mgReceive('draft-discarded');toast('仮登録の変更を破棄しました');
+});
 document.getElementById('review').onclick=mgReviewWorking;
 const mgExportButton=[...document.querySelectorAll('.toolbar button')].find(b=>b.textContent.trim()==='書き出し');if(mgExportButton)mgExportButton.onclick=()=>Hub.openPanel('export',{source:'gantt',context:window.MockGantt.getContext(),rows:window.MockGantt.getVisibleRows()});
 
@@ -555,7 +616,15 @@ function mgSetModalOnly(enabled){
 window.MockGantt={
   getContext:()=>({type:mgWorldType(),name:WORLD[world]?.name||'現在',rows:mgDeep(rows.map(mgClean)),availableFields:isSnap(world)?[...SNAPS[world].availableFields]:[...MG_FIELDS,...MG_READONLY_FIELDS,'relations'],versions:mgDeep(mgVersionsForWorld()),relations:mgDeep(rels),blockRelations:mgBlockRelations(),baseRows:isSnap(world)?mgDeep(SNAPS[world].baseRows||[]):world==='draft'?mgDeep(mgBaseRows||[]):undefined,savedAt:isSnap(world)?SNAPS[world].savedAt:undefined}),
   getVisibleRows:()=>{const match=fsets().match;return mgDeep(rows.filter(r=>match.has(r.id)).map(mgClean));},
-  openIssue:(id,forceLive=true,options={})=>{mgSetModalOnly(options.modalOnly??window.frameElement?.classList.contains('modal-overlay'));if(forceLive&&world!=='live')setWorld('live');mgReceive('open');openIssue(Number(id));},
+  getBudgetSelection:visible=>({
+    source:mgBudgetSource(),
+    versionIds:visible?visibleRows().map(row=>row.kind==='version'?row.v.id:row.r?.v).filter(id=>id!=null):null
+  }),
+  openIssue:(id,forceLive=true,options={})=>{
+    if(forceLive&&world!=='live'&&!setWorld('live'))return false;
+    mgSetModalOnly(options.modalOnly??window.frameElement?.classList.contains('modal-overlay'));
+    mgReceive('open');openIssue(Number(id));return true;
+  },
   openNewIssue:mgOpenNewIssue,
   setModalOnly:mgSetModalOnly,isIssueOpen:()=>mdl.classList.contains('open'),
   receive:mgReceive,activate:mgActivate,
