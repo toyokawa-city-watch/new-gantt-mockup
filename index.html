@@ -1030,7 +1030,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   const stamp = () => new Date().toLocaleString('ja-JP', {hour12:false,timeZone:'Asia/Tokyo'});
   const seed = clone(window.MOCK_SEED);
   seed.blockRelations = [
-    [2107, 2109], [2108, 2109], [2109, 2111], [1107, 2110], [1210, 2112]
+    [2104, 2105], [2107, 2109], [2108, 2109], [2109, 2111], [1107, 2110], [1210, 2112]
   ].filter(([from,to]) => seed.rows.some(row => row.id === from) && seed.rows.some(row => row.id === to))
     .map(([from,to]) => ({type:'blocks',from,to}));
   const defaults = {
