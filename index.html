@@ -1537,6 +1537,210 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   return {data,departments,dept,keys,tree,name,scopeName,editable,edit,cards,available,favorites,toggleFavorite,moveFavorite,preferences};
 }
 </script>
+<script>const activityCost = (() => {
+  const defaultRates = [
+    { id: 'standard-2026', from: '2026-10-01', through: '2026-12-31', yenPerHour: 4000 },
+    { id: 'standard-2027', from: '2027-01-01', through: '', yenPerHour: 4200 }
+  ];
+  const fiscalYearOf = date => Number(date.slice(0, 4)) - Number(Number(date.slice(5, 7)) < 4);
+  const validDate = date => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const parsed = new Date(date + 'T00:00:00Z');
+    return !Number.isNaN(+parsed) && parsed.toISOString().slice(0, 10) === date;
+  };
+
+  function rateError(rate, rates) {
+    if (!validDate(rate.from) || (rate.through && (!validDate(rate.through) || rate.through < rate.from))) {
+      return '単価の適用期間を入力してください';
+    }
+    if (!Number.isSafeInteger(rate.yenPerHour) || rate.yenPerHour <= 0) return '単価を正の円整数で入力してください';
+    if (rates.some(other => other.id !== rate.id &&
+      rate.from <= (other.through || '9999-12-31') && other.from <= (rate.through || '9999-12-31'))) {
+      return '単価の適用期間が重複しています';
+    }
+    return null;
+  }
+
+  function calculate(entry, rates) {
+    const hours = activityHours(entry);
+    const applicable = validDate(entry.date) ? rates.filter(rate =>
+      entry.date >= rate.from && (!rate.through || entry.date <= rate.through)) : [];
+    const rate = applicable.length === 1 ? applicable[0] : null;
+    const yen = rate ? Math.round(hours * rate.yenPerHour) : null;
+    const costed = Number.isSafeInteger(yen) && yen >= 0;
+    return {
+      hours, yen: costed ? yen : null, rate: rate ? { ...rate } : null,
+      status: costed ? 'calculated' : applicable.length > 1 ? 'overlap' : 'uncalculated'
+    };
+  }
+
+  function summarize(details, recorded) {
+    const totals = { plan: { hours: 0, yen: null, uncosted: 0 }, act: { hours: 0, yen: null, uncosted: 0 } };
+    for (const row of details) {
+      const total = totals[row.kind];
+      total.hours += row.hours;
+      if (row.yen == null) total.uncosted += 1;
+      else total.yen = (total.yen ?? 0) + row.yen;
+    }
+    return { recorded, details, totals };
+  }
+
+  function createStore({ state, managedPeople, canViewProject, canManageRates, checkpoint, notify }) {
+    const rates = () => state().activityRates ?? defaultRates;
+    function liveRows() {
+      const current = state();
+      const issues = new Map(current.rows.map(row => [String(row.id), row]));
+      const standards = rates();
+      return current.entries.flatMap(entry => {
+        if (!entry.uid || !validDate(entry.date) || !['plan', 'act'].includes(entry.kind)) return [];
+        const result = calculate(entry, standards);
+        if (!Number.isFinite(result.hours) || result.hours <= 0) return [];
+        const issue = issues.get(String(entry.id));
+        return [{
+          uid: entry.uid, date: entry.date, kind: entry.kind, user: entry.user, category: entry.cat,
+          scopeType: entry.scopeType, scopeId: entry.scopeId, projectId: issue?.p ?? entry.p,
+          versionId: issue?.v ?? null, issueId: entry.id ?? null, ...result
+        }];
+      });
+    }
+    function read(source, { from, to, projectId, versionIds, people, fiscalYear, month, kind } = {}) {
+      const current = state();
+      const stored = source.type === 'working' ? current.workingPlans?.[current.actor]
+        : source.type === 'draft' ? current.drafts.find(record => record.id === source.id && (!record.by || record.by === current.actor))
+        : source.type === 'history' ? current.histories.find(record => record.id === source.id) : null;
+      const rows = source.type === 'live' ? liveRows() : stored?.activityCosts;
+      const allowed = new Set(managedPeople());
+      const selected = people && new Set(people);
+      const versions = versionIds && new Set(versionIds);
+      const details = (rows ?? []).filter(row => allowed.has(row.user) && (!selected || selected.has(row.user)) &&
+        ((row.scopeType === 'group' && !row.issueId) || canViewProject(row.projectId)) &&
+        (projectId == null || (row.scopeType === 'project' && row.projectId === projectId)) &&
+        (!versions || versions.has(row.versionId)) &&
+        (fiscalYear == null || fiscalYearOf(row.date) === fiscalYear) &&
+        (month == null || Number(row.date.slice(5, 7)) === month) &&
+        (!kind || row.kind === kind) &&
+        (!from || row.date >= from) && (!to || row.date <= to));
+      return summarize(structuredClone(details), Array.isArray(rows));
+    }
+
+    function saveRate(fields) {
+      if (!canManageRates()) return '単価を管理する権限がありません';
+      const current = state(), previous = current.activityRates;
+      const rate = { id: fields.id ?? crypto.randomUUID(), from: fields.from, through: fields.through || '', yenPerHour: fields.yenPerHour };
+      const error = rateError(rate, rates());
+      if (error) return error;
+      checkpoint('管理用単価を保存');
+      current.activityRates = [...rates().filter(other => other.id !== rate.id), rate].sort((a, b) => a.from.localeCompare(b.from));
+      if (notify('管理用単価を保存') !== false) return null;
+      if (previous) current.activityRates = previous;
+      else delete current.activityRates;
+      return 'ブラウザに保存できませんでした。空き容量を確認してください';
+    }
+    return {
+      read,
+      detail: (source, uid) => read(source).details.find(row => row.uid === uid),
+      capture: source => {
+        const view = read(source);
+        return view.recorded ? view.details : undefined;
+      },
+      rates: () => canManageRates() ? structuredClone(rates()) : [],
+      saveRate
+    };
+  }
+
+  return { rateError, calculate, createStore };
+})();
+</script>
+<script>function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, projectName, openWorkEntry, esc, toast }) {
+  const quantity = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
+  const money = value => value == null ? '未算定' : quantity.format(value) + '円';
+  const hours = value => quantity.format(value) + '時間';
+  const kindName = { plan: '予定', act: '実績' };
+  const attribution = row => row.scopeType === 'group' ? row.scopeId : projectName(row.projectId);
+  const basis = row => row.rate
+    ? money(row.rate.yenPerHour) + '/時（' + row.rate.from + '〜' + (row.rate.through || '終了日なし') + '）'
+    : row.status === 'overlap' ? '単価の適用期間が重複' : '適用単価なし';
+  let from = scope?.from ?? '', to = scope?.to ?? '', kind = scope?.kind ?? 'all';
+  const host = () => document.getElementById('hub-mask');
+
+  function render() {
+    const view = costs.read(source, { ...scope, from, to, kind: kind === 'all' ? undefined : kind });
+    const kinds = Object.keys(kindName).filter(value => kind === 'all' || kind === value);
+    const rows = view.details.sort((a, b) => b.date.localeCompare(a.date));
+    const totals = kinds.map(value => {
+      const total = view.totals[value];
+      return `<span>${kindName[value]} ${hours(total.hours)} · ${money(total.yen)}${total.uncosted ? '（未算定 ' + total.uncosted + '件）' : ''}</span>`;
+    }).join('');
+    const table = rows.length ? `<table class="htable"><thead><tr><th>日付・区分</th><th>作業者</th><th>帰属先・カテゴリ</th><th class="num">時間</th><th class="num">管理用原価</th></tr></thead><tbody>${rows.map((row, index) =>
+      `<tr><td>${esc(row.date)} · ${kindName[row.kind]}</td><td>${esc(row.user)}</td><td><button class="hlink" type="button" data-cost-row="${index}">${esc(attribution(row))} · ${esc(row.category || '未分類')}</button></td><td class="num">${hours(row.hours)}</td><td class="num">${money(row.yen)}</td></tr>`).join('')}</tbody></table>` : '<p class="hempty">この範囲に活動はありません</p>';
+    dialog('活動原価', `<div class="hrow"><label class="hfield">開始日<input type="date" id="cost-from" value="${esc(from)}"></label><label class="hfield">終了日<input type="date" id="cost-to" value="${esc(to)}"></label>
+      <label class="hfield">区分<select id="cost-kind">${[['all', '予定と実績'], ...Object.entries(kindName)].map(([value, label]) => `<option value="${value}" ${value === kind ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      ${source.type === 'live' && costs.rates().length ? '<button class="hbtn" type="button" id="cost-rates">管理用単価を設定</button>' : ''}</div>
+      ${view.recorded ? `<div class="hsummary">${totals}</div>${table}` : '<p class="hempty">この版に活動原価の記録はありません</p>'}`);
+    const root = host();
+    for (const [id, set] of [['cost-from', value => { from = value; }], ['cost-to', value => { to = value; }], ['cost-kind', value => { kind = value; }]]) {
+      root.querySelector('#' + id).onchange = event => {
+        set(event.target.value);
+        render();
+        host().querySelector('#' + id).focus();
+      };
+    }
+    root.querySelectorAll('[data-cost-row]').forEach(button => {
+      button.onclick = () => detail(rows[Number(button.dataset.costRow)].uid);
+    });
+    const settings = root.querySelector('#cost-rates');
+    if (settings) settings.onclick = showRates;
+  }
+
+  function detail(uid) {
+    const row = costs.detail(source, uid);
+    if (!row) return render();
+    dialog('活動原価の明細', `<dl><dt>活動ID</dt><dd>${esc(row.uid)}</dd><dt>活動日・区分</dt><dd>${esc(row.date)} · ${kindName[row.kind]}</dd>
+      <dt>作業者・帰属先</dt><dd>${esc(row.user)} · ${esc(attribution(row))}</dd><dt>カテゴリ</dt><dd>${esc(row.category || '未分類')}</dd>
+      <dt>管理用原価</dt><dd>${hours(row.hours)} × ${esc(basis(row))} ＝ ${money(row.yen)}</dd></dl>`,
+      '<button class="hbtn" type="button" id="cost-back">一覧に戻る</button>' +
+      (source.type === 'live' ? '<button class="hbtn primary" type="button" id="cost-entry">ホームで記録を開く</button>' : ''));
+    host().querySelector('#cost-back').onclick = render;
+    const entry = host().querySelector('#cost-entry');
+    if (entry) entry.onclick = () => {
+      if (!costs.detail(source, uid)) return render();
+      closePanel();
+      openWorkEntry(uid);
+    };
+  }
+
+  function showRates() {
+    const rates = costs.rates();
+    dialog('管理用単価', `<p class="hhelp">架空の標準単価です。開始日と終了日を含む期間に適用します。</p>
+      <div class="hrow">${rates.map((rate, index) => `<button class="hbtn" type="button" data-cost-rate="${index}">${esc(rate.from)}〜${esc(rate.through)} · ${money(rate.yenPerHour)}/時</button>`).join('')}
+      <button class="hbtn" type="button" id="cost-new-rate">単価を追加</button></div>`,
+      '<button class="hbtn" type="button" id="cost-back">一覧に戻る</button>');
+    host().querySelector('#cost-back').onclick = render;
+    host().querySelector('#cost-new-rate').onclick = () => editRate();
+    host().querySelectorAll('[data-cost-rate]').forEach(button => {
+      button.onclick = () => editRate(rates[Number(button.dataset.costRate)]);
+    });
+  }
+
+  function editRate(rate = {}) {
+    dialog('適用期間と単価', `<form id="cost-edit"><div class="hrow"><label class="hfield">適用開始日<input type="date" name="from" required value="${esc(rate.from)}"></label>
+      <label class="hfield">適用終了日（任意）<input type="date" name="through" value="${esc(rate.through)}"></label>
+      <label class="hfield">標準単価（円/時）<input type="number" name="yen" min="1" step="1" required value="${esc(rate.yenPerHour)}"></label></div>
+      <p id="cost-rate-error" role="alert"></p></form>`, '<button class="hbtn" type="button" id="cost-back">単価一覧に戻る</button><button class="hbtn primary" type="submit" form="cost-edit">単価を保存</button>');
+    const root = host();
+    root.querySelector('#cost-back').onclick = showRates;
+    root.querySelector('#cost-edit').onsubmit = event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const error = costs.saveRate({ id: rate.id, from: form.get('from'), through: form.get('through'), yenPerHour: Number(form.get('yen')) });
+      if (error) root.querySelector('#cost-rate-error').textContent = error;
+      else { showRates(); toast('管理用単価を保存しました'); }
+    };
+  }
+
+  render();
+}
+</script>
 <script>function mountActivitySettings(host, activity, getState, esc, canViewProject) {
   let type='global', scope='', query='';
   const option=(value,label,selected)=>`<option value="${esc(value)}" ${String(value)===String(selected)?'selected':''}>${esc(label)}</option>`;
@@ -1716,6 +1920,10 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     transact: transactPayment, insertIssue
   });
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
+  const costs = activityCost.createStore({
+    state: () => state, managedPeople: () => managedPeople().map(person => person.name),
+    canViewProject, canManageRates: () => currentPerson().manager, checkpoint, notify
+  });
   function save(){
     if(designOriginal){
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('シナリオ内の一時作業'));
@@ -2110,7 +2318,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     lastFocus=document.activeElement;
@@ -2129,6 +2337,10 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   function openPanel(kind,opts={}){
     if(kind==='export')return exportPanel(opts);
     if(kind==='workload')return workloadPanel(opts);
+    if(kind==='activity-cost')return mountActivityCostPanel({
+      dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope,
+      projectName, openWorkEntry, esc, toast
+    });
     if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'));
     if(kind==='reflection')return reflectionPanel(opts);
     return helpPanel();
@@ -2169,9 +2381,11 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   function exportPanel(opts={}){
     currentPanel={kind:'export',opts};const ctx=context();
     dialog('AI向けに書き出し',`<div class="export-grid"><div><label class="hfield">対象<select id="ex-scope">${opts.workload?'<option value="workload">表示した工数内訳</option>':'<option value="visible">ガントの表示対象</option><option value="all">閲覧できる全チケット</option>'}</select></label><div class="hinfo">元の状態：<strong>${esc(opts.workload?'登録実績':ctx.name)}</strong><br>${esc(opts.workload?`${opts.from}〜${opts.to}`:'ドラフト／履歴は保存された情報の範囲で出力')}</div><label class="hfield">プロンプト<select id="ex-prompt">${state.prompts.map(p=>`<option value="${p.id}">${esc(p.name+' / '+p.scope)}</option>`).join('')}</select></label><label class="hfield">依頼文<textarea id="ex-prompt-text" rows="7"></textarea></label><div class="hchecks"><label><input type="checkbox" id="ex-notes" checked> コメントを含める</label><label><input type="checkbox" id="ex-journal" checked> 属性の変更履歴を含める</label><label><input type="checkbox" id="ex-work"> 閲覧できる作業記録を含める</label></div><div class="hrow">${dateInput('ex-from','履歴・作業記録の開始',opts.from||'2026-11-01')}${dateInput('ex-to','終了',opts.to||'2026-11-30')}</div>${opts.workload?'<p class="hhelp">対象期間は工数内訳で変更できます。</p>':''}<button class="hlink" id="ex-manage">プロンプトを管理</button></div><div><div class="preview-head"><strong>出力プレビュー</strong><span id="ex-count"></span></div><textarea class="export-preview" id="ex-preview" readonly aria-label="AI向け出力プレビュー"></textarea><p class="hhelp">依頼文・意味の説明・データを1つのMarkdownにまとめます。AIへの送信は行いません。</p></div></div>`,button('閉じる','ex-close')+button('コピー','ex-copy')+button('Markdownを書き出し','ex-save',true));
-    if(opts.source==='gantt')document.getElementById('ex-work').closest('.hchecks')
-      .insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-budget"> 閲覧できる予算カード・集計を含める</label>');
+    const exportChecks=document.getElementById('ex-work').closest('.hchecks');
+    if(opts.source==='gantt')exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-budget"> 閲覧できる予算カード・集計を含める</label>');
+    if(opts.source==='gantt'||opts.workload)exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-cost"> 閲覧できる活動原価を含める</label>');
     const includeBudget=document.getElementById('ex-budget');
+    const includeCost=document.getElementById('ex-cost');
     let output='';
     function render(){
       const current=context(),savedSource=!opts.workload&&['draft','history'].includes(current.type);let rows=[];
@@ -2190,6 +2404,13 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       if(includeBudget?.checked){
         const selection=getGantt()?.getBudgetSelection(document.getElementById('ex-scope').value==='visible');
         if(selection)data.budget=budgets.exportBudget(selection.source,selection.versionIds);
+      }
+      if(includeCost?.checked){
+        if(opts.workload)data.activity_cost=costs.read({type:'live'},{from,to,people:[...new Set(opts.workload.map(row=>row.user))],kind:'act'});
+        else{
+          const selection=getGantt()?.getBudgetSelection(document.getElementById('ex-scope').value==='visible');
+          if(selection)data.activity_cost=costs.read(selection.source,{from,to,versionIds:selection.versionIds});
+        }
       }
       data.source.saved_at=opts.workload?null:(current.savedAt||null);
       if(savedSource){data.journals={availability:'not_recorded',value:null};data.work_records={availability:'not_recorded',value:null};data.source.unsaved_fields=['comments','journals','work_records'];}
@@ -2210,6 +2431,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     document.getElementById('ex-prompt-text').value=state.prompts[0]?.text||'';
     ['ex-scope','ex-notes','ex-journal','ex-work','ex-from','ex-to'].forEach(id=>document.getElementById(id).onchange=render);document.getElementById('ex-prompt-text').oninput=render;
     if(includeBudget)includeBudget.onchange=render;
+    if(includeCost)includeCost.onchange=render;
     document.getElementById('ex-close').onclick=closePanel;
     document.getElementById('ex-save').onclick=()=>download('new-gantt-ai-export-'+state.today+'.md',output,'text/markdown');
     document.getElementById('ex-copy').onclick=async()=>{try{await navigator.clipboard.writeText(output);toast('出力をコピーしました');}catch(e){const t=document.getElementById('ex-preview');t.select();document.execCommand('copy');toast('出力をコピーしました');}};
@@ -6335,7 +6557,7 @@ function mgFreshWorkingPlan(){
   const {versions,budgetCards}=Hub.budgets.capture({type:'live'});
   return {
     rows:liveRows.map(mgClean),baseRows:liveRows.map(mgClean),versions,baseVersions:mgDeep(versions),
-    budgetCards,baseBudgetCards:mgDeep(budgetCards),name:'',baseAt:mgNow()
+    budgetCards,baseBudgetCards:mgDeep(budgetCards),activityCosts:Hub.costs.capture({type:'live'}),name:'',baseAt:mgNow()
   };
 }
 function mgEnsureWorking(){
@@ -6637,7 +6859,7 @@ function mgSaveSnapshot(type){
     const name=String(fd.get('name')||'').trim();if(!name)return mgDialogError('名前を入力してください');
     if(openedActor!==Hub.who()||openedWorld!==world)return mgDialogError('操作する状態が変わりました。画面を開き直してください');
     Hub.checkpoint(isDraft?'ドラフトを保存':'履歴を保存');const st=mgState(),target=isDraft?'drafts':'histories';st[target]=st[target]||[];
-    const record={id:target+'_'+Date.now(),type,name,savedAt:mgNow(),by:Hub.who(),rows:rs.map(mgClean),baseRows:mgDeep(isDraft?mgBaseRows:rs),availableFields:[...MG_FIELDS,...MG_READONLY_FIELDS,'relations'],relations:mgDeep(LIVE_RELS.filter(([a,b])=>rs.some(r=>r.id===a)&&rs.some(r=>r.id===b))),versions:vs,baseVersions:mgDeep(isDraft?mgBaseVersions:vs),budgetCards};
+    const record={id:target+'_'+Date.now(),type,name,savedAt:mgNow(),by:Hub.who(),rows:rs.map(mgClean),baseRows:mgDeep(isDraft?mgBaseRows:rs),availableFields:[...MG_FIELDS,...MG_READONLY_FIELDS,'relations'],relations:mgDeep(LIVE_RELS.filter(([a,b])=>rs.some(r=>r.id===a)&&rs.some(r=>r.id===b))),versions:vs,baseVersions:mgDeep(isDraft?mgBaseVersions:vs),budgetCards,activityCosts:Hub.costs.capture({type:isDraft?'working':'live'})};
     const plan=st.workingPlans[Hub.who()];
     if(isDraft)record.baseBudgetCards=mgDeep((plan?.baseBudgetCards??[]).filter(card=>Hub.canViewProject(card.projectId)));
     record.blockRelations=mgDeep(mgBlockRelations().filter(edge=>rs.some(row=>row.id===edge.from)&&rs.some(row=>row.id===edge.to)));
@@ -6664,6 +6886,7 @@ function mgLoadSnapshot(key=world){
       baseVersions:mgDeep(snap.baseVersions||versions.filter(v=>v.id>0&&!v.isNew)).filter(v=>Hub.canViewProject(v.p)),
       blockRelations:snap.type==='draft'?snap.blockRelations:undefined,baseBlockRelations:snap.baseBlockRelations,
       budgetCards,baseBudgetCards:mgDeep(snap.baseBudgetCards?.filter(card=>Hub.canViewProject(card.projectId))??budgetCards),
+      activityCosts:Hub.costs.capture({type:snap.type,id:snap.id}),
       name:snap.name,baseAt:snap.savedAt
     };
     Hub.checkpoint('保存内容を仮登録へ読み込み');
@@ -7882,7 +8105,7 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
     <fieldset class="mg-two"><legend>集計期間</legend>
       <label class="mg-field">対象年度（空欄で全年度）<input name="budgetYear" type="number" min="1" max="9999" value="${fiscalYear??''}"></label>
       <label class="mg-field">対象月（空欄で全月）<input name="budgetMonth" type="number" min="1" max="12" value="${monthNumber??''}"></label>
-    </fieldset><div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
+    </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
   const body=mgDialogEl.querySelector('[data-budget-rollup]');
   const year=mgDialogEl.querySelector('[name="budgetYear"]');
   const month=mgDialogEl.querySelector('[name="budgetMonth"]');
@@ -7899,6 +8122,15 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
   };
   year.addEventListener('change',update);month.addEventListener('change',update);
   select?.addEventListener('change',update);
+  const costs = mgDialogEl.querySelector('[data-budget-activity-cost]');
+  if(costs) costs.onclick=()=>{
+    if(!sameContext()||!year.reportValidity()||!month.reportValidity())return;
+    const selected=period();
+    const projectId=catalog.find(version=>version.id===selected.versionId)?.p;
+    if(projectId==null)return;
+    mgDialogEl.close();
+    Hub.openPanel('activity-cost',{source,scope:{projectId,fiscalYear:selected.fiscalYear,month:selected.month}});
+  };
   body.addEventListener('click',event=>{
     const button=event.target.closest('[data-budget-card]');
     if(button&&sameContext()){
@@ -12536,7 +12768,7 @@ window.v59Mount?.();
 
 }</style>
 <script>
-registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:8px\">\u003cdiv class=\"avatar\" id=\"avatar\">山田\u003c/div>\u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\" aria-label=\"活動の表示\">\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"record\" aria-pressed=\"true\">活動記録\u003c/button>\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"assignment\" aria-pressed=\"false\">業務分担\u003c/button>\n  \u003c/nav>\n  \u003csection id=\"activity-assignment\" class=\"card\" hidden>\u003c/section>\n  \u003csection class=\"card gridcard\">\n    \u003cdiv class=\"toolbar\">\n      \u003ch1>活動\u003c/h1>\n      \u003clabel class=\"field\">表示する範囲 \u003cselect id=\"scope\">\u003c/select>\u003c/label>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\u003cbutton type=\"button\" id=\"prevWeek\" aria-label=\"前の週\">◀\u003c/button>\u003cbutton type=\"button\" id=\"thisWeek\">今週\u003c/button>\u003cbutton type=\"button\" id=\"nextWeek\" aria-label=\"次の週\">▶\u003c/button>\u003c/div>\n      \u003cspan class=\"wkrange num\" id=\"wkrange\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openWorkload\">内訳・CSV・AI出力\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"rules\" id=\"rules\">\u003c/div>\n    \u003cdiv class=\"scroll\" id=\"gridscroll\">\u003ctable class=\"grid\" id=\"grid\">\u003c/table>\u003csection class=\"calpane\" id=\"calpane\" hidden>\u003c/section>\u003c/div>\n  \u003c/section>\n\n  \u003csection class=\"card rulespanel\">\n    \u003cdiv class=\"cols\">\n      \u003ch2 style=\"font-size:13px;margin:0\">見方\u003c/h2>\n      \u003col class=\"rulelist\">\n        \u003cli>行は担当者の下に「月日」（既定）・「工数カテゴリ」・「チケット」のどれかでまとめ、その直下に個別の記録を並べます。表の左上のボタンで入れ替えられます。記録の頭には工数カテゴリの印を付け、2行目にチケットを出します（「チケット」の並びでは2行目を省きます）。\u003c/li>\n        \u003cli>日付の欄は月曜〜日曜の1週間で、すべて作業時間の記録（実績）の合計です。◀ ▶ で前の週・次の週へ移ります。\u003c/li>\n        \u003cli>一番下の行の ▶ を押すと、個別の作業時間の記録（日時と内容のタイトル）が出ます。日時を押すと、ホームの入力画面と同じポップアップで記録を開きます（他の人の記録は閲覧のみ）。閲覧できないプロジェクトの記録は内容を出しません。\u003c/li>\n        \u003cli>担当者の行の右端のカレンダーのボタンを押すと、実績と合計の枠がその人の1週間のカレンダーに替わります。カレンダーの左上のドロップダウンで人を切り替え、日／週の右の × で表に戻ります。週は活動タブの ◀ ▶ と連動します。\u003c/li>\n        \u003cli>「期間の実績」は、その行の1週間の合計です。工数カテゴリの行には、この実績と比率だけを出します。\u003c/li>\n        \u003cli>比率は、その担当者の1週間の合計に対する割合です（小数点第1位まで）。担当者の行は常に100.0%です。\u003c/li>\n        \u003cli>予定工数・実績の累計・見積残・期日はチケットの値です。担当者の行には、その下に並んだチケットの予定工数・実績の累計・見積残の合計を出します（同じチケットは1回だけ数え、期日は出しません）。実績の累計はほかの人の記録も含みます。\u003c/li>\n        \u003cli>見積残＝予定工数−実績の累計。実績が上回ったら0とし、「予定超過」を付けます。\u003c/li>\n        \u003cli>担当者の行には、1日の稼働時間（7.75h）を超えた日を\u003cb style=\"color:var(--crit)\">赤字\u003c/b>で、記録のない平日を\u003cb style=\"color:var(--warn)\">未入力\u003c/b>で示します。\u003c/li>\n        \u003cli>チケットのない作業は「チケットなし」として、工数カテゴリと組み合わせて出します。\u003c/li>\n        \u003cli>部署の表示では、閲覧できないプロジェクトはプロジェクト名・工数カテゴリ・時間だけを出し、題名と内容は出しません。\u003c/li>\n        \u003cli>「チケット」の並びでは、この週に記録のない担当チケットも、期日がこの週以降か期日超過で、この週の終わりまでに始まっているものは並べます（完了・承認待ちを除く）。担当者の行の予定工数・見積残の合計には、並びに関係なくこれらも含めます。\u003c/li>\n      \u003c/ol>\n    \u003c/div>\n  \u003c/section>\n\u003c/main>\n\n\n\n\n", function (view) {
+registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:8px\">\u003cdiv class=\"avatar\" id=\"avatar\">山田\u003c/div>\u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\" aria-label=\"活動の表示\">\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"record\" aria-pressed=\"true\">活動記録\u003c/button>\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"assignment\" aria-pressed=\"false\">業務分担\u003c/button>\n  \u003c/nav>\n  \u003csection id=\"activity-assignment\" class=\"card\" hidden>\u003c/section>\n  \u003csection class=\"card gridcard\">\n    \u003cdiv class=\"toolbar\">\n      \u003ch1>活動\u003c/h1>\n      \u003clabel class=\"field\">表示する範囲 \u003cselect id=\"scope\">\u003c/select>\u003c/label>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\u003cbutton type=\"button\" id=\"prevWeek\" aria-label=\"前の週\">◀\u003c/button>\u003cbutton type=\"button\" id=\"thisWeek\">今週\u003c/button>\u003cbutton type=\"button\" id=\"nextWeek\" aria-label=\"次の週\">▶\u003c/button>\u003c/div>\n      \u003cspan class=\"wkrange num\" id=\"wkrange\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openActivityCost\">活動原価\u003c/button>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openWorkload\">内訳・CSV・AI出力\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"rules\" id=\"rules\">\u003c/div>\n    \u003cdiv class=\"scroll\" id=\"gridscroll\">\u003ctable class=\"grid\" id=\"grid\">\u003c/table>\u003csection class=\"calpane\" id=\"calpane\" hidden>\u003c/section>\u003c/div>\n  \u003c/section>\n\n  \u003csection class=\"card rulespanel\">\n    \u003cdiv class=\"cols\">\n      \u003ch2 style=\"font-size:13px;margin:0\">見方\u003c/h2>\n      \u003col class=\"rulelist\">\n        \u003cli>行は担当者の下に「月日」（既定）・「工数カテゴリ」・「チケット」のどれかでまとめ、その直下に個別の記録を並べます。表の左上のボタンで入れ替えられます。記録の頭には工数カテゴリの印を付け、2行目にチケットを出します（「チケット」の並びでは2行目を省きます）。\u003c/li>\n        \u003cli>日付の欄は月曜〜日曜の1週間で、すべて作業時間の記録（実績）の合計です。◀ ▶ で前の週・次の週へ移ります。\u003c/li>\n        \u003cli>一番下の行の ▶ を押すと、個別の作業時間の記録（日時と内容のタイトル）が出ます。日時を押すと、ホームの入力画面と同じポップアップで記録を開きます（他の人の記録は閲覧のみ）。閲覧できないプロジェクトの記録は内容を出しません。\u003c/li>\n        \u003cli>担当者の行の右端のカレンダーのボタンを押すと、実績と合計の枠がその人の1週間のカレンダーに替わります。カレンダーの左上のドロップダウンで人を切り替え、日／週の右の × で表に戻ります。週は活動タブの ◀ ▶ と連動します。\u003c/li>\n        \u003cli>「期間の実績」は、その行の1週間の合計です。工数カテゴリの行には、この実績と比率だけを出します。\u003c/li>\n        \u003cli>比率は、その担当者の1週間の合計に対する割合です（小数点第1位まで）。担当者の行は常に100.0%です。\u003c/li>\n        \u003cli>予定工数・実績の累計・見積残・期日はチケットの値です。担当者の行には、その下に並んだチケットの予定工数・実績の累計・見積残の合計を出します（同じチケットは1回だけ数え、期日は出しません）。実績の累計はほかの人の記録も含みます。\u003c/li>\n        \u003cli>見積残＝予定工数−実績の累計。実績が上回ったら0とし、「予定超過」を付けます。\u003c/li>\n        \u003cli>担当者の行には、1日の稼働時間（7.75h）を超えた日を\u003cb style=\"color:var(--crit)\">赤字\u003c/b>で、記録のない平日を\u003cb style=\"color:var(--warn)\">未入力\u003c/b>で示します。\u003c/li>\n        \u003cli>チケットのない作業は「チケットなし」として、工数カテゴリと組み合わせて出します。\u003c/li>\n        \u003cli>部署の表示では、閲覧できないプロジェクトはプロジェクト名・工数カテゴリ・時間だけを出し、題名と内容は出しません。\u003c/li>\n        \u003cli>「チケット」の並びでは、この週に記録のない担当チケットも、期日がこの週以降か期日超過で、この週の終わりまでに始まっているものは並べます（完了・承認待ちを除く）。担当者の行の予定工数・見積残の合計には、並びに関係なくこれらも含めます。\u003c/li>\n      \u003c/ol>\n    \u003c/div>\n  \u003c/section>\n\u003c/main>\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 
 (function(){
@@ -12793,6 +13025,13 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
   document.addEventListener('change',e=>{ if(e.target.id==='cpWho'){ ui.cal=e.target.value; render(); } });
   $('scope').addEventListener('change',e=>{ ui.scope=e.target.value; ui.open=new Set(); ui.init=false; render(); });
   $('openWorkload').addEventListener('click',()=>{ const r=ranges(); Hub.openPanel('workload',{from:r.start,to:r.end}); });
+  $('openActivityCost').addEventListener('click',()=>{
+    const { start:from, end:to } = ranges();
+    const scope=scopeOptions().find(option=>option.key===ui.scope);
+    const filter=scope?.type==='proj'?{projectId:scope.pid}
+      : {people:Hub.managedPeople().filter(person=>person.dept===scope?.dept).map(person=>person.name)};
+    Hub.openPanel('activity-cost',{scope:{from,to,...filter}});
+  });
   document.querySelectorAll('header.app .tabs button').forEach(b=>b.addEventListener('click',()=>{
     const t=b.dataset.tab; if(t!=='工数管理') parent.postMessage({ngTab:t},'*');
   }));
@@ -12856,6 +13095,7 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
       <strong aria-live="polite">${period.start}${period.end===period.start?'':' 〜 '+period.end}</strong>
       <div class="seg" role="group" aria-label="活動の種類">${[['act','実績'],['plan','予定']].map(([value,label])=>`<button type="button" data-assignment-kind="${value}" class="${kind===value?'on':''}" aria-pressed="${kind===value}">${label}</button>`).join('')}</div>
       <button class="btn" type="button" data-assignment-settings>カテゴリ設定</button>
+      <button class="btn" type="button" data-assignment-cost>活動原価</button>
     </div>
     <div class="assignment-people"><strong>表示する人</strong><button class="btn" type="button" data-assignment-people="all">全選択</button><button class="btn" type="button" data-assignment-people="none">全解除</button>
       ${people.map(name=>`<label><input type="checkbox" data-assignment-person="${esc(name)}" ${selected.includes(name)?'checked':''}>${esc(name)}</label>`).join('')}
@@ -12895,6 +13135,12 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
     const button=event.target.closest('button');
     if(!button)return;
     if(button.hasAttribute('data-assignment-settings')){hub.openPanel('settings',{section:'activity'});return;}
+    if(button.hasAttribute('data-assignment-cost')){
+      const {start:from,end:to}=activityPeriod(hub.state.today,unit,offset);
+      const selected=[...host.querySelectorAll('[data-assignment-person]:checked')].map(input=>input.dataset.assignmentPerson);
+      hub.openPanel('activity-cost',{scope:{from,to,people:selected,kind}});
+      return;
+    }
     if(button.dataset.assignmentKind)kind=button.dataset.assignmentKind;
     else if(button.hasAttribute('data-assignment-offset'))offset=+button.dataset.assignmentOffset?offset+Number(button.dataset.assignmentOffset):0;
     else if(button.dataset.assignmentPeople){

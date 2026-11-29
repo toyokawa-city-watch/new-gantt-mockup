@@ -108,6 +108,10 @@
     transact: transactPayment, insertIssue
   });
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
+  const costs = activityCost.createStore({
+    state: () => state, managedPeople: () => managedPeople().map(person => person.name),
+    canViewProject, canManageRates: () => currentPerson().manager, checkpoint, notify
+  });
   function save(){
     if(designOriginal){
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('シナリオ内の一時作業'));
@@ -502,7 +506,7 @@
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     lastFocus=document.activeElement;
@@ -521,6 +525,10 @@
   function openPanel(kind,opts={}){
     if(kind==='export')return exportPanel(opts);
     if(kind==='workload')return workloadPanel(opts);
+    if(kind==='activity-cost')return mountActivityCostPanel({
+      dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope,
+      projectName, openWorkEntry, esc, toast
+    });
     if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'));
     if(kind==='reflection')return reflectionPanel(opts);
     return helpPanel();
@@ -561,9 +569,11 @@
   function exportPanel(opts={}){
     currentPanel={kind:'export',opts};const ctx=context();
     dialog('AI向けに書き出し',`<div class="export-grid"><div><label class="hfield">対象<select id="ex-scope">${opts.workload?'<option value="workload">表示した工数内訳</option>':'<option value="visible">ガントの表示対象</option><option value="all">閲覧できる全チケット</option>'}</select></label><div class="hinfo">元の状態：<strong>${esc(opts.workload?'登録実績':ctx.name)}</strong><br>${esc(opts.workload?`${opts.from}〜${opts.to}`:'ドラフト／履歴は保存された情報の範囲で出力')}</div><label class="hfield">プロンプト<select id="ex-prompt">${state.prompts.map(p=>`<option value="${p.id}">${esc(p.name+' / '+p.scope)}</option>`).join('')}</select></label><label class="hfield">依頼文<textarea id="ex-prompt-text" rows="7"></textarea></label><div class="hchecks"><label><input type="checkbox" id="ex-notes" checked> コメントを含める</label><label><input type="checkbox" id="ex-journal" checked> 属性の変更履歴を含める</label><label><input type="checkbox" id="ex-work"> 閲覧できる作業記録を含める</label></div><div class="hrow">${dateInput('ex-from','履歴・作業記録の開始',opts.from||'2026-11-01')}${dateInput('ex-to','終了',opts.to||'2026-11-30')}</div>${opts.workload?'<p class="hhelp">対象期間は工数内訳で変更できます。</p>':''}<button class="hlink" id="ex-manage">プロンプトを管理</button></div><div><div class="preview-head"><strong>出力プレビュー</strong><span id="ex-count"></span></div><textarea class="export-preview" id="ex-preview" readonly aria-label="AI向け出力プレビュー"></textarea><p class="hhelp">依頼文・意味の説明・データを1つのMarkdownにまとめます。AIへの送信は行いません。</p></div></div>`,button('閉じる','ex-close')+button('コピー','ex-copy')+button('Markdownを書き出し','ex-save',true));
-    if(opts.source==='gantt')document.getElementById('ex-work').closest('.hchecks')
-      .insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-budget"> 閲覧できる予算カード・集計を含める</label>');
+    const exportChecks=document.getElementById('ex-work').closest('.hchecks');
+    if(opts.source==='gantt')exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-budget"> 閲覧できる予算カード・集計を含める</label>');
+    if(opts.source==='gantt'||opts.workload)exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-cost"> 閲覧できる活動原価を含める</label>');
     const includeBudget=document.getElementById('ex-budget');
+    const includeCost=document.getElementById('ex-cost');
     let output='';
     function render(){
       const current=context(),savedSource=!opts.workload&&['draft','history'].includes(current.type);let rows=[];
@@ -582,6 +592,13 @@
       if(includeBudget?.checked){
         const selection=getGantt()?.getBudgetSelection(document.getElementById('ex-scope').value==='visible');
         if(selection)data.budget=budgets.exportBudget(selection.source,selection.versionIds);
+      }
+      if(includeCost?.checked){
+        if(opts.workload)data.activity_cost=costs.read({type:'live'},{from,to,people:[...new Set(opts.workload.map(row=>row.user))],kind:'act'});
+        else{
+          const selection=getGantt()?.getBudgetSelection(document.getElementById('ex-scope').value==='visible');
+          if(selection)data.activity_cost=costs.read(selection.source,{from,to,versionIds:selection.versionIds});
+        }
       }
       data.source.saved_at=opts.workload?null:(current.savedAt||null);
       if(savedSource){data.journals={availability:'not_recorded',value:null};data.work_records={availability:'not_recorded',value:null};data.source.unsaved_fields=['comments','journals','work_records'];}
@@ -602,6 +619,7 @@
     document.getElementById('ex-prompt-text').value=state.prompts[0]?.text||'';
     ['ex-scope','ex-notes','ex-journal','ex-work','ex-from','ex-to'].forEach(id=>document.getElementById(id).onchange=render);document.getElementById('ex-prompt-text').oninput=render;
     if(includeBudget)includeBudget.onchange=render;
+    if(includeCost)includeCost.onchange=render;
     document.getElementById('ex-close').onclick=closePanel;
     document.getElementById('ex-save').onclick=()=>download('new-gantt-ai-export-'+state.today+'.md',output,'text/markdown');
     document.getElementById('ex-copy').onclick=async()=>{try{await navigator.clipboard.writeText(output);toast('出力をコピーしました');}catch(e){const t=document.getElementById('ex-preview');t.select();document.execCommand('copy');toast('出力をコピーしました');}};
