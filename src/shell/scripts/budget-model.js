@@ -196,6 +196,7 @@ const budgetModel = (() => {
       }
       checkpoint('予算カードを保存');
       const saved = { ...card, id: previous?.id ?? crypto.randomUUID() };
+      if (previous?.templateUnitRate != null) saved.templateUnitRate = previous.templateUnitRate;
       target.budgetCards = previous ? cards.map(entry => entry.id === id ? saved : entry) : [...cards, saved];
       if (notify('予算カードを保存') === false) {
         target.budgetCards = cards;

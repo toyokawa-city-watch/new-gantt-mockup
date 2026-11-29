@@ -912,6 +912,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       }
       checkpoint('予算カードを保存');
       const saved = { ...card, id: previous?.id ?? crypto.randomUUID() };
+      if (previous?.templateUnitRate != null) saved.templateUnitRate = previous.templateUnitRate;
       target.budgetCards = previous ? cards.map(entry => entry.id === id ? saved : entry) : [...cards, saved];
       if (notify('予算カードを保存') === false) {
         target.budgetCards = cards;
@@ -1117,6 +1118,241 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
   }
 
   return { createStore, stages };
+})();
+</script>
+<script>const budgetTemplates = (() => {
+  const dayMs = 86_400_000;
+  const fiscalYear = date => Number(date.slice(0, 4)) - Number(Number(date.slice(5, 7)) < 4);
+  const day = value => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? '')) return null;
+    const converted = Date.parse(value + 'T00:00:00Z');
+    return Number.isFinite(converted) && new Date(converted).toISOString().slice(0, 10) === value ? converted : null;
+  };
+  function descendants(ids, items, parent) {
+    const result = new Set(ids);
+    for (const id of result) {
+      for (const item of items) if (Number(item[parent]) === id) result.add(Number(item.id));
+    }
+    return result;
+  }
+
+  function createStore({ state, canView, canManage, transact, rates, insertIssue, nextIssueId }) {
+    const records = () => state().budgetTemplates ?? [];
+    const visible = row => canView(row.p);
+    const allowed = record => {
+      if (record.owner !== state().actor || !canView(record.projectId)) return false;
+      const current = state();
+      const rowIds = new Set(record.rows.map(row => row.id));
+      const versionIds = new Set(record.versions.map(version => version.id));
+      return !current.rows.some(row => rowIds.has(Number(row.id)) && !visible(row)) &&
+        !current.versions.some(version => versionIds.has(Number(version.id)) && !canView(version.p));
+    };
+    const readRecord = id => records().find(record => record.id === id && allowed(record));
+    const projectRows = id => state().rows.filter(row => Number(row.p) === id && visible(row));
+
+    function scope(projectId, kind, targetId) {
+      if (!canView(projectId)) return null;
+      const allVersions = state().versions.filter(version => Number(version.p) === projectId);
+      const allRows = projectRows(projectId);
+      let versionIds, rows;
+      if (kind === 'project') {
+        versionIds = new Set(allVersions.map(version => Number(version.id)));
+        rows = allRows;
+      } else if (kind === 'version' && allVersions.some(version => Number(version.id) === targetId)) {
+        versionIds = descendants([targetId], allVersions, 'parentVersionId');
+        rows = allRows.filter(row => versionIds.has(Number(row.v)));
+      } else if (['issue', 'tree'].includes(kind) && allRows.some(row => Number(row.id) === targetId)) {
+        const rowIds = kind === 'tree' ? descendants([targetId], allRows, 'parent') : new Set([targetId]);
+        rows = allRows.filter(row => rowIds.has(Number(row.id)));
+        versionIds = new Set(rows.map(row => Number(row.v)));
+      } else return null;
+      const versions = allVersions.filter(version => versionIds.has(Number(version.id)));
+      const cards = (state().budgetCards ?? []).filter(card =>
+        Number(card.projectId) === projectId && versionIds.has(Number(card.versionId)));
+      return { rows, versions, cards };
+    }
+
+    function save({ projectId, kind, targetId, name, cardIds = [], materialIds = [], fileIds = [] }) {
+      projectId = Number(projectId);
+      name = String(name ?? '').trim();
+      const selected = scope(projectId, kind, Number(targetId));
+      if (!selected || !name || name.length > 100 || (!selected.rows.length && !selected.versions.length)) return false;
+      const chosenCards = selected.cards.filter(card => cardIds.includes(card.id));
+      const validFiles = new Set(chosenCards.flatMap(card => (card.files ?? []).map((_, index) => card.id + ':' + index)));
+      if (chosenCards.length !== new Set(cardIds).size || materialIds.some(id => !cardIds.includes(id)) ||
+          fileIds.some(id => !validFiles.has(id))) return false;
+      const baseDate = selected.rows.flatMap(row => [row.s, row.d]).concat(selected.versions.map(version => version.due))
+        .filter(value => day(value) !== null).sort()[0] ?? state().today;
+      const base = day(baseDate);
+      const offset = date => day(date) === null ? null : (day(date) - base) / dayMs;
+      const rowIds = new Set(selected.rows.map(row => Number(row.id)));
+      const versionIds = new Set(selected.versions.map(version => Number(version.id)));
+      const other = new Map(state().rows.filter(visible).map(row => [Number(row.id), row]));
+      const external = new Map();
+      function relationship(type, from, to) {
+        from = Number(from); to = Number(to);
+        if (!rowIds.has(from) && !rowIds.has(to)) return [];
+        for (const id of [from, to]) {
+          if (rowIds.has(id)) continue;
+          const row = other.get(id);
+          if (!row) return [];
+          external.set(id, { key: String(id), issueId: id, subject: row.subject, projectId: row.p });
+        }
+        return [{ type, from, to }];
+      }
+      const relations = (state().relations ?? []).flatMap(edge =>
+        relationship('precedes', edge.from ?? edge[0], edge.to ?? edge[1]));
+      const blocks = (state().blockRelations ?? []).flatMap(edge => relationship('blocks', edge.from, edge.to));
+      const parents = selected.rows.flatMap(row => row.parent != null && !rowIds.has(Number(row.parent))
+        ? relationship('parent', row.parent, row.id) : []);
+      const record = {
+        id: crypto.randomUUID(), owner: state().actor, projectId, name, kind,
+        versions: selected.versions.map(version => ({
+          id: Number(version.id), name: version.name, due: offset(version.due),
+          parent: versionIds.has(Number(version.parentVersionId)) ? Number(version.parentVersionId) : null
+        })),
+        rows: selected.rows.map(row => ({
+          id: Number(row.id), subject: row.subject, tracker: row.tracker, category: row.category, priority: row.priority,
+          est: row.est, start: offset(row.s), end: offset(row.d),
+          versionId: versionIds.has(Number(row.v)) ? Number(row.v) : null,
+          parent: rowIds.has(Number(row.parent)) ? Number(row.parent) : null
+        })),
+        cards: chosenCards.map(card => {
+          const { id, versionId, name, account, fiscalYear: year, month, amount } = card;
+          const material = materialIds.includes(id);
+          return { id, versionId: Number(versionId), name, account, yearOffset: year - fiscalYear(baseDate), month, amount,
+            basis: material ? card.basis : '', referenceUrl: material ? card.referenceUrl : '',
+            files: (card.files ?? []).filter((_, index) => fileIds.includes(id + ':' + index)) };
+        }),
+        relations: [...relations, ...blocks, ...parents], external: [...external.values()],
+        defaults: {
+          baseDate, fiscalYear: fiscalYear(baseDate), assignee: selected.rows.find(row => row.who)?.who ?? state().actor,
+          rate: rates().find(rate => rate.from <= baseDate && (!rate.through || baseDate <= rate.through))?.yenPerHour ?? null
+        }
+      };
+      return transact('案件テンプレートを保存', () => {
+        state().budgetTemplates = [...records(), structuredClone(record)];
+        return { id: record.id };
+      });
+    }
+
+    function apply(id, options) {
+      const template = readRecord(id);
+      const current = state(), projectId = Number(options.projectId);
+      if (!template || !canManage(projectId) || !current.projects.some(project => Number(project.id) === projectId)) {
+        throw new Error('テンプレートと作成先の権限を確認してください');
+      }
+      const base = day(options.baseDate), year = Number(options.fiscalYear), rate = Number(options.rate);
+      if (base === null || !Number.isInteger(year) || year < 1 || year > 9999 ||
+          (options.rate !== '' && options.rate != null && (!Number.isSafeInteger(rate) || rate <= 0)) ||
+          !current.people.some(person => person.name === options.assignee)) throw new Error('担当・基準日・年度・単価を確認してください');
+      const shift = offset => {
+        if (offset == null) return null;
+        const date = new Date(base + offset * dayMs).toISOString().slice(0, 10);
+        if (day(date) === null) throw new Error('日程が登録可能な範囲を超えます');
+        return date;
+      };
+      const suffix = String(options.suffix ?? '').trim() || String(year) + '年度';
+      const versionBase = Math.max(0, ...current.versions.map(version => Number(version.id)));
+      const versionIds = new Map(template.versions.map((version, index) => [version.id, versionBase + index + 1]));
+      const firstIssueId = nextIssueId();
+      const ids = new Map(template.rows.map((row, index) => [row.id, firstIssueId + index]));
+      const versionNames = new Set(current.versions.filter(version => Number(version.p) === projectId).map(version => version.name));
+      const versions = template.versions.map(version => {
+        const label = (version.name.slice(0, Math.max(1, 196 - suffix.length)) + ' ' + suffix).slice(0, 196);
+        let name = label;
+        for (let number = 2; versionNames.has(name); number++) name = label.slice(0, 195) + ' (' + number + ')';
+        versionNames.add(name);
+        return { id: versionIds.get(version.id), p: projectId, name, due: shift(version.due), closed: false,
+          description: '', parentVersionId: versionIds.get(version.parent) ?? null };
+      });
+      const rows = template.rows.map(row => {
+        const subject = String(options.subjects?.[row.id] ?? row.subject).trim();
+        if (!subject || subject.length > 200) throw new Error('チケットの件名を入力してください');
+        return { id: ids.get(row.id), p: projectId, subject, v: versionIds.get(row.versionId) ?? null,
+          parent: ids.get(row.parent) ?? null, s: shift(row.start), d: shift(row.end), who: options.assignee,
+          requester: current.actor, status: '新規', done: 0, desc: '', tracker: row.tracker,
+          category: row.category, priority: row.priority, est: row.est };
+      });
+      const cards = template.cards.map(card => ({
+        ...budgetModel.prepareCard({ ...card, versionId: versionIds.get(card.versionId), fiscalYear: year + card.yearOffset,
+          amount: options.amounts?.[card.id] ?? card.amount }, versions),
+        id: crypto.randomUUID(), templateUnitRate: rate || null
+      }));
+      const visibleRows = new Map(current.rows.filter(visible).map(row => [Number(row.id), row]));
+      const choices = new Map();
+      for (const external of template.external) {
+        const selected = options.connections?.[external.key];
+        if (!selected) continue;
+        const original = visibleRows.get(external.issueId);
+        if (!original || !canView(external.projectId) || !visibleRows.has(Number(selected))) throw new Error('接続先のチケットを確認してください');
+        choices.set(external.issueId, Number(selected));
+      }
+      const relationRows = [...current.rows, ...rows];
+      const newRows = new Map(rows.map(row => [row.id, row]));
+      const currentPrecedence = current.relations ?? [];
+      const precedence = currentPrecedence.map(edge => ({ type: 'blocks', from: Number(edge.from ?? edge[0]), to: Number(edge.to ?? edge[1]) }));
+      const blocks = [...(current.blockRelations ?? [])];
+      const newPrecedence = [];
+      for (const edge of template.relations) {
+        const from = ids.get(edge.from) ?? choices.get(edge.from);
+        const to = ids.get(edge.to) ?? choices.get(edge.to);
+        if (from == null || to == null) continue;
+        if (edge.type === 'parent') {
+          if (Number(visibleRows.get(from)?.p) !== projectId) throw new Error('親チケットは作成先のプロジェクトから選んでください');
+          newRows.get(to).parent = from;
+          continue;
+        }
+        const graph = edge.type === 'blocks' ? blocks : precedence;
+        if (graph.some(item => item.from === from && item.to === to)) continue;
+        const error = blockingRelations.addError(relationRows, graph, from, to);
+        if (error) throw new Error(error);
+        graph.push({ type: 'blocks', from, to });
+        if (edge.type === 'precedes') newPrecedence.push([from, to]);
+      }
+      return transact('案件テンプレートを適用', () => {
+        current.versions = [...current.versions, ...versions];
+        for (const row of rows) {
+          if (insertIssue) {
+            if (insertIssue(row)?.id !== row.id) return false;
+          } else current.rows.push(row);
+        }
+        current.budgetCards = [...(current.budgetCards ?? []), ...cards];
+        current.relations = [...currentPrecedence, ...newPrecedence];
+        current.blockRelations = blocks;
+        return { issueIds: [...ids.values()], versionIds: [...versionIds.values()], cardIds: cards.map(card => card.id) };
+      });
+    }
+
+    return {
+      scope: (projectId, kind, id) => {
+        const selected = scope(Number(projectId), kind, Number(id));
+        if (!selected) return null;
+        return { rowCount: selected.rows.length, versionCount: selected.versions.length,
+          cards: selected.cards.map(({ id, name, amount, basis, referenceUrl, files }) =>
+            ({ id, name, amount, hasReference: Boolean(basis || referenceUrl), files: (files ?? []).map(file => file.name) })) };
+      },
+      targets: projectId => ({
+        rows: projectRows(Number(projectId)).map(({ id, subject }) => ({ id, subject })),
+        versions: state().versions.filter(version => Number(version.p) === Number(projectId) && canView(version.p))
+          .map(({ id, name }) => ({ id, name }))
+      }),
+      candidates: () => state().rows.filter(visible).map(({ id, p, subject }) => ({ id, p, subject })),
+      list: () => records().filter(allowed).map(({ id, name }) => ({ id, name })),
+      read: id => {
+        const template = readRecord(id);
+        if (!template) return null;
+        const external = template.external.filter(ref =>
+          canView(ref.projectId) && state().rows.some(row => Number(row.id) === ref.issueId && visible(row)));
+        const visibleIds = new Set([...template.rows.map(row => row.id), ...external.map(ref => ref.issueId)]);
+        return structuredClone({ ...template, external,
+          relations: template.relations.filter(edge => visibleIds.has(edge.from) && visibleIds.has(edge.to)) });
+      },
+      save, apply
+    };
+  }
+
+  return { createStore };
 })();
 </script>
 <script>const paymentAllocation = (() => {
@@ -2500,6 +2736,11 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     state: () => state, canView: canViewProject, canViewIssue, canManage: canManageVersions, transact,
     readCosts: (...args) => costs.read(...args), readPayment: id => payments.read(id)
   });
+  budgets.templates = budgetTemplates.createStore({
+    state: () => state, canView: canViewProject, canManage: canManageVersions, transact,
+    insertIssue: row => insertIssue(row, undefined, row.id), nextIssueId: nextTemplateIssueId,
+    rates: () => costs.rates()
+  });
   const payments = paymentModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions,
     transact, insertIssue,
@@ -2625,11 +2866,17 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     if(before)blockReleaseNotices(before);
     journal(id,text);notify(label);return r;
   }
-  function insertIssue(fields, beforeInsert=()=>{}){
+  function nextTemplateIssueId(){
+    const drafts=[...Object.values(state.workingPlans),...state.drafts];
+    return Math.max(9000,...state.rows.map(row=>+row.id),
+      ...drafts.flatMap(plan=>(plan.rows??[]).filter(row=>row.isNew).map(row=>+row.id)))+1;
+  }
+  function insertIssue(fields, beforeInsert=()=>{},reservedId){
     const p=+fields.p||state.settings.indirectProject;if(!canViewProject(p)){toast('登録先プロジェクトを選択してください');return false;}
     if(fields.v&&!state.versions.some(v=>+v.id===+fields.v&&+v.p===p)){toast('登録先プロジェクトのバージョンを選択してください');return false;}
+    if(reservedId!=null && reservedId!==nextTemplateIssueId())return false;
     beforeInsert();
-    const id=Math.max(9000,...state.rows.map(r=>+r.id))+1;
+    const id=reservedId??Math.max(9000,...state.rows.map(row=>+row.id))+1;
     const r={id,p,v:null,subject:'新しい仕事',status:'新規',who:state.actor,requester:state.actor,s:null,d:null,est:null,done:0,parent:null,desc:'',tracker:'検討・問合せ',category:'庁舎全体・共通',priority:'通常',...fields,id,p};
     r.created_on=new Date().toISOString();r.status_updated_on=r.created_on;
     if(!r.requester)r.requester=state.actor;
@@ -4875,7 +5122,7 @@ tr.project .subj .dot{display:none}
 
 }</style>
 <script>
-registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでチケットのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:10px\">\n    \u003cdiv class=\"avatar\">山田\u003c/div>\n  \u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\">\u003crect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/>\u003cpath d=\"M9 4v16M15 4v16\"/>\u003c/svg>列\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったチケット\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">バージョン\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\">\u003cdiv class=\"im-panel\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"imTitle\">\u003c/div>\u003c/div>\n\u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
+registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでチケットのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:10px\">\n    \u003cdiv class=\"avatar\">山田\u003c/div>\n  \u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\">\u003crect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/>\u003cpath d=\"M9 4v16M15 4v16\"/>\u003c/svg>列\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったチケット\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">バージョン\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\">\u003cdiv class=\"im-panel\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"imTitle\">\u003c/div>\u003c/div>\n\u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 
   const Hub = window.parent.MockHub;
@@ -8648,6 +8895,7 @@ function mgOpenBudgetCard(versionId,cardId,onBack){
       <label class="mg-field">直接見込額（円）<input name="amount" inputmode="numeric" pattern="[0-9]+" ${disabled} value="${value.amount??''}"></label>
       <label class="mg-field">管理対象（任意）<input name="managementTarget" ${disabled} value="${escHtml(value.managementTarget??'')}"></label>
     </div>
+    ${value.templateUnitRate!=null?`<p class="mg-hint">テンプレート適用時の概算単価 ${mgBudgetAmount(value.templateUnitRate)}／時間</p>`:''}
     <label class="mg-field">根拠<textarea name="basis" ${disabled} rows="3">${escHtml(value.basis??'')}</textarea></label>
     ${mgBudgetMaterials(value,writable)}
     ${mgPaymentCardAction(original)}`,
@@ -8712,7 +8960,8 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
     <fieldset class="mg-two"><legend>集計期間</legend>
       <label class="mg-field">対象年度（空欄で全年度）<input name="budgetYear" type="number" min="1" max="9999" value="${fiscalYear??''}"></label>
       <label class="mg-field">対象月（空欄で全月）<input name="budgetMonth" type="number" min="1" max="12" value="${monthNumber??''}"></label>
-    </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button> <button class="btn sm" type="button" data-budget-revisions>予算版を比較</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
+    </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button> <button class="btn sm" type="button" data-budget-revisions>予算版を比較</button>':''}
+    ${sheet&&world==='live'?'<button class="btn sm" type="button" data-budget-templates>案件テンプレート</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
   const body=mgDialogEl.querySelector('[data-budget-rollup]');
   const year=mgDialogEl.querySelector('[name="budgetYear"]');
   const month=mgDialogEl.querySelector('[name="budgetMonth"]');
@@ -8732,6 +8981,12 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
   const revisions=mgDialogEl.querySelector('[data-budget-revisions]');
   if(revisions)revisions.onclick=()=>{
     if(sameContext()&&year.reportValidity()&&month.reportValidity())mgOpenBudgetRevisions(period());
+  };
+  const templates=mgDialogEl.querySelector('[data-budget-templates]');
+  if(templates)templates.onclick=()=>{
+    if(!sameContext())return;
+    const projectId=catalog.find(version=>version.id===period().versionId)?.p;
+    mgOpenBudgetTemplates(projectId);
   };
   const costs = mgDialogEl.querySelector('[data-budget-activity-cost]');
   if(costs) costs.onclick=()=>{
@@ -8874,6 +9129,127 @@ function mgOpenBudgetRevisions(period,initialLeft){
     });
   };
   populate();
+}
+
+;
+function mgOpenBudgetTemplates(initialProject){
+  const store=Hub.budgets.templates;
+  const actor=Hub.who();
+  const visible=projects.filter(project=>Hub.canViewProject(project.id));
+  const canWrite=visible.filter(project=>Hub.canManageVersions(project.id));
+  const valid=()=>Hub.who()===actor&&world==='live';
+  const projectOptions=(catalog,selected)=>catalog.map(project=>
+    `<option value="${project.id}" ${project.id===selected?'selected':''}>${escHtml(project.name)}</option>`).join('');
+  const templates=store.list();
+  mgDialog('案件テンプレート',`
+    <button class="btn sm" type="button" data-template-back>予実表へ戻る</button>
+    <div class="mg-two">
+      <label class="mg-field">元のプロジェクト<select name="sourceProject">${projectOptions(visible,initialProject)}</select></label>
+      <label class="mg-field">範囲<select name="scope">
+        <option value="project">プロジェクト全体</option><option value="version">バージョン配下</option>
+        <option value="tree">親子のチケット</option><option value="issue">チケット1件</option>
+      </select></label>
+    </div>
+    <label class="mg-field" data-template-target-field>元の対象<select name="sourceTarget"></select></label>
+    <div data-template-summary></div>
+    <label class="mg-field">テンプレート名<input name="templateName" maxlength="100"></label>
+    <button class="btn sm" type="button" data-template-save>編集用コピーを保存</button>
+    <hr>
+    ${templates.length&&canWrite.length?`<label class="mg-field">保存済みテンプレート<select name="savedTemplate">
+      ${templates.map(record=>`<option value="${escHtml(record.id)}">${escHtml(record.name)}</option>`).join('')}</select></label>
+      <button class="btn sm" type="button" data-template-apply>適用内容を確認</button>`:
+      `<p class="mg-empty">${templates.length?'管理できる作成先がありません':'保存済みの案件テンプレートはありません'}</p>`}`,
+  null,null,{wide:true});
+  const query=selector=>mgDialogEl.querySelector(selector);
+  const project=query('[name=sourceProject]'), kind=query('[name=scope]'), target=query('[name=sourceTarget]');
+  const summary=query('[data-template-summary]'), save=query('[data-template-save]');
+  function drawScope(){
+    const scope=store.scope(project.value,kind.value,target.value);
+    save.disabled=!scope?.rowCount&&!scope?.versionCount;
+    summary.innerHTML=scope?`<p>チケット ${scope.rowCount}件 ／ バージョン ${scope.versionCount}件</p>
+      ${scope.cards.length?`<fieldset><legend>引き継ぐ概算と共通資料</legend>
+        ${scope.cards.map(card=>`<div>
+          <label><input type="checkbox" name="templateCard" value="${escHtml(card.id)}"> ${escHtml(card.name)} · ${mgBudgetAmount(card.amount)}</label>
+          ${card.hasReference?`<label><input type="checkbox" name="templateMaterial" data-card="${escHtml(card.id)}" value="${escHtml(card.id)}" disabled> 共通の根拠・外部リンクを引き継ぐ</label>`:''}
+          ${card.files.map((file,index)=>`<label><input type="checkbox" name="templateFile" data-card="${escHtml(card.id)}" value="${escHtml(card.id)}:${index}" disabled> 共通添付 ${escHtml(file)} を引き継ぐ</label>`).join('')}
+        </div>`).join('')}</fieldset>`:''}`:'<p class="mg-empty">元の対象を選択してください</p>';
+  }
+  function drawTargets(){
+    const scope=store.targets(project.value);
+    const items=kind.value==='version'?scope.versions:scope.rows;
+    query('[data-template-target-field]').hidden=kind.value==='project';
+    target.innerHTML=kind.value==='project'?'':items.map(item=>
+      `<option value="${item.id}">${escHtml(item.name??'#'+item.id+' '+item.subject)}</option>`).join('');
+    drawScope();
+  }
+  project.onchange=drawTargets;kind.onchange=drawTargets;target.onchange=drawScope;
+  summary.onchange=event=>{
+    const card=event.target;
+    if(card.name!=='templateCard')return;
+    for(const material of summary.querySelectorAll('[data-card]')){
+      if(material.dataset.card!==card.value)continue;
+      material.disabled=!card.checked;
+      if(!card.checked)material.checked=false;
+    }
+  };
+  query('[data-template-back]').onclick=()=>mgOpenBudgetRollup(null,{sheet:true});
+  save.onclick=()=>{
+    if(!valid())return mgDialogError('操作する状態が変わりました');
+    const data=new FormData(query('form'));
+    const stored=store.save({ projectId:project.value, kind:kind.value, targetId:target.value,
+      name:data.get('templateName'), cardIds:data.getAll('templateCard'), materialIds:data.getAll('templateMaterial'),
+      fileIds:data.getAll('templateFile') });
+    if(!stored)return mgDialogError('コピーを保存できませんでした。範囲、名前、ブラウザの空き容量を確認してください');
+    mgOpenBudgetTemplateApply(stored.id, Number(project.value));
+  };
+  const apply=query('[data-template-apply]');
+  if(apply)apply.onclick=()=>valid()&&mgOpenBudgetTemplateApply(query('[name=savedTemplate]').value,Number(project.value));
+  drawTargets();
+}
+
+function mgOpenBudgetTemplateApply(id,initialProject){
+  const store=Hub.budgets.templates, template=store.read(id), actor=Hub.who();
+  const targets=projects.filter(project=>Hub.canManageVersions(project.id));
+  if(!template||!targets.length){mgOpenBudgetTemplates(initialProject);return;}
+  const defaults=template.defaults;
+  const candidates=store.candidates();
+  const people=Hub.getState().people;
+  mgDialog('案件テンプレートの適用',`
+    <button class="btn sm" type="button" data-template-back>案件テンプレートへ戻る</button>
+    <p>${escHtml(template.name)} · チケット${template.rows.length}件、バージョン${template.versions.length}件、概算${template.cards.length}件</p>
+    <div class="mg-two">
+      <label class="mg-field">作成先プロジェクト<select name="projectId" required>${targets.map(project=>
+        `<option value="${project.id}" ${project.id===initialProject?'selected':''}>${escHtml(project.name)}</option>`).join('')}</select></label>
+      <label class="mg-field">担当<select name="assignee" required>${people.map(({name})=>
+        `<option ${name===defaults.assignee?'selected':''}>${escHtml(name)}</option>`).join('')}</select></label>
+      <label class="mg-field">基準日<input type="date" name="baseDate" value="${escHtml(defaults.baseDate)}" required></label>
+      <label class="mg-field">会計年度<input type="number" name="fiscalYear" min="1" max="9999" value="${defaults.fiscalYear}" required></label>
+      <label class="mg-field">概算の初期単価（円／時間）<input name="rate" type="number" min="1" step="1" value="${defaults.rate??''}"></label>
+      <label class="mg-field">バージョン名に添える文字（空欄で年度）<input name="suffix" maxlength="60"></label>
+    </div>
+    ${template.rows.length?`<details><summary>チケットの件名と日程</summary>${template.rows.map(row=>
+      `<label class="mg-field">元 #${row.id}（基準日から ${row.start??'未設定'} 〜 ${row.end??'未設定'} 日）<input name="subject-${row.id}" required maxlength="200" value="${escHtml(row.subject)}"></label>`).join('')}</details>`:''}
+    ${template.cards.length?`<details><summary>概算の金額</summary>${template.cards.map(card=>
+      `<label class="mg-field">${escHtml(card.name)}<input name="amount-${escHtml(card.id)}" inputmode="numeric" pattern="[0-9]+" value="${card.amount??''}"></label>`).join('')}</details>`:''}
+    ${template.external.length?`<fieldset><legend>範囲外の依存先</legend>${template.external.map(ref=>
+      `<label class="mg-field">元 #${ref.issueId} ${escHtml(ref.subject)}${template.relations.some(edge=>edge.type==='parent'&&edge.from===ref.issueId)?'（親・作成先内から選択）':''}
+        <select name="connect-${escHtml(ref.key)}"><option value="">接続しない</option>
+          ${candidates.map(row=>`<option value="${row.id}">#${row.id} ${escHtml(row.subject)}</option>`).join('')}
+        </select></label>`).join('')}</fieldset>`:''}`,
+  '新規作成',fields=>{
+    if(Hub.who()!==actor||world!=='live')return mgDialogError('操作する状態が変わりました');
+    const subjects=Object.fromEntries(template.rows.map(row=>[row.id,fields.get('subject-'+row.id)]));
+    const amounts=Object.fromEntries(template.cards.map(card=>[card.id,fields.get('amount-'+card.id)]));
+    const connections=Object.fromEntries(template.external.map(ref=>[ref.key,fields.get('connect-'+ref.key)]));
+    try{
+      const result=store.apply(id,{...Object.fromEntries(fields),subjects,amounts,connections});
+      if(!result)return mgDialogError('ブラウザに保存できませんでした。空き容量を確認してください');
+      mgReceive('budget-template');
+      toast(`チケット${result.issueIds.length}件・バージョン${result.versionIds.length}件・概算${result.cardIds.length}件を作成しました`);
+      return true;
+    }catch(error){return mgDialogError(error.message);}
+  },{wide:true});
+  mgDialogEl.querySelector('[data-template-back]').onclick=()=>mgOpenBudgetTemplates(initialProject);
 }
 
 ;
