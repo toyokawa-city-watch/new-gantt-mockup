@@ -14,10 +14,17 @@ const budgetTemplates = (() => {
     return result;
   }
 
-  function createStore({ state, canView, canManage, transact, rates, insertIssue }) {
+  function createStore({ state, canView, canManage, transact, rates, insertIssue, nextIssueId }) {
     const records = () => state().budgetTemplates ?? [];
     const visible = row => canView(row.p);
-    const allowed = record => record.owner === state().actor && canView(record.projectId);
+    const allowed = record => {
+      if (record.owner !== state().actor || !canView(record.projectId)) return false;
+      const current = state();
+      const rowIds = new Set(record.rows.map(row => row.id));
+      const versionIds = new Set(record.versions.map(version => version.id));
+      return !current.rows.some(row => rowIds.has(Number(row.id)) && !visible(row)) &&
+        !current.versions.some(version => versionIds.has(Number(version.id)) && !canView(version.p));
+    };
     const readRecord = id => records().find(record => record.id === id && allowed(record));
     const projectRows = id => state().rows.filter(row => Number(row.p) === id && visible(row));
 
@@ -124,8 +131,8 @@ const budgetTemplates = (() => {
       const suffix = String(options.suffix ?? '').trim() || String(year) + '年度';
       const versionBase = Math.max(0, ...current.versions.map(version => Number(version.id)));
       const versionIds = new Map(template.versions.map((version, index) => [version.id, versionBase + index + 1]));
-      const issueBase = Math.max(9000, ...current.rows.map(row => Number(row.id)));
-      const ids = new Map(template.rows.map((row, index) => [row.id, issueBase + index + 1]));
+      const firstIssueId = nextIssueId();
+      const ids = new Map(template.rows.map((row, index) => [row.id, firstIssueId + index]));
       const versionNames = new Set(current.versions.filter(version => Number(version.p) === projectId).map(version => version.name));
       const versions = template.versions.map(version => {
         const label = (version.name.slice(0, Math.max(1, 196 - suffix.length)) + ' ' + suffix).slice(0, 196);

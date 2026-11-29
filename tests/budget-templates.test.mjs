@@ -24,7 +24,8 @@ const fixture = () => ({
 test('template copy shifts dates, remaps references and drops historical values', () => {
   const state = fixture();
   const store = model.createStore({ state: () => state, canView: () => true, canManage: () => true,
-    transact: (_, change) => change(), rates: () => [{ from: '2026-01-01', through: '', yenPerHour: 4000 }] });
+    transact: (_, change) => change(), rates: () => [{ from: '2026-01-01', through: '', yenPerHour: 4000 }],
+    nextIssueId: () => 9001 });
   const saved = store.save({ projectId: 1, kind: 'version', targetId: 10, name: '調達雛形', cardIds: ['A'] });
   const template = store.read(saved.id);
   assert.equal(template.rows.length, 2);
@@ -53,4 +54,16 @@ test('template copy shifts dates, remaps references and drops historical values'
   assert.equal(card.decisionUrl, '');
   assert.equal(card.files.length, 0);
   assert.equal(state.rows[0].subject, '元案件は改名');
+});
+
+test('a copied source that moved to a hidden project cannot be read or applied', () => {
+  const state = fixture();
+  const store = model.createStore({ state: () => state, canView: id => id < 3, canManage: id => id < 3,
+    transact: (_, change) => change(), rates: () => [], nextIssueId: () => 9001 });
+  const saved = store.save({ projectId: 1, kind: 'tree', targetId: 20, name: '雛形' });
+  assert.equal(store.list().length, 1);
+  state.rows[0].p = 3;
+  assert.equal(store.list().length, 0);
+  assert.equal(store.read(saved.id), null);
+  assert.throws(() => store.apply(saved.id, { projectId: 2 }), /権限/);
 });

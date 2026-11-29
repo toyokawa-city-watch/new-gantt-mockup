@@ -11,11 +11,12 @@ test('copies a project budget template with fresh IDs and a selected external de
     const child = hub.addIssue({ p: 1, v: version.id, subject: '再利用の子', d: '2026-04-03', parent: root.id });
     const external = hub.addIssue({ p: 1, subject: '本年度の外部依存' });
     const next = hub.addIssue({ p: 4, subject: '翌年度の外部依存' });
+    hub.state.workingPlans[hub.who()] = { rows: [{ id: next.id + 1, p: 1, isNew: true, subject: '作業中の仮登録' }] };
     hub.editBlockRelation(external.id, root.id);
     hub.state.relations.push([root.id, child.id]);
     hub.budgets.saveCard('live', { versionId: version.id, fiscalYear: 2026, amount: 5000000, name: '雛形の概算',
       decisionUrl: 'https://example.invalid/old-approval' });
-    return { version: version.id, parent: root.id, outer: external.id, next: next.id };
+    return { version: version.id, parent: root.id, outer: external.id, next: next.id, draftId: next.id + 1 };
   });
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
   await page.locator('#mgBudgetSheet').click();
@@ -28,14 +29,14 @@ test('copies a project budget template with fresh IDs and a selected external de
   await dialog.getByLabel('テンプレート名').fill('翌年度へ再利用');
   await dialog.getByRole('button', { name: '編集用コピーを保存' }).click();
   await dialog.getByLabel('作成先プロジェクト').selectOption('4');
-  await dialog.getByLabel('基準日').fill('2027-04-01');
+  await dialog.getByLabel('基準日', { exact: true }).fill('2027-04-01');
   await dialog.getByLabel('会計年度').fill('2027');
   await dialog.getByLabel('概算の初期単価（円／時間）').fill('4200');
   await dialog.locator(`[name="connect-${fixture.outer}"]`).selectOption(String(fixture.next));
   await dialog.getByRole('button', { name: '新規作成', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await page.reload();
-  const copy = await page.evaluate(({ parent, next }) => {
+  const copy = await page.evaluate(({ parent, next, draftId }) => {
     const { state } = window.MockHub;
     const root = state.rows.find(row => row.p === 4 && row.subject === '再利用の親');
     const child = state.rows.find(row => row.p === 4 && row.subject === '再利用の子');
@@ -44,12 +45,14 @@ test('copies a project budget template with fresh IDs and a selected external de
       status: root.status, done: root.done, start: root.s, end: child.d, internal: child.parent === root.id &&
         state.relations.some(([from, to]) => from === root.id && to === child.id),
       external: state.blockRelations.some(edge => edge.from === next && edge.to === root.id),
+      draftPreserved: !state.rows.some(row => row.id === draftId) &&
+        state.workingPlans[state.actor]?.rows.some(row => row.id === draftId && row.subject === '作業中の仮登録'),
       sourceStatus: state.rows.find(row => row.id === parent).status,
       amount: card.amount, fiscalYear: card.fiscalYear, decisionUrl: card.decisionUrl, rate: card.templateUnitRate
     };
   }, fixture);
   expect(copy).toEqual({ status: '新規', done: 0, start: '2027-04-01', end: '2027-04-03',
-    internal: true, external: true, sourceStatus: '完了', amount: 5000000, fiscalYear: 2027, decisionUrl: '', rate: 4200 });
+    internal: true, external: true, draftPreserved: true, sourceStatus: '完了', amount: 5000000, fiscalYear: 2027, decisionUrl: '', rate: 4200 });
 });
 
 test('compares approved and revised budgets without replacing the saved point in time', async ({ page }) => {
