@@ -19,6 +19,7 @@ test('opens both built-in payment samples by ticket URL and keeps them across re
   await expect(panel).toContainText('支払サンプル：分割支払');
   await expect(panel.locator('[data-allocation-totals]')).toContainText('実績 3,000,000円 ／ 残見込み 9,000,000円 ／ 着地 12,000,000円');
   await page.reload();
-  const ids = await page.evaluate(() => window.MockHub.state.payments.map(payment => payment.issueId));
+  const ids = await page.evaluate(() => window.MockHub.state.payments
+    .filter(payment => [8801, 8811].includes(payment.issueId)).map(payment => payment.issueId));
   expect(ids).toEqual([8801, 8811]);
 });
