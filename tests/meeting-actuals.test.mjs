@@ -90,3 +90,21 @@ test('rejects future, hidden and invalid confirmations and leaves existing state
   assert.equal(meeting.importCandidates([invite('manager', 'duplicate', { start: 555 })]), false);
   assert.equal(meeting.list().find(row => row.occurrence === 'first').start, 540);
 });
+
+test('uses the calendar time boundary and preserves a single actual when an entry changes kind', () => {
+  const fixture = setup(), { meeting } = fixture;
+  meeting.importCandidates([invite('manager', 'today', { date: fixture.state.today })]);
+  const [row] = meeting.list();
+  assert.equal(meeting.confirm(row.key, { start: 540, end: 660 }).ok, false);
+  assert.equal(meeting.confirm(row.key, { start: 540, end: 630 }).ok, true);
+  const [entry] = fixture.state.entries;
+  entry.kind = 'plan';
+  assert.equal(meeting.list()[0].status, 'scheduled');
+  assert.equal(meeting.confirm(row.key, { start: 540, end: 630 }).ok, true);
+  assert.equal(fixture.state.entries.length, 1);
+  const copy = { ...entry, uid: 'copy', sourceUid: entry.uid, kind: 'act' };
+  assert.equal(meeting.canSaveEntries([entry, copy]), true);
+  assert.equal(meeting.canSaveEntries([{ ...entry, kind: 'act' }, copy]), false);
+  fixture.state.entries.push(copy);
+  assert.equal(meeting.list()[0].actual.uid, 'copy');
+});

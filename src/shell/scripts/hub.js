@@ -287,6 +287,7 @@
         : !canViewProject(e.p) || !activity.cards('project',e.scopeId).some(card=>card.activityId===e.activityId);
     });
     if(invalid){toast('帰属先で使用できる活動カテゴリを選択してください');return false;}
+    if(!meetings.canSaveEntries(normalized)){toast('同じ参加者・開催回の実績は一件だけ登録できます');return false;}
     checkpoint(label);state.entries=state.entries.filter(e=>e.user!==user).concat(normalized);notify(label);return true;
   }
   function setTodo(user,data,label='やる仕事を保存'){

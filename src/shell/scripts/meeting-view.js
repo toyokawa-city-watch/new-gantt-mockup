@@ -4,7 +4,8 @@ function mountMeetingPanel({ dialog, closePanel, meetings, refresh, projectName,
     const [hour, minute] = value.split(':').map(Number);
     return hour * 60 + minute;
   };
-  const stateName = { unresolved: '識別情報を要確認', pending: '未確定', absent: '欠席を確定', confirmed: '参加実績を確定' };
+  const stateName = { unresolved: '識別情報を要確認', pending: '未確定', absent: '欠席を確定',
+    confirmed: '参加実績を確定', scheduled: 'ホームで予定に変更済み' };
   const host = () => document.getElementById('hub-mask');
 
   function list(message = '') {
@@ -14,7 +15,7 @@ function mountMeetingPanel({ dialog, closePanel, meetings, refresh, projectName,
       <td>${esc(row.participant || '未照合')}</td><td>${at(row.start)}〜${at(row.end)}</td>
       <td>${stateName[row.status]}${row.actual ? ` · ${row.actual.start == null ? '' : at(row.actual.start) + '〜' + at(row.actual.end) + ' · '}${Number(row.actual.hours.toFixed(2))}時間` : ''}</td>
       <td>${row.editable ? `<button type="button" class="hbtn" data-meeting-confirm="${index}">参加実績を入力</button>`
-        : row.actual ? `<button type="button" class="hlink" data-meeting-actual="${index}">実績を開く</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+        : row.entryUid ? `<button type="button" class="hlink" data-meeting-actual="${index}">${row.actual ? '実績' : '予定'}を開く</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="hempty">表示できる会議候補はありません</p>';
     dialog('Outlookの会議候補', `<div class="hrow"><button type="button" class="hbtn" id="meeting-refresh">サンプルを取り込む</button><span role="status">${esc(message)}</span></div>${table}`);
     const root = host();
@@ -25,10 +26,10 @@ function mountMeetingPanel({ dialog, closePanel, meetings, refresh, projectName,
     root.querySelectorAll('[data-meeting-actual]').forEach(button => {
       button.onclick = () => {
         const selected = rows[Number(button.dataset.meetingActual)];
-        const actual = meetings.list().find(row => row.key === selected.key)?.actual;
-        if (!actual) return list();
+        const uid = meetings.list().find(row => row.key === selected.key)?.entryUid;
+        if (!uid) return list();
         closePanel();
-        openWorkEntry(actual.uid);
+        openWorkEntry(uid);
       };
     });
   }

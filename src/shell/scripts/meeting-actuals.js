@@ -21,11 +21,36 @@ const meetingActuals = (() => {
     return { key, sourceKey, sourceId, series, occurrence, participant, mailbox, title, projectId, date, start, end, resolved };
   }
 
+  function linkedEntries(entries, uid) {
+    if (!uid) return [];
+    const bySource = new Map(), original = entries.find(entry => entry.uid === uid);
+    for (const entry of entries) {
+      if (!entry.sourceUid) continue;
+      if (!bySource.has(entry.sourceUid)) bySource.set(entry.sourceUid, []);
+      bySource.get(entry.sourceUid).push(entry);
+    }
+    const visited = new Set([uid]), matches = original ? [original] : [];
+    for (const id of visited) {
+      for (const entry of bySource.get(id) ?? []) {
+        if (!entry.uid || visited.has(entry.uid)) continue;
+        visited.add(entry.uid);
+        matches.push(entry);
+      }
+    }
+    return matches;
+  }
+
   function createStore({ state, canViewProject, managedPeople, transact, normalize }) {
     const candidates = () => state().meetingCandidates ?? [];
     const decisions = () => state().meetingAttendance ?? {};
-    const entryFor = candidate => state().entries.find(entry =>
-      entry.uid === decisions()[candidate.key]?.uid && entry.user === candidate.participant && entry.kind === 'act');
+    function entryFor(candidate) {
+      const uid = decisions()[candidate.key]?.uid;
+      if (!uid) return undefined;
+      const entries = linkedEntries(state().entries.filter(entry => entry.user === candidate.participant), uid);
+      return entries.find(entry => entry.kind === 'act') ?? entries[0];
+    }
+    const canSaveEntries = entries => Object.values(decisions()).every(({ uid }) =>
+      linkedEntries(entries, uid).filter(entry => entry.kind === 'act').length <= 1);
 
     function importCandidates(input) {
       const people = new Set(state().people.map(person => person.name));
@@ -51,10 +76,13 @@ const meetingActuals = (() => {
       return candidates().filter(candidate => allowed.has(candidate.resolved ? candidate.participant : candidate.mailbox) &&
         canViewProject(candidate.projectId)).map(candidate => {
         const decision = decisions()[candidate.key], entry = entryFor(candidate);
-        const status = !candidate.resolved ? 'unresolved' : decision?.absent ? 'absent' : entry ? 'confirmed' : 'pending';
-        const actual = entry ? { uid: entry.uid, date: entry.date, projectId: entry.p, start: entry.s, end: entry.e, hours: activityHours(entry) } : null;
-        const viewActual = actual && (entry.scopeType === 'group' || canViewProject(actual.projectId));
-        return { ...candidate, status, actual: viewActual ? actual : null,
+        const status = !candidate.resolved ? 'unresolved' : decision?.absent ? 'absent' : !entry ? 'pending'
+          : entry.kind === 'act' ? 'confirmed' : 'scheduled';
+        const entryVisible = entry && (entry.scopeType === 'group' || canViewProject(entry.p));
+        const actual = status === 'confirmed' && entryVisible ? {
+          uid: entry.uid, date: entry.date, projectId: entry.p, start: entry.s, end: entry.e, hours: activityHours(entry)
+        } : null;
+        return { ...candidate, status, actual, entryUid: entryVisible ? entry.uid : null,
           editable: status === 'pending' && candidate.participant === state().actor && candidate.date <= state().today };
       });
     }
@@ -69,10 +97,11 @@ const meetingActuals = (() => {
       if (candidate.date > current.today) return rejected('開催日以降に参加実績を確定してください');
       const { absent, start, end } = input;
       if (!absent && (!validTime(start, end) || start % 15 || end % 15)) return rejected('開始・終了を15分刻みで入力してください');
+      if (!absent && candidate.date === current.today && end > ACTIVITY_DEMO_NOW) return rejected('現在より前の参加時間を入力してください');
       return transact(label + 'を確定', () => {
         let decision = { absent: true };
         if (!absent) {
-          const uid = crypto.randomUUID();
+          const uid = decisions()[key]?.uid ?? crypto.randomUUID();
           const entry = normalize({
             uid, kind: 'act', date: candidate.date, user: current.actor, p: candidate.projectId,
             scopeType: 'project', scopeId: String(candidate.projectId), cat: '打合せ・会議',
@@ -86,7 +115,7 @@ const meetingActuals = (() => {
       }) || rejected('ブラウザに保存できませんでした。空き容量を確認してください');
     }
 
-    return { importCandidates, list, confirm };
+    return { importCandidates, list, confirm, canSaveEntries };
   }
 
   return { createStore };

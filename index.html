@@ -1316,6 +1316,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
 </script>
 <script>const ACTIVITY_SEED_GROUPS = [['共通業務','打合せ・会議','資料作成','調整・連絡','事務手続き','電話・来客対応','現地確認'],['施設・財産管理','備品台帳確認','施設利用受付','鍵貸出・返却確認','公用車運行記録確認','庁舎点検','貸出簿照合'],['契約・検査','契約書類確認','入札受付','検査依頼受付','請求書照合','保証資料確認'],['財政','予算要求受付','支出記録照合','決算資料確認'],['上下水道','水道工事問い合わせ対応','給水台帳確認','漏水受付'],['公園管理','遊具点検','園路巡回','利用相談対応'],['情報政策','システム入力チェック','庁内申請確認','アカウント登録','端末問い合わせ対応'],['広報','原稿校正','掲載依頼受付','市民問い合わせ対応']];
 const COMPANY_ACTIVITY = '全社';
+const ACTIVITY_DEMO_NOW = 640; // 10:40
 const activityHours = entry => entry.duration != null ? +entry.duration : (+entry.e - +entry.s) / 60;
 const activityKey = (type,id) => type + ':' + id;
 
@@ -1770,11 +1771,36 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     return { key, sourceKey, sourceId, series, occurrence, participant, mailbox, title, projectId, date, start, end, resolved };
   }
 
+  function linkedEntries(entries, uid) {
+    if (!uid) return [];
+    const bySource = new Map(), original = entries.find(entry => entry.uid === uid);
+    for (const entry of entries) {
+      if (!entry.sourceUid) continue;
+      if (!bySource.has(entry.sourceUid)) bySource.set(entry.sourceUid, []);
+      bySource.get(entry.sourceUid).push(entry);
+    }
+    const visited = new Set([uid]), matches = original ? [original] : [];
+    for (const id of visited) {
+      for (const entry of bySource.get(id) ?? []) {
+        if (!entry.uid || visited.has(entry.uid)) continue;
+        visited.add(entry.uid);
+        matches.push(entry);
+      }
+    }
+    return matches;
+  }
+
   function createStore({ state, canViewProject, managedPeople, transact, normalize }) {
     const candidates = () => state().meetingCandidates ?? [];
     const decisions = () => state().meetingAttendance ?? {};
-    const entryFor = candidate => state().entries.find(entry =>
-      entry.uid === decisions()[candidate.key]?.uid && entry.user === candidate.participant && entry.kind === 'act');
+    function entryFor(candidate) {
+      const uid = decisions()[candidate.key]?.uid;
+      if (!uid) return undefined;
+      const entries = linkedEntries(state().entries.filter(entry => entry.user === candidate.participant), uid);
+      return entries.find(entry => entry.kind === 'act') ?? entries[0];
+    }
+    const canSaveEntries = entries => Object.values(decisions()).every(({ uid }) =>
+      linkedEntries(entries, uid).filter(entry => entry.kind === 'act').length <= 1);
 
     function importCandidates(input) {
       const people = new Set(state().people.map(person => person.name));
@@ -1800,10 +1826,13 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       return candidates().filter(candidate => allowed.has(candidate.resolved ? candidate.participant : candidate.mailbox) &&
         canViewProject(candidate.projectId)).map(candidate => {
         const decision = decisions()[candidate.key], entry = entryFor(candidate);
-        const status = !candidate.resolved ? 'unresolved' : decision?.absent ? 'absent' : entry ? 'confirmed' : 'pending';
-        const actual = entry ? { uid: entry.uid, date: entry.date, projectId: entry.p, start: entry.s, end: entry.e, hours: activityHours(entry) } : null;
-        const viewActual = actual && (entry.scopeType === 'group' || canViewProject(actual.projectId));
-        return { ...candidate, status, actual: viewActual ? actual : null,
+        const status = !candidate.resolved ? 'unresolved' : decision?.absent ? 'absent' : !entry ? 'pending'
+          : entry.kind === 'act' ? 'confirmed' : 'scheduled';
+        const entryVisible = entry && (entry.scopeType === 'group' || canViewProject(entry.p));
+        const actual = status === 'confirmed' && entryVisible ? {
+          uid: entry.uid, date: entry.date, projectId: entry.p, start: entry.s, end: entry.e, hours: activityHours(entry)
+        } : null;
+        return { ...candidate, status, actual, entryUid: entryVisible ? entry.uid : null,
           editable: status === 'pending' && candidate.participant === state().actor && candidate.date <= state().today };
       });
     }
@@ -1818,10 +1847,11 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       if (candidate.date > current.today) return rejected('開催日以降に参加実績を確定してください');
       const { absent, start, end } = input;
       if (!absent && (!validTime(start, end) || start % 15 || end % 15)) return rejected('開始・終了を15分刻みで入力してください');
+      if (!absent && candidate.date === current.today && end > ACTIVITY_DEMO_NOW) return rejected('現在より前の参加時間を入力してください');
       return transact(label + 'を確定', () => {
         let decision = { absent: true };
         if (!absent) {
-          const uid = crypto.randomUUID();
+          const uid = decisions()[key]?.uid ?? crypto.randomUUID();
           const entry = normalize({
             uid, kind: 'act', date: candidate.date, user: current.actor, p: candidate.projectId,
             scopeType: 'project', scopeId: String(candidate.projectId), cat: '打合せ・会議',
@@ -1835,7 +1865,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       }) || rejected('ブラウザに保存できませんでした。空き容量を確認してください');
     }
 
-    return { importCandidates, list, confirm };
+    return { importCandidates, list, confirm, canSaveEntries };
   }
 
   return { createStore };
@@ -1862,7 +1892,8 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     const [hour, minute] = value.split(':').map(Number);
     return hour * 60 + minute;
   };
-  const stateName = { unresolved: '識別情報を要確認', pending: '未確定', absent: '欠席を確定', confirmed: '参加実績を確定' };
+  const stateName = { unresolved: '識別情報を要確認', pending: '未確定', absent: '欠席を確定',
+    confirmed: '参加実績を確定', scheduled: 'ホームで予定に変更済み' };
   const host = () => document.getElementById('hub-mask');
 
   function list(message = '') {
@@ -1872,7 +1903,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       <td>${esc(row.participant || '未照合')}</td><td>${at(row.start)}〜${at(row.end)}</td>
       <td>${stateName[row.status]}${row.actual ? ` · ${row.actual.start == null ? '' : at(row.actual.start) + '〜' + at(row.actual.end) + ' · '}${Number(row.actual.hours.toFixed(2))}時間` : ''}</td>
       <td>${row.editable ? `<button type="button" class="hbtn" data-meeting-confirm="${index}">参加実績を入力</button>`
-        : row.actual ? `<button type="button" class="hlink" data-meeting-actual="${index}">実績を開く</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+        : row.entryUid ? `<button type="button" class="hlink" data-meeting-actual="${index}">${row.actual ? '実績' : '予定'}を開く</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="hempty">表示できる会議候補はありません</p>';
     dialog('Outlookの会議候補', `<div class="hrow"><button type="button" class="hbtn" id="meeting-refresh">サンプルを取り込む</button><span role="status">${esc(message)}</span></div>${table}`);
     const root = host();
@@ -1883,10 +1914,10 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     root.querySelectorAll('[data-meeting-actual]').forEach(button => {
       button.onclick = () => {
         const selected = rows[Number(button.dataset.meetingActual)];
-        const actual = meetings.list().find(row => row.key === selected.key)?.actual;
-        if (!actual) return list();
+        const uid = meetings.list().find(row => row.key === selected.key)?.entryUid;
+        if (!uid) return list();
         closePanel();
-        openWorkEntry(actual.uid);
+        openWorkEntry(uid);
       };
     });
   }
@@ -2272,6 +2303,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
         : !canViewProject(e.p) || !activity.cards('project',e.scopeId).some(card=>card.activityId===e.activityId);
     });
     if(invalid){toast('帰属先で使用できる活動カテゴリを選択してください');return false;}
+    if(!meetings.canSaveEntries(normalized)){toast('同じ参加者・開催回の実績は一件だけ登録できます');return false;}
     checkpoint(label);state.entries=state.entries.filter(e=>e.user!==user).concat(normalized);notify(label);return true;
   }
   function setTodo(user,data,label='やる仕事を保存'){
@@ -10745,7 +10777,7 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
     17: [{ s: 540, e: 600, cat: '打合せ・会議', t: '課内の定例会議', ind: true }, { s: 600, e: 630, id: 1214, cat: '電話・来客対応', t: '電話の転送についての質問に回答' }],
   };
   const y = m => (m - START) * PPM;
-  const NOW = 640; // 10:40
+  const NOW = ACTIVITY_DEMO_NOW;
   const sumH = (list = []) => list.reduce((a, f) => a + (f.e - f.s) / 60, 0);
   const dayPlan = d => sumH(plans[d.d])+v59Unscheduled('day',d.date,'plan').reduce((n,f)=>n+(+f.duration||0),0);
   const dayAct = d => sumH(acts[d.d])+v59Unscheduled('day',d.date,'act').reduce((n,f)=>n+(+f.duration||0),0);

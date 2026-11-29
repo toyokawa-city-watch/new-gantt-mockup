@@ -49,6 +49,11 @@ test('confirms two attendees and an absence, and preserves actuals when Outlook 
   await expect(row('佐藤 花子')).toContainText('09:30〜10:00 · 0.5時間');
   await expect(row('山田 太郎', '2026-11-17')).toContainText('未確定');
   await expect(row('岡田 航')).toContainText('欠席を確定');
+  await row('山田 太郎', '2026-11-17').getByRole('button', { name: '参加実績を入力' }).click();
+  await panel.getByLabel('参加終了').fill('11:00');
+  await confirm();
+  await expect(panel.locator('#meeting-error')).toHaveText('現在より前の参加時間を入力してください');
+  await panel.getByRole('button', { name: '候補に戻る' }).click();
   await row('佐藤 花子').getByRole('button', { name: '実績を開く' }).click();
   await expect(page.locator('#eT')).toHaveValue('庁舎改修 定例会議');
   const totals = await page.evaluate(() => {
