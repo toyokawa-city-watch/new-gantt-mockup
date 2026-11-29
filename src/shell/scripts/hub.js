@@ -55,8 +55,10 @@
   state.drafts=[sampleSnapshot('seed-draft-dates','draft','マニュアル提出を前倒しする案',dateDraft,'2026-11-16T07:30:00.000Z'),sampleSnapshot('seed-draft-assign','draft','写真収集と説明資料の担当を分ける案',assignmentDraft,'2026-11-17T00:00:00.000Z')];
   seedTodoTasks(state);
   activityModel(state);
+  seedPaymentSamples(state);
   const freshState=clone(state);
   try {const cached=JSON.parse(localStorage.getItem(KEY)||'null'); if(cached?.schema==='municipal240-v1' && cached.rows?.length>=seed.baseCount)state=cached;}catch(e){}
+  seedPaymentSamples(state);
   state.settings=Object.assign({},defaults.settings,state.settings);
   seedTodoTasks(state);
   activityModel(state);

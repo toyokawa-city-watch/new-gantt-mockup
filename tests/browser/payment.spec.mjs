@@ -20,10 +20,10 @@ test('creates a single payment directly from its card without an allocation form
   const panel = page.getByRole('region', { name: '支払', exact: true });
   await expect(panel).toContainText('一社一括 ／ 3,000,000円');
   await expect(dialog).toBeHidden();
-  const payment = await page.evaluate(() => {
+  const payment = await page.evaluate(versionId => {
     const hub = window.MockHub;
-    return hub.payments.read(hub.state.payments[0].issueId);
-  });
+    return hub.payments.read(hub.state.payments.find(item => item.versionId === versionId).issueId);
+  }, version);
   expect(payment.allocations).toBeUndefined();
   expect(payment.references).toEqual({});
 });
@@ -57,7 +57,7 @@ test('creates a single payment and confirms it only after cross-version inspecti
   await expect(panel).toContainText('未完了の前提');
   await expect(panel.getByRole('link', { name: '決裁資料' })).toHaveAttribute('href', 'https://example.com/decision');
   await expect(panel.getByRole('button', { name: '支払実績を確認する' })).toBeDisabled();
-  const id = await page.evaluate(() => window.MockHub.state.payments[0].issueId);
+  const id = await page.evaluate(versionId => window.MockHub.state.payments.find(item => item.versionId === versionId).issueId, ids.version);
   await panel.getByRole('button', { name: /外注の検収/ }).click();
   await expect(page.locator('#imTitle')).toHaveValue('外注の検収');
   const statuses = await page.evaluate(({ id, ids }) => {
