@@ -59,7 +59,7 @@ test('shares actor-filtered details, planned and actual totals, and frozen value
 test('a project manager sees costs of project members, and issue-scoped output excludes other issues in that version', () => {
   const state = {
     activityRates: [rate],
-    entries: [entry, { ...entry, uid: 'one', user: 'cross-department', id: 11 },
+    entries: [entry, { ...entry, uid: 'one', user: 'cross-department', id: '11' },
       { ...entry, uid: 'two', id: 12 }, { ...entry, uid: 'group', user: 'cross-department', scopeType: 'group' }],
     rows: [{ id: 11, p: 1, v: 1 }, { id: 12, p: 1, v: 1 }]
   };

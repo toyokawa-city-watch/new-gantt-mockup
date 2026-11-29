@@ -63,7 +63,7 @@ const activityCost = (() => {
         return [{
           uid: entry.uid, date: entry.date, kind: entry.kind, user: entry.user, category: entry.cat,
           scopeType: entry.scopeType, scopeId: entry.scopeId, projectId: issue?.p ?? entry.p,
-          versionId: issue?.v ?? null, issueId: entry.id ?? null, ...result
+          versionId: issue?.v ?? null, issueId: Number(entry.id) || null, ...result
         }];
       });
     }
@@ -82,7 +82,7 @@ const activityCost = (() => {
       };
       const details = (rows ?? []).filter(row => visible(row) && (!selected || selected.has(row.user)) &&
         (projectId == null || (row.scopeType === 'project' && row.projectId === projectId)) &&
-        (!issues || issues.has(row.issueId)) &&
+        (!issues || (row.issueId != null && issues.has(Number(row.issueId)))) &&
         (fiscalYear == null || fiscalYearOf(row.date) === fiscalYear) &&
         (month == null || Number(row.date.slice(5, 7)) === month) &&
         (!kind || row.kind === kind) &&
