@@ -441,8 +441,8 @@
   },true);
   document.addEventListener('pointercancel',invalidateActivation,true);
   document.addEventListener('contextmenu',()=>{if(activation)activation.valid=false;},true);
-  document.addEventListener('scroll',event=>{
-    if(activation&&(event.target===document||event.target.contains?.(activation.target)))invalidateActivation();
+  window.addEventListener('scroll',event=>{
+    if(activation&&(event.target===window||event.target.contains?.(activation.target)))invalidateActivation();
   },true);
   window.addEventListener('blur',invalidateActivation);
   document.addEventListener('click',e=>{
@@ -456,9 +456,11 @@
     activation=null;
     if(eligible&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target.closest('[data-mg-resize]'))activate(node);
   },true);
-  document.addEventListener('keydown',e=>{
+  window.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&activation)activation.valid=false;
     if(e.key==='Escape'&&active){e.preventDefault();e.stopImmediatePropagation();stop(true);return;}
+  },true);
+  document.addEventListener('keydown',e=>{
     const link=e.target.closest('[role=button][data-gantt-issue]');
     if(link&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)activate(link);return;}
     const grip=e.target.closest('[data-mg-row-drag]');
