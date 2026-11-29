@@ -1203,6 +1203,8 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       const relations = (state().relations ?? []).flatMap(edge =>
         relationship('precedes', edge.from ?? edge[0], edge.to ?? edge[1]));
       const blocks = (state().blockRelations ?? []).flatMap(edge => relationship('blocks', edge.from, edge.to));
+      const parents = selected.rows.flatMap(row => row.parent != null && !rowIds.has(Number(row.parent))
+        ? relationship('parent', row.parent, row.id) : []);
       const record = {
         id: crypto.randomUUID(), owner: state().actor, projectId, name, kind,
         versions: selected.versions.map(version => ({
@@ -1222,7 +1224,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
             basis: material ? card.basis : '', referenceUrl: material ? card.referenceUrl : '',
             files: (card.files ?? []).filter((_, index) => fileIds.includes(id + ':' + index)) };
         }),
-        relations: [...relations, ...blocks], external: [...external.values()],
+        relations: [...relations, ...blocks, ...parents], external: [...external.values()],
         defaults: {
           baseDate, fiscalYear: fiscalYear(baseDate), assignee: selected.rows.find(row => row.who)?.who ?? state().actor,
           rate: rates().find(rate => rate.from <= baseDate && (!rate.through || baseDate <= rate.through))?.yenPerHour ?? null
@@ -1287,6 +1289,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
         choices.set(external.issueId, Number(selected));
       }
       const relationRows = [...current.rows, ...rows];
+      const newRows = new Map(rows.map(row => [row.id, row]));
       const currentPrecedence = current.relations ?? [];
       const precedence = currentPrecedence.map(edge => ({ type: 'blocks', from: Number(edge.from ?? edge[0]), to: Number(edge.to ?? edge[1]) }));
       const blocks = [...(current.blockRelations ?? [])];
@@ -1295,6 +1298,11 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
         const from = ids.get(edge.from) ?? choices.get(edge.from);
         const to = ids.get(edge.to) ?? choices.get(edge.to);
         if (from == null || to == null) continue;
+        if (edge.type === 'parent') {
+          if (Number(visibleRows.get(from)?.p) !== projectId) throw new Error('親チケットは作成先のプロジェクトから選んでください');
+          newRows.get(to).parent = from;
+          continue;
+        }
         const graph = edge.type === 'blocks' ? blocks : precedence;
         if (graph.some(item => item.from === from && item.to === to)) continue;
         const error = blockingRelations.addError(relationRows, graph, from, to);
@@ -9224,7 +9232,7 @@ function mgOpenBudgetTemplateApply(id,initialProject){
     ${template.cards.length?`<details><summary>概算の金額</summary>${template.cards.map(card=>
       `<label class="mg-field">${escHtml(card.name)}<input name="amount-${escHtml(card.id)}" inputmode="numeric" pattern="[0-9]+" value="${card.amount??''}"></label>`).join('')}</details>`:''}
     ${template.external.length?`<fieldset><legend>範囲外の依存先</legend>${template.external.map(ref=>
-      `<label class="mg-field">元 #${ref.issueId} ${escHtml(ref.subject)}
+      `<label class="mg-field">元 #${ref.issueId} ${escHtml(ref.subject)}${template.relations.some(edge=>edge.type==='parent'&&edge.from===ref.issueId)?'（親・作成先内から選択）':''}
         <select name="connect-${escHtml(ref.key)}"><option value="">接続しない</option>
           ${candidates.map(row=>`<option value="${row.id}">#${row.id} ${escHtml(row.subject)}</option>`).join('')}
         </select></label>`).join('')}</fieldset>`:''}`,

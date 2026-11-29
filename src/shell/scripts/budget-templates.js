@@ -81,6 +81,8 @@ const budgetTemplates = (() => {
       const relations = (state().relations ?? []).flatMap(edge =>
         relationship('precedes', edge.from ?? edge[0], edge.to ?? edge[1]));
       const blocks = (state().blockRelations ?? []).flatMap(edge => relationship('blocks', edge.from, edge.to));
+      const parents = selected.rows.flatMap(row => row.parent != null && !rowIds.has(Number(row.parent))
+        ? relationship('parent', row.parent, row.id) : []);
       const record = {
         id: crypto.randomUUID(), owner: state().actor, projectId, name, kind,
         versions: selected.versions.map(version => ({
@@ -100,7 +102,7 @@ const budgetTemplates = (() => {
             basis: material ? card.basis : '', referenceUrl: material ? card.referenceUrl : '',
             files: (card.files ?? []).filter((_, index) => fileIds.includes(id + ':' + index)) };
         }),
-        relations: [...relations, ...blocks], external: [...external.values()],
+        relations: [...relations, ...blocks, ...parents], external: [...external.values()],
         defaults: {
           baseDate, fiscalYear: fiscalYear(baseDate), assignee: selected.rows.find(row => row.who)?.who ?? state().actor,
           rate: rates().find(rate => rate.from <= baseDate && (!rate.through || baseDate <= rate.through))?.yenPerHour ?? null
@@ -165,6 +167,7 @@ const budgetTemplates = (() => {
         choices.set(external.issueId, Number(selected));
       }
       const relationRows = [...current.rows, ...rows];
+      const newRows = new Map(rows.map(row => [row.id, row]));
       const currentPrecedence = current.relations ?? [];
       const precedence = currentPrecedence.map(edge => ({ type: 'blocks', from: Number(edge.from ?? edge[0]), to: Number(edge.to ?? edge[1]) }));
       const blocks = [...(current.blockRelations ?? [])];
@@ -173,6 +176,11 @@ const budgetTemplates = (() => {
         const from = ids.get(edge.from) ?? choices.get(edge.from);
         const to = ids.get(edge.to) ?? choices.get(edge.to);
         if (from == null || to == null) continue;
+        if (edge.type === 'parent') {
+          if (Number(visibleRows.get(from)?.p) !== projectId) throw new Error('親チケットは作成先のプロジェクトから選んでください');
+          newRows.get(to).parent = from;
+          continue;
+        }
         const graph = edge.type === 'blocks' ? blocks : precedence;
         if (graph.some(item => item.from === from && item.to === to)) continue;
         const error = blockingRelations.addError(relationRows, graph, from, to);

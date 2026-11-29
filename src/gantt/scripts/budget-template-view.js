@@ -98,7 +98,7 @@ function mgOpenBudgetTemplateApply(id,initialProject){
     ${template.cards.length?`<details><summary>概算の金額</summary>${template.cards.map(card=>
       `<label class="mg-field">${escHtml(card.name)}<input name="amount-${escHtml(card.id)}" inputmode="numeric" pattern="[0-9]+" value="${card.amount??''}"></label>`).join('')}</details>`:''}
     ${template.external.length?`<fieldset><legend>範囲外の依存先</legend>${template.external.map(ref=>
-      `<label class="mg-field">元 #${ref.issueId} ${escHtml(ref.subject)}
+      `<label class="mg-field">元 #${ref.issueId} ${escHtml(ref.subject)}${template.relations.some(edge=>edge.type==='parent'&&edge.from===ref.issueId)?'（親・作成先内から選択）':''}
         <select name="connect-${escHtml(ref.key)}"><option value="">接続しない</option>
           ${candidates.map(row=>`<option value="${row.id}">#${row.id} ${escHtml(row.subject)}</option>`).join('')}
         </select></label>`).join('')}</fieldset>`:''}`,
