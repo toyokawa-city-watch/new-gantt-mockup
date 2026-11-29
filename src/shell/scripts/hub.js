@@ -58,6 +58,7 @@
   seedPaymentSamples(state);
   seedActivityCostSample(state);
   seedBudgetVerificationSamples(state);
+  seedBudgetCalendarSamples(state);
   const freshState=clone(state);
   try {const cached=JSON.parse(localStorage.getItem(KEY)||'null'); if(cached?.schema==='municipal240-v1' && cached.rows?.length>=seed.baseCount)state=cached;}catch(e){}
   seedPaymentSamples(state);
@@ -66,6 +67,7 @@
   activityModel(state);
   seedActivityCostSample(state);
   seedBudgetVerificationSamples(state);
+  seedBudgetCalendarSamples(state);
   state.workingPlans=state.workingPlans||{};
   state.blockRelations??=[];
   state.journals=state.journals||{};
