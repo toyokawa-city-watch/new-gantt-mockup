@@ -18,6 +18,7 @@ test('budget revisions retain historical affiliations, sources and amounts after
   const costs = [{ projectId: 1, versionId: 11, issueId: 20, hours: 1.5, rate: { yenPerHour: 4000 }, yen: 6000 }];
   let visible = true;
   const store = model.createStore({ state: () => state, canView: () => visible, canManage: () => visible,
+    canViewIssue: id => state.rows.find(row => row.id === id)?.p === 1,
     transact: (_, change) => change(),
     readCosts: source => ({ recorded: true, details: source.type === 'live' ? costs :
       state.histories.find(record => record.id === source.id)?.activityCosts ?? [] }),
@@ -40,7 +41,39 @@ test('budget revisions retain historical affiliations, sources and amounts after
   assert.equal(store.compare('old', fixed.id, { versionId: 10 }).left.rollup.recorded, false);
   const revised = store.save({ projectId: 1, stage: 'revision', name: '修正予算' });
   assert.notEqual(revised.id, fixed.id);
+  state.rows[0].p = 2;
+  const limited = store.compare(fixed.id, 'live', { versionId: 11 }).left;
+  assert.equal(limited.issueNames.some(([id]) => id === '20'), false);
+  assert.equal(limited.relations.length, 0);
+  assert.equal(limited.costs.length, 0);
   visible = false;
   assert.equal(store.list().length, 0);
   assert.equal(store.compare(fixed.id, revised.id, { versionId: 11 }), null);
+});
+
+test('external dependencies and incoming allocations retain their names and require current access', () => {
+  const state = {
+    actor: '山田', projects: [{ id: 1, name: '庁舎' }, { id: 2, name: '契約' }],
+    versions: [{ id: 10, p: 1 }],
+    rows: [{ id: 20, p: 1, v: 10, subject: '根拠' }, { id: 30, p: 2, subject: '外部の支払' }],
+    budgetCards: [{ id: 'A', versionId: 10, projectId: 1, amount: 200 }],
+    blockRelations: [{ from: 30, to: 20 }],
+    payments: [{ issueId: 30, projectId: 2, references: { quote: 20 },
+      allocations: [{ lines: [{ cardId: 'A', projectId: 1 }] }] }]
+  };
+  const allowed = new Set([1, 2]);
+  const store = model.createStore({ state: () => state, canView: id => allowed.has(id), canManage: id => id === 1,
+    canViewIssue: id => allowed.has(state.rows.find(row => String(row.id) === String(id))?.p),
+    transact: (_, change) => change(), readCosts: () => ({ recorded: false, details: [] }),
+    readPayment: id => state.payments.find(payment => payment.issueId === id) });
+  const fixed = store.save({ projectId: 1, name: '固定', stage: 'approval' });
+  const read = () => store.compare(fixed.id, 'live', { versionId: 10 }).left;
+  state.rows[1].subject = '変更後';
+  assert.equal(new Map(read().issueNames).get('30'), '外部の支払');
+  assert.equal(read().payments.length, 1);
+  assert.equal(read().blockRelations.length, 1);
+  allowed.delete(2);
+  assert.equal(new Map(read().issueNames).has('30'), false);
+  assert.equal(read().payments.length, 0);
+  assert.equal(read().blockRelations.length, 0);
 });

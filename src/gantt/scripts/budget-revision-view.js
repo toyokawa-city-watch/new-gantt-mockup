@@ -5,6 +5,7 @@ function mgBudgetRevisionSide(side){
   const nameByIssue=new Map(side.issueNames);
   const nameByVersion=new Map(versions.map(version=>[version.id,version.name]));
   const issue=id=>escHtml(nameByIssue.get(String(id))??'')+' #'+escHtml(String(id));
+  const taskValue=(field,value,empty='未設定')=>side.available&&!side.available.includes(field)?'記録なし':value||empty;
   const materials=card=>[['外部資料',card.referenceUrl],['決裁資料',card.decisionUrl]].flatMap(([label,raw])=>{
     const href=budgetModel.documentUrl(raw);
     return href?[`<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`]:[];
@@ -19,7 +20,7 @@ function mgBudgetRevisionSide(side){
       `${escHtml(card.name)} · ${escHtml(versionName)} · ${escHtml(card.account??'')} · ${card.fiscalYear}年度${card.month?' '+card.month+'月':''} · ${mgBudgetAmount(card.amount)}<br>${escHtml(card.basis??'')} ${materials(card)}`)}</details>
     <details><summary>工程・所属・依存関係</summary>
       ${showList(versions,version=>`${escHtml(version.name)} #${version.id} ／ 親 ${escHtml(nameByVersion.get(version.parentVersionId)??(version.id===rollup?.version.id?side.parentName:undefined)??'なし')} ／ 期日 ${escHtml(version.due||'未設定')}`)}
-      ${showList(rows,row=>`${issue(row.id)} ／ ${escHtml(nameByVersion.get(row.v)??'')} ／ 親チケット ${row.parent?issue(row.parent):'なし'} ／ ${escHtml(row.s||'未設定')} 〜 ${escHtml(row.d||'未設定')}`)}
+      ${showList(rows,row=>`${issue(row.id)} ／ ${escHtml(taskValue('v',nameByVersion.get(row.v),'なし'))} ／ 親チケット ${taskValue('parent',row.parent?issue(row.parent):null,'なし')} ／ ${escHtml(taskValue('s',row.s))} 〜 ${escHtml(taskValue('d',row.d))}`)}
       <p>先行後続</p>${showList(relations,([from,to])=>issue(from)+' → '+issue(to))}
       <p>ブロック</p>${showList(blockRelations,edge=>issue(edge.from)+' → '+issue(edge.to))}
     </details>

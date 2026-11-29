@@ -7,7 +7,7 @@ const budgetRevisions = (() => {
     return value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : String(value);
   };
 
-  function createStore({ state, canView, canManage, transact, readCosts, readPayment }) {
+  function createStore({ state, canView, canViewIssue, canManage, transact, readCosts, readPayment }) {
     const liveSource = { type: 'live' };
     const histories = () => state().histories ?? [];
     const projectFor = versionId => {
@@ -21,12 +21,28 @@ const budgetRevisions = (() => {
       const { versions, budgetCards } = budgetModel.capture(current, own);
       const rows = current.rows.filter(row => own(row.p));
       const rowIds = new Set(rows.map(row => String(row.id)));
+      const visibleRows = new Map(current.rows.filter(row => canView(row.p)).map(row => [String(row.id), row]));
       const cardProjects = new Map((current.budgetCards ?? []).map(card => [card.id, card.projectId]));
       const belongs = id => rowIds.has(String(id));
+      const externalIds = new Set();
+      const reference = id => {
+        const key = String(id);
+        if (!visibleRows.has(key)) return false;
+        if (!rowIds.has(key)) externalIds.add(key);
+        return true;
+      };
+      const relevant = (from, to) => (belongs(from) || belongs(to)) && visibleRows.has(String(from)) &&
+        visibleRows.has(String(to)) && reference(from) && reference(to);
+      const relations = (current.relations ?? []).filter(([from, to]) => relevant(from, to));
+      const blockRelations = (current.blockRelations ?? []).filter(edge => relevant(edge.from, edge.to));
+      for (const row of rows) if (row.parent != null) reference(row.parent);
       const costs = readCosts(liveSource, { projectId });
-      const payments = rows.flatMap(row => {
-        const payment = readPayment(row.id);
+      const payments = (current.payments ?? []).flatMap(({ issueId }) => {
+        const payment = readPayment(issueId);
         if (!payment || payment.allocations === null) return [];
+        const connected = belongs(issueId) || own(cardProjects.get(payment.cardId)) ||
+          payment.allocations?.some(stage => stage.lines.some(line => own(cardProjects.get(line.cardId))));
+        if (!connected || !reference(issueId)) return [];
         const requiredProjects = new Set([payment.projectId]);
         if (payment.cardId) requiredProjects.add(cardProjects.get(payment.cardId));
         for (const stage of payment.allocations ?? []) {
@@ -37,7 +53,7 @@ const budgetRevisions = (() => {
         }
         if (![...requiredProjects].every(canView)) return [];
         return [{ ...payment, requiredProjects: [...requiredProjects], references: Object.fromEntries(
-          Object.entries(payment.references ?? {}).filter(([, id]) => belongs(id))) }];
+          Object.entries(payment.references ?? {}).filter(([, id]) => reference(id))) }];
       });
       const project = current.projects.find(item => same(item.id, projectId));
       const activityCosts = costs.recorded ? costs.details.map(row => ({
@@ -46,9 +62,11 @@ const budgetRevisions = (() => {
       })) : undefined;
       return structuredClone({
         projects: project ? [{ id: project.id, name: project.name, parent: project.parent }] : [],
-        versions, budgetCards, rows,
-        relations: (current.relations ?? []).filter(([from, to]) => belongs(from) && belongs(to)),
-        blockRelations: (current.blockRelations ?? []).filter(edge => belongs(edge.from) && belongs(edge.to)),
+        versions, budgetCards, rows, relations, blockRelations,
+        issueReferences: [...externalIds].map(id => {
+          const { subject, p } = visibleRows.get(id);
+          return { id, subject, p };
+        }),
         activityCosts, payments
       });
     }
@@ -70,7 +88,7 @@ const budgetRevisions = (() => {
         ...captureProject(projectId), id: 'budget-' + crypto.randomUUID(), type: 'history', name,
         savedAt: new Date().toISOString(), by: state().actor, budgetRevision: { projectId, stage, reason },
         availableFields: ['id', 'p', 'v', 'subject', 'status', 'who', 'requester', 's', 'd',
-          'est', 'done', 'parent', 'tracker', 'category', 'priority', 'desc', 'relations']
+          'est', 'done', 'parent', 'tracker', 'category', 'priority', 'desc', 'relations', 'created_on', 'status_updated_on']
       };
       return transact('予算版を保存', () => {
         state().histories = [record, ...histories()];
@@ -88,30 +106,36 @@ const budgetRevisions = (() => {
       const scope = new Set(rollup ? [rollup.version.id] : []);
       for (const versionId of scope) for (const child of children.get(versionId) ?? []) scope.add(child.id);
       const versionIds = new Set([...scope].map(String));
-      const projectRows = (record.rows ?? []).filter(row => canView(row.p) && same(row.p, projectId));
-      const rows = projectRows.filter(row => versionIds.has(String(row.v)));
+      const issueVisible = row => canView(row.p) && canViewIssue(row.id);
+      const visibleRows = (record.rows ?? []).filter(issueVisible);
+      const rows = visibleRows.filter(row => same(row.p, projectId) && versionIds.has(String(row.v)));
       const ids = new Set(rows.map(row => String(row.id)));
       const cardIds = new Set(rollup?.details.map(({ card }) => card.id));
       const has = id => ids.has(String(id));
       const projectName = record.projects?.find(project => same(project.id, projectId))?.name;
       const source = active ? liveSource : { type: 'history', id };
       const costView = readCosts(source, { projectId, fiscalYear: period.fiscalYear, month: period.month });
-      const costs = costView.recorded ? costView.details.filter(row => has(row.issueId) || versionIds.has(String(row.versionId))) : undefined;
-      const projectIssueIds = new Set(projectRows.map(row => String(row.id)));
-      const relevantRelations = (from, to) => projectIssueIds.has(String(from)) && projectIssueIds.has(String(to)) && (has(from) || has(to));
+      const costs = costView.recorded ? costView.details.filter(row => (!row.issueId || canViewIssue(row.issueId)) &&
+        (has(row.issueId) || versionIds.has(String(row.versionId)))) : undefined;
+      const issueNames = new Map([...visibleRows, ...(record.issueReferences ?? []).filter(issueVisible)]
+        .map(row => [String(row.id), row.subject]));
+      const relevantRelations = (from, to) => issueNames.has(String(from)) && issueNames.has(String(to)) && (has(from) || has(to));
+      const available = active ? null : record.availableFields ?? Object.keys(record.rows?.[0] ?? {});
       return structuredClone({
         name: active ? '現在' : record.name, by: record.by, savedAt: record.savedAt, stage: record.budgetRevision?.stage,
-        reason: record.budgetRevision?.reason, projectName, rollup,
+        reason: record.budgetRevision?.reason, projectName, rollup, available,
         versions: versions.filter(version => scope.has(version.id)),
         parentName: versions.find(version => version.id === rollup?.version.parentVersionId)?.name,
-        rows: Array.isArray(record.rows) ? rows.map(row => projectIssueIds.has(String(row.parent)) ? row : { ...row, parent: null }) : undefined,
-        issueNames: projectRows.map(row => [String(row.id), row.subject]),
+        rows: Array.isArray(record.rows) ? rows.map(row => issueNames.has(String(row.parent)) ? row : { ...row, parent: null }) : undefined,
+        issueNames: [...issueNames],
         relations: record.relations?.filter(([from, to]) => relevantRelations(from, to)),
         blockRelations: record.blockRelations?.filter(edge => relevantRelations(edge.from, edge.to)),
         costs,
-        payments: record.payments?.filter(payment => payment.requiredProjects.every(canView) &&
+        payments: record.payments?.filter(payment => canViewIssue(payment.issueId) && payment.requiredProjects.every(canView) &&
           (has(payment.issueId) || cardIds.has(payment.cardId) ||
             payment.allocations?.some(stage => stage.lines.some(line => cardIds.has(line.cardId)))))
+          .map(payment => ({ ...payment, references: Object.fromEntries(
+            Object.entries(payment.references).filter(([, id]) => issueNames.has(String(id)))) }))
       });
     }
 
@@ -129,13 +153,16 @@ const budgetRevisions = (() => {
           .filter(id => leftEntries.get(id) !== rightEntries.get(id)).length;
       };
       const cardPeriods = side => side.rollup?.recorded ? side.rollup.details.map(({ card }) => card) : undefined;
+      const taskDiff = fields => [left, right].every(side =>
+        !side.available || fields.every(field => side.available.includes(field)))
+        ? changed(left.rows, right.rows, row => row.id, row => fields.map(field => row[field])) : null;
       return { left, right, delta: {
         directAmount: amountDelta(left.rollup?.directAmount, right.rollup?.directAmount),
         totalAmount: amountDelta(left.rollup?.totalAmount, right.rollup?.totalAmount),
         cardPeriods: changed(cardPeriods(left), cardPeriods(right), card => card.id,
           card => [card.versionId, card.fiscalYear, card.month, card.account]),
-        taskDates: changed(left.rows, right.rows, row => row.id, row => [row.s, row.d]),
-        taskStructure: changed(left.rows, right.rows, row => row.id, row => [row.v, row.parent, row.subject]),
+        taskDates: taskDiff(['s', 'd']),
+        taskStructure: taskDiff(['v', 'parent', 'subject']),
         versionStructure: changed(left.versions, right.versions, version => version.id,
           version => [version.name, version.parentVersionId, version.due]),
         relations: changed(left.relations, right.relations, edge => edge.join(':'), () => true),

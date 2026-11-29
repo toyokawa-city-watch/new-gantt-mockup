@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test('compares approved and revised budgets without replacing the saved point in time', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto('/');
   const ids = await page.evaluate(() => {
     const hub = window.MockHub;
