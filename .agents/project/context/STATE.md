@@ -44,12 +44,12 @@
         "instruction": ".agents/project/plans/2026-12-03/003_budget-calendar.md",
         "revision": "49d8fbfa8464279b43c533834759b8bde3586db0",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体77件。Chromium、Edge、WebKitそれぞれPCと820px幅の2件で、取消後10月の日未定12万、同日300万、確定前後、配分フォーカス、表示時点とスクロール、権限切替、縦横固定見出しを確認。0円・未定・返金・年度境界はモデルで検算。iPad実機は未使用。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "c4dc7e15d24f6779e92b6ddb592da4750a3a9011",
+        "review": "/root/review001。8f8e629から全差分を独立確認。配分行・ガント表示時点・年度上限の指摘を修正し、c4dc7e1の再レビューで阻害なし。関連単体8件成功。",
+        "highImpact": true
       },
       {
         "id": "004",
@@ -66,7 +66,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "003",
+    "nextTask": "004",
     "stop": null
   }
 }
