@@ -101,13 +101,15 @@ test('adds the business samples to a saved demo once and preserves later edits a
     return { edited: state.budgetCards.filter(item => item.id === tag).map(item => item.amount),
       olderIssue: state.rows.find(issue => issue.id === 8801).subject,
       olderAmounts: [payments.read(8801).amount, payments.read(8811).amount],
+      olderInstallments: payments.read(8811).allocations.map(stage => stage.amount),
       existingTaskCount: state.rows.filter(issue => issue.id === 8872).length,
       existingTaskPayment: payments.read(8872),
       existingCardAmounts: ['a', 'b'].map(key =>
         state.budgetCards.find(card => card.id === 'sample-budget-verification-payment-' + key).amount) };
   });
   expect(restored).toEqual({ edited: [130000], olderIssue: '以前の保存で編集した一社一括',
-    olderAmounts: [3000000, 12000000], existingTaskCount: 1, existingTaskPayment: null,
+    olderAmounts: [3000000, 8000000], olderInstallments: [3000000, 3000000, 6000000],
+    existingTaskCount: 1, existingTaskPayment: null,
     existingCardAmounts: [2000000, 1000000] });
   await openBudget(page);
   await project(matrix, 4);
