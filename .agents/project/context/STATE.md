@@ -57,16 +57,16 @@
         "instruction": ".agents/project/plans/2026-12-02/004_version-summary-and-gantt-links.md",
         "revision": "2f02069283513dd1c3200b38cebc733e1a6abd76",
         "authorization": null,
-        "status": "in_progress",
-        "summary": null,
+        "status": "ready",
+        "summary": "build・check・単体71件成功。最終4e6ee66でChromium・WebKit・Edgeの操作6件と庁舎改修の再確認1件成功。両エンジンで現在480万円・ドラフト490万円・固定版500万円、既存1件に300万円と実績0円、予算階層・一社一括の回帰を確認。iPad Safari実機未使用。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "4e6ee66237ad8f9fd387699665fe9438ee771488",
+        "review": "/root/review004。未配賦を含む確定実績、承認時階層、末尾マーカーとWebKitのEscape取消を修正し、4e6ee66の独立再レビューで阻害指摘なし。",
+        "highImpact": true
       }
     ],
-    "currentTask": "004",
-    "nextTask": "004",
+    "currentTask": null,
+    "nextTask": null,
     "stop": null
   }
 }
