@@ -21,17 +21,17 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
 <meta name="description" content="市役所の架空240チケットで試す、New Ganttの完成形モックアップ。ホーム（稼働日）、タスク（ガント）、活動、依頼と検収、部署グループの管理者、ドラフトと履歴、AIエクスポート。">
 <title>New Gantt 完成形モック — 市役所240チケット</title>
 <style>
-  :root{color-scheme:light;--ink:#202a3a;--muted:#68768c;--line:#e3e7ed;--blue:#246fc4;--pale:#f4f7fb;--radius:7px}
+  :root{color-scheme:light;--ink:#202a3a;--muted:#68768c;--line:#e3e7ed;--blue:#246fc4;--pale:#f4f7fb;--radius:7px;--shell-bar-height:38px}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
   body{font-family:"Inter","IBM Plex Sans JP",-apple-system,BlinkMacSystemFont,"Hiragino Sans","BIZ UDPGothic","Yu Gothic UI",sans-serif;background:#eef1f6;min-width:1280px;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased}
   button,input,select,textarea{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #397ee8;outline-offset:2px}
-  .mockbar{height:38px;display:flex;align-items:center;gap:9px;padding:0 14px;background:#1a2132;color:#e8edf7;font-size:11px;border-bottom:1px solid #30394c;white-space:nowrap}
+  .mockbar{height:var(--shell-bar-height);display:flex;align-items:center;gap:9px;padding:0 14px;background:#1a2132;color:#e8edf7;font-size:11px;border-bottom:1px solid #30394c;white-space:nowrap}
   .mockbar strong{font-size:12px;font-weight:600;letter-spacing:-.02em}.mockbar .tag{color:#c9ddfc;border:1px solid #50617f;border-radius:4px;font-size:9px;padding:2px 5px}
   .mockbar .hint{color:#a6b2c7;font-size:10px}.mockbar .spacer{flex:1}.mockbar label{display:flex;align-items:center;gap:7px;color:#c5cee0}
   .mockbar select{max-width:258px;border:1px solid #46536f;background:#28334b;color:white;border-radius:4px;height:25px;padding:1px 6px;font-size:11px}
   .mockbtn{border:1px solid #46536f;background:#263147;color:#edf2fa;border-radius:4px;padding:4px 8px;font-size:10px}.mockbtn:hover{background:#35425c;border-color:#7c8ba7}
-  .mockbtn.primary{background:#2c609c;border-color:#4a7db8}.frames{position:relative;height:calc(100% - 38px)}
+  .mockbtn.primary{background:#2c609c;border-color:#4a7db8}.frames{position:relative;height:calc(100% - var(--shell-bar-height))}
   .frames > [data-mock-view]{position:absolute;inset:0;width:100%;height:100%;border:0;background:#eef1f6;opacity:0;visibility:hidden;pointer-events:none;z-index:1}
   .frames > [data-mock-view].on{opacity:1;visibility:visible;pointer-events:auto;z-index:2}
   .frames > [data-mock-view]#f-gantt.modal-overlay{z-index:11!important}
@@ -75,11 +75,14 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
 .ng-view-body { position: relative; min-height: 100%; }
 
 @media (max-width: 1279px) {
-  /* Center the ticket on the viewport while the task board keeps its fixed width. */
-  .frames > #f-gantt:has(#issueModal.open) {
+  /* Center record sheets on the viewport while the task board keeps its fixed width. */
+  .frames > #f-gantt:has(#issueModal.open, .mg-version-sheet[open]) {
     container-type: normal;
     contain: style;
   }
+}
+@media (min-width: 1280px) {
+  .frames > #f-gantt .mg-version-sheet[open] { inset-block-start: var(--shell-bar-height); }
 }
 
 .activity-setting-controls, .activity-setting-row, [data-activity-form] { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px }
@@ -5075,7 +5078,7 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   }
 
   /* ===== 案C チケット単票モーダル（上段コンパクト属性バー＋左下ドキュメント＆添付＋右下コメント常時表示） ===== */
-  .im-panel {
+  .im-panel, .mg-dialog.mg-version-sheet {
     width: min(1475px, 94cqw);
     height: min(880px, calc(100cqh - 40px));
     max-height: calc(100cqh - 40px);
@@ -5358,6 +5361,21 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
 .mg-budget-materials a{color:var(--accent)}
 .mg-budget-issue{overflow-x:auto}
 
+.mg-dialog.mg-version-sheet {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-pop);
+}
+.mg-dialog.mg-version-sheet::backdrop { background: rgba(15,20,32,.35); }
+.mg-dialog.mg-version-sheet form { height: 100%; max-height: none; }
+.mg-version-sheet .mg-dbody { flex: 1; min-height: 0; }
+.mg-version-sheet .mg-dhead, .mg-version-sheet .mg-dfoot { flex: none; }
+.mg-version-sheet .mg-dhead h2 { overflow-wrap: anywhere; }
+.mg-version-sheet .mg-dfoot .mg-field-error { align-self: center; margin: 0 auto 0 0; }
+.mg-version-sheet .mg-dfoot button { flex: none; }
+.mg-version-attributes { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 
 
 /* One shared inbox component in the Gantt and work-calendar frames. */
@@ -8160,15 +8178,38 @@ saveIssueModal=function(){
 
 const mgDialogEl=document.getElementById('mgDialog');
 function mgDialog(title,body,submitText,callback,options={}){
-  if(mgDialogEl.open)mgDialogEl.close();
-  mgDialogEl.style.width=options.wide?'min(1000px,94vw)':'min(720px,94vw)';
-  mgDialogEl.innerHTML=`<form><header class="mg-dhead"><h2>${escHtml(title)}</h2><button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}<p class="mg-field-error" id="mgDialogError" hidden></p></div><footer class="mg-dfoot"><button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
+  const reuse=mgDialogEl.open&&options.versionSheet&&mgDialogEl.classList.contains('mg-version-sheet');
+  if(mgDialogEl.open&&!reuse)mgDialogEl.close();
+  mgDialogEl.classList.toggle('mg-version-sheet',Boolean(options.versionSheet));
+  mgDialogEl.style.width=options.versionSheet?'':options.wide?'min(1000px,94vw)':'min(720px,94vw)';
+  const error='<p class="mg-field-error" id="mgDialogError" role="alert" hidden></p>';
+  mgDialogEl.innerHTML=`<form><header class="mg-dhead"><h2 id="mgDialogTitle" tabindex="-1">${escHtml(title)}</h2><button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}${options.versionSheet?'':error}</div><footer class="mg-dfoot">${options.versionSheet?error:''}<button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
+  mgDialogEl.setAttribute('aria-labelledby','mgDialogTitle');
   const dismiss=()=>{mgDialogEl.close();options.onDismiss?.();};
   mgDialogEl.querySelectorAll('[data-mg-close]').forEach(b=>b.onclick=dismiss);
-  mgDialogEl.oncancel=options.onDismiss?event=>{event.preventDefault();dismiss();}:null;
+  if(options.onCancelEdit)mgDialogEl.querySelector('footer [data-mg-close]').onclick=options.onCancelEdit;
+  mgDialogEl.oncancel=options.onDismiss||options.versionSheet?event=>{event.preventDefault();dismiss();}:null;
+  let pressedOutside=false;
+  const outside=event=>{
+    const rect=mgDialogEl.getBoundingClientRect();
+    return event.target===mgDialogEl&&(event.clientX<rect.left||event.clientX>=rect.right||event.clientY<rect.top||event.clientY>=rect.bottom);
+  };
+  mgDialogEl.onpointerdown=options.versionSheet?event=>{pressedOutside=event.isPrimary&&event.button===0&&outside(event);}:null;
+  mgDialogEl.onpointercancel=options.versionSheet?()=>{pressedOutside=false;}:null;
+  mgDialogEl.onclick=options.versionSheet?event=>{
+    const shouldDismiss=pressedOutside&&outside(event);
+    pressedOutside=false;
+    if(shouldDismiss)dismiss();
+  }:null;
   mgDialogEl.querySelector('form').onsubmit=e=>{e.preventDefault();const result=callback?.(new FormData(e.currentTarget));if(result!==false&&mgDialogEl.open)mgDialogEl.close();};
-  mgDialogEl.showModal();
-  setTimeout(()=>mgDialogEl.querySelector('input:not([type=hidden]),textarea,select,button[type=submit]')?.focus(),30);
+  if(!reuse)mgDialogEl.showModal();
+  const form=mgDialogEl.firstElementChild;
+  setTimeout(()=>{
+    if(!form.isConnected||!mgDialogEl.open)return;
+    const input=form.querySelector('input:not([type=hidden]):not(:disabled),textarea,select:not(:disabled),button[type=submit]');
+    if(input)input.focus();
+    else if(reuse)form.querySelector('h2').focus({preventScroll:true});
+  },30);
 }
 function mgDialogError(text){const el=document.getElementById('mgDialogError');if(el){el.textContent=text;el.hidden=false;}else toast(text);return false;}
 function mgAppendJournal(id,text,action,priv=false){
@@ -9140,51 +9181,96 @@ function mgValidateVersionFields(value,excludeId=null,catalog=versions){
   return budgetModel.parentError({...value,id:excludeId},catalog);
 }
 
-function mgOpenVersionForm({projectId,versionId,parentVersionId,onReturn}={}){
+function mgOpenVersionForm({projectId,versionId,parentVersionId}={}){
   if(isSnap(world)){roToast();return false;}
-  const openedWorld=world,openedActor=Hub.who(),editing=versionId!=null;
-  const original=editing?versions.find(v=>v.id===Number(versionId)):null;
-  if(editing&&!original){toast('編集するバージョンが見つかりません');return false;}
+  if(versionId!=null)return mgOpenVersionSummary(Number(versionId),{edit:true});
+  const openedWorld=world,openedActor=Hub.who();
+  const back=parentVersionId==null?undefined:()=>mgOpenVersionSummary(parentVersionId,{openedWorld,openedActor});
+  const form=mgVersionEditor({projectId,parentVersionId});
+  if(!form)return false;
+  mgDialog(parentVersionId==null?'バージョン単票 · バージョンを追加':'バージョン単票 · 子バージョンを追加',
+    form.body+`<section aria-label="配下のガント"><h3>配下のガント</h3></section>
+      <section aria-label="予算"><h3>予算</h3><p>保存後に工程と予算を追加できます。</p></section>`,
+    form.submit,fd=>{
+      const id=form.save(fd);
+      if(id!=null)mgOpenVersionSummary(id,{back});
+      return false;
+    },{versionSheet:true,onDismiss:back});
+  return true;
+}
+
+function mgVersionEditor({version,projectId,parentVersionId}={}){
+  const openedWorld=world,openedActor=Hub.who(),editing=Boolean(version);
   const writable=projects.filter(p=>Hub.canManageVersions(p.id));
-  if(!writable.length){toast('バージョンを管理できるプロジェクトがありません');return false;}
+  if(!writable.length){toast('バージョンを管理できるプロジェクトがありません');return null;}
   const selectedIssue=sel?byId[Number(String(sel).split(':')[0])]:null;
-  const requestedProject=original?.p??(projectId==null?selectedIssue?.p:Number(projectId));
-  if(requestedProject!=null&&!writable.some(p=>p.id===requestedProject)){toast('このプロジェクトのバージョンを管理する権限がありません');return false;}
-  const p=writable.find(p=>p.id===requestedProject)||writable.find(p=>fst.p.includes(p.id))||writable[0];
-  const current=original?mgDeep(original):{p:p.id,name:'',due:null,closed:false,description:'',parentVersionId};
+  const requestedProject=version?.p??(projectId==null?selectedIssue?.p:Number(projectId));
+  if(requestedProject!=null&&!writable.some(p=>p.id===requestedProject)){toast('このプロジェクトのバージョンを管理する権限がありません');return null;}
+  const project=writable.find(p=>p.id===requestedProject)||writable.find(p=>fst.p.includes(p.id))||writable[0];
+  const current=editing?mgDeep(version):{p:project.id,name:'',due:null,closed:false,description:'',parentVersionId};
+  const fixedProject=editing||parentVersionId!=null;
   const parentOptions=versions.filter(v=>v.p===current.p&&v.id!==current.id).map(v=>
     `<option value="${v.id}" ${v.id===current.parentVersionId?'selected':''}>${escHtml(v.name)}</option>`).join('');
-  mgDialog(editing?'バージョンを編集':parentVersionId!=null?'子バージョンを追加':'バージョンを追加',
-    `<p class="mg-hint">${world==='draft'?'仮登録に保存します。本登録するまでは現在のバージョンは変わりません。':'プロジェクトのバージョンを保存します。チケットは作成後、このバージョンへ追加できます。'}</p>`+
-    `<label class="mg-field">プロジェクト<select name="project" required ${editing||parentVersionId!=null?'disabled':''}>${writable.map(p=>`<option value="${p.id}" ${p.id===current.p?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>`+
-    (editing||parentVersionId!=null?`<label class="mg-field">親バージョン<select name="parentVersion"><option value="">なし</option>${parentOptions}</select></label>`:'')+
-    `<label class="mg-field">名前<input name="name" required maxlength="200" value="${escHtml(current.name)}" placeholder="例：令和9年度 市民向け説明会"></label>`+
-    `<div class="mg-two"><label class="mg-field">期日（任意）<input name="due" type="date" value="${escHtml(current.due||'')}"></label><label class="mg-field">状態<select name="status"><option value="open" ${current.closed?'':'selected'}>オープン</option><option value="closed" ${current.closed?'selected':''}>終了</option></select></label></div>`+
-    `<label class="mg-field">説明（任意）<textarea name="description" rows="4" placeholder="このバージョンの目的や対象を記録">${escHtml(current.description||'')}</textarea></label>`,
-    world==='draft'?(editing?'仮登録へ保存':'仮登録へ追加'):'保存',fd=>{
-      if(world!==openedWorld||Hub.who()!==openedActor||isSnap(world))return mgDialogError('操作する状態が変わりました。画面を開き直してください');
-      const value={p:editing||parentVersionId!=null?current.p:Number(fd.get('project')),name:String(fd.get('name')||'').trim(),due:String(fd.get('due')||'').trim()||null,closed:fd.get('status')==='closed',description:String(fd.get('description')||''),parentVersionId:fd.get('parentVersion')?Number(fd.get('parentVersion')):null};
-      const error=mgValidateVersionFields(value,editing?current.id:null,mgVersionsForWorld());if(error)return mgDialogError(error);
-      if(editing){const latest=mgVersionsForWorld().find(v=>v.id===current.id);if(!latest||MG_VERSION_FIELDS.some(f=>mgVersionValue(latest,f)!==mgVersionValue(current,f)))return mgDialogError('バージョンの内容が更新されました。画面を開き直してください');}
-      if(world==='draft'){
-        if(!mgEnsureWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);
-        Hub.checkpoint(editing?'仮登録のバージョンを編集':'仮登録へバージョン追加');
-        if(editing)Object.assign(mgWorkingVersions.find(v=>v.id===current.id),value);
-        else mgWorkingVersions.push({...value,id:Math.min(0,...mgWorkingVersions.map(v=>Number(v.id)||0))-1,isNew:true});
-        if(!mgStoreWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);
-        mgSyncVersionCatalog();mgUpdateFilterData();
-      }else{
-        const saved=editing?Hub.updateVersion(current.id,value):Hub.addVersion(value);
-        if(!saved)return mgDialogError('保存できませんでした。内容と操作権限を確認してください');
-        mgReceive('version-saved');
+  const body=`<div class="mg-version-attributes">
+    <label class="mg-field">名前<input name="name" required maxlength="200" value="${escHtml(current.name)}"></label>
+    ${editing?'':`<label class="mg-field">プロジェクト<select name="project" required ${fixedProject?'disabled':''}>${writable.map(p=>`<option value="${p.id}" ${p.id===current.p?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>`}
+    ${fixedProject?`<label class="mg-field">親バージョン<select name="parentVersion"><option value="">なし</option>${parentOptions}</select></label>`:''}
+    <div class="mg-two"><label class="mg-field">期日（任意）<input name="due" type="date" value="${escHtml(current.due||'')}"></label><label class="mg-field">状態<select name="status"><option value="open" ${current.closed?'':'selected'}>オープン</option><option value="closed" ${current.closed?'selected':''}>終了</option></select></label></div>
+    <label class="mg-field">説明（任意）<textarea name="description" rows="3">${escHtml(current.description||'')}</textarea></label>
+    </div>`;
+  const submit=openedWorld==='draft'?(editing?'仮登録へ保存':'仮登録へ追加'):'保存';
+  const fail=message=>{mgDialogError(message);return null;};
+
+  function save(fields){
+    if(world!==openedWorld||Hub.who()!==openedActor||isSnap(world))return fail('操作する状態が変わりました。画面を開き直してください');
+    const value={
+      p:fixedProject?current.p:Number(fields.get('project')),
+      name:String(fields.get('name')||'').trim(),
+      due:String(fields.get('due')||'').trim()||null,
+      closed:fields.get('status')==='closed',
+      description:String(fields.get('description')||''),
+      parentVersionId:fields.get('parentVersion')?Number(fields.get('parentVersion')):null
+    };
+    const catalog=mgVersionsForWorld();
+    const error=mgValidateVersionFields(value,editing?current.id:null,catalog);
+    if(error)return fail(error);
+    if(editing){
+      const latest=catalog.find(v=>v.id===current.id);
+      if(!latest||MG_VERSION_FIELDS.some(field=>mgVersionValue(latest,field)!==mgVersionValue(current,field))){
+        return fail('バージョンの内容が更新されました。画面を開き直してください');
       }
-      if(!editing){if(!fst.p.includes(value.p))fst.p.push(value.p);let project=projects.find(p=>p.id===value.p);const seen=new Set();while(project&&!seen.has(project.id)){seen.add(project.id);collapsed.delete('p'+project.id);project=projects.find(p=>p.id===project.parent);}}
-      for(let parent=value.parentVersionId;parent!=null;parent=versions.find(v=>v.id===parent)?.parentVersionId)collapsed.delete('v'+parent);
-      render();renderFP();toast(world==='draft'?'バージョンを仮登録へ保存しました':'バージョンを保存しました');
-      if(onReturn){onReturn();return false;}
-      return true;
-    },{onDismiss:onReturn});
-  return true;
+    }
+    let id=current.id;
+    if(world==='draft'){
+      if(!mgEnsureWorking())return fail(MG_DRAFT_SAVE_ERROR);
+      Hub.checkpoint(editing?'仮登録のバージョンを編集':'仮登録へバージョン追加');
+      if(editing)Object.assign(mgWorkingVersions.find(v=>v.id===id),value);
+      else{
+        id=Math.min(0,...mgWorkingVersions.map(v=>Number(v.id)||0))-1;
+        mgWorkingVersions.push({...value,id,isNew:true});
+      }
+      if(!mgStoreWorking())return fail(MG_DRAFT_SAVE_ERROR);
+      mgSyncVersionCatalog();
+      mgUpdateFilterData();
+    }else{
+      const saved=editing?Hub.updateVersion(id,value):Hub.addVersion(value);
+      if(!saved)return fail('保存できませんでした。内容と操作権限を確認してください');
+      id=saved.id;
+      mgReceive('version-saved');
+    }
+    if(!editing){
+      if(!fst.p.includes(value.p))fst.p.push(value.p);
+      let project=projects.find(p=>p.id===value.p);
+      const seen=new Set();
+      while(project&&!seen.has(project.id)){seen.add(project.id);collapsed.delete('p'+project.id);project=projects.find(p=>p.id===project.parent);}
+    }
+    for(let parent=value.parentVersionId;parent!=null;parent=versions.find(v=>v.id===parent)?.parentVersionId)collapsed.delete('v'+parent);
+    render();
+    renderFP();
+    toast(world==='draft'?'バージョンを仮登録へ保存しました':'バージョンを保存しました');
+    return id;
+  }
+  return {body,submit,save};
 }
 
 function mgCollectVersionChanges(){
@@ -10026,7 +10112,7 @@ function mgVersionBudgetContent(summary){
         `<button class="btn sm ghost" type="button" data-gantt-version="${child.version.id}">${escHtml(child.version.name)}</button>`}</th>${numbers(child)}</tr>`).join('')}</tbody></table>`;
 }
 
-function mgOpenVersionSummary(versionId,{back,expanded=new Set(),openedWorld=world,openedActor=Hub.who()}={}){
+function mgOpenVersionSummary(versionId,{back,expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,scrollTop=0,returnScroll=scrollTop}={}){
   if(world!==openedWorld||Hub.who()!==openedActor)return false;
   const source=mgBudgetSource();
   const catalog=Hub.budgets.read(source).versions;
@@ -10034,24 +10120,34 @@ function mgOpenVersionSummary(versionId,{back,expanded=new Set(),openedWorld=wor
   if(!summary)return false;
   const version=summary.total.version,parent=catalog.find(item=>item.id===version.parentVersionId);
   const writable=!isSnap(world)&&Hub.canManageVersions(version.p);
+  if(edit&&!writable){toast('このプロジェクトのバージョンを管理する権限がありません');return false;}
+  const editor=edit?mgVersionEditor({version}):null;
+  if(edit&&!editor)return false;
   const linkable=world==='live'&&writable;
-  const reopen=()=>mgOpenVersionSummary(versionId,{back,expanded,openedWorld,openedActor});
+  const context={back,expanded,openedWorld,openedActor};
+  let viewScroll=returnScroll;
+  const reopen=()=>mgOpenVersionSummary(versionId,{...context,scrollTop:viewScroll});
   const sameContext=()=>world===openedWorld&&Hub.who()===openedActor;
   mgDialog(`バージョン単票 · ${version.name}`,`<div data-version-summary>
     ${back?'<button class="btn sm" type="button" data-summary-back>元のバージョン単票へ戻る</button>':''}
     <p class="mg-flow-note">${escHtml(WORLD[world].name)}</p>
-    <p>${escHtml(summary.projectName??'プロジェクト名は記録なし')} ／ 親 ${escHtml(parent?.name??'なし')}
+    ${editor?editor.body:`<p>${escHtml(summary.projectName??'プロジェクト名は記録なし')} ／ 親 ${escHtml(parent?.name??'なし')}
       ／ ${version.closed?'終了':'オープン'} ／ 期日 ${escHtml(version.due||'未設定')}</p>
     ${version.description?`<p class="mg-summary-description">${escHtml(version.description)}</p>`:''}
-    ${writable?'<button class="btn sm" type="button" data-summary-edit>バージョンを編集</button>':''}
+    ${writable?'<button class="btn sm" type="button" data-summary-edit>バージョンを編集</button>':''}`}
     <section aria-label="配下のガント"><h3>配下のガント</h3><div data-summary-gantt></div></section>
     <section aria-label="予算"><h3>予算</h3>
       ${writable?'<button class="btn sm" type="button" data-summary-add-card>予算カードを追加</button>':''}
       <div data-summary-payment-editor></div>
       ${mgVersionBudgetContent(summary)}
       <div data-summary-cards>${mgBudgetTable(Hub.budgets.rollup(source,{versionId}))}</div>
-    </section></div>`,null,null,{wide:true,onDismiss:back});
+    </section></div>`,editor?.submit,editor?fields=>{
+      if(editor.save(fields)!=null)reopen();
+      return false;
+    }:null,{versionSheet:true,onDismiss:back,onCancelEdit:editor?()=>reopen():null});
   const root=mgDialogEl.querySelector('[data-version-summary]');
+  const body=root.closest('.mg-dbody');
+  if(!editor)body.addEventListener('scroll',()=>{viewScroll=body.scrollTop;});
   const gantt=root.querySelector('[data-summary-gantt]');
   const draw=()=>{gantt.innerHTML=mgVersionSchedule(version,catalog,rows,expanded,linkable);};
   mgVersionActivation=node=>{
@@ -10078,7 +10174,9 @@ function mgOpenVersionSummary(versionId,{back,expanded=new Set(),openedWorld=wor
       gantt.querySelector(`[data-summary-expand="${id}"]`)?.focus();
       return;
     }
-    if(button.hasAttribute('data-summary-edit'))return mgOpenVersionForm({versionId,onReturn:reopen});
+    if(button.hasAttribute('data-summary-edit')){
+      return mgOpenVersionSummary(versionId,{...context,edit:true,returnScroll:body.scrollTop});
+    }
     if(button.hasAttribute('data-summary-add-card'))return mgOpenBudgetCard(versionId,null,reopen,{returnToSummary:true});
     if(button.dataset.budgetCard!=null)return mgOpenBudgetCard(Number(button.dataset.budgetVersion),button.dataset.budgetCard,reopen,{returnToSummary:true});
     if(button.dataset.summaryLink!=null&&linkable){
@@ -10089,6 +10187,7 @@ function mgOpenVersionSummary(versionId,{back,expanded=new Set(),openedWorld=wor
     }
   });
   draw();
+  body.scrollTop=scrollTop;
   return true;
 }
 

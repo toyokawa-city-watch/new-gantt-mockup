@@ -230,5 +230,99 @@ test.describe('touch input', () => {
     await expect(page.locator('#issueModal')).toHaveAttribute('aria-hidden', 'true');
     await target.click({ delay: 700 });
     await expect(dialogFor(page)).toBeHidden();
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await versionName(page, ids.root).tap();
+    const dialog = dialogFor(page);
+    await dialog.getByRole('button', { name: 'バージョンを編集' }).tap();
+    await dialog.getByLabel('名前', { exact: true }).fill('枠外タップで破棄');
+    await page.touchscreen.tap(2, 2);
+    await expect(dialog).toBeHidden();
+    await versionName(page, ids.root).tap();
+    await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 庁舎改修の単票' })).toBeVisible();
   });
+});
+
+test('edits and creates versions in the same size sheet and discards outside clicks', async ({ page }) => {
+  test.setTimeout(90_000);
+  const ids = await scheduleFixture(page);
+  await taskTab(page);
+  const dialog = dialogFor(page);
+  for (const viewport of [{ width: 1440, height: 1000 }, { width: 820, height: 1180 }]) {
+    await page.setViewportSize(viewport);
+    await bar(page, ids.child).click();
+    await page.locator('.im-panel').evaluate(panel => Promise.all(panel.getAnimations().map(animation => animation.finished)));
+    const task = await page.locator('.im-panel').boundingBox();
+    await closeIssue(page);
+    await versionName(page, ids.root).click();
+    const version = await dialog.boundingBox();
+    for (const key of ['x', 'y', 'width', 'height']) {
+      expect(Math.abs(version[key] - task[key]), `${viewport.width}px ${key}: task ${task[key]}, version ${version[key]}`).toBeLessThanOrEqual(1);
+    }
+    await page.mouse.move(version.x + version.width / 2, version.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(2, 2, { steps: 4 });
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'バージョンを編集' }).click();
+    await expect(dialog.getByRole('region', { name: '配下のガント' })).toBeVisible();
+    await dialog.getByLabel('名前', { exact: true }).fill('保存しない名前');
+    await page.mouse.click(2, 2);
+    await expect(dialog).toBeHidden();
+  }
+  await versionName(page, ids.root).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'バージョンを編集' }).click();
+  await expect(dialog.getByLabel('名前', { exact: true })).toHaveValue('庁舎改修の単票');
+  await dialog.getByLabel('名前', { exact: true }).fill('キャンセルする名称');
+  await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 庁舎改修の単票' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'バージョンを編集' }).click();
+  await dialog.getByLabel('名前', { exact: true }).fill('名称変更後の単票');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 名称変更後の単票' })).toBeVisible();
+  await closeDialog(page);
+  await expect(versionName(page, ids.root)).toHaveText('名称変更後の単票');
+  await versionName(page, ids.root).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '子バージョンを追加' }).click();
+  await expect(dialog.getByLabel('親バージョン')).toHaveValue(String(ids.root));
+  await dialog.getByLabel('名前', { exact: true }).fill('新しい子バージョン');
+  expect(await page.evaluate(() => window.MockHub.state.versions.some(v => v.name === '新しい子バージョン'))).toBe(false);
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 新しい子バージョン' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 名称変更後の単票' })).toBeVisible();
+  await closeDialog(page);
+  await page.locator('#addBtn').click();
+  await page.locator('[data-add="version"]').click();
+  await dialog.getByLabel('名前', { exact: true }).fill('新しいルートバージョン');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 新しいルートバージョン' })).toBeVisible();
+});
+
+test('rejects stale attributes and saves a new version only into the working plan', async ({ page }) => {
+  test.setTimeout(90_000);
+  const ids = await scheduleFixture(page);
+  await taskTab(page);
+  const dialog = dialogFor(page);
+  await versionName(page, ids.root).click();
+  await dialog.getByRole('button', { name: 'バージョンを編集' }).click();
+  await dialog.getByLabel('名前', { exact: true }).fill('古い名前からの変更');
+  await page.evaluate(id => window.MockHub.updateVersion(id, { description: '別の操作による更新' }), ids.root);
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('内容が更新されました');
+  await expect(dialog.getByRole('alert')).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.locator('[data-mode="draft"]').click();
+  await versionName(page, ids.root).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '子バージョンを追加' }).click();
+  await dialog.getByLabel('名前', { exact: true }).fill('仮登録用の子バージョン');
+  await dialog.getByRole('button', { name: '仮登録へ追加' }).click();
+  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 仮登録用の子バージョン' })).toBeVisible();
+  const saved = await page.evaluate(() => {
+    const hub = window.MockHub;
+    const name = '仮登録用の子バージョン';
+    return [hub.state.versions.some(v => v.name === name),
+      hub.budgets.read({ type: 'working' }).versions.find(v => v.name === name)?.parentVersionId];
+  });
+  expect(saved).toEqual([false, ids.root]);
 });

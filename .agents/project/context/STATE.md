@@ -6,28 +6,67 @@
 {
   "version": 1,
   "run": {
-    "batch": "2026-12-02",
-    "mode": "normal",
+    "batch": "2026-12-03",
+    "mode": "batch",
     "executor": "codex",
-    "baseBranch": "main",
-    "baseSha": "b02c9616a3f741d7727853325e92b85a1cd0f982",
+    "baseBranch": "day/2026-12-03",
+    "baseSha": "762f961173822a063db408ef2e0b99be4131983f",
     "tasks": [
       {
-        "id": "005",
-        "branch": "codex/2026-12-02/005-budget-verification-samples",
-        "instruction": ".agents/project/plans/2026-12-02/005_budget-verification-samples.md",
-        "revision": "b63f63738eeb450ad7807bd6b468646ca92cdb8c",
+        "id": "001",
+        "branch": "codex/2026-12-03/001-version-sheet",
+        "instruction": ".agents/project/plans/2026-12-03/001_version-sheet.md",
+        "revision": "ce04716cb82c536f44f3d5e0f681548ba7dfa8b6",
         "authorization": null,
         "status": "ready",
-        "summary": "build・check・単体73件成功。ChromiumとEdge 各6件で4例のREADME入口、再読込、旧保存移行、権限、既存 #8801/#8811 を確認。480/490/500万円、10月改定後132万円・確定60万円、#8872の300万円・確定0円、コピーの旧決裁・証憑・実績の除外を確認。",
+        "summary": "build/check・単体73件。Chromium対象7件、Edge対象4件と820pxの画面目視・閲覧専用の権限制御、WebKit新規受入3件が成功。PC・iPad相当で単票外枠と中心が1 CSS px以内。iPad実機は未使用。",
         "unverified": [],
-        "verifiedRevision": "f236dd68730a888aad665c27995de1f4e8a28286",
-        "review": "/root/review005。既存履歴優先・同名/保存参照衝突・既存支払の回帰を修正し、f236dd6 を独立再レビューして阻害指摘なし。",
+        "verifiedRevision": "df537b6918f39ad40d88220b55f9580fbeec65bd",
+        "review": "/root/review001。実際のbaseから全差分を確認し、既存予算テストの導線・画面内のエラー・フォーカス・タッチ受入を修正後、df537b6の再レビューで阻害指摘なし。",
         "highImpact": true
+      },
+      {
+        "id": "002",
+        "branch": "codex/2026-12-03/002-monthly-cancellation",
+        "instruction": ".agents/project/plans/2026-12-03/002_monthly-cancellation.md",
+        "revision": "f7ce131a5082587be2965f889a33ea55129e2926",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
+      },
+      {
+        "id": "003",
+        "branch": "codex/2026-12-03/003-budget-calendar",
+        "instruction": ".agents/project/plans/2026-12-03/003_budget-calendar.md",
+        "revision": "49d8fbfa8464279b43c533834759b8bde3586db0",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
+      },
+      {
+        "id": "004",
+        "branch": "codex/2026-12-03/004-budget-scenarios",
+        "instruction": ".agents/project/plans/2026-12-03/004_budget-scenarios.md",
+        "revision": "c7afd7f1bf2aefa5396ab1a68274cb21a9c091bd",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
       }
     ],
     "currentTask": null,
-    "nextTask": null,
+    "nextTask": "002",
     "stop": null
   }
 }

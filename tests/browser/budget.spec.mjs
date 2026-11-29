@@ -208,18 +208,24 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
     await page.getByRole('menuitem', { name, exact: true }).click();
   };
   const save = () => dialog.getByRole('button', { name: '保存', exact: true }).click();
+  const close = () => dialog.locator('footer').getByRole('button', { name: '閉じる', exact: true }).click();
   await page.locator('#mgSavePlan').click();
   await dialog.getByLabel('名前').fill('改修予算の固定版');
   await save();
   await menu(parentRow, '子バージョンを追加');
   await dialog.getByLabel('名前', { exact: true }).fill('設計');
   await save();
+  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 設計' })).toBeVisible();
+  await close();
+  await close();
   await menu(parentRow, '子バージョンを追加');
   await dialog.getByLabel('名前', { exact: true }).fill('施工');
   await save();
+  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 施工' })).toBeVisible();
+  await close();
+  await close();
   const designRow = page.locator('#tbl tr.version').filter({ hasText: '設計' }).filter({ has: page.getByText('設計', { exact: true }) });
   const buildRow = page.locator('#tbl tr.version').filter({ hasText: '施工' }).filter({ has: page.getByText('施工', { exact: true }) });
-  const close = () => dialog.locator('footer').getByRole('button', { name: '閉じる', exact: true }).click();
   const openVersion = row => row.locator('[data-gantt-version]').click();
   for (const [row, name, amount] of [[designRow, '設計見積', '3000000'], [buildRow, '施工見積', '1800000'], [buildRow, '予備費', '']]) {
     await openVersion(row);
@@ -241,7 +247,7 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
   await save();
   await expect(dialog.locator('#mgDialogError')).toContainText('循環');
   await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
-  await openRollup();
+  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 庁舎改修の予算' })).toBeVisible();
   await expect(dialog.locator('.mg-hint')).toHaveText('直接額 0円　配下合計 4,800,000円');
   await expect(dialog.getByRole('row', { name: /予備費/ })).toContainText('未入力');
   await close();

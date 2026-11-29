@@ -1,15 +1,15 @@
 
-  :root{color-scheme:light;--ink:#202a3a;--muted:#68768c;--line:#e3e7ed;--blue:#246fc4;--pale:#f4f7fb;--radius:7px}
+  :root{color-scheme:light;--ink:#202a3a;--muted:#68768c;--line:#e3e7ed;--blue:#246fc4;--pale:#f4f7fb;--radius:7px;--shell-bar-height:38px}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
   body{font-family:"Inter","IBM Plex Sans JP",-apple-system,BlinkMacSystemFont,"Hiragino Sans","BIZ UDPGothic","Yu Gothic UI",sans-serif;background:#eef1f6;min-width:1280px;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased}
   button,input,select,textarea{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #397ee8;outline-offset:2px}
-  .mockbar{height:38px;display:flex;align-items:center;gap:9px;padding:0 14px;background:#1a2132;color:#e8edf7;font-size:11px;border-bottom:1px solid #30394c;white-space:nowrap}
+  .mockbar{height:var(--shell-bar-height);display:flex;align-items:center;gap:9px;padding:0 14px;background:#1a2132;color:#e8edf7;font-size:11px;border-bottom:1px solid #30394c;white-space:nowrap}
   .mockbar strong{font-size:12px;font-weight:600;letter-spacing:-.02em}.mockbar .tag{color:#c9ddfc;border:1px solid #50617f;border-radius:4px;font-size:9px;padding:2px 5px}
   .mockbar .hint{color:#a6b2c7;font-size:10px}.mockbar .spacer{flex:1}.mockbar label{display:flex;align-items:center;gap:7px;color:#c5cee0}
   .mockbar select{max-width:258px;border:1px solid #46536f;background:#28334b;color:white;border-radius:4px;height:25px;padding:1px 6px;font-size:11px}
   .mockbtn{border:1px solid #46536f;background:#263147;color:#edf2fa;border-radius:4px;padding:4px 8px;font-size:10px}.mockbtn:hover{background:#35425c;border-color:#7c8ba7}
-  .mockbtn.primary{background:#2c609c;border-color:#4a7db8}.frames{position:relative;height:calc(100% - 38px)}
+  .mockbtn.primary{background:#2c609c;border-color:#4a7db8}.frames{position:relative;height:calc(100% - var(--shell-bar-height))}
   .frames > [data-mock-view]{position:absolute;inset:0;width:100%;height:100%;border:0;background:#eef1f6;opacity:0;visibility:hidden;pointer-events:none;z-index:1}
   .frames > [data-mock-view].on{opacity:1;visibility:visible;pointer-events:auto;z-index:2}
   .frames > [data-mock-view]#f-gantt.modal-overlay{z-index:11!important}
@@ -53,11 +53,14 @@
 .ng-view-body { position: relative; min-height: 100%; }
 
 @media (max-width: 1279px) {
-  /* Center the ticket on the viewport while the task board keeps its fixed width. */
-  .frames > #f-gantt:has(#issueModal.open) {
+  /* Center record sheets on the viewport while the task board keeps its fixed width. */
+  .frames > #f-gantt:has(#issueModal.open, .mg-version-sheet[open]) {
     container-type: normal;
     contain: style;
   }
+}
+@media (min-width: 1280px) {
+  .frames > #f-gantt .mg-version-sheet[open] { inset-block-start: var(--shell-bar-height); }
 }
 
 .activity-setting-controls, .activity-setting-row, [data-activity-form] { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px }
