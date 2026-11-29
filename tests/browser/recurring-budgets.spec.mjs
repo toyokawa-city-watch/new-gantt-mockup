@@ -7,7 +7,7 @@ async function openBudget(page, versionId) {
   return dialog;
 }
 
-test('revises October onwards, keeps the confirmed month and reports quota errors', async ({ page }) => {
+test('revises canceled October onwards, keeps confirmed months and reports quota errors', async ({ page }) => {
   test.setTimeout(100_000);
   await page.goto('/');
   const versionId = await page.evaluate(() => window.MockHub.addVersion({ p: 4, name: '施設の月次保守' }).id);
@@ -23,10 +23,27 @@ test('revises October onwards, keeps the confirmed month and reports quota error
   const ids = await page.evaluate(id => {
     const hub = window.MockHub, recurring = hub.budgets.recurring;
     const { id: seriesId } = recurring.list(id)[0];
-    const first = recurring.read(seriesId).months[0];
-    const issue = hub.payments.create(first.cardId, id, { who: hub.who(), due: '2026-04-30' });
-    hub.payments.confirm(issue.id, { inspectedOn: '2026-04-28', serviceMonth: '2026-04', paidOn: '2026-04-30' });
-    return { seriesId, cardIds: recurring.read(seriesId).months.map(month => month.cardId) };
+    const months = recurring.read(seriesId).months;
+    for (const month of months.slice(0, 6)) {
+      const serviceMonth = '2026-' + String(month.month).padStart(2, '0');
+      const paidOn = serviceMonth + '-28';
+      const issue = hub.payments.create(month.cardId, id, { who: hub.who(), due: paidOn });
+      if (!hub.payments.confirm(issue.id, { inspectedOn: paidOn, serviceMonth, paidOn })) throw new Error('上期の確定に失敗');
+    }
+    const october = hub.addIssue({ p: 4, v: id, subject: '10月保守支払い', d: '2026-10-30' });
+    const stageDates = { serviceMonth: '2026-10', paidOn: '2026-10-30' };
+    if (!hub.payments.linkExisting(october.id, { ...stageDates, lines: [{ cardId: months[6].cardId, amount: 100000 }] })) {
+      throw new Error('10月の配分に失敗');
+    }
+    const apply = (kind, operationId) => {
+      const stage = hub.payments.read(october.id).allocations[0];
+      if (!hub.payments.allocationEvent(october.id, stage.id, {
+        kind, operationId, ...stageDates, inspectedOn: '2026-10-28', reason: '検算用の取消'
+      }, JSON.stringify(stage))) throw new Error('10月の支払操作に失敗');
+    };
+    apply('confirm', 'oct-confirm');
+    apply('cancel', 'oct-cancel');
+    return { seriesId, octoberId: october.id, cardIds: months.map(month => month.cardId) };
   }, versionId);
   await dialog.getByRole('button', { name: '開始月を指定して改定' }).click();
   await dialog.getByLabel('改定の開始月').selectOption('10');
@@ -35,7 +52,7 @@ test('revises October onwards, keeps the confirmed month and reports quota error
   const report = dialog.locator('[data-recurring-report]');
   await expect(report).toContainText('年枠 1,200,000円');
   await expect(report).toContainText('月別見込計 1,320,000円');
-  await expect(report).toContainText('確定実績計 100,000円');
+  await expect(report).toContainText('確定実績計 600,000円');
   await expect(report.getByRole('row').filter({ has: page.getByRole('button', { name: '10月', exact: true }) })).toContainText('120,000円');
   await dialog.getByRole('button', { name: '再生成' }).click();
   await page.evaluate(() => {
@@ -46,14 +63,19 @@ test('revises October onwards, keeps the confirmed month and reports quota error
   await expect(dialog.locator('#mgDialogError')).toContainText('ブラウザに保存できませんでした');
   await page.evaluate(() => { Storage.prototype.setItem = window.restoreBudgetStorage; });
   await page.reload();
-  const restored = await page.evaluate(({ seriesId, versionId }) => {
+  const restored = await page.evaluate(({ seriesId, versionId, octoberId }) => {
     const hub = window.MockHub;
-    return { report: hub.budgets.recurring.read(seriesId), rollup: hub.budgets.rollup({ type: 'live' }, { versionId }) };
+    return { report: hub.budgets.recurring.read(seriesId), rollup: hub.budgets.rollup({ type: 'live' }, { versionId }),
+      history: hub.payments.read(octoberId).allocations[0].events.map(item => item.kind) };
   }, { ...ids, versionId });
   expect(restored.report.months.map(month => month.cardId)).toEqual(ids.cardIds);
   expect(restored.report.months[0]).toMatchObject({ month: 4, amount: 100000, actual: 100000 });
   expect(restored.report.months).toHaveLength(12);
+  expect(restored.report.months.slice(6).map(row => row.amount)).toEqual(Array(6).fill(120000));
+  expect(restored.report.months[6].actual).toBeNull();
   expect(restored.rollup.totalAmount).toBe(1320000);
+  expect(restored.rollup.totalAmount - restored.report.confirmed).toBe(720000);
+  expect(restored.history).toEqual(['confirm', 'cancel']);
 });
 
 test('carries the renovation estimate through inspection, revision comparison and next-year copy', async ({ page }) => {

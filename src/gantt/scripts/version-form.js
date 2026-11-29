@@ -12,51 +12,96 @@ function mgValidateVersionFields(value,excludeId=null,catalog=versions){
   return budgetModel.parentError({...value,id:excludeId},catalog);
 }
 
-function mgOpenVersionForm({projectId,versionId,parentVersionId,onReturn}={}){
+function mgOpenVersionForm({projectId,versionId,parentVersionId}={}){
   if(isSnap(world)){roToast();return false;}
-  const openedWorld=world,openedActor=Hub.who(),editing=versionId!=null;
-  const original=editing?versions.find(v=>v.id===Number(versionId)):null;
-  if(editing&&!original){toast('編集するバージョンが見つかりません');return false;}
+  if(versionId!=null)return mgOpenVersionSummary(Number(versionId),{edit:true});
+  const openedWorld=world,openedActor=Hub.who();
+  const back=parentVersionId==null?undefined:()=>mgOpenVersionSummary(parentVersionId,{openedWorld,openedActor});
+  const form=mgVersionEditor({projectId,parentVersionId});
+  if(!form)return false;
+  mgDialog(parentVersionId==null?'バージョン単票 · バージョンを追加':'バージョン単票 · 子バージョンを追加',
+    form.body+`<section aria-label="配下のガント"><h3>配下のガント</h3></section>
+      <section aria-label="予算"><h3>予算</h3><p>保存後に工程と予算を追加できます。</p></section>`,
+    form.submit,fd=>{
+      const id=form.save(fd);
+      if(id!=null)mgOpenVersionSummary(id,{back});
+      return false;
+    },{versionSheet:true,onDismiss:back});
+  return true;
+}
+
+function mgVersionEditor({version,projectId,parentVersionId}={}){
+  const openedWorld=world,openedActor=Hub.who(),editing=Boolean(version);
   const writable=projects.filter(p=>Hub.canManageVersions(p.id));
-  if(!writable.length){toast('バージョンを管理できるプロジェクトがありません');return false;}
+  if(!writable.length){toast('バージョンを管理できるプロジェクトがありません');return null;}
   const selectedIssue=sel?byId[Number(String(sel).split(':')[0])]:null;
-  const requestedProject=original?.p??(projectId==null?selectedIssue?.p:Number(projectId));
-  if(requestedProject!=null&&!writable.some(p=>p.id===requestedProject)){toast('このプロジェクトのバージョンを管理する権限がありません');return false;}
-  const p=writable.find(p=>p.id===requestedProject)||writable.find(p=>fst.p.includes(p.id))||writable[0];
-  const current=original?mgDeep(original):{p:p.id,name:'',due:null,closed:false,description:'',parentVersionId};
+  const requestedProject=version?.p??(projectId==null?selectedIssue?.p:Number(projectId));
+  if(requestedProject!=null&&!writable.some(p=>p.id===requestedProject)){toast('このプロジェクトのバージョンを管理する権限がありません');return null;}
+  const project=writable.find(p=>p.id===requestedProject)||writable.find(p=>fst.p.includes(p.id))||writable[0];
+  const current=editing?mgDeep(version):{p:project.id,name:'',due:null,closed:false,description:'',parentVersionId};
+  const fixedProject=editing||parentVersionId!=null;
   const parentOptions=versions.filter(v=>v.p===current.p&&v.id!==current.id).map(v=>
     `<option value="${v.id}" ${v.id===current.parentVersionId?'selected':''}>${escHtml(v.name)}</option>`).join('');
-  mgDialog(editing?'バージョンを編集':parentVersionId!=null?'子バージョンを追加':'バージョンを追加',
-    `<p class="mg-hint">${world==='draft'?'仮登録に保存します。本登録するまでは現在のバージョンは変わりません。':'プロジェクトのバージョンを保存します。チケットは作成後、このバージョンへ追加できます。'}</p>`+
-    `<label class="mg-field">プロジェクト<select name="project" required ${editing||parentVersionId!=null?'disabled':''}>${writable.map(p=>`<option value="${p.id}" ${p.id===current.p?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>`+
-    (editing||parentVersionId!=null?`<label class="mg-field">親バージョン<select name="parentVersion"><option value="">なし</option>${parentOptions}</select></label>`:'')+
-    `<label class="mg-field">名前<input name="name" required maxlength="200" value="${escHtml(current.name)}" placeholder="例：令和9年度 市民向け説明会"></label>`+
-    `<div class="mg-two"><label class="mg-field">期日（任意）<input name="due" type="date" value="${escHtml(current.due||'')}"></label><label class="mg-field">状態<select name="status"><option value="open" ${current.closed?'':'selected'}>オープン</option><option value="closed" ${current.closed?'selected':''}>終了</option></select></label></div>`+
-    `<label class="mg-field">説明（任意）<textarea name="description" rows="4" placeholder="このバージョンの目的や対象を記録">${escHtml(current.description||'')}</textarea></label>`,
-    world==='draft'?(editing?'仮登録へ保存':'仮登録へ追加'):'保存',fd=>{
-      if(world!==openedWorld||Hub.who()!==openedActor||isSnap(world))return mgDialogError('操作する状態が変わりました。画面を開き直してください');
-      const value={p:editing||parentVersionId!=null?current.p:Number(fd.get('project')),name:String(fd.get('name')||'').trim(),due:String(fd.get('due')||'').trim()||null,closed:fd.get('status')==='closed',description:String(fd.get('description')||''),parentVersionId:fd.get('parentVersion')?Number(fd.get('parentVersion')):null};
-      const error=mgValidateVersionFields(value,editing?current.id:null,mgVersionsForWorld());if(error)return mgDialogError(error);
-      if(editing){const latest=mgVersionsForWorld().find(v=>v.id===current.id);if(!latest||MG_VERSION_FIELDS.some(f=>mgVersionValue(latest,f)!==mgVersionValue(current,f)))return mgDialogError('バージョンの内容が更新されました。画面を開き直してください');}
-      if(world==='draft'){
-        if(!mgEnsureWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);
-        Hub.checkpoint(editing?'仮登録のバージョンを編集':'仮登録へバージョン追加');
-        if(editing)Object.assign(mgWorkingVersions.find(v=>v.id===current.id),value);
-        else mgWorkingVersions.push({...value,id:Math.min(0,...mgWorkingVersions.map(v=>Number(v.id)||0))-1,isNew:true});
-        if(!mgStoreWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);
-        mgSyncVersionCatalog();mgUpdateFilterData();
-      }else{
-        const saved=editing?Hub.updateVersion(current.id,value):Hub.addVersion(value);
-        if(!saved)return mgDialogError('保存できませんでした。内容と操作権限を確認してください');
-        mgReceive('version-saved');
+  const body=`<div class="mg-version-attributes">
+    <label class="mg-field">名前<input name="name" required maxlength="200" value="${escHtml(current.name)}"></label>
+    ${editing?'':`<label class="mg-field">プロジェクト<select name="project" required ${fixedProject?'disabled':''}>${writable.map(p=>`<option value="${p.id}" ${p.id===current.p?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>`}
+    ${fixedProject?`<label class="mg-field">親バージョン<select name="parentVersion"><option value="">なし</option>${parentOptions}</select></label>`:''}
+    <div class="mg-two"><label class="mg-field">期日（任意）<input name="due" type="date" value="${escHtml(current.due||'')}"></label><label class="mg-field">状態<select name="status"><option value="open" ${current.closed?'':'selected'}>オープン</option><option value="closed" ${current.closed?'selected':''}>終了</option></select></label></div>
+    <label class="mg-field">説明（任意）<textarea name="description" rows="3">${escHtml(current.description||'')}</textarea></label>
+    </div>`;
+  const submit=openedWorld==='draft'?(editing?'仮登録へ保存':'仮登録へ追加'):'保存';
+  const fail=message=>{mgDialogError(message);return null;};
+
+  function save(fields){
+    if(world!==openedWorld||Hub.who()!==openedActor||isSnap(world))return fail('操作する状態が変わりました。画面を開き直してください');
+    const value={
+      p:fixedProject?current.p:Number(fields.get('project')),
+      name:String(fields.get('name')||'').trim(),
+      due:String(fields.get('due')||'').trim()||null,
+      closed:fields.get('status')==='closed',
+      description:String(fields.get('description')||''),
+      parentVersionId:fields.get('parentVersion')?Number(fields.get('parentVersion')):null
+    };
+    const catalog=mgVersionsForWorld();
+    const error=mgValidateVersionFields(value,editing?current.id:null,catalog);
+    if(error)return fail(error);
+    if(editing){
+      const latest=catalog.find(v=>v.id===current.id);
+      if(!latest||MG_VERSION_FIELDS.some(field=>mgVersionValue(latest,field)!==mgVersionValue(current,field))){
+        return fail('バージョンの内容が更新されました。画面を開き直してください');
       }
-      if(!editing){if(!fst.p.includes(value.p))fst.p.push(value.p);let project=projects.find(p=>p.id===value.p);const seen=new Set();while(project&&!seen.has(project.id)){seen.add(project.id);collapsed.delete('p'+project.id);project=projects.find(p=>p.id===project.parent);}}
-      for(let parent=value.parentVersionId;parent!=null;parent=versions.find(v=>v.id===parent)?.parentVersionId)collapsed.delete('v'+parent);
-      render();renderFP();toast(world==='draft'?'バージョンを仮登録へ保存しました':'バージョンを保存しました');
-      if(onReturn){onReturn();return false;}
-      return true;
-    },{onDismiss:onReturn});
-  return true;
+    }
+    let id=current.id;
+    if(world==='draft'){
+      if(!mgEnsureWorking())return fail(MG_DRAFT_SAVE_ERROR);
+      Hub.checkpoint(editing?'仮登録のバージョンを編集':'仮登録へバージョン追加');
+      if(editing)Object.assign(mgWorkingVersions.find(v=>v.id===id),value);
+      else{
+        id=Math.min(0,...mgWorkingVersions.map(v=>Number(v.id)||0))-1;
+        mgWorkingVersions.push({...value,id,isNew:true});
+      }
+      if(!mgStoreWorking())return fail(MG_DRAFT_SAVE_ERROR);
+      mgSyncVersionCatalog();
+      mgUpdateFilterData();
+    }else{
+      const saved=editing?Hub.updateVersion(id,value):Hub.addVersion(value);
+      if(!saved)return fail('保存できませんでした。内容と操作権限を確認してください');
+      id=saved.id;
+      mgReceive('version-saved');
+    }
+    if(!editing){
+      if(!fst.p.includes(value.p))fst.p.push(value.p);
+      let project=projects.find(p=>p.id===value.p);
+      const seen=new Set();
+      while(project&&!seen.has(project.id)){seen.add(project.id);collapsed.delete('p'+project.id);project=projects.find(p=>p.id===project.parent);}
+    }
+    for(let parent=value.parentVersionId;parent!=null;parent=versions.find(v=>v.id===parent)?.parentVersionId)collapsed.delete('v'+parent);
+    render();
+    renderFP();
+    toast(world==='draft'?'バージョンを仮登録へ保存しました':'バージョンを保存しました');
+    return id;
+  }
+  return {body,submit,save};
 }
 
 function mgCollectVersionChanges(){

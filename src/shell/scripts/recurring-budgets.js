@@ -23,7 +23,8 @@ const recurringBudgets = (() => {
     const relatedPayments = cardId => (state().payments ?? []).filter(payment => includesCard(payment, cardId));
     function settled(cardId) {
       return relatedPayments(cardId).some(payment => payment.allocations
-        ? payment.allocations.some(stage => stage.events.length && stage.lines.some(line => line.cardId === cardId))
+        ? payment.allocations.some(stage => stage.lines.some(line => line.cardId === cardId) &&
+          paymentAllocation.balance(stage).active !== null)
         : payment.actual != null);
     }
     function actualFor(cardId) {

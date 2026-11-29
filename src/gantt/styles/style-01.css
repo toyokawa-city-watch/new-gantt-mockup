@@ -1117,7 +1117,7 @@
   }
 
   /* ===== 案C チケット単票モーダル（上段コンパクト属性バー＋左下ドキュメント＆添付＋右下コメント常時表示） ===== */
-  .im-panel {
+  .im-panel, .mg-dialog.mg-version-sheet {
     width: min(1475px, 94vw);
     height: min(880px, calc(100vh - 40px));
     max-height: calc(100vh - 40px);
