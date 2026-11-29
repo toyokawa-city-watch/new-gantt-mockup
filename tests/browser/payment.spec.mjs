@@ -1,5 +1,33 @@
 import { expect, test } from '@playwright/test';
 
+test('creates a single payment directly from its card without an allocation form', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  const version = await page.evaluate(() => {
+    const hub = window.MockHub;
+    const version = hub.addVersion({ p: 1, name: '一社一括の例' });
+    hub.budgets.saveCard('live', { versionId: version.id, name: '一社一括', amount: 3000000, fiscalYear: 2026 });
+    return version.id;
+  });
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  await page.locator('#mgBudgetSheet').click();
+  const dialog = page.locator('#mgDialog');
+  await dialog.getByLabel('対象バージョン').selectOption(String(version));
+  await dialog.getByRole('button', { name: '一社一括', exact: true }).click();
+  await dialog.getByRole('button', { name: '支払チケットを作成' }).click();
+  await dialog.getByLabel('期日').fill('2026-11-30');
+  await dialog.getByRole('button', { name: '作成', exact: true }).click();
+  const panel = page.getByRole('region', { name: '支払', exact: true });
+  await expect(panel).toContainText('一社一括 ／ 3,000,000円');
+  await expect(dialog).toBeHidden();
+  const payment = await page.evaluate(() => {
+    const hub = window.MockHub;
+    return hub.payments.read(hub.state.payments[0].issueId);
+  });
+  expect(payment.allocations).toBeUndefined();
+  expect(payment.references).toEqual({});
+});
+
 test('creates a single payment and confirms it only after cross-version inspection', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/');

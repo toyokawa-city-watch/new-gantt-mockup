@@ -130,5 +130,38 @@ const paymentAllocation = (() => {
     return { actual, remaining, landing: total([actual, remaining]), unallocated };
   }
 
-  return { preparePlan, balance, applyEvent, rollup };
+  function reconcile(stage, uses, references = []) {
+    const { active, amounts } = balance(stage);
+    if (!active) throw new Error('確定実績のある支払回を選択してください');
+    const payment = total([...amounts, stage.unallocated]);
+    const sources = new Map(stage.lines.map((line, index) => [
+      line.id, { ...line, actual: amounts[index], assigned: 0, unassigned: amounts[index] }
+    ]));
+    const byUse = new Map();
+    const totals = { asset: 0, expense: 0 };
+    for (const use of uses) {
+      if (typeof use.id !== 'string' || !use.id.trim() || byUse.has(use.id)) throw new Error('用途IDを確認してください');
+      if (use.kind !== 'asset' && use.kind !== 'expense') throw new Error('用途は資産または経費を指定してください');
+      const source = sources.get(use.allocationId);
+      if (!source) throw new Error('配賦元の明細が見つかりません');
+      const amount = yen(use.amount);
+      if (!amount || amount > source.unassigned) throw new Error('元明細の未配賦額の範囲で配賦してください');
+      source.assigned += amount;
+      source.unassigned -= amount;
+      totals[use.kind] += amount;
+      byUse.set(use.id, use.allocationId);
+    }
+    const resolved = new Map();
+    for (const { id, useId } of references) {
+      if (typeof id !== 'string' || !id.trim() || resolved.has(id) || !byUse.has(useId)) throw new Error('参照IDと対応する用途を確認してください');
+      resolved.set(id, { useId, allocationId: byUse.get(useId) });
+    }
+    const assigned = total([totals.asset, totals.expense]);
+    return {
+      payment, ...totals, assigned, unassigned: payment - assigned,
+      sources: Object.fromEntries(sources), references: Object.fromEntries(resolved)
+    };
+  }
+
+  return { preparePlan, balance, applyEvent, rollup, reconcile };
 })();
