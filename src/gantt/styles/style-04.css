@@ -34,3 +34,14 @@ body{padding-top:0!important}main{padding-top:12px!important}
 .mg-budget-materials a{color:var(--accent)}
 .mg-budget-issue{overflow-x:auto}
 
+.mg-dialog.mg-version-sheet {
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-pop);
+}
+.mg-dialog.mg-version-sheet::backdrop { background: rgba(15,20,32,.35); }
+.mg-dialog.mg-version-sheet form { height: 100%; max-height: none; }
+.mg-version-sheet .mg-dbody { flex: 1; min-height: 0; }
+.mg-version-sheet .mg-dhead, .mg-version-sheet .mg-dfoot { flex: none; }
+.mg-version-sheet .mg-dhead h2 { overflow-wrap: anywhere; }
+.mg-version-attributes { padding-bottom: 12px; border-bottom: 1px solid var(--line); }

@@ -356,15 +356,33 @@ saveIssueModal=function(){
 
 const mgDialogEl=document.getElementById('mgDialog');
 function mgDialog(title,body,submitText,callback,options={}){
-  if(mgDialogEl.open)mgDialogEl.close();
-  mgDialogEl.style.width=options.wide?'min(1000px,94vw)':'min(720px,94vw)';
+  const reuse=mgDialogEl.open&&options.versionSheet&&mgDialogEl.classList.contains('mg-version-sheet');
+  if(mgDialogEl.open&&!reuse)mgDialogEl.close();
+  mgDialogEl.classList.toggle('mg-version-sheet',Boolean(options.versionSheet));
+  mgDialogEl.style.width=options.versionSheet?'':options.wide?'min(1000px,94vw)':'min(720px,94vw)';
   mgDialogEl.innerHTML=`<form><header class="mg-dhead"><h2>${escHtml(title)}</h2><button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}<p class="mg-field-error" id="mgDialogError" hidden></p></div><footer class="mg-dfoot"><button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
   const dismiss=()=>{mgDialogEl.close();options.onDismiss?.();};
   mgDialogEl.querySelectorAll('[data-mg-close]').forEach(b=>b.onclick=dismiss);
-  mgDialogEl.oncancel=options.onDismiss?event=>{event.preventDefault();dismiss();}:null;
+  if(options.onCancelEdit)mgDialogEl.querySelector('footer [data-mg-close]').onclick=options.onCancelEdit;
+  mgDialogEl.oncancel=options.onDismiss||options.versionSheet?event=>{event.preventDefault();dismiss();}:null;
+  let pressedOutside=false;
+  const outside=event=>{
+    const rect=mgDialogEl.getBoundingClientRect();
+    return event.target===mgDialogEl&&(event.clientX<rect.left||event.clientX>=rect.right||event.clientY<rect.top||event.clientY>=rect.bottom);
+  };
+  mgDialogEl.onpointerdown=options.versionSheet?event=>{pressedOutside=event.isPrimary&&event.button===0&&outside(event);}:null;
+  mgDialogEl.onpointercancel=options.versionSheet?()=>{pressedOutside=false;}:null;
+  mgDialogEl.onclick=options.versionSheet?event=>{
+    const shouldDismiss=pressedOutside&&outside(event);
+    pressedOutside=false;
+    if(shouldDismiss)dismiss();
+  }:null;
   mgDialogEl.querySelector('form').onsubmit=e=>{e.preventDefault();const result=callback?.(new FormData(e.currentTarget));if(result!==false&&mgDialogEl.open)mgDialogEl.close();};
-  mgDialogEl.showModal();
-  setTimeout(()=>mgDialogEl.querySelector('input:not([type=hidden]),textarea,select,button[type=submit]')?.focus(),30);
+  if(!reuse)mgDialogEl.showModal();
+  const form=mgDialogEl.firstElementChild;
+  setTimeout(()=>{
+    if(form.isConnected&&mgDialogEl.open)form.querySelector('input:not([type=hidden]),textarea,select,button[type=submit]')?.focus();
+  },30);
 }
 function mgDialogError(text){const el=document.getElementById('mgDialogError');if(el){el.textContent=text;el.hidden=false;}else toast(text);return false;}
 function mgAppendJournal(id,text,action,priv=false){
