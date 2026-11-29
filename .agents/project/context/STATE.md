@@ -18,12 +18,12 @@
         "instruction": ".agents/project/plans/2026-12-02/001_budget-revisions.md",
         "revision": "d11c15ec2ff9d58f6e0af0fd6df829159937e083",
         "authorization": null,
-        "status": "in_progress",
-        "summary": null,
+        "status": "ready",
+        "summary": "build・check・単体61件成功。Chromium と WebKit で承認500万円、改名後の現在480万円、差20万円、修正予算を別版として比較。単体で閲覧不可へ移動した根拠の除外と外部配分を確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "73615bcf7f5fff62850dad200056c9f15c8ead4d",
+        "review": "/root/review001 が 73615bc を独立再レビュー。権限・外部依存と支払・旧版互換を修正し、阻害指摘なし。",
+        "highImpact": true
       },
       {
         "id": "002",
@@ -65,8 +65,8 @@
         "highImpact": false
       }
     ],
-    "currentTask": "001",
-    "nextTask": "001",
+    "currentTask": null,
+    "nextTask": "002",
     "stop": null
   }
 }
