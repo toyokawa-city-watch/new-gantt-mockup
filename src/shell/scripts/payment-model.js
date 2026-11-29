@@ -13,7 +13,8 @@ const paymentModel = (() => {
     const row = id => state().rows.find(item => item.id === Number(id));
     const records = () => state().payments ?? [];
     const card = id => state().budgetCards?.find(item => item.id === id);
-    const forCard = id => records().find(item => item.cardId === id);
+    const forCard = id => records().find(item => item.cardId === id ||
+      item.allocations?.some(stage => stage.lines.some(line => line.cardId === id)));
     const visible = item => !!item && canView(item.p);
     const get = id => {
       if (!visible(row(id))) return null;
@@ -60,6 +61,7 @@ const paymentModel = (() => {
     function confirm(id, { inspectedOn, serviceMonth, paidOn }) {
       if (!writable(id)) throw new Error('実績を登録する権限がありません');
       const payment = get(id);
+      if (payment.allocations) throw new Error('支払回ごとに実績を登録してください');
       if (payment.actual) throw new Error('実績は登録済みです');
       if (pendingRows(id).length) throw new Error('未完了の前提を確認してください');
       if (!date(inspectedOn) || !date(serviceMonth + '-01') || !date(paidOn)) throw new Error('検収日・役務月・支払日を入力してください');
@@ -69,16 +71,60 @@ const paymentModel = (() => {
       });
     }
 
+    const allocationAllowed = (payment, access) => (payment.allocations ?? []).every(stage =>
+      stage.lines.every(line => access(line.projectId) && access(card(line.cardId)?.projectId)));
+    const allocationWritable = payment => !!payment && !payment.actual && writable(payment.issueId) &&
+      allocationAllowed(payment, canManage);
+
+    function allocationCards(id) {
+      const payment = get(id);
+      if (!allocationWritable(payment)) return [];
+      return state().budgetCards.filter(item => canManage(item.projectId) &&
+        (!forCard(item.id) || forCard(item.id) === payment))
+        .map(({ id, name, versionId, amount }) => ({ id, name, versionId, amount }));
+    }
+
+    function saveAllocations(id, input, expected) {
+      const payment = get(id);
+      if (!allocationWritable(payment)) throw new Error('配分を編集する権限がありません');
+      const previous = payment.allocations ?? [];
+      if (JSON.stringify(previous) !== expected) throw new Error('配分が更新されました。画面を開き直してください');
+      const plan = paymentAllocation.preparePlan(input, previous, state().budgetCards, payment.cardId,
+        item => canManage(item.projectId) && (!forCard(item.id) || forCard(item.id) === payment));
+      return transact('支払配分を保存', () => {
+        payment.allocations = plan;
+        return true;
+      });
+    }
+
+    function allocationEvent(id, stageId, input, expected) {
+      const payment = get(id);
+      if (!allocationWritable(payment)) throw new Error('配分実績を編集する権限がありません');
+      const stage = payment.allocations?.find(item => item.id === stageId);
+      if (!stage) throw new Error('支払回が見つかりません');
+      if (!stage.events.some(event => event.operationId === input.operationId)) {
+        if (JSON.stringify(stage) !== expected) throw new Error('支払回が更新されました。画面を開き直してください');
+        if (input.kind === 'confirm' && pendingRows(id).length) throw new Error('未完了の前提を確認してください');
+      }
+      const result = paymentAllocation.applyEvent(stage, input, state().actor);
+      if (result === stage) return true;
+      return transact('支払配分の実績を保存', () => {
+        payment.allocations = payment.allocations.map(item => item === stage ? result : item);
+        return true;
+      });
+    }
+
     function read(id) {
       const payment = get(id);
       if (!payment) return null;
       const result = structuredClone(payment);
       result.references = Object.fromEntries(Object.entries(payment.references).filter(([, target]) => visible(row(target))));
+      if (payment.allocations && !allocationAllowed(payment, canView)) result.allocations = null;
       return result;
     }
 
     return {
-      create, confirm, read, writable,
+      create, confirm, read, writable, allocationCards, saveAllocations, allocationEvent,
       forCard: id => read(forCard(id)?.issueId),
       canCreate: id => {
         const source = card(id);

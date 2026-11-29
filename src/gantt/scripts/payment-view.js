@@ -61,13 +61,14 @@ function mgPaymentPanel(id) {
   const ownership = Hub.budgets.read({ type: 'live' }).versions.find(version => version.id === payment.versionId);
   return `<section class="im-block" aria-label="支払">
     <div class="im-bh"><h3>支払</h3></div>
-    <p>${escHtml(ownership?.name ?? '#' + payment.versionId)} ／ ${escHtml(payment.name)} ／ <strong>${mgBudgetAmount(payment.amount)}</strong></p>
+    <p>${payment.allocations!==undefined?'元の予算カード　':''}${escHtml(ownership?.name ?? '#' + payment.versionId)} ／ ${escHtml(payment.name)} ／ <strong>${mgBudgetAmount(payment.amount)}</strong></p>
     ${related.length ? `<ul>${related.join('')}</ul>` : ''}
     ${decision ? `<p><a href="${escHtml(decision)}" target="_blank" rel="noopener noreferrer">決裁資料</a></p>` : ''}
     ${pending.length ? `<p>未完了の前提 ${pending.map(row => row ? escHtml('#' + row.id + ' ' + row.subject) : '表示できないチケット').join('、')}</p>` : ''}
-    ${actual
+    ${payment.allocations !== undefined ? '' : actual
       ? `<p>確定実績 ${mgBudgetAmount(actual.amount)} ／ 検収日 ${escHtml(actual.inspectedOn)} ／ 役務月 ${escHtml(actual.serviceMonth)} ／ 支払日 ${escHtml(actual.paidOn)}</p>`
       : `<p>支払実績は未登録</p>${Hub.payments.writable(id) ? `<button class="btn sm" type="button" data-confirm-payment="${id}" ${pending.length ? 'disabled' : ''}>支払実績を確認する</button>` : ''}`}
+    ${mgAllocationPanel(payment,pending.length)}
   </section>`;
 }
 
