@@ -67,7 +67,7 @@
     stop(false);
   }
 
-  function onCancel() { stop(true); }
+  function onCancel() { invalidateActivation();stop(true); }
 
   function startSession(session, e) {
     stop(true);
@@ -395,10 +395,10 @@
   }
 
   const previousRender=render;
-  render=function(){stop(true);previousRender();decorate();};
+  render=function(){invalidateActivation();stop(true);previousRender();decorate();};
 
   function invalidateActivation(event) {
-    if (!activation || (event.pointerId != null && activation.id !== event.pointerId)) return;
+    if (!activation || (event?.pointerId != null && activation.id !== event.pointerId)) return;
     activation.valid=false;
   }
 
@@ -441,6 +441,10 @@
   },true);
   document.addEventListener('pointercancel',invalidateActivation,true);
   document.addEventListener('contextmenu',()=>{if(activation)activation.valid=false;},true);
+  document.addEventListener('scroll',event=>{
+    if(activation&&(event.target===document||event.target.contains?.(activation.target)))invalidateActivation();
+  },true);
+  window.addEventListener('blur',invalidateActivation);
   document.addEventListener('click',e=>{
     const node=e.target.closest(opener);
     if(performance.now()<suppressClickUntil||e.target.closest('[data-mg-row-drag]')){
@@ -460,7 +464,7 @@
     const grip=e.target.closest('[data-mg-row-drag]');
     if(grip&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopImmediatePropagation();openMovePicker(+grip.dataset.mgRowDrag);}
   },true);
-  window.addEventListener('pagehide',()=>stop(true));
+  window.addEventListener('pagehide',onCancel);
   decorate();
 })();
 

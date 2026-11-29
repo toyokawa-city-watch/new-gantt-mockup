@@ -49,7 +49,7 @@ test('opens the correct single-click target, preserves navigation and scheduling
     await bar(page, id).click();
     await expect(issue(page)).toHaveValue(name);
     await closeIssue(page);
-    await expect(issue(page)).toBeHidden();
+    await expect(page.locator('#issueModal')).toHaveAttribute('aria-hidden', 'true');
   }
   const childBar = bar(page, ids.child);
   const dates = () => page.evaluate(id => {
@@ -65,7 +65,7 @@ test('opens the correct single-click target, preserves navigation and scheduling
     await page.mouse.move(x + width / 2 + distance, y + height / 2, { steps: 4 });
     if (cancel) await page.keyboard.press('Escape');
     await page.mouse.up();
-    await expect(issue(page)).toBeHidden();
+    await expect(page.locator('#issueModal')).toHaveAttribute('aria-hidden', 'true');
   }
   await drag(childBar, 45);
   await expect.poll(dates).not.toEqual(before);
@@ -221,7 +221,7 @@ test.describe('touch input', () => {
       await target.dispatchEvent('click', { detail: 1, bubbles: true });
     }
     await expect(dialogFor(page)).toBeHidden();
-    await expect(issue(page)).toBeHidden();
+    await expect(page.locator('#issueModal')).toHaveAttribute('aria-hidden', 'true');
     await target.click({ delay: 700 });
     await expect(dialogFor(page)).toBeHidden();
   });

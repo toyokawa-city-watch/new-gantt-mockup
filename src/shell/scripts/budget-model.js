@@ -223,7 +223,7 @@ const budgetModel = (() => {
       const summary = versionBudgetSummary(version.id, view.versions,
         id => rollupView(view, { ...period, versionId: id }),
         id => approvals && rollupView(approvals, { ...period, versionId: id }),
-        readPayments(record, live));
+        readPayments(record, live), approvals?.versions ?? []);
       return {
         ...summary,
         projectName: record.projects?.find(project => Number(project.id) === Number(version.p))?.name

@@ -1,8 +1,11 @@
-function versionBudgetSummary(versionId, versions, forecast, approval, payments) {
+function versionBudgetSummary(versionId, versions, forecast, approval, payments, approvalVersions = versions) {
   const root = forecast(versionId);
   if (!root) return null;
   const rootApproval = approval(versionId);
   const children = budgetModel.versionChildren(versions).get(versionId) ?? [];
+  const approvedChildren = budgetModel.versionChildren(approvalVersions).get(versionId) ?? [];
+  const approvedChildIds = new Set(approvedChildren.map(child => child.id));
+  const currentChildIds = new Set(children.map(child => child.id));
   const netByCard = new Map();
   function add(cardId, amount) {
     if (cardId == null || amount == null) return;
@@ -12,7 +15,10 @@ function versionBudgetSummary(versionId, versions, forecast, approval, payments)
     if (payment.allocations === undefined) add(payment.cardId, payment.actual?.amount);
     for (const stage of payment.allocations ?? []) {
       const { active, amounts } = paymentAllocation.balance(stage);
-      if (active) stage.lines.forEach((line, index) => add(line.cardId, amounts[index]));
+      if (active) {
+        stage.lines.forEach((line, index) => add(line.cardId, amounts[index]));
+        add(payment.cardId, stage.unallocated);
+      }
     }
   }
   function jsonAmount(amount) {
@@ -32,7 +38,13 @@ function versionBudgetSummary(versionId, versions, forecast, approval, payments)
   }
   return {
     total: metrics(root, rootApproval), direct: metrics(root, rootApproval, true),
-    children: children.map(version => metrics(forecast(version.id), approval(version.id))),
+    children: [
+      ...children.map(version => metrics(forecast(version.id), approvedChildIds.has(version.id) ? approval(version.id) : undefined)),
+      ...approvedChildren.filter(version => !currentChildIds.has(version.id)).map(version => ({
+        version, approved: approval(version.id)?.totalAmount ?? null, forecast: null, recorded: false, actual: null,
+        remaining: null, historicalChild: true
+      }))
+    ],
     details: root.details
   };
 }

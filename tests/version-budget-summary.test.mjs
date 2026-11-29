@@ -58,3 +58,18 @@ test('version totals separate direct and descendant amounts, retain recorded zer
   assert.equal(read([]).total.actual, 0);
   assert.equal(read(undefined).total.actual, null);
 });
+
+test('version totals keep approval hierarchy and count the net allocation plus unassigned balance once', () => {
+  const root = { id: 10, p: 1 }, child = { id: 11, p: 1 };
+  const current = { versions: [root, child], budgetCards: [{ id: 'origin', projectId: 1, versionId: 10, amount: 300 }] };
+  const approved = { versions: [root, { ...child, parentVersionId: 10 }],
+    budgetCards: [...current.budgetCards, { id: 'child', projectId: 1, versionId: 11, amount: 500 }] };
+  const rollup = (record, id) => budget.rollup(record, { versionId: id }, () => true);
+  const payments = [{ cardId: 'origin', allocations: [{ unallocated: 100, lines: [{ cardId: 'origin' }],
+    events: [{ kind: 'confirm', amounts: [200] }, { kind: 'refund', amounts: [50] }] }] }];
+  const summary = summarize(10, current.versions, id => rollup(current, id), id => rollup(approved, id), payments, approved.versions);
+  assert.equal(summary.total.actual, 250);
+  assert.equal(summary.total.approved, 800);
+  assert.equal(summary.children[0].approved, 500);
+  assert.equal(summary.children[0].historicalChild, true);
+});

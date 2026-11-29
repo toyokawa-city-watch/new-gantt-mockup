@@ -99,7 +99,8 @@ function mgVersionBudgetContent(summary){
   return `<table class="mg-diff"><thead><tr><th>対象</th><th>承認予算</th><th>現在見込</th><th>確定実績</th><th>残見込</th></tr></thead>
     <tbody><tr><th scope="row">配下合計</th>${numbers(summary.total)}</tr>
     <tr><th scope="row">直下</th>${numbers(summary.direct)}</tr>${summary.children.map(child=>
-      `<tr><th scope="row"><button class="btn sm ghost" type="button" data-gantt-version="${child.version.id}">${escHtml(child.version.name)}</button></th>${numbers(child)}</tr>`).join('')}</tbody></table>`;
+      `<tr><th scope="row">${child.historicalChild?`${escHtml(child.version.name)}（承認時の子）`:
+        `<button class="btn sm ghost" type="button" data-gantt-version="${child.version.id}">${escHtml(child.version.name)}</button>`}</th>${numbers(child)}</tr>`).join('')}</tbody></table>`;
 }
 
 function mgOpenVersionSummary(versionId,{back,expanded=new Set(),openedWorld=world,openedActor=Hub.who()}={}){
@@ -188,6 +189,7 @@ function mgVersionPaymentEditor(root,issue,cards,sameContext,reopen){
     <button type="button" class="btn" data-summary-cancel-link>キャンセル</button>
     <button type="button" class="btn solid" data-summary-save-link>紐づけを保存</button></fieldset>`;
   const approvals=Object.fromEntries(available.map(card=>[card.id,JSON.stringify(card)]));
+  const expectedIssue={p:issue.p,v:issue.v,d:issue.d};
   const lines=[...target.querySelectorAll('[data-summary-allocation]')];
   for(const line of lines){
     const [check,amount]=line.querySelectorAll('input');
@@ -207,7 +209,7 @@ function mgVersionPaymentEditor(root,issue,cards,sameContext,reopen){
       const saved=Hub.payments.linkExisting(issue.id,{
         serviceMonth:target.querySelector('[name=summaryService]').value,
         paidOn:target.querySelector('[name=summaryDue]').value,lines:selected
-      },approvals);
+      },approvals,expectedIssue);
       if(!saved)return mgDialogError('ブラウザに保存できませんでした。空き容量を確認してください');
       reopen();
       toast('既存チケットに支払予定を紐づけました');

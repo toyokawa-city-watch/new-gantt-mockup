@@ -97,10 +97,14 @@ const paymentModel = (() => {
       });
     }
 
-    function linkExisting(id, fields, expectedCards) {
+    function linkExisting(id, fields, expectedCards, expectedIssue) {
       const issue = row(id);
       if (!visible(issue) || !canManage(issue.p)) throw new Error('支払タスクの権限を確認してください');
+      if (expectedIssue && (issue.p !== expectedIssue.p || issue.v !== expectedIssue.v || issue.d !== expectedIssue.d)) {
+        throw new Error('支払タスクが更新されました。画面を開き直してください');
+      }
       if (records().some(item => item.issueId === issue.id)) throw new Error('このチケットには支払が登録済みです');
+      if (!Array.isArray(fields.lines) || !fields.lines.length) throw new Error('予算カードを選択してください');
       const origin = card(fields.lines?.[0]?.cardId);
       if (!origin || !canManage(origin.projectId)) throw new Error('予算カードを選択してください');
       const amount = fields.lines.reduce((sum, line) => {
@@ -113,7 +117,8 @@ const paymentModel = (() => {
         }
         return sum + yen;
       }, 0);
-      const plan = paymentAllocation.preparePlan([{ id: 'existing-' + issue.id, name: fields.name || issue.subject, amount,
+      const stageName = fields.name || String(issue.subject || '支払予定').slice(0, 100);
+      const plan = paymentAllocation.preparePlan([{ id: 'existing-' + issue.id, name: stageName, amount,
         serviceMonth: fields.serviceMonth, paidOn: fields.paidOn, lines: fields.lines }], [], state().budgetCards, origin.id,
       item => canManage(item.projectId) && !forCard(item.id));
       const payment = {
