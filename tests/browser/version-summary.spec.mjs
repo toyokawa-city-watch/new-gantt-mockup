@@ -34,7 +34,13 @@ test('opens the correct single-click target, preserves navigation and scheduling
   await expect(dialog.getByRole('region', { name: '配下のガント' })).toBeVisible();
   await expect(dialog.getByRole('region', { name: '予算', exact: true })).toBeVisible();
   await dialog.locator(`[data-summary-expand="${ids.nested}"]`).click();
-  await dialog.locator(`.mg-summary-milestone[data-gantt-version="${ids.nested}"]`).click();
+  const nestedMarker = dialog.locator(`.mg-summary-milestone[data-gantt-version="${ids.nested}"]`);
+  const fits = await nestedMarker.evaluate(node => {
+    const marker = node.getBoundingClientRect(), rail = node.parentElement.getBoundingClientRect();
+    return marker.left >= rail.left && marker.right <= rail.right;
+  });
+  expect(fits).toBe(true);
+  await nestedMarker.click();
   await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 設計の子バージョン' })).toBeVisible();
   await dialog.getByRole('button', { name: '元のバージョン単票へ戻る' }).click();
   await expect(dialog.locator(`.mg-summary-task-bar[data-gantt-issue="${ids.nestedTask}"]`)).toBeVisible();

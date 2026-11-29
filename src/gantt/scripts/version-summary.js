@@ -74,7 +74,7 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
     const childRows=(children.get(version.id)??[]).map(child=>{
       const open=expanded.has(child.id);
       const label=escHtml(child.name);
-      const marker=child.due?`<button class="mg-summary-milestone" type="button" style="${preferred(child.due,1)}"
+      const marker=child.due?`<button class="mg-summary-milestone" type="button" style="--start:${(dayOffset(child.due)+0.5)*100/days}%"
         data-gantt-version="${child.id}" aria-label="${label}の菱形からバージョン単票を開く"></button>`:'';
       return `<tr><td><div class="mg-summary-indent" style="--depth:${depth}">
         <button class="btn sm" type="button" data-summary-expand="${child.id}" aria-expanded="${open}" aria-label="${label}を${open?'折り畳む':'展開'}">${open?'▾':'▸'}</button>
