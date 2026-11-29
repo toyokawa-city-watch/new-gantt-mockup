@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-12-03/002_monthly-cancellation.md",
         "revision": "f7ce131a5082587be2965f889a33ea55129e2926",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体74件・Chromium/Edgeの取消後改定と再読込が成功。10月12万・年見込132万・実績60万・残見込72万円。取消なし130万円、訂正・全額返金・別確定・履歴を単体で確認。予算タブとの照合は依存Task 003で実施。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "4800f993d11a9beb46a58ecf657981ca5c0cf266",
+        "review": "/root/review001。47d0eddから4800f99の全差分を独立確認し、阻害指摘なし。関連単体9件も成功。",
+        "highImpact": true
       },
       {
         "id": "003",
@@ -66,7 +66,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "002",
+    "nextTask": "003",
     "stop": null
   }
 }
