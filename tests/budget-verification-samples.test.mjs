@@ -23,9 +23,15 @@ function fixture() {
 
 test('installs separate original budgets, a positive draft and confirmed months without changing existing examples', () => {
   const state = fixture();
+  const existingHistory = { id: 'saved-by-user', rows: [] };
+  const existingDraft = { id: 'draft-by-user', rows: [] };
+  state.histories.push(existingHistory);
+  state.drafts.push(existingDraft);
   seedPayments(state);
   const existing = state.payments.slice();
   assert.equal(seed(state), true);
+  assert.equal(state.histories[0], existingHistory);
+  assert.equal(state.drafts[0], existingDraft);
   const root = state.versions.find(version => version.name === '庁舎改修・予算比較');
   const approval = state.histories.find(record => record.budgetRevision?.stage === 'approval');
   const legacy = state.histories.find(record => record.id === 'sample-budget-verification-legacy');
@@ -61,6 +67,10 @@ test('leaves old data untouched on live, draft, reference and name collisions', 
     state => state.rows.push({ id: '8850', subject: '利用者の番号' }),
     state => state.workingPlans['田中 直樹'].rows.push({ id: 8872, isNew: true }),
     state => state.relations.push([9001, 8858]),
+    state => { state.issueTodos = { 8851: [] }; },
+    state => { state.todo = { '山田 太郎': { today: [8850] } }; },
+    state => state.histories.push({ id: 'user-approval', name: '承認・庁舎改修' }),
+    state => state.drafts.push({ id: 'user-draft', name: '庁舎改修・内装190万円案' }),
     state => state.versions.push({ id: 222, p: 1, name: '庁舎改修・予算比較' })
   ];
   for (const cause of causes) {

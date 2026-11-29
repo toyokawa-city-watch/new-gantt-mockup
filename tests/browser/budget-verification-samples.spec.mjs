@@ -69,7 +69,7 @@ test('sample copy uses the next-year destination and strips the source approval,
   const dialog = await budgetSheet(page, '翌年度コピー元');
   await dialog.getByRole('button', { name: '翌年度コピー用の概算', exact: true }).click();
   await expect(dialog.getByRole('link', { name: '架空の決裁資料' })).toHaveAttribute('href', /OLD-GANTT-005/);
-  await expect(dialog.getByRole('button', { name: '案件固有の証憑-OLD-GANTT-005.txt' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '案件固有の証憑-OLD-GANTT-005.txt', exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: '集計へ戻る' }).click();
   await dialog.getByRole('button', { name: '案件テンプレート' }).click();
   await dialog.getByLabel('範囲').selectOption('version');
@@ -103,6 +103,18 @@ test('sample copy uses the next-year destination and strips the source approval,
   }, targetProject);
   expect(result).toEqual({ newIds: true, dated: '2027-11-05', link: true, precedence: true, block: true, external: true,
     oldOriginal: '完了', newOriginal: '新規', newDone: 0, description: '', amount: 400000, decision: '', files: 0, actual: false });
+  const copiedId = await page.evaluate(name => {
+    const { state } = window.MockHub;
+    const target = state.projects.find(row => row.name === name);
+    return state.rows.find(row => row.p === target.id && row.subject.includes('改修案の確定')).id;
+  }, targetProject);
+  await page.goto('/?issue=' + copiedId);
+  await page.locator('#imTitle').fill('コピー先だけの件名');
+  await page.locator('#imSave').click();
+  await page.reload();
+  await expect(page.locator('#imTitle')).toHaveValue('コピー先だけの件名');
+  await page.goto('/?issue=8855');
+  await expect(page.locator('#imTitle')).toHaveValue('【翌年度コピー】改修案の確定');
 });
 
 test('sample monthly maintenance retains six actuals and totals 132万円 after October', async ({ page }) => {
@@ -156,6 +168,17 @@ test('sample payment is linked to the existing ticket and the empty child accept
   await dialog.getByLabel('直接見込額（円）').fill('0');
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
   await expect(metric(dialog, 1)).toHaveText('0円');
+  await dialog.getByRole('button', { name: '元のバージョン単票へ戻る' }).click();
+  await closeDialog(page);
+  const child = page.locator('#tl [data-bar="8871"]');
+  await child.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await child.boundingBox();
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 + 30, y + height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('#issueModal')).toHaveAttribute('aria-hidden', 'true');
+  expect(await page.evaluate(() => window.MockHub.state.rows.find(row => row.id === 8871).d)).not.toBe('2026-11-24');
   await page.goto('/?issue=8872');
   await page.getByRole('button', { name: '関連タスク', exact: true }).click();
   const payment = page.getByRole('region', { name: '支払', exact: true });

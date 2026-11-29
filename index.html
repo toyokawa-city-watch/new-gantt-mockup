@@ -2826,7 +2826,16 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     copy: '翌年度コピー元', recurring: '月次保守・改定前',
     payment: '支払紐づけ・操作前', empty: '支払紐づけ・期日なしの子'
   };
+  const originalComparisonName = '庁舎改修・当初予算比較';
   const targetProjectName = '庁舎改修・翌年度コピー先';
+  const revisionSeeds = [
+    ['approval', '承認・庁舎改修', '2026-11-13T06:00:00.000Z', 2000000, '数量確認後に承認'],
+    ['assessment', '査定・庁舎改修', '2026-11-12T06:00:00.000Z', 2100000, '設備を維持し内装範囲を調整'],
+    ['request', '要求・庁舎改修', '2026-11-11T06:00:00.000Z', 2300000, '庁舎改修に必要な設備と内装を要求']
+  ];
+  const legacyName = '旧履歴・庁舎改修（予算記録なし）', draftName = '庁舎改修・内装190万円案';
+  const versionNames = new Set([...Object.values(names), originalComparisonName]);
+  const snapshotNames = new Set([...revisionSeeds.map(([, name]) => name), legacyName, draftName]);
   const issueIds = new Set([8850, 8851, 8852, 8855, 8856, 8857, 8858, 8859,
     8860, 8861, 8862, 8863, 8864, 8865, 8870, 8871, 8872]);
   const snapshots = [...(state.histories ?? []), ...(state.drafts ?? []), ...Object.values(state.workingPlans ?? {})];
@@ -2844,12 +2853,14 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   }
   if ([state, ...snapshots].some(hasCollision) ||
       [state, ...snapshots].some(record => (record.versions ?? []).some(version =>
-        Number(version.p) === projectId && Object.values(names).includes(version.name))) ||
-      snapshots.some(record => String(record.id ?? '').startsWith(prefix)) ||
+        Number(version.p) === projectId && versionNames.has(version.name))) ||
+      snapshots.some(record => String(record.id ?? '').startsWith(prefix) || snapshotNames.has(record.name)) ||
       state.projects.some(project => project.name === targetProjectName) ||
       (state.recurringBudgets ?? []).some(entry => String(entry.id).startsWith(prefix)) ||
       (state.entries ?? []).some(entry => occupiedIssue(entry.id) || entry.uid === prefix + 'work') ||
-      [...Object.keys(state.journals ?? {}), ...Object.keys(state.issueWatchers ?? {})].some(occupiedIssue)) return false;
+      [state.journals, state.issueWatchers, state.issueTodos].some(index => Object.keys(index ?? {}).some(occupiedIssue)) ||
+      Object.values(state.todo ?? {}).some(plan => ['today', 'week', 'fav']
+        .some(bucket => Array.isArray(plan[bucket]) && plan[bucket].some(occupiedIssue)))) return false;
 
   const nextVersion = Math.max(0, ...[state, ...snapshots].flatMap(record =>
     [...(record.versions ?? []), ...(record.baseVersions ?? [])].map(version => Number(version.id) || 0))) + 1;
@@ -2907,29 +2918,25 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     card('payment-b', payment, 'カードB・内装支払', 1000000)];
   const projects = [{ id: projectId, name: sourceProject.name, parent: sourceProject.parent }];
   const snapshotVersions = [comparison, equipment, interior];
-  const earlierVersions = [{ ...comparison, name: '庁舎改修・当初予算比較' }, equipment, interior];
+  const earlierVersions = [{ ...comparison, name: originalComparisonName }, equipment, interior];
   const snapshotFields = Object.keys(comparisonRefs[0]).concat('relations');
   const snapshot = (id, type, name, savedAt, versionCatalog) => structuredClone({
     id: prefix + id, type, name, savedAt, by: actor, rows: comparisonRefs, baseRows: comparisonRefs,
     versions: versionCatalog, baseVersions: versionCatalog, projects, availableFields: snapshotFields,
     relations: [[8850, 8851], [8851, 8852]], blockRelations: []
   });
-  const fixedVersions = [
-    ['approval', '承認・庁舎改修', '2026-11-13T06:00:00.000Z', 2000000, '数量確認後に承認'],
-    ['assessment', '査定・庁舎改修', '2026-11-12T06:00:00.000Z', 2100000, '設備を維持し内装範囲を調整'],
-    ['request', '要求・庁舎改修', '2026-11-11T06:00:00.000Z', 2300000, '庁舎改修に必要な設備と内装を要求']
-  ].map(([stage, name, savedAt, amount, reason]) => ({
+  const fixedVersions = revisionSeeds.map(([stage, name, savedAt, amount, reason]) => ({
     ...snapshot(stage, 'history', name, savedAt, earlierVersions),
     budgetRevision: { projectId, stage, reason }, payments: [], activityCosts: [],
     budgetCards: structuredClone([directCard, equipmentCard, { ...interiorCard, amount, basis: reason,
       referenceUrl: 'https://example.invalid/verification-budget/interior-' + stage }])
   }));
   const legacy = {
-    ...snapshot('legacy', 'history', '旧履歴・庁舎改修（予算記録なし）', '2026-11-10T06:00:00.000Z', earlierVersions),
+    ...snapshot('legacy', 'history', legacyName, '2026-11-10T06:00:00.000Z', earlierVersions),
     budgetRevision: { projectId }
   };
   const draft = {
-    ...snapshot('draft', 'draft', '庁舎改修・内装190万円案', '2026-11-16T06:00:00.000Z', snapshotVersions),
+    ...snapshot('draft', 'draft', draftName, '2026-11-16T06:00:00.000Z', snapshotVersions),
     baseAt: '2026-11-16T06:00:00.000Z', baseBudgetCards: structuredClone(comparisonCards),
     budgetCards: structuredClone([directCard, equipmentCard, { ...interiorCard, amount: 1900000 }]),
     payments: [], activityCosts: []
@@ -2963,7 +2970,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   // Publish all collections together after constructing and validating the data.
   Object.assign(state, {
     projects: [...state.projects, newProject], rows: [...state.rows, ...rows], versions: [...state.versions, ...versions],
-    histories: [...fixedVersions, legacy, ...(state.histories ?? [])], drafts: [draft, ...(state.drafts ?? [])],
+    histories: [...(state.histories ?? []), ...fixedVersions, legacy], drafts: [...(state.drafts ?? []), draft],
     budgetCards: [...(state.budgetCards ?? []), ...cards, ...monthlyCards],
     payments: [...(state.payments ?? []), ...previousPayments], recurringBudgets: [...(state.recurringBudgets ?? []), monthly],
     relations: [...(state.relations ?? []), [8850, 8851], [8851, 8852], [8855, 8856], [8856, 8857]],
