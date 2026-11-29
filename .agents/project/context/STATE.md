@@ -57,16 +57,16 @@
         "instruction": ".agents/project/plans/2026-12-03/004_budget-scenarios.md",
         "revision": "c7afd7f1bf2aefa5396ab1a68274cb21a9c091bd",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体79件。Chromium/Edge/WebKit各2件で初期4例、月と日、返金、年度境界、0円と未定、旧保存の一度限りの移行、編集後再読込と権限を確認。Chromiumの累積回帰6件も成功。iPad実機は未使用。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "5bbc4016826018a3baae376afee265c855d3f5d5",
+        "review": "/root/review001。a9e4873からの全差分とバッチの累積差分を確認。README表現と旧 #8872/#8811 のテスト条件を明確化し、5bbc401の最終差分に阻害指摘なし。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "004",
+    "nextTask": null,
     "stop": null
   }
 }
