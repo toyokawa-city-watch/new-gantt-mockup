@@ -360,7 +360,9 @@ function mgDialog(title,body,submitText,callback,options={}){
   if(mgDialogEl.open&&!reuse)mgDialogEl.close();
   mgDialogEl.classList.toggle('mg-version-sheet',Boolean(options.versionSheet));
   mgDialogEl.style.width=options.versionSheet?'':options.wide?'min(1000px,94vw)':'min(720px,94vw)';
-  mgDialogEl.innerHTML=`<form><header class="mg-dhead"><h2>${escHtml(title)}</h2><button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}<p class="mg-field-error" id="mgDialogError" hidden></p></div><footer class="mg-dfoot"><button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
+  const error='<p class="mg-field-error" id="mgDialogError" role="alert" hidden></p>';
+  mgDialogEl.innerHTML=`<form><header class="mg-dhead"><h2 id="mgDialogTitle" tabindex="-1">${escHtml(title)}</h2><button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}${options.versionSheet?'':error}</div><footer class="mg-dfoot">${options.versionSheet?error:''}<button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
+  mgDialogEl.setAttribute('aria-labelledby','mgDialogTitle');
   const dismiss=()=>{mgDialogEl.close();options.onDismiss?.();};
   mgDialogEl.querySelectorAll('[data-mg-close]').forEach(b=>b.onclick=dismiss);
   if(options.onCancelEdit)mgDialogEl.querySelector('footer [data-mg-close]').onclick=options.onCancelEdit;
@@ -381,7 +383,10 @@ function mgDialog(title,body,submitText,callback,options={}){
   if(!reuse)mgDialogEl.showModal();
   const form=mgDialogEl.firstElementChild;
   setTimeout(()=>{
-    if(form.isConnected&&mgDialogEl.open)form.querySelector('input:not([type=hidden]),textarea,select,button[type=submit]')?.focus();
+    if(!form.isConnected||!mgDialogEl.open)return;
+    const input=form.querySelector('input:not([type=hidden]):not(:disabled),textarea,select:not(:disabled),button[type=submit]');
+    if(input)input.focus();
+    else if(reuse)form.querySelector('h2').focus({preventScroll:true});
   },30);
 }
 function mgDialogError(text){const el=document.getElementById('mgDialogError');if(el){el.textContent=text;el.hidden=false;}else toast(text);return false;}

@@ -21,17 +21,17 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
 <meta name="description" content="市役所の架空240チケットで試す、New Ganttの完成形モックアップ。ホーム（稼働日）、タスク（ガント）、活動、依頼と検収、部署グループの管理者、ドラフトと履歴、AIエクスポート。">
 <title>New Gantt 完成形モック — 市役所240チケット</title>
 <style>
-  :root{color-scheme:light;--ink:#202a3a;--muted:#68768c;--line:#e3e7ed;--blue:#246fc4;--pale:#f4f7fb;--radius:7px}
+  :root{color-scheme:light;--ink:#202a3a;--muted:#68768c;--line:#e3e7ed;--blue:#246fc4;--pale:#f4f7fb;--radius:7px;--shell-bar-height:38px}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
   body{font-family:"Inter","IBM Plex Sans JP",-apple-system,BlinkMacSystemFont,"Hiragino Sans","BIZ UDPGothic","Yu Gothic UI",sans-serif;background:#eef1f6;min-width:1280px;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased}
   button,input,select,textarea{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #397ee8;outline-offset:2px}
-  .mockbar{height:38px;display:flex;align-items:center;gap:9px;padding:0 14px;background:#1a2132;color:#e8edf7;font-size:11px;border-bottom:1px solid #30394c;white-space:nowrap}
+  .mockbar{height:var(--shell-bar-height);display:flex;align-items:center;gap:9px;padding:0 14px;background:#1a2132;color:#e8edf7;font-size:11px;border-bottom:1px solid #30394c;white-space:nowrap}
   .mockbar strong{font-size:12px;font-weight:600;letter-spacing:-.02em}.mockbar .tag{color:#c9ddfc;border:1px solid #50617f;border-radius:4px;font-size:9px;padding:2px 5px}
   .mockbar .hint{color:#a6b2c7;font-size:10px}.mockbar .spacer{flex:1}.mockbar label{display:flex;align-items:center;gap:7px;color:#c5cee0}
   .mockbar select{max-width:258px;border:1px solid #46536f;background:#28334b;color:white;border-radius:4px;height:25px;padding:1px 6px;font-size:11px}
   .mockbtn{border:1px solid #46536f;background:#263147;color:#edf2fa;border-radius:4px;padding:4px 8px;font-size:10px}.mockbtn:hover{background:#35425c;border-color:#7c8ba7}
-  .mockbtn.primary{background:#2c609c;border-color:#4a7db8}.frames{position:relative;height:calc(100% - 38px)}
+  .mockbtn.primary{background:#2c609c;border-color:#4a7db8}.frames{position:relative;height:calc(100% - var(--shell-bar-height))}
   .frames > [data-mock-view]{position:absolute;inset:0;width:100%;height:100%;border:0;background:#eef1f6;opacity:0;visibility:hidden;pointer-events:none;z-index:1}
   .frames > [data-mock-view].on{opacity:1;visibility:visible;pointer-events:auto;z-index:2}
   .frames > [data-mock-view]#f-gantt.modal-overlay{z-index:11!important}
@@ -75,11 +75,14 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
 .ng-view-body { position: relative; min-height: 100%; }
 
 @media (max-width: 1279px) {
-  /* Center the ticket on the viewport while the task board keeps its fixed width. */
-  .frames > #f-gantt:has(#issueModal.open) {
+  /* Center record sheets on the viewport while the task board keeps its fixed width. */
+  .frames > #f-gantt:has(#issueModal.open, .mg-version-sheet[open]) {
     container-type: normal;
     contain: style;
   }
+}
+@media (min-width: 1280px) {
+  .frames > #f-gantt .mg-version-sheet[open] { inset-block-start: var(--shell-bar-height); }
 }
 
 .activity-setting-controls, .activity-setting-row, [data-activity-form] { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px }
@@ -5359,6 +5362,8 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
 .mg-budget-issue{overflow-x:auto}
 
 .mg-dialog.mg-version-sheet {
+  position: fixed;
+  inset: 0;
   overflow: hidden;
   border-radius: var(--r-xl);
   box-shadow: var(--shadow-pop);
@@ -5368,6 +5373,8 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
 .mg-version-sheet .mg-dbody { flex: 1; min-height: 0; }
 .mg-version-sheet .mg-dhead, .mg-version-sheet .mg-dfoot { flex: none; }
 .mg-version-sheet .mg-dhead h2 { overflow-wrap: anywhere; }
+.mg-version-sheet .mg-dfoot .mg-field-error { align-self: center; margin: 0 auto 0 0; }
+.mg-version-sheet .mg-dfoot button { flex: none; }
 .mg-version-attributes { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 
 
@@ -8175,7 +8182,9 @@ function mgDialog(title,body,submitText,callback,options={}){
   if(mgDialogEl.open&&!reuse)mgDialogEl.close();
   mgDialogEl.classList.toggle('mg-version-sheet',Boolean(options.versionSheet));
   mgDialogEl.style.width=options.versionSheet?'':options.wide?'min(1000px,94vw)':'min(720px,94vw)';
-  mgDialogEl.innerHTML=`<form><header class="mg-dhead"><h2>${escHtml(title)}</h2><button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}<p class="mg-field-error" id="mgDialogError" hidden></p></div><footer class="mg-dfoot"><button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
+  const error='<p class="mg-field-error" id="mgDialogError" role="alert" hidden></p>';
+  mgDialogEl.innerHTML=`<form><header class="mg-dhead"><h2 id="mgDialogTitle" tabindex="-1">${escHtml(title)}</h2><button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}${options.versionSheet?'':error}</div><footer class="mg-dfoot">${options.versionSheet?error:''}<button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
+  mgDialogEl.setAttribute('aria-labelledby','mgDialogTitle');
   const dismiss=()=>{mgDialogEl.close();options.onDismiss?.();};
   mgDialogEl.querySelectorAll('[data-mg-close]').forEach(b=>b.onclick=dismiss);
   if(options.onCancelEdit)mgDialogEl.querySelector('footer [data-mg-close]').onclick=options.onCancelEdit;
@@ -8196,7 +8205,10 @@ function mgDialog(title,body,submitText,callback,options={}){
   if(!reuse)mgDialogEl.showModal();
   const form=mgDialogEl.firstElementChild;
   setTimeout(()=>{
-    if(form.isConnected&&mgDialogEl.open)form.querySelector('input:not([type=hidden]),textarea,select,button[type=submit]')?.focus();
+    if(!form.isConnected||!mgDialogEl.open)return;
+    const input=form.querySelector('input:not([type=hidden]):not(:disabled),textarea,select:not(:disabled),button[type=submit]');
+    if(input)input.focus();
+    else if(reuse)form.querySelector('h2').focus({preventScroll:true});
   },30);
 }
 function mgDialogError(text){const el=document.getElementById('mgDialogError');if(el){el.textContent=text;el.hidden=false;}else toast(text);return false;}
