@@ -84,6 +84,7 @@ function mgRebuildSnapshots(){
   for(const [type,records] of [['draft',st.drafts||[]],['history',st.histories||[]]]){
     for(const rec of records){
       if(type==='draft' && rec.by && rec.by!==Hub.who())continue;
+      if(rec.budgetRevision && !Hub.canViewProject(rec.budgetRevision.projectId))continue;
       const key=(type==='draft'?'d_':'h_')+String(rec.id);
       const rs=(rec.rows||[]).filter(mgPermitted).map(mgClean);
       const savedVersions=(rec.versions||[]).filter(v=>Hub.canViewProject(v.p));
@@ -419,7 +420,8 @@ function mgSaveSnapshot(type){
     if(isDraft)record.baseBlockRelations=mgDeep((plan?.baseBlockRelations??mgBlockRelations()).filter(edge=>rs.some(row=>row.id===edge.from)&&rs.some(row=>row.id===edge.to)));
     const previous=st[target];
     const limit=isDraft?previous.length+1:Math.max(1,Number(st.settings?.historyLimit)||30);
-    st[target]=[record,...previous].slice(0,limit);
+    let ordinary=0;
+    st[target]=[record,...previous].filter(item=>item.budgetRevision||ordinary++<limit);
     if(Hub.notify('snapshot')===false){
       st[target]=previous;
       return mgDialogError('このブラウザに保存できませんでした。空き容量を確認してください');

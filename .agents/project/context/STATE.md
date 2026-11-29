@@ -6,54 +6,67 @@
 {
   "version": 1,
   "run": {
-    "batch": "2026-12-01",
+    "batch": "2026-12-02",
     "mode": "batch",
     "executor": "codex",
-    "baseBranch": "day/2026-12-01",
-    "baseSha": "2122d3078cfc7e8b9bb23e6581fa841a269a5eb1",
+    "baseBranch": "day/2026-12-02",
+    "baseSha": "3ef73cad56c1e4028ddf71e86c82f70258681979",
     "tasks": [
       {
         "id": "001",
-        "branch": "codex/2026-12-01/001-activity-cost",
-        "instruction": ".agents/project/plans/2026-12-01/001_activity-cost.md",
-        "revision": "bb9872be0e7bbbaa0d85b84fa34131aefe0a9f38",
+        "branch": "codex/2026-12-02/001-budget-revisions",
+        "instruction": ".agents/project/plans/2026-12-02/001_budget-revisions.md",
+        "revision": "d11c15ec2ff9d58f6e0af0fd6df829159937e083",
         "authorization": null,
         "status": "ready",
-        "summary": "build・check・単体49件成功。Chromiumの活動・予算・既存操作15件、Edgeの活動原価1件で予定と実績、1.5時間＝6,000円、未算定、固定版、現場と管理者のAI出力を確認。旧文字列IDの最終修正は専用単体で確認。",
+        "summary": "build・check・単体61件成功。Chromium と WebKit で承認500万円、改名後の現在480万円、差20万円、修正予算を別版として比較。単体で閲覧不可へ移動した根拠の除外と外部配分を確認。",
         "unverified": [],
-        "verifiedRevision": "eea02dfcdb575ad2b01973f5fcf2118e1c271d02",
-        "review": "/root/review001。AI出力範囲、案件メンバー、円合計、旧IDを修正し、eea02df の独立再レビュー合格。",
+        "verifiedRevision": "73615bcf7f5fff62850dad200056c9f15c8ead4d",
+        "review": "/root/review001 が 73615bc を独立再レビュー。権限・外部依存と支払・旧版互換を修正し、阻害指摘なし。",
         "highImpact": true
       },
       {
         "id": "002",
-        "branch": "codex/2026-12-01/002-meeting-actuals",
-        "instruction": ".agents/project/plans/2026-12-01/002_meeting-actuals.md",
-        "revision": "b8cc5d46b87b8cca163d8c92e7f16f32767daf2b",
+        "branch": "codex/2026-12-02/002-budget-templates",
+        "instruction": ".agents/project/plans/2026-12-02/002_budget-templates.md",
+        "revision": "d95450171fdf73efc5f2a70ee1a57ede50181725",
         "authorization": null,
-        "status": "ready",
-        "summary": "build・check・単体53件成功。最終headのChromium、Edge、WebKit各1件で、3人の招待から欠席・30分・60分を確定し、再取込と再読込後も1.5時間・6,000円。翌週の別開催、識別不足、同日未来時刻拒否を確認。",
+        "status": "planned",
+        "summary": null,
         "unverified": [],
-        "verifiedRevision": "2f3d0a50f0f0ccec7b94c66e6e6175cd33b36c57",
-        "review": "/root/review002。未来時刻と予定への切替を経由した二重計上を修正し、2f3d0a5 で独立再レビュー合格。",
-        "highImpact": true
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
       },
       {
         "id": "003",
-        "branch": "codex/2026-12-01/003-cost-reconciliation",
-        "instruction": ".agents/project/plans/2026-12-01/003_cost-reconciliation.md",
-        "revision": "8d26fd6a7c4c172353d420f8501f710a888c5431",
+        "branch": "codex/2026-12-02/003-recurring-budgets",
+        "instruction": ".agents/project/plans/2026-12-02/003_recurring-budgets.md",
+        "revision": "84a88e35ebab6a46492cef5670330fdde989185b",
         "authorization": null,
-        "status": "ready",
-        "summary": "build・check・単体59件成功。Chromium・Edge・WebKit各2件で活動原価と外注請求の通し確認。関連Chromium回帰9件。内製6,000円の給与への追加0円、外注2時間の換算8,000円と採用10,000円1件、会議の再取込後1.5時間・6,000円を確認。",
+        "status": "planned",
+        "summary": null,
         "unverified": [],
-        "verifiedRevision": "44c26a85ad79f0b9e6771f1cef4509aedbb588c4",
-        "review": "/root/review003。計上日、配分権限、元予定削除時の照合保持、元明細へのフォーカスと日付入力を修正し、44c26a8 で再レビュー合格。",
-        "highImpact": true
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
+      },
+      {
+        "id": "004",
+        "branch": "codex/2026-12-02/004-version-summary-and-gantt-links",
+        "instruction": ".agents/project/plans/2026-12-02/004_version-summary-and-gantt-links.md",
+        "revision": "2f02069283513dd1c3200b38cebc733e1a6abd76",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
       }
     ],
     "currentTask": null,
-    "nextTask": null,
+    "nextTask": "002",
     "stop": null
   }
 }
