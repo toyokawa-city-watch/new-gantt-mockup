@@ -27,7 +27,7 @@ function mgAllocationPanel(payment, pending) {
       return `<section class="im-block">
         <div class="im-bh"><h3>${escHtml(stage.name)}</h3></div>
         <p>総額 ${mgBudgetAmount(stage.amount)} ／ 未割当 ${mgBudgetAmount(stage.unallocated)} ／ ${active?'実績登録済み':'見込み'}</p>
-        <ul>${stage.lines.map((line,index)=>`<li>${escHtml(line.name)}　配分 ${mgBudgetAmount(line.amount)}${active?' ／ 純額 '+mgBudgetAmount(amounts[index]):''}</li>`).join('')}</ul>
+        <ul>${stage.lines.map((line,index)=>`<li data-payment-source="${escHtml(line.id)}" tabindex="-1">${escHtml(line.name)}　配分 ${mgBudgetAmount(line.amount)}${active?' ／ 純額 '+mgBudgetAmount(amounts[index]):''}</li>`).join('')}</ul>
         ${editable?actions.map(kind=>`<button class="btn sm" type="button" data-allocation-event="${kind}" data-stage="${escHtml(stage.id)}" ${kind==='confirm'&&pending?'disabled':''}>${mgPaymentEventLabels[kind]}</button>`).join(' '):''}
         ${stage.events.length?`<details><summary>操作履歴</summary><ol>${stage.events.map(event=>`
           <li>${mgPaymentEventLabels[event.kind]} ${escHtml(event.by)} ${escHtml(event.paidOn??'')} ${escHtml(event.reason)}

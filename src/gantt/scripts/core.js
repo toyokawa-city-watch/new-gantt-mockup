@@ -1113,7 +1113,7 @@
     if (e.target.id === 'lbDl') return toast('（モック）ファイルをダウンロードしました');
   });
 
-  function openIssue(id, tab = 'todo') {
+  function openIssue(id, tab = 'todo', paymentSourceId) {
     const r = byId[id]; if (!r) return;
     modalId = id; wlKind = 'act'; imLeftTab = tab; imDescEditing = false; imDescPreview = false; imDirty = false; imJournalTab = 'comments'; imCmtFiles = []; imCmtText = ''; imCmtPrivate = false;
     const [s, d] = kids(r.id).length ? span(r) : [r.s, r.d];
@@ -1122,7 +1122,12 @@
     mdl.classList.add('open');
     mdl.setAttribute('aria-hidden', 'false');
     Hub.setIssueUrl(world === 'live' && !r.isNew ? r.id : null);
-    setTimeout(() => mdl.querySelector('.im-close')?.focus(), 30);
+    setTimeout(() => {
+      if (modalId !== id) return;
+      const source = paymentSourceId && [...mdl.querySelectorAll('[data-payment-source]')]
+        .find(line => line.dataset.paymentSource === paymentSourceId);
+      (source || mdl.querySelector('.im-close'))?.focus();
+    }, 30);
   }
   function closeIssue() {
     const pending = imDiscardPending();
