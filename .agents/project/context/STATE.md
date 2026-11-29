@@ -44,12 +44,12 @@
         "instruction": ".agents/project/plans/2026-12-02/003_recurring-budgets.md",
         "revision": "84a88e35ebab6a46492cef5670330fdde989185b",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build・check・単体68件、Chromium 3件成功。年枠120万円・見込132万円・確定10万円、12件の同一ID、保存容量エラー。庁舎改修は検収・確定480万円・版比較・翌年度コピーを確認。4年度8固定版の保存1,319,215 bytes、保存35.1ms、再読込2,630ms、取り消し21.4ms（1回）。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "5398e526612d8153238cde0766d631926464012b",
+        "review": "/root/review003 が 5398e52 を独立再レビューし、阻害指摘なし。",
+        "highImpact": true
       },
       {
         "id": "004",
@@ -66,7 +66,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "003",
+    "nextTask": "004",
     "stop": null
   }
 }

@@ -119,6 +119,9 @@
     transact, insertIssue,
     activityForLink: (projectId, uid) => costs.read({ type:'live' }, { projectId }).details.find(row => row.uid === uid)
   });
+  budgets.recurring = recurringBudgets.createStore({
+    state: () => state, canView: canViewProject, canManage: canManageVersions, readPayment: payments.read, transact
+  });
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   const costs = activityCost.createStore({
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),

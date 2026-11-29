@@ -88,16 +88,18 @@ function mgOpenBudgetCard(versionId,cardId,onBack){
   if(!writable&&!original)return false;
   const value=original??{versionId,fiscalYear:Number(TODAY.slice(0,4))};
   const disabled=writable?'':'disabled';
+  const recurring=writable&&original&&(Hub.state.recurringBudgets??[]).some(entry=>entry.cardIds.includes(original.id));
   const options=catalog.filter(v=>v.p===current.p).map(v=>
     `<option value="${v.id}" ${value.versionId===v.id?'selected':''}>${escHtml(v.name)}</option>`).join('');
   mgDialog(original?'予算カード':'予算カードを追加',
     `${onBack?'<button class="btn sm" type="button" data-budget-back>集計へ戻る</button>':''}
     <label class="mg-field">カード名<input name="name" required maxlength="200" ${disabled} value="${escHtml(value.name??'')}"></label>
     <div class="mg-two">
-      <label class="mg-field">帰属先<select name="versionId" ${disabled}>${options}</select></label>
+      <label class="mg-field">帰属先<select name="versionId" ${recurring?'disabled':disabled}>${options}</select></label>
+      ${recurring?`<input type="hidden" name="versionId" value="${versionId}">`:''}
       <label class="mg-field">科目<input name="account" ${disabled} value="${escHtml(value.account??'')}"></label>
-      <label class="mg-field">対象年度<input name="fiscalYear" type="number" min="1" max="9999" ${disabled} required value="${value.fiscalYear}"></label>
-      <label class="mg-field">対象月（任意）<input name="month" type="number" min="1" max="12" ${disabled} value="${value.month??''}"></label>
+      <label class="mg-field">対象年度<input name="fiscalYear" type="number" min="1" max="9999" ${recurring?'readonly':disabled} required value="${value.fiscalYear}"></label>
+      <label class="mg-field">対象月（任意）<input name="month" type="number" min="1" max="12" ${recurring?'readonly':disabled} value="${value.month??''}"></label>
       <label class="mg-field">直接見込額（円）<input name="amount" inputmode="numeric" pattern="[0-9]+" ${disabled} value="${value.amount??''}"></label>
       <label class="mg-field">管理対象（任意）<input name="managementTarget" ${disabled} value="${escHtml(value.managementTarget??'')}"></label>
     </div>
@@ -167,7 +169,7 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
       <label class="mg-field">対象年度（空欄で全年度）<input name="budgetYear" type="number" min="1" max="9999" value="${fiscalYear??''}"></label>
       <label class="mg-field">対象月（空欄で全月）<input name="budgetMonth" type="number" min="1" max="12" value="${monthNumber??''}"></label>
     </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button> <button class="btn sm" type="button" data-budget-revisions>予算版を比較</button>':''}
-    ${sheet&&world==='live'?'<button class="btn sm" type="button" data-budget-templates>案件テンプレート</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
+    ${sheet&&world==='live'?'<button class="btn sm" type="button" data-budget-templates>案件テンプレート</button> <button class="btn sm" type="button" data-recurring-budgets>月次保守</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
   const body=mgDialogEl.querySelector('[data-budget-rollup]');
   const year=mgDialogEl.querySelector('[name="budgetYear"]');
   const month=mgDialogEl.querySelector('[name="budgetMonth"]');
@@ -193,6 +195,10 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
     if(!sameContext())return;
     const projectId=catalog.find(version=>version.id===period().versionId)?.p;
     mgOpenBudgetTemplates(projectId);
+  };
+  const recurring=mgDialogEl.querySelector('[data-recurring-budgets]');
+  if(recurring)recurring.onclick=()=>{
+    if(sameContext()&&year.reportValidity()&&month.reportValidity())mgOpenRecurringBudgets(period());
   };
   const costs = mgDialogEl.querySelector('[data-budget-activity-cost]');
   if(costs) costs.onclick=()=>{
