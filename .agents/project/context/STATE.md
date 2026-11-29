@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-11-30/002_payment-allocation.md",
         "revision": "47404528e13ce684bd10ef5a0eea0b8b68c11d39",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build・単体39件・check合格。Chromium、WebKit、Edgeで着手300万円・残見込み900万円・着地1,200万円、不正Bの再読込、役務月・支払月、訂正、返金と取消を確認。Edgeで集計と内訳を目視確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "16364fbf2927cdfbd0489301faa25affbf229da3",
+        "review": "独立レビュー /root/review001。見込額引き下げ後の保存済み配分の維持と増額制限を修正し、再レビュー合格。",
+        "highImpact": true
       },
       {
         "id": "003",
@@ -53,7 +53,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "002",
+    "nextTask": "003",
     "stop": null
   }
 }
