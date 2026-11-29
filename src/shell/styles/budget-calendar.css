@@ -1,0 +1,110 @@
+body:has(#f-budget.on) { min-width: 0; }
+body:has(#f-budget.on) > .mockbar { overflow-x: auto; }
+.frames > .budget-calendar {
+  display: flex;
+  flex-direction: column;
+  background: var(--ng-surface-workspace, #eef1f6);
+  color: var(--ink);
+}
+.budget-calendar [hidden] { display: none; }
+.budget-calendar-nav, .budget-calendar-tools {
+  flex: none;
+  padding: 9px 16px;
+  background: var(--ng-surface-panel, white);
+  border-bottom: 1px solid var(--line);
+}
+.budget-calendar-nav nav, .budget-calendar-filters, .budget-calendar-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.budget-calendar-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+.budget-calendar-tools h1 { margin: 0; font-size: 17px; }
+.budget-calendar-tools p { margin: 0; flex-basis: 100%; color: var(--muted); }
+.budget-calendar-filters label { font-weight: 600; }
+.budget-calendar-filters :is(input, select) {
+  min-height: 32px;
+  max-width: min(250px, 45vw);
+  margin-inline-start: 3px;
+  border: 1px solid var(--ng-control-border, #cdd5e0);
+  border-radius: var(--radius);
+  padding: 4px 6px;
+  color: var(--ink);
+  background: var(--ng-surface-panel, white);
+}
+.budget-calendar-filters input { width: 85px; }
+.budget-calendar-period strong { min-width: 7em; text-align: center; font-variant-numeric: tabular-nums; }
+.budget-calendar-scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  margin: 12px 16px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ng-surface-panel, white);
+}
+.budget-calendar-scroll table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.budget-calendar-scroll :is(th, td) {
+  min-width: 104px;
+  height: 36px;
+  padding: 4px 8px;
+  border-block-end: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
+}
+.budget-calendar-scroll [scope="row"], .budget-calendar-scroll thead th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  min-width: clamp(168px, 24vw, 278px);
+  width: clamp(168px, 24vw, 278px);
+  text-align: start;
+  background: var(--ng-surface-panel, white);
+}
+.budget-calendar-scroll thead th { position: sticky; top: 0; z-index: 2; }
+.budget-calendar-scroll thead th:first-child { z-index: 3; }
+.budget-calendar-scroll [data-budget-calendar-table] :is(thead, .budget-calendar-total, .budget-calendar-account) :is(th, td) {
+  background: var(--ng-surface-subtle, #f2f5f9);
+}
+.budget-calendar-scroll td { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.budget-calendar-value, .budget-calendar-group {
+  min-height: 26px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--blue);
+  font-weight: 600;
+  padding: 3px 4px;
+}
+.budget-calendar-group::before { content: '▸'; margin-inline-end: 6px; }
+.budget-calendar-group[aria-expanded="true"]::before { content: '▾'; }
+.budget-calendar-value:hover, .budget-calendar-group:hover { background: var(--ng-control-hover, #e8effa); }
+.budget-calendar-row [scope="row"] { padding-inline-start: 22px; }
+.budget-calendar-row [scope="row"] small { display: block; color: var(--muted); font-weight: 400; }
+.budget-calendar-scroll .budget-calendar-empty { padding: 16px; text-align: start; }
+.budget-calendar-limits { margin: 0 16px 8px; color: var(--muted); max-height: 100px; overflow: auto; }
+.budget-calendar-limits ul { margin: 4px 0; padding-inline-start: 24px; }
+.budget-calendar-detail {
+  width: min(760px, 92vw);
+  max-height: 85vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ng-surface-panel, white);
+  color: var(--ink);
+}
+.budget-calendar-detail::backdrop { background: #18243a62; }
+.budget-calendar-detail header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: var(--ng-surface-panel, white);
+  border-bottom: 1px solid var(--line);
+}
+.budget-calendar-detail h2 { font-size: 17px; margin: 0; }
+.budget-calendar-detail [data-budget-detail] { padding: 0 16px 16px; }
+.budget-calendar-detail article { padding: 12px 0; border-top: 1px solid var(--line); }
+.budget-calendar-detail article p { margin: 4px 0 8px; }

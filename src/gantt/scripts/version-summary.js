@@ -103,7 +103,7 @@ function mgVersionBudgetContent(summary){
         `<button class="btn sm ghost" type="button" data-gantt-version="${child.version.id}">${escHtml(child.version.name)}</button>`}</th>${numbers(child)}</tr>`).join('')}</tbody></table>`;
 }
 
-function mgOpenVersionSummary(versionId,{back,expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,scrollTop=0,returnScroll=scrollTop}={}){
+function mgOpenVersionSummary(versionId,{back,backLabel='元のバージョン単票へ戻る',expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,scrollTop=0,returnScroll=scrollTop}={}){
   if(world!==openedWorld||Hub.who()!==openedActor)return false;
   const source=mgBudgetSource();
   const catalog=Hub.budgets.read(source).versions;
@@ -115,12 +115,12 @@ function mgOpenVersionSummary(versionId,{back,expanded=new Set(),openedWorld=wor
   const editor=edit?mgVersionEditor({version}):null;
   if(edit&&!editor)return false;
   const linkable=world==='live'&&writable;
-  const context={back,expanded,openedWorld,openedActor};
+  const context={back,backLabel,expanded,openedWorld,openedActor};
   let viewScroll=returnScroll;
   const reopen=()=>mgOpenVersionSummary(versionId,{...context,scrollTop:viewScroll});
   const sameContext=()=>world===openedWorld&&Hub.who()===openedActor;
   mgDialog(`バージョン単票 · ${version.name}`,`<div data-version-summary>
-    ${back?'<button class="btn sm" type="button" data-summary-back>元のバージョン単票へ戻る</button>':''}
+    ${back?`<button class="btn sm" type="button" data-summary-back>${escHtml(backLabel)}</button>`:''}
     <p class="mg-flow-note">${escHtml(WORLD[world].name)}</p>
     ${editor?editor.body:`<p>${escHtml(summary.projectName??'プロジェクト名は記録なし')} ／ 親 ${escHtml(parent?.name??'なし')}
       ／ ${version.closed?'終了':'オープン'} ／ 期日 ${escHtml(version.due||'未設定')}</p>

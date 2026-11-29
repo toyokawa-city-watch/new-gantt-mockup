@@ -1,4 +1,5 @@
 let mountedMockScreens = [];
+mountBudgetCalendar(document.getElementById('f-budget'), window.MockHub, window.MOCK_SEED.today);
 function remountMockScreens() {
   const hub = window.MockHub;
   const bridge = {MockHub:hub, postMessage:message => hub.receiveViewMessage(message)};

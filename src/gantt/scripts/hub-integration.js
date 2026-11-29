@@ -668,6 +668,22 @@ window.MockGantt={
     mgReceive('open');openIssue(Number(id),options.tab,options.paymentSourceId);return true;
   },
   openNewIssue:mgOpenNewIssue,
+  openBudgetRecord:(versionId,cardId,onReturn)=>{
+    const previousWorld=world,previousOverlay=overlay,actor=Hub.who();
+    if(world!=='live'&&!setWorld('live'))return false;
+    function restore(){
+      if(Hub.who()===actor&&previousWorld!=='live'){
+        overlay=previousOverlay;
+        setWorld(previousWorld);
+      }
+    }
+    const back=()=>{if(mgDialogEl.open)mgDialogEl.close();restore();onReturn();};
+    const backLabel='予算カレンダーへ戻る';
+    const opened=cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
+      mgOpenBudgetCard(versionId,cardId,back,{returnToSummary:true,backLabel});
+    if(!opened)restore();
+    return opened;
+  },
   setModalOnly:mgSetModalOnly,isIssueOpen:()=>mdl.classList.contains('open'),
   receive:mgReceive,activate:mgActivate,
   saveDraft:()=>mgSaveSnapshot('draft'),saveHistory:()=>mgSaveSnapshot('history')

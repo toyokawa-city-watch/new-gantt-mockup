@@ -11,6 +11,7 @@
 <meta name="description" content="市役所の架空240チケットで試す、New Ganttの完成形モックアップ。ホーム（稼働日）、タスク（ガント）、活動、依頼と検収、部署グループの管理者、ドラフトと履歴、AIエクスポート。">
 <title>New Gantt 完成形モック — 市役所240チケット</title>
 <style>@@FILE:src/shell/styles/style-01.css@@</style>
+<style>@@ADJUSTABLE_CSS:src/shell/styles/budget-calendar.css@@</style>
 <style>@@ADJUSTABLE_CSS:src/inbox/style.css@@</style>
 <style>@@FILE:src/ui/appearance.css@@</style>
 <!-- @@FLUENT:LICENSE@@ -->
@@ -36,6 +37,7 @@
   <div data-mock-view data-ui="calendar" id="f-cal" class="on" role="region" aria-label="ホーム"></div>
   <div data-mock-view data-ui="gantt" id="f-gantt" role="region" aria-label="タスク" inert aria-hidden="true"></div>
   <div data-mock-view data-ui="kousu" id="f-kousu" role="region" aria-label="活動" inert aria-hidden="true"></div>
+  @@FILE:src/shell/budget-calendar.html@@
   @@FILE:src/inbox/view.html@@
 </main>
 <aside id="mock-appearance" aria-labelledby="mock-appearance-title" hidden></aside>
@@ -49,6 +51,7 @@
 <script>@@FILE:src/shell/scripts/budget-revisions.js@@</script>
 <script>@@FILE:src/shell/scripts/budget-templates.js@@</script>
 <script>@@FILE:src/shell/scripts/payment-allocation.js@@</script>
+<script>@@FILE:src/shell/scripts/budget-calendar.js@@</script>
 <script>@@FILE:src/shell/scripts/recurring-budgets.js@@</script>
 <script>@@FILE:src/shell/scripts/payment-model.js@@</script>
 <script>@@FILE:src/shell/scripts/version-budget-summary.js@@</script>
@@ -64,6 +67,7 @@
 <script>@@FILE:src/shell/scripts/budget-verification-samples.js@@</script>
 <script>@@FILE:src/shell/scripts/activity-settings.js@@</script>
 <script>@@FILE:src/shell/scripts/hub.js@@</script>
+<script>@@FILE:src/shell/scripts/budget-calendar-view.js@@</script>
 <script>@@FILE:src/shell/scripts/screen-runtime.js@@</script>
 @@VIEW:src/gantt/page.html@@
 @@VIEW:src/calendar/page.html@@

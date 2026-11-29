@@ -89,6 +89,117 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
 .activity-setting-controls input, .activity-setting-controls select, .activity-setting-row input, .activity-setting-row select, [data-activity-form] input, [data-activity-form] select { max-width:220px; padding:4px; border:1px solid #cdd5e0; border-radius:5px; background:white }
 .activity-setting-tree, .activity-setting-tree ul { list-style:none; margin:8px 0; padding-inline-start:12px; border-inline-start:1px solid #e3e7ed }
 </style>
+<style>body:has(#f-budget.on) { min-width: 0; }
+body:has(#f-budget.on) > .mockbar { overflow-x: auto; }
+.frames > .budget-calendar {
+  display: flex;
+  flex-direction: column;
+  background: var(--ng-surface-workspace, #eef1f6);
+  color: var(--ink);
+}
+.budget-calendar [hidden] { display: none; }
+.budget-calendar-nav, .budget-calendar-tools {
+  flex: none;
+  padding: 9px 16px;
+  background: var(--ng-surface-panel, white);
+  border-bottom: 1px solid var(--line);
+}
+.budget-calendar-nav nav, .budget-calendar-filters, .budget-calendar-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap:calc(8px * var(--ng-style-spacing-scale, 1));
+}
+.budget-calendar-tools { display: flex; align-items: center; flex-wrap: wrap; gap:calc(10px * var(--ng-style-spacing-scale, 1)) calc(16px * var(--ng-style-spacing-scale, 1)); }
+.budget-calendar-tools h1 { margin: 0; font-size:calc(17px * var(--ng-style-font-scale, 1)); }
+.budget-calendar-tools p { margin: 0; flex-basis: 100%; color: var(--muted); }
+.budget-calendar-filters label { font-weight: 600; }
+.budget-calendar-filters :is(input, select) {
+  min-height: 32px;
+  max-width: min(250px, 45vw);
+  margin-inline-start: 3px;
+  border: 1px solid var(--ng-control-border, #cdd5e0);
+  border-radius: var(--radius);
+  padding: 4px 6px;
+  color: var(--ink);
+  background: var(--ng-surface-panel, white);
+}
+.budget-calendar-filters input { width: 85px; }
+.budget-calendar-period strong { min-width: 7em; text-align: center; font-variant-numeric: tabular-nums; }
+.budget-calendar-scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  margin: 12px 16px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ng-surface-panel, white);
+}
+.budget-calendar-scroll table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.budget-calendar-scroll :is(th, td) {
+  min-width: 104px;
+  height: 36px;
+  padding: 4px 8px;
+  border-block-end: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
+}
+.budget-calendar-scroll [scope="row"], .budget-calendar-scroll thead th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  min-width: clamp(168px, 24vw, 278px);
+  width: clamp(168px, 24vw, 278px);
+  text-align: start;
+  background: var(--ng-surface-panel, white);
+}
+.budget-calendar-scroll thead th { position: sticky; top: 0; z-index: 2; }
+.budget-calendar-scroll thead th:first-child { z-index: 3; }
+.budget-calendar-scroll [data-budget-calendar-table] :is(thead, .budget-calendar-total, .budget-calendar-account) :is(th, td) {
+  background: var(--ng-surface-subtle, #f2f5f9);
+}
+.budget-calendar-scroll td { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.budget-calendar-value, .budget-calendar-group {
+  min-height: 26px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--blue);
+  font-weight: 600;
+  padding: 3px 4px;
+}
+.budget-calendar-group::before { content: '▸'; margin-inline-end: 6px; }
+.budget-calendar-group[aria-expanded="true"]::before { content: '▾'; }
+.budget-calendar-value:hover, .budget-calendar-group:hover { background: var(--ng-control-hover, #e8effa); }
+.budget-calendar-row [scope="row"] { padding-inline-start: 22px; }
+.budget-calendar-row [scope="row"] small { display: block; color: var(--muted); font-weight: 400; }
+.budget-calendar-scroll .budget-calendar-empty { padding: 16px; text-align: start; }
+.budget-calendar-limits { margin: 0 16px 8px; color: var(--muted); max-height: 100px; overflow: auto; }
+.budget-calendar-limits ul { margin: 4px 0; padding-inline-start: 24px; }
+.budget-calendar-detail {
+  width: min(760px, 92vw);
+  max-height: 85vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ng-surface-panel, white);
+  color: var(--ink);
+}
+.budget-calendar-detail::backdrop { background: #18243a62; }
+.budget-calendar-detail header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: var(--ng-surface-panel, white);
+  border-bottom: 1px solid var(--line);
+}
+.budget-calendar-detail h2 { font-size:calc(17px * var(--ng-style-font-scale, 1)); margin: 0; }
+.budget-calendar-detail [data-budget-detail] { padding: 0 16px 16px; }
+.budget-calendar-detail article { padding: 12px 0; border-top: 1px solid var(--line); }
+.budget-calendar-detail article p { margin: 4px 0 8px; }
+</style>
 <style>#f-inbox * { box-sizing:border-box }
 #f-inbox {margin:0;background:#eef1f6;color:#202a3a;font:13px Inter,'IBM Plex Sans JP','Yu Gothic UI',sans-serif}
 #f-inbox button, #f-inbox input, #f-inbox textarea, #f-inbox select { font:inherit }
@@ -520,12 +631,52 @@ SOFTWARE.
   <div data-mock-view data-ui="calendar" id="f-cal" class="on" role="region" aria-label="ホーム"></div>
   <div data-mock-view data-ui="gantt" id="f-gantt" role="region" aria-label="タスク" inert aria-hidden="true"></div>
   <div data-mock-view data-ui="kousu" id="f-kousu" role="region" aria-label="活動" inert aria-hidden="true"></div>
+  <section id="f-budget" class="budget-calendar" data-mock-view role="region" aria-label="予算カレンダー" inert aria-hidden="true">
+  <header class="budget-calendar-nav">
+    <nav aria-label="ビュー">
+      <button type="button" class="hbtn" data-tab="稼働日">ホーム</button>
+      <button type="button" class="hbtn" data-tab="ガント">タスク</button>
+      <button type="button" class="hbtn" data-tab="工数管理">活動</button>
+      <button type="button" class="hbtn primary" data-tab="予算" aria-current="page">予算</button>
+      <button type="button" class="hbtn" data-tab="通知">通知</button>
+    </nav>
+  </header>
+  <div class="budget-calendar-tools">
+    <h1>予算カレンダー</h1>
+    <div class="budget-calendar-filters">
+      <label>年度 <input name="budgetCalendarYear" type="number" min="1" max="9998" step="1"></label>
+      <label>プロジェクト <select name="budgetCalendarProject"></select></label>
+      <label>指標 <select name="budgetCalendarMetric">
+        <option value="forecast">現在見込</option>
+        <option value="planned">支払予定</option>
+        <option value="actual">確定支払実績</option>
+      </select></label>
+    </div>
+    <div class="budget-calendar-period">
+      <button type="button" class="hbtn" data-budget-navigation="-1" aria-label="前の期間">‹</button>
+      <strong data-budget-period aria-live="polite"></strong>
+      <button type="button" class="hbtn" data-budget-navigation="1" aria-label="次の期間">›</button>
+      <button type="button" class="hbtn" data-budget-today>今日</button>
+      <button type="button" class="hbtn" data-budget-monthly hidden>月別へ戻る</button>
+    </div>
+    <p data-budget-basis></p>
+  </div>
+  <div class="budget-calendar-scroll" tabindex="0" role="region" aria-label="科目と期間の表">
+    <table aria-label="科目・明細別の予算" data-budget-calendar-table></table>
+  </div>
+  <div class="budget-calendar-limits" data-budget-annual-limits hidden></div>
+  <dialog class="budget-calendar-detail" aria-labelledby="budget-calendar-detail-title">
+    <header><h2 id="budget-calendar-detail-title">集計根拠</h2><button type="button" class="hbtn" data-close-detail>閉じる</button></header>
+    <div data-budget-detail></div>
+  </dialog>
+</section>
+
   <div id="f-inbox" data-mock-view role="region" aria-label="通知" inert aria-hidden="true">
   <header>
     <button type="button" data-tab="稼働日">ホーム</button>
     <button type="button" data-tab="ガント">タスク</button>
     <button type="button" data-tab="工数管理">活動</button>
-    <button type="button" class="on" data-tab="通知" id="mock-inbox-tab-notify">通知</button>
+    <button type="button" data-tab="予算">予算</button><button type="button" class="on" data-tab="通知" id="mock-inbox-tab-notify">通知</button>
     <span class="person" id="mock-inbox-person"></span>
   </header>
   <main>
@@ -1549,6 +1700,113 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
   }
 
   return { preparePlan, balance, applyEvent, rollup, reconcile };
+})();
+</script>
+<script>const budgetCalendar = (() => {
+  const fiscalMonths = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
+  const pad = number => String(number).padStart(2, '0');
+  const monthKey = (year, month) => String(year + Number(month < 4)).padStart(4, '0') + '-' + pad(month);
+  const fiscalYearOf = date => Number(date.slice(0, 4)) - Number(Number(date.slice(5, 7)) < 4);
+
+  function periods(year, month) {
+    const key = month == null ? null : monthKey(year, month);
+    const count = key ? new Date(key + '-01T00:00:00Z') : null;
+    if (count) count.setUTCMonth(count.getUTCMonth() + 1, 0);
+    const columns = key
+      ? Array.from({ length: count.getUTCDate() }, (_, index) => ({ key: key + '-' + pad(index + 1), label: (index + 1) + '日' }))
+      : fiscalMonths.map(value => ({ key: monthKey(year, value), label: value + '月', month: value }));
+    return [...columns, { key: 'undated', label: key ? '日未定' : '月未定' }];
+  }
+
+  function add(cells, period, entry) {
+    const cell = cells.get(period) ?? { amount: null, hasUnknown: false, entries: [] };
+    if (entry.amount == null) cell.hasUnknown = true;
+    else cell.amount = (cell.amount ?? 0n) + BigInt(entry.amount);
+    cell.entries.push(entry);
+    cells.set(period, cell);
+  }
+
+  function matrix({ cards, projects, versions, payments, issues, annualLimits }, { year, month, metric, projectId }) {
+    const projectById = new Map(projects.map(project => [project.id, project]));
+    const versionById = new Map(versions.map(version => [version.id, version]));
+    const cardById = new Map(cards.filter(card => projectById.has(card.projectId) &&
+      versionById.get(card.versionId)?.p === card.projectId).map(card => [card.id, card]));
+    const issueById = new Map(issues.filter(issue => projectById.has(issue.p)).map(issue => [issue.id, issue]));
+    const selectedMonth = month == null ? null : monthKey(year, month);
+    const matchesProject = id => projectId == null || id === projectId;
+    const groups = new Map(), total = new Map();
+    function record({ card, issue, entryYear, entryMonth, date, amount, kind, stage, sourceId, serviceMonth }) {
+      const id = card?.projectId ?? issue?.p;
+      if (entryYear !== year || !matchesProject(id) || (selectedMonth && entryMonth !== selectedMonth)) return;
+      const key = selectedMonth ? date || 'undated' : entryMonth || 'undated';
+      const account = card ? card.account || '未分類' : '未割当';
+      const group = groups.get(account) ?? { account, cells: new Map(), rows: new Map() };
+      const rowKey = card?.id ?? 'unassigned-' + issue.id;
+      const projectName = projectById.get(id).name;
+      const versionName = versionById.get(card?.versionId ?? issue?.v)?.name;
+      const name = card?.name ?? issue.subject;
+      const row = group.rows.get(rowKey) ?? { name, projectName, versionName, cells: new Map() };
+      const entry = { card, issue, name, projectName, versionName, date, amount, kind, stage, sourceId, serviceMonth };
+      add(row.cells, key, entry);
+      add(group.cells, key, entry);
+      add(total, key, entry);
+      group.rows.set(rowKey, row);
+      groups.set(account, group);
+    }
+
+    if (metric === 'forecast') {
+      for (const card of cardById.values()) {
+        record({ card, entryYear: card.fiscalYear,
+          entryMonth: card.month == null ? null : monthKey(card.fiscalYear, card.month),
+          amount: card.amount, kind: 'forecast' });
+      }
+    } else {
+      for (const payment of payments) {
+        const issue = issueById.get(payment.issueId), origin = cardById.get(payment.cardId);
+        if (!issue || !origin || payment.allocations === null ||
+            payment.allocations?.some(stage => stage.lines.some(line => !cardById.has(line.cardId)))) continue;
+        const cash = (card, date, amount, kind, stage, sourceId, serviceMonth) => record({
+          card, issue, date, amount, kind, stage, sourceId, serviceMonth,
+          entryYear: date ? fiscalYearOf(date) : (card ?? origin).fiscalYear,
+          entryMonth: date ? date.slice(0, 7) : null
+        });
+        if (!payment.allocations) {
+          if (metric === 'planned') cash(origin, issue.d, payment.amount, 'planned', null, 'single');
+          else if (payment.actual) cash(origin, payment.actual.paidOn, payment.actual.amount, 'confirm', null, 'single', payment.actual.serviceMonth);
+          continue;
+        }
+        for (const stage of payment.allocations) {
+          if (metric === 'planned') {
+            for (const line of stage.lines) cash(cardById.get(line.cardId), stage.paidOn, line.amount, 'planned', stage.name, stage.id, stage.serviceMonth);
+            if (stage.unallocated) cash(null, stage.paidOn, stage.unallocated, 'planned', stage.name, stage.id, stage.serviceMonth);
+          } else {
+            const { movements } = paymentAllocation.balance(stage);
+            for (const movement of movements) {
+              const refund = movement.kind === 'refund';
+              stage.lines.forEach((line, index) => {
+                const amount = movement.amounts[index];
+                if (!refund || amount !== 0) cash(cardById.get(line.cardId), movement.paidOn,
+                  refund ? -amount : amount, movement.kind, stage.name, stage.id, movement.serviceMonth);
+              });
+              if (!refund && stage.unallocated) cash(null, movement.paidOn, stage.unallocated, movement.kind, stage.name, stage.id, movement.serviceMonth);
+            }
+          }
+        }
+      }
+    }
+
+    const compare = (left, right) => left.localeCompare(right, 'ja');
+    return {
+      total,
+      groups: [...groups.values()].sort((left, right) => compare(left.account, right.account)).map(group => ({
+        ...group, rows: [...group.rows.values()].sort((left, right) => compare(left.name, right.name))
+      })),
+      annualLimits: annualLimits.filter(item => item.fiscalYear === year && matchesProject(item.projectId) &&
+        projectById.has(item.projectId) && versionById.has(item.versionId))
+    };
+  }
+
+  return { fiscalYearOf, monthKey, periods, matrix };
 })();
 </script>
 <script>const recurringBudgets = (() => {
@@ -3180,6 +3438,16 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   budgets.recurring = recurringBudgets.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions, readPayment: payments.read, transact
   });
+  budgets.calendar = () => {
+    const { cards, versions } = budgets.read({ type: 'live' });
+    return {
+      cards, versions,
+      projects: state.projects.filter(project => canViewProject(project.id)).map(({ id, name }) => ({ id, name })),
+      issues: state.rows.filter(issue => canViewProject(issue.p)).map(({ id, p, v, subject, d }) => ({ id, p, v, subject, d })),
+      payments: payments.capture(),
+      annualLimits: structuredClone((state.recurringBudgets ?? []).filter(item => canViewProject(item.projectId)))
+    };
+  };
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   const costs = activityCost.createStore({
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),
@@ -3381,18 +3649,25 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   function registerScreen(id, api) { screenApis.set(id, api); }
   function getGantt(){return screenApis.get('f-gantt');}
   function getCalendar(){return screenApis.get('f-cal');}
-  function getKousu(){return screenApis.get('f-kousu');}
   // 表示名（タスク管理・工数管理・ホーム）と内部のキー（ガント・工数管理・稼働日）の対応。保存済みの activeTab はそのまま使える。
   const TAB_DEFAULT='稼働日';
-  const TAB_KEYS={'通知':'通知','ガント':'ガント','タスク管理':'ガント','工数管理':'工数管理','時間管理':'工数管理','活動':'工数管理','タスク':'ガント','稼働日':'稼働日','ホーム':'稼働日'};
+  const TAB_KEYS={'通知':'通知','ガント':'ガント','タスク管理':'ガント','工数管理':'工数管理','時間管理':'工数管理','活動':'工数管理','タスク':'ガント','稼働日':'稼働日','ホーム':'稼働日','予算':'予算'};
   function switchTab(name){
     name=TAB_KEYS[name]||TAB_DEFAULT;entryOverlay=false;
-    const selected=name==='稼働日'?'f-cal':name==='工数管理'?'f-kousu':name==='通知'?'f-inbox':'f-gantt';
+    const selected={'稼働日':'f-cal','工数管理':'f-kousu','通知':'f-inbox','予算':'f-budget','ガント':'f-gantt'}[name];
     screens().forEach(f=>{f.classList.toggle('on',f.id===selected);f.classList.remove('modal-overlay');f.inert=f.id!==selected;f.setAttribute('aria-hidden',f.id===selected?'false':'true');});
     getGantt()?.setModalOnly?.(false);
     getCalendar()?.setTicketCovered?.(false);
     state.activeTab=name;save();
-    if(selected==='f-cal')getCalendar()?.activate?.();else if(selected==='f-kousu')getKousu()?.activate?.();else if(selected==='f-inbox')screenApis.get('f-inbox')?.activate();else getGantt()?.activate?.();
+    screenApis.get(selected)?.activate?.();
+  }
+  function openBudgetRecord(versionId, cardId) {
+    switchTab('ガント');
+    const back = () => switchTab('予算');
+    if (getGantt()?.openBudgetRecord?.(versionId, cardId, back)) return true;
+    back();
+    toast('予算明細を開けませんでした');
+    return false;
   }
   function prepareTicketSurface(){
     if(entryOverlay){const g=document.getElementById('f-gantt');getGantt()?.setModalOnly?.(true);getCalendar()?.setTicketCovered?.(true);g.classList.add('modal-overlay');g.inert=false;g.setAttribute('aria-hidden','false');document.getElementById('f-cal').inert=true;return true;}
@@ -3593,7 +3868,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
   window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
@@ -3834,6 +4109,175 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   renderBar();save();
   applyAppearance();
 })();
+</script>
+<script>function mountBudgetCalendar(root, hub, today) {
+  const get = selector => root.querySelector(selector);
+  const yearInput = get('[name="budgetCalendarYear"]');
+  const projectInput = get('[name="budgetCalendarProject"]');
+  const metricInput = get('[name="budgetCalendarMetric"]');
+  const scroll = get('.budget-calendar-scroll');
+  const table = get('[data-budget-calendar-table]');
+  const details = get('dialog');
+  const limits = get('[data-budget-annual-limits]');
+  const monthly = get('[data-budget-monthly]');
+  const todayYear = budgetCalendar.fiscalYearOf(today);
+  const todayMonth = Number(today.slice(5, 7));
+  const number = new Intl.NumberFormat('ja-JP');
+  const yen = amount => number.format(amount) + '円';
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+  const expanded = new Set();
+  let year = todayYear, month = null, projectId = null, actor = hub.who();
+  let cells = [], openEntries = [], drilldownPosition = null;
+
+  function render({ resetScroll = false, focusMonth = null } = {}) {
+    const { scrollLeft, scrollTop } = scroll;
+    if (actor !== hub.who()) {
+      actor = hub.who();
+      projectId = null;
+      expanded.clear();
+      if (details.open) details.close();
+      get('[data-budget-detail]').replaceChildren();
+      openEntries = [];
+      drilldownPosition = null;
+    }
+    const input = hub.budgets.calendar();
+    const projects = input.projects.sort((left, right) => left.name.localeCompare(right.name, 'ja'));
+    projectInput.innerHTML = '<option value="">すべてのプロジェクト</option>' + projects.map(project =>
+      `<option value="${project.id}">${escape(project.name)}</option>`).join('');
+    if (!projects.some(project => project.id === projectId)) projectId = null;
+    projectInput.value = projectId ?? '';
+    yearInput.value = year;
+    const metric = metricInput.value;
+    const report = budgetCalendar.matrix(input, { year, month, projectId, metric });
+    const columns = budgetCalendar.periods(year, month);
+    monthly.hidden = month == null;
+    get('[data-budget-period]').textContent = month == null ? `${year}年度` : `${year + Number(month < 4)}年${month}月`;
+    get('[data-budget-basis]').textContent = {
+      forecast: 'カードの対象月で集計します。年枠は表の下に参考値として表示します。',
+      planned: '予定支払日で集計します。確定済みの支払も当初の予定額を表示します。',
+      actual: '有効な確定・訂正・返金の支払日で集計します。'
+    }[metric];
+    get('[data-budget-navigation="-1"]').disabled = year === 1 && (month == null || month === 4);
+    get('[data-budget-navigation="1"]').disabled = year === 9998 && (month == null || month === 3);
+    cells = [];
+    const row = (label, heading, values, className) => `<tr class="${className}"><th scope="row">${heading}</th>${columns.map(column => {
+      const cell = values.get(column.key);
+      if (!cell) return '<td><span aria-label="計上なし">—</span></td>';
+      const text = cell.amount == null ? '金額未定' : yen(cell.amount) + (cell.hasUnknown ? ' ＋ 未定' : '');
+      const index = cells.push({ ...cell, period: column.label, label }) - 1;
+      return `<td><button type="button" class="budget-calendar-value" data-budget-cell="${index}"
+        aria-label="${escape(label + ' ' + column.label + ' ' + text)}">${text}</button></td>`;
+    }).join('')}</tr>`;
+    const header = columns.map(column => `<th scope="col" data-period-key="${column.key}">${column.month
+      ? `<button type="button" class="budget-calendar-value" data-budget-month="${column.month}">${column.label}</button>`
+      : column.label}</th>`).join('');
+    table.innerHTML = `<thead><tr><th scope="col">科目・明細</th>${header}</tr></thead><tbody>
+      ${row('合計', '合計', report.total, 'budget-calendar-total')}
+      ${report.groups.map((group, index) => {
+        const isExpanded = expanded.has(group.account);
+        const groupButton = `<button type="button" class="budget-calendar-group" aria-expanded="${isExpanded}"
+          data-budget-group="${index}">${escape(group.account)}</button>`;
+        return row(group.account, groupButton, group.cells, 'budget-calendar-account') + (isExpanded
+          ? group.rows.map(item => row(item.name, `${escape(item.name)}<small>${escape([item.projectName, item.versionName].filter(Boolean).join(' ／ '))}</small>`,
+            item.cells, 'budget-calendar-row')).join('') : '');
+      }).join('')}
+      ${report.groups.length ? '' : `<tr><td class="budget-calendar-empty" colspan="${columns.length + 1}">この期間に計上された明細はありません。</td></tr>`}</tbody>`;
+    table.onclick = event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.budgetMonth) {
+        month = Number(button.dataset.budgetMonth);
+        render({ resetScroll: true });
+        monthly.focus();
+      } else if (button.dataset.budgetGroup != null) {
+        const index = Number(button.dataset.budgetGroup);
+        const account = report.groups[index].account;
+        expanded.has(account) ? expanded.delete(account) : expanded.add(account);
+        render();
+        table.querySelector(`[data-budget-group="${index}"]`)?.focus({ preventScroll: true });
+      } else if (button.dataset.budgetCell != null) openDetail(cells[Number(button.dataset.budgetCell)]);
+    };
+    limits.hidden = metric !== 'forecast' || !report.annualLimits.length;
+    limits.innerHTML = limits.hidden ? '' : `<strong>年枠（参考）</strong><ul>${report.annualLimits
+      .map(item => `<li>${escape(item.name)}　${yen(item.annualLimit)}</li>`).join('')}</ul>`;
+    scroll.scrollLeft = resetScroll ? 0 : scrollLeft;
+    scroll.scrollTop = resetScroll ? 0 : scrollTop;
+    if (focusMonth) table.querySelector(`[data-budget-month="${focusMonth}"]`)?.focus();
+  }
+
+  function openDetail(cell) {
+    openEntries = cell.entries;
+    const kinds = { forecast: '現在見込', planned: '支払予定', confirm: '確定', correct: '訂正後の確定', refund: '返金' };
+    get('[data-budget-detail]').innerHTML = `<p>${escape(cell.label)} ／ ${escape(cell.period)} ／
+      <strong>${cell.amount == null ? '金額未定' : yen(cell.amount)}${cell.amount != null && cell.hasUnknown ? ' ＋ 未定' : ''}</strong></p>
+      ${cell.entries.map((entry, index) => `<article>
+        <strong>${escape(entry.name)}　${entry.amount == null ? '金額未定' : yen(entry.amount)}</strong>
+        <p>${escape([entry.projectName, entry.versionName, entry.stage].filter(Boolean).join(' ／ '))}</p>
+        <p>${kinds[entry.kind]}${entry.date ? ' ／ ' + escape(entry.date) : ''}${entry.serviceMonth ? ' ／ 役務月 ' + escape(entry.serviceMonth) : ''}</p>
+        ${entry.card ? `<button type="button" class="hbtn" data-budget-open="card" data-entry="${index}">予算カードを開く</button>
+          <button type="button" class="hbtn" data-budget-open="version" data-entry="${index}">バージョン単票を開く</button>` : ''}
+        ${entry.issue ? `<button type="button" class="hbtn" data-budget-open="issue" data-entry="${index}">#${entry.issue.id} 支払チケットを開く</button>` : ''}
+      </article>`).join('')}`;
+    details.showModal();
+  }
+
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.tab) {
+      if (button.dataset.tab !== '予算') hub.switchTab(button.dataset.tab);
+    } else if (button.hasAttribute('data-close-detail')) details.close();
+    else if (button.dataset.budgetOpen) {
+      const entry = openEntries[Number(button.dataset.entry)];
+      if (!entry || actor !== hub.who()) return;
+      drilldownPosition = { left: scroll.scrollLeft, top: scroll.scrollTop };
+      details.close();
+      if (button.dataset.budgetOpen === 'issue') {
+        if (!hub.openIssue(entry.issue.id, { tab: 'related', paymentSourceId: entry.sourceId })) drilldownPosition = null;
+      }
+      else hub.openBudgetRecord(entry.card.versionId, button.dataset.budgetOpen === 'card' ? entry.card.id : null);
+    } else if (button.hasAttribute('data-budget-monthly')) {
+      const focusMonth = month;
+      month = null;
+      render({ resetScroll: true, focusMonth });
+    } else if (button.hasAttribute('data-budget-today')) {
+      year = todayYear;
+      if (month != null) month = todayMonth;
+      render({ resetScroll: true });
+      table.querySelector(`[data-period-key="${month == null ? today.slice(0, 7) : today}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    } else if (button.dataset.budgetNavigation) {
+      const amount = Number(button.dataset.budgetNavigation);
+      if (month == null) year += amount;
+      else {
+        if (month === 4 && amount === -1) year--;
+        if (month === 3 && amount === 1) year++;
+        month = (month + 11 + amount) % 12 + 1;
+      }
+      render({ resetScroll: true });
+    }
+  });
+  yearInput.onchange = () => {
+    if (yearInput.value && yearInput.validity.valid) year = yearInput.valueAsNumber;
+    render({ resetScroll: true });
+  };
+  projectInput.onchange = () => {
+    projectId = projectInput.value ? Number(projectInput.value) : null;
+    render();
+  };
+  metricInput.onchange = () => render();
+  hub.subscribe(() => {
+    if (root.classList.contains('on') || actor !== hub.who()) render();
+  });
+  hub.registerScreen(root.id, { activate: () => {
+    render();
+    if (!drilldownPosition) return;
+    scroll.scrollLeft = drilldownPosition.left;
+    scroll.scrollTop = drilldownPosition.top;
+    drilldownPosition = null;
+    scroll.focus({ preventScroll: true });
+  } });
+}
 </script>
 <script>const mockViewFactories = new Map();
 
@@ -5644,7 +6088,7 @@ tr.project .subj .dot{display:none}
 
 }</style>
 <script>
-registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでチケットのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:10px\">\n    \u003cdiv class=\"avatar\">山田\u003c/div>\n  \u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\">\u003crect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/>\u003cpath d=\"M9 4v16M15 4v16\"/>\u003c/svg>列\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったチケット\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">バージョン\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\">\u003cdiv class=\"im-panel\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"imTitle\">\u003c/div>\u003c/div>\n\u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
+registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでチケットのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"予算\">予算\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:10px\">\n    \u003cdiv class=\"avatar\">山田\u003c/div>\n  \u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\">\u003crect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/>\u003cpath d=\"M9 4v16M15 4v16\"/>\u003c/svg>列\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったチケット\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">バージョン\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\">\u003cdiv class=\"im-panel\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"imTitle\">\u003c/div>\u003c/div>\n\u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 
   const Hub = window.parent.MockHub;
@@ -7756,7 +8200,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     const own = 'ガント';
     document.querySelectorAll('header.app .tabs button').forEach(b => b.addEventListener('click', () => {
       const t = b.dataset.tab || b.textContent.trim();
-      if (t !== own && ['ガント','稼働日','工数管理','通知'].includes(t)) parent.postMessage({ ngTab: t }, '*');
+      if (t !== own && ['ガント','稼働日','工数管理','予算','通知'].includes(t)) parent.postMessage({ ngTab: t }, '*');
       setTimeout(() => {
         document.querySelectorAll('header.app .tabs button').forEach(x => x.classList.toggle('on', (x.dataset.tab || x.textContent.trim()) === own));
         if (typeof syncSegThumb === 'function') syncSegThumb(document.querySelector('header.app .tabs'));
@@ -8491,6 +8935,22 @@ window.MockGantt={
     mgReceive('open');openIssue(Number(id),options.tab,options.paymentSourceId);return true;
   },
   openNewIssue:mgOpenNewIssue,
+  openBudgetRecord:(versionId,cardId,onReturn)=>{
+    const previousWorld=world,previousOverlay=overlay,actor=Hub.who();
+    if(world!=='live'&&!setWorld('live'))return false;
+    function restore(){
+      if(Hub.who()===actor&&previousWorld!=='live'){
+        overlay=previousOverlay;
+        setWorld(previousWorld);
+      }
+    }
+    const back=()=>{if(mgDialogEl.open)mgDialogEl.close();restore();onReturn();};
+    const backLabel='予算カレンダーへ戻る';
+    const opened=cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
+      mgOpenBudgetCard(versionId,cardId,back,{returnToSummary:true,backLabel});
+    if(!opened)restore();
+    return opened;
+  },
   setModalOnly:mgSetModalOnly,isIssueOpen:()=>mdl.classList.contains('open'),
   receive:mgReceive,activate:mgActivate,
   saveDraft:()=>mgSaveSnapshot('draft'),saveHistory:()=>mgSaveSnapshot('history')
@@ -9532,7 +9992,7 @@ function mgMountBudgetMaterials(card,writable){
   return {files,loading:()=>loading};
 }
 
-function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false}={}){
+function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false,backLabel=returnToSummary?'バージョン単票へ戻る':'集計へ戻る'}={}){
   const openedWorld=world,openedActor=Hub.who(),source=mgBudgetSource();
   const {versions:catalog,cards}=Hub.budgets.read(source);
   const current=catalog.find(v=>v.id===versionId);
@@ -9546,7 +10006,7 @@ function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false}={}){
   const options=catalog.filter(v=>v.p===current.p).map(v=>
     `<option value="${v.id}" ${value.versionId===v.id?'selected':''}>${escHtml(v.name)}</option>`).join('');
   mgDialog(original?'予算カード':'予算カードを追加',
-    `${onBack?`<button class="btn sm" type="button" data-budget-back>${returnToSummary?'バージョン単票へ戻る':'集計へ戻る'}</button>`:''}
+    `${onBack?`<button class="btn sm" type="button" data-budget-back>${escHtml(backLabel)}</button>`:''}
     <label class="mg-field">カード名<input name="name" required maxlength="200" ${disabled} value="${escHtml(value.name??'')}"></label>
     <div class="mg-two">
       <label class="mg-field">帰属先<select name="versionId" ${recurring?'disabled':disabled}>${options}</select></label>
@@ -9580,7 +10040,7 @@ function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false}={}){
   if(paymentAction)paymentAction.onclick=()=>{
     if(world!==openedWorld||Hub.who()!==openedActor)return mgDialogError('操作する状態が変わりました');
     const payment=Hub.payments.forCard(cardId);
-    const reopen=()=>mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary});
+    const reopen=()=>mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary,backLabel});
     if(payment)mgOpenPayment(payment.issueId,returnToSummary?reopen:undefined);
     else mgNewPayment(original,reopen,returnToSummary?reopen:undefined);
   };
@@ -10113,7 +10573,7 @@ function mgVersionBudgetContent(summary){
         `<button class="btn sm ghost" type="button" data-gantt-version="${child.version.id}">${escHtml(child.version.name)}</button>`}</th>${numbers(child)}</tr>`).join('')}</tbody></table>`;
 }
 
-function mgOpenVersionSummary(versionId,{back,expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,scrollTop=0,returnScroll=scrollTop}={}){
+function mgOpenVersionSummary(versionId,{back,backLabel='元のバージョン単票へ戻る',expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,scrollTop=0,returnScroll=scrollTop}={}){
   if(world!==openedWorld||Hub.who()!==openedActor)return false;
   const source=mgBudgetSource();
   const catalog=Hub.budgets.read(source).versions;
@@ -10125,12 +10585,12 @@ function mgOpenVersionSummary(versionId,{back,expanded=new Set(),openedWorld=wor
   const editor=edit?mgVersionEditor({version}):null;
   if(edit&&!editor)return false;
   const linkable=world==='live'&&writable;
-  const context={back,expanded,openedWorld,openedActor};
+  const context={back,backLabel,expanded,openedWorld,openedActor};
   let viewScroll=returnScroll;
   const reopen=()=>mgOpenVersionSummary(versionId,{...context,scrollTop:viewScroll});
   const sameContext=()=>world===openedWorld&&Hub.who()===openedActor;
   mgDialog(`バージョン単票 · ${version.name}`,`<div data-version-summary>
-    ${back?'<button class="btn sm" type="button" data-summary-back>元のバージョン単票へ戻る</button>':''}
+    ${back?`<button class="btn sm" type="button" data-summary-back>${escHtml(backLabel)}</button>`:''}
     <p class="mg-flow-note">${escHtml(WORLD[world].name)}</p>
     ${editor?editor.body:`<p>${escHtml(summary.projectName??'プロジェクト名は記録なし')} ／ 親 ${escHtml(parent?.name??'なし')}
       ／ ${version.closed?'終了':'オープン'} ／ 期日 ${escHtml(version.due||'未設定')}</p>
@@ -12139,7 +12599,7 @@ section.do-zone.drop-ok{box-shadow:none}
 
 }</style>
 <script>
-registerMockView("calendar", "\n\u003cdiv class=\"mockbar\">\n  \u003cb>モック v24\u003c/b>\n  \u003cspan class=\"hint\">今日表現\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"今日の列の表現\">\n    \u003cbutton type=\"button\" data-today=\"today-frame\">現行 (青枠)\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-tint\" class=\"on\">A: 面ティント\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-elev\">B: 浮遊\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-min\">C: ミニマル\u003c/button>\n  \u003c/div>\n  \u003cspan class=\"sep\" aria-hidden=\"true\">\u003c/span>\n  \u003cspan class=\"hint\">フォント\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"フォント切替\">\n    \u003cbutton type=\"button\" data-font=\"font-orig\">Yu Gothic\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-os\">Segoe+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-biz\">Inter+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-ibm\" class=\"on\">Inter+IBM Plex\u003c/button>\n  \u003c/div>\n  \u003cdiv class=\"sw\" role=\"group\" aria-label=\"表示切替\">\n    \u003cbutton type=\"button\" data-mode=\"legacy\">現行（実画面）\u003c/button>\n    \u003cbutton type=\"button\" data-mode=\"modern\" class=\"on\">モダン案\u003c/button>\n  \u003c/div>\n\u003c/div>\n\n\n\u003cdiv id=\"modernView\">\n  \u003cheader class=\"app\">\n    \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n      \u003cbutton type=\"button\" class=\"on\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n    \u003c/nav>\n    \u003cdiv class=\"calendar-user\">\u003cdiv class=\"avatar\">山田\u003c/div>\n      \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"calendarSettings\" data-calendar-settings aria-label=\"ホームの設定\" title=\"ホームの設定\">\n        \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M10 3h4l.55 2.3 1.55.9 2.28-.7 2 3.46-1.74 1.63v1.82l1.74 1.63-2 3.46-2.28-.7-1.55.9L14 20h-4l-.55-2.3-1.55-.9-2.28.7-2-3.46 1.74-1.63v-1.82L3.62 8.96l2-3.46 2.28.7 1.55-.9Z\" transform=\"translate(0 .5)\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"3\"/>\u003c/svg>\n      \u003c/button>\n    \u003c/div>\n  \u003c/header>\n\n  \u003cmain>\n    \u003csection class=\"card calcard\">\n      \u003cdiv class=\"toolbar\">\n        \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\n          \u003cbutton type=\"button\" aria-label=\"前の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m15 6-6 6 6 6\"/>\u003c/svg>\u003c/button>\n          \u003cbutton type=\"button\" class=\"mid\">今週\u003c/button>\n          \u003cbutton type=\"button\" aria-label=\"次の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m9 6 6 6-6 6\"/>\u003c/svg>\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"vsep\">\u003c/div>\n        \u003cdiv class=\"range num\">2026年11月16日 – 22日\u003csmall>第47週\u003c/small>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cdiv class=\"feed\">\n          \u003cspan class=\"pill gray\" id=\"outlookStatus\">\u003cspan class=\"dot\">\u003c/span>Outlook 予定を表示\u003c/span>\n          \u003cbutton class=\"btn sm embedded-calendar-action\" type=\"button\" id=\"outlookSettings\">Outlook\u003c/button>\n          \u003cbutton class=\"btn sm ghost embedded-calendar-action\" type=\"button\" data-calendar-settings aria-label=\"ホームの設定\">設定\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"calendar-view-controls\">\n          \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\">\u003cbutton type=\"button\" class=\"on\">日\u003c/button>\u003cbutton type=\"button\">週\u003c/button>\u003c/div>\n          \u003cbutton class=\"btn sm\" type=\"button\" id=\"meetingCandidates\">会議候補\u003c/button>\n          \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"outlookRefresh\" aria-label=\"Outlook予定を更新\" title=\"Outlook予定を更新\">\n            \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M20 4v6h-6M4 20v-6h6M4.9 9a7.7 7.7 0 0 1 12.7-3.1L20 10M4 14l2.4 4.1A7.7 7.7 0 0 0 19.1 15\"/>\u003c/svg>\n          \u003c/button>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"cbody\">\n        \u003caside class=\"shelf\" id=\"shelf\" aria-label=\"表示する人のタスク\">\u003c/aside>\n        \u003cdiv class=\"divider\">\u003c/div>\n        \u003cdiv class=\"rightpane\">\n          \u003cdiv class=\"drop-dock\" id=\"dropDock\" aria-label=\"やるタブへの振り分け\">\n            \u003cdiv class=\"drop-slot today\" data-do-drop=\"today\">\u003cb>今日やる に入れる（11/17 火）\u003c/b>\u003cspan>時刻は決めず「やる」タブの今日やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot week\" data-do-drop=\"week\">\u003cb>今週やる に入れる\u003c/b>\u003cspan>時刻は決めず「やる」タブの今週やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot fav\" data-do-drop=\"fav\">\u003cb>☆ お気に入り に追加\u003c/b>\u003cspan>長期対応などよく工数入力するチケットを常駐\u003c/span>\u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"calwrap\">\u003cdiv class=\"cal\" id=\"cal\">\u003c/div>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"foot\">\n        \u003cspan>今週の予定 \u003cb class=\"num\">9.5h\u003c/b> / 容量 \u003cb class=\"num\">37.5h\u003c/b>\u003c/span>\u003cspan>実績 \u003cb class=\"num\">4.5h\u003c/b>\u003c/span>\u003cbutton class=\"btn sm\" id=\"workloadBtn\" type=\"button\">工数内訳\u003c/button>\u003cbutton class=\"btn sm ghost\" id=\"reflectionBtn\" type=\"button\">振り返り\u003c/button>\u003cspan>期日超過 \u003cb class=\"num\" style=\"color:var(--error-text)\">1\u003c/b> 件\u003c/span>\n        \u003cdiv class=\"legend\">\u003cspan>\u003ci style=\"background:var(--plan-line)\">\u003c/i>予定\u003c/span>\u003cspan>\u003ci style=\"background:var(--act-line)\">\u003c/i>実績\u003c/span>\u003cspan>\u003ci style=\"background:var(--ind-line)\">\u003c/i>間接作業\u003c/span>\u003cspan>\u003ci style=\"background:var(--error)\">\u003c/i>期日超過\u003c/span>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cspan class=\"cal-help\">15分刻み ／ 予定から実績へドラッグ・枠をダブルクリックで編集\u003c/span>\n      \u003c/div>\n    \u003c/section>\n  \u003c/main>\n\n  \u003cdiv class=\"notes\">\n    \u003ch3>v22：カレンダー＆タスクUIの定石 5 点を統合（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>左ペイン 4 セクションの折りたたみ＋密度調整\u003c/b>：今日やる／今週やる／今週締め切り／☆ お気に入りの見出しをクリックで開閉（状態保存）。カード余白もわずかに整え、Full HD で「☆ お気に入り」まで視界に入りやすくした。\u003c/li>\n      \u003cli>\u003cb>過去日（昨日以前）をほんのり静かに\u003c/b>：昨日のブロックの彩度・コントラストをわずかに落とし（ホバーで鮮明に復元）、今日とこれからの予定へ視線が自然に集まるようにした。\u003c/li>\n      \u003cli>\u003cb>左時間軸に現在時刻ピル（\u003ccode>10:40\u003c/code>）\u003c/b>：赤い現在時刻線と同じ高さに時刻ピルを重ね、現在位置を一目で把握可能。\u003c/li>\n      \u003cli>\u003cb>未来実績レーンの斜線を繊細化\u003c/b>：入力不可の意味を保ったまま斜線濃度を半分程度へ落とし、画面右半分のノイズを軽減。\u003c/li>\n      \u003cli>\u003cb>「元に戻す（Undo）」付きトースト ＋ \u003ccode>Ctrl+Z\u003c/code>\u003c/b>：枠の削除・移動・編集や「今日へ／今週へ／✕／★」の直後にワンクリック（または \u003ccode>Ctrl+Z\u003c/code>）で即座に元へ戻せる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v21：「今日の列」の表現比較（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>現行（青枠）\u003c/b>：2px の青い枠線で今日列全体を囲う。\u003c/li>\n      \u003cli>\u003cb>A: 面ティント（既定・推奨）\u003c/b>：太い枠線を外し、日付見出し上辺の 3px 青バー＋今日列全体のごく淡い青ティント（\u003ccode>rgba(36,111,196,.036)\u003c/code>）＋繊細な境界線で示す（Fantastical / Notion Calendar 流）。\u003c/li>\n      \u003cli>\u003cb>B: 浮遊\u003c/b>：他の平日をごく淡いグレー白にし、今日列だけ真っ白＋1px 淡青線＋柔らかい青影で 1 段手前に浮かす（Tactile UI 流）。\u003c/li>\n      \u003cli>\u003cb>C: ミニマル\u003c/b>：列の背景も枠線も他日と揃え、青丸日付と赤い現在時刻線だけで示す（Apple / Google Calendar 流）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v20：酔わない穏やかな出現モーション＆既定フォント Inter + IBM Plex Sans JP（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>出現モーションの抑制\u003c/b>：拡大バウンド（\u003ccode>scale(1.015)\u003c/code>）と強い全面フラッシュを廃止し、4px だけの静かな着地＋ごく淡いティントと細い枠線ハイライト（0.78秒で自然に引く）へ調整。\u003c/li>\n      \u003cli>\u003cb>既定フォント\u003c/b>：\u003ccode>Inter + IBM Plex Sans JP\u003c/code> を既定に設定（上部バーで他プリセットとの比較も可能）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v19：フォント比較スイッチ＆タイポグラフィ微調整（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>上部バーで 4 種類のフォント構成を即時切替\u003c/b>：現行（\u003ccode>Yu Gothic UI\u003c/code>）／ OS標準（\u003ccode>Segoe UI Variable + BIZ UDPGothic\u003c/code>）／ 推奨（\u003ccode>Inter + BIZ UDPGothic\u003c/code>、英数字のみ軽量ローカル同梱想定）／ フル Web フォント（\u003ccode>Inter + IBM Plex Sans JP\u003c/code>）。\u003c/li>\n      \u003cli>\u003cb>タイポグラフィ微調整\u003c/b>：現行以外の 3 パターンでは、見出し・題名の字間詰め（\u003ccode>-0.015em\u003c/code>）、小ラベルの字間広げ（\u003ccode>+0.015em\u003c/code>）、数字の等幅＋判別性向上（\u003ccode>tnum / cv05 / ss01\u003c/code>）も合わせて適用。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v18：カード移動の「消滅 → 出現」モーション強化（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>元の位置での消滅\u003c/b>：「今日へ」「今週へ」「✕」「★外す」を押したカードが、移動方向（上・下・右）へ縮みながらフェードアウトし、スペースが滑らかに詰まる（220ms）。\u003c/li>\n      \u003cli>\u003cb>移動先での出現＋ハイライト余韻\u003c/b>：新しい区分にふわっと展開しながら色付きリング＆淡い背景フラッシュで着地し、約1秒かけて落ち着くため、どこへ移ったか視線が自然に追える。画面外なら自動でスムーズスクロール。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v17：手触り（粘り気・質量感）チューニング（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>セグメントの滑るピル\u003c/b>：「やる｜期日｜プロジェクト」「予定｜実績」「週｜日」の選択背景が瞬間移動せず、減衰カーブで横へ滑らかに移動。\u003c/li>\n      \u003cli>\u003cb>跳ねないホバー＋押し込み沈み感＋面の厚み\u003c/b>：カードや予定枠の上辺ハイライト・多層シャドウで質量感を持たせ、ホバーで跳ねずに影が締まり、クリックでわずかに沈む手触りに調整。\u003c/li>\n      \u003cli>\u003cb>カード移動の着地アニメーション\u003c/b>：「今日へ」「今週へ」「☆ お気に入り」へ移したカードが新しい居場所でふわりと収まり、左ペインのスクロール位置も維持。\u003c/li>\n      \u003cli>\u003cb>予定枠ドラッグの滑らか追従＋磁気スナップ着地\u003c/b>：ドラッグ中は 1px 単位で追従しつつ 15 分枠への弱い吸い付きと着地ガイドを表示し、離した瞬間にコトッと吸い付いて収まる。\u003c/li>\n      \u003cli>\u003cb>すりガラス（Vibrancy）と奥行き\u003c/b>：モーダル・ポップアップ・ドロップ帯・固定ヘッダ・トーストに半透明ぼかしと深い影を追加。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v16：「今週やる」の下に「今週締め切り」（自動抽出）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>未振り分けの今週締め切りを自動で可視化\u003c/b>：「今日やる」「今週やる」に入っていないチケットのうち、公式期日が今週の終わり（11/22）まで（期日超過・本日・今週）のものを \u003cb>「今週締め切り」\u003c/b> に自動で並べる。\u003c/li>\n      \u003cli>\u003cb>ワンクリック／ドラッグで即振り分け\u003c/b>：カードにホバーすると \u003cb>「今日へ」「今週へ」「☆」\u003c/b> が出て、「今日やる」「今週やる」に入れた瞬間に「今週締め切り」から自動で消えて重複しない。逆に「今日やる」「今週やる」から ✕ で外した今週期日チケットは自動でここへ戻るため見落とさない。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v15：チケットなし時の新規作成・Full HD 8:30〜20:00表示・ドロップ帯修正（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>チケットなしでも単票モーダルで新規作成\u003c/b>：予定・実績ポップアップで「なし（チケット外）」を選んでいるとき、右のボタンが \u003cb>「＋ 新規チケット」\u003c/b> に変わり、押すとチケット単票モーダルが新規作成モードで開く（入力済みのタイトルを引き継ぎ）。作成すると自動でその予定・実績に紐づく。\u003c/li>\n      \u003cli>\u003cb>Full HD（縦1080px）で 8:30〜20:00 程度を表示\u003c/b>：1時間の高さを 56px（15分=14px）に調整し、日付・予定/実績合計ヘッダを上部固定したまま 8:30〜20:00 がちょうど収まり、前後は縦スクロールで確認できるようにした。\u003c/li>\n      \u003cli>\u003cb>ドロップ帯が消えなくなる不具合を修正\u003c/b>：カードをドロップして左ペインを再描画した際に \u003ccode>dragend\u003c/code> が取りこぼされて「今日やる に入れる」等のドロップ帯が残る問題を修正。ドロップ完了時・キャンセル時・Esc キーで確実に閉じる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v14：「☆ お気に入り」（長期対応の常駐枠）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」の下に「☆ お気に入り」\u003c/b>：長期対応でちょくちょく工数入力するチケットを常駐表示。「今日やる／今週やる」とは独立した星フラグのため、お気に入りに入れたまま今日やる・今週やるに一時的に入れることも可能。\u003c/li>\n      \u003cli>\u003cb>付け外しの方法\u003c/b>：どのタブのカードでも右上の \u003cb>☆ / ★\u003c/b> をワンクリック、またはドラッグ時にカレンダー上端へ出るドロップ帯の \u003cb>「☆ お気に入り に追加」\u003c/b>（もしくはお気に入り欄）へドロップで追加。\u003c/li>\n      \u003cli>\u003cb>登録ポップアップとの連動\u003c/b>：予定・実績登録ポップアップのチケット選択プルダウンでも、お気に入りチケットを先頭グループ（★ お気に入り）に並べて素早く選べるようにした。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v13：予定→実績ドラッグ・進捗率更新＆チケット単票・プロジェクト名表示（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>予定からドラッグで実績登録\u003c/b>：予定枠（Outlook 予定を含む）を今日までの日の実績レーンへドラッグすると、緑色の実績仮枠が追従し、離すとタイトル・カテゴリ・チケット・長さを引き継いだ実績登録ポップアップが開く（元の予定枠はそのまま残る。登録すると Outlook 枠には ✓ 印、通常予定には紐づく実績が反映）。\u003c/li>\n      \u003cli>\u003cb>実績モーダルで進捗率も同時更新 ＋ チケット単票モーダルを呼べる\u003c/b>：種類が「実績」かつチケット選択時は、保存ボタンでチケット進捗率（既定は「変更しない（現在 ○○%）」、10%刻み＋「100% 完了」ボタン）もまとめて更新可能。さらにチケット欄の横の \u003cb>「単票を開く ↗」\u003c/b> から New Gantt のチケット単票モーダルも直接開ける（ステータス・進捗・詳細を確認・編集して戻れる）。\u003c/li>\n      \u003cli>\u003cb>「やる」「期日」タブのカードにプロジェクト名も表示\u003c/b>：プロジェクトの色ドット＋プロジェクト名をカード上段に表示し、下段に期日と配置時刻印を表示（「プロジェクト」タブでは見出しと重複するため非表示）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v12：「やる」タブ内のクイック作成・左ペイン拡張・期日表示（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブ順と名前\u003c/b>：\u003cb>やる（既定・一番左）｜ 期日 ｜ プロジェクト\u003c/b> に変更。\u003c/li>\n      \u003cli>\u003cb>左ペイン幅を 1.3 倍（377px）に拡大\u003c/b>：チケット題名や期日・クイック作成フォームがゆったり読める幅に調整。\u003c/li>\n      \u003cli>\u003cb>各チケットカードに期日を表示\u003c/b>：「やる」「期日」「プロジェクト」のどのタブでもカード下段に期日を表示（v2 のタイトルのみから利用者指示で変更）。また今日（11/17）の時間割に配置済みのチケットには時刻印を添えて未配置の残りが分かるようにした。\u003c/li>\n      \u003cli>\u003cb>「やる」タブ内でのクイックチケット作成\u003c/b>：「今日やる」「今週やる」の見出し右の \u003cb>＋ 追加\u003c/b> から、題名・期日（今日／明日／金曜／なし／日付指定）・プロジェクト（既定記憶）だけで簡単なチケットをその場で作成（担当＝自分）。問合せ対応など「外部確認待ち・○日までに返答」の軽いチケットを Outlook の終日予定代わりに即起票できる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v11：「やる」タブ統合と時刻なし廃止（利用者 2026-11-20 案A）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」トレイと「時刻なし」行を廃止\u003c/b>：時刻なし実績も作らない前提にし、カレンダー上部の固定見出しを「日付＋予定/実績合計」の2段（84px）だけに絞って時間割を広く表示。\u003c/li>\n      \u003cli>\u003cb>左ペインの一番右に既定の「やる」タブ\u003c/b>：タブは \u003cb>期日 ｜ PJ・Ver ｜ やる（既定）\u003c/b>。「やる」タブには\u003cb>チケットのみ\u003c/b>が入り、\u003cb>今日やる／今週やる\u003c/b> の2区分で管理。他のチケットは普段視界から外し、必要な時だけ期日／PJ・Verタブから探す（期日超過は期日タブの赤い点で気付ける）。\u003c/li>\n      \u003cli>\u003cb>ドラッグ一発で振り分け\u003c/b>：期日／PJ・Verタブ（または「やる」タブ内）からチケットをドラッグし始めると、カレンダー上端の見出し位置に \u003cb>「今日やる に入れる」「今週やる に入れる」\u003c/b> のドロップ帯がオーバーレイ表示（下の時間割は隠さない）。そこへ落とせば即振り分け、下の時間割の空きに落とせば時刻つき予定、既存予定枠に落とせばひもづけ。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v10：15分刻み・タイムラインペイント・0〜24時縦スクロール（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>0:00〜24:00 の縦スクロールとヘッダー固定\u003c/b>：時間軸を 0:00〜24:00 に広げ、日付見出し・予定/実績の合計行・\u003cb>時刻なし行まで\u003c/b>を上部に固定（sticky）。初期スクロール位置を \u003cb>8:30\u003c/b> に合わせ、Full HD で \u003cb>8:30〜19:00\u003c/b> がスクロールなしで収まる高さに調整（1時間 48px を維持）。\u003c/li>\n      \u003cli>\u003cb>15分刻み\u003c/b>：タイムラインの補助線・ドラッグ塗り・クリック登録・枠の移動と下端伸縮・ポップアップの時刻選択をすべて15分単位に統一。時間数も \u003ccode>0.25h / 0.75h / 1.25h\u003c/code> のように丸めず表示。\u003c/li>\n      \u003cli>\u003cb>タイムラインペイント\u003c/b>：予定レーン／実績レーンの空いた時間帯を上下にドラッグして塗ると、15分刻みの半透明枠と時刻・長さのバッジが追従。マウスを離すと塗った時間帯がセットされた登録ポップアップが開き、確定まで仮枠が残る（ポップアップで時刻を変えると仮枠も連動）。単クリックでも従来どおり登録可能。\u003c/li>\n      \u003cli>\u003cb>枠の直接調整\u003c/b>：登録済みの予定・実績の枠を上下ドラッグで15分刻み移動、下端ハンドルで15分刻み伸縮できる（Outlookの予定は読み取り専用）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>ヘッダーと表示する人（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブはガント・稼働日の2つだけ\u003c/b>（比較・テンプレートはガントに統合済み）。タブの行のプロジェクト名は消した（複数のプロジェクトを選べるため）。\u003c/li>\n      \u003cli>「\u003cb>表示する人\u003c/b>」はツールバーから左のタスクの一覧の上へ移し、\u003cb>「自分のタスク」の見出しは消した\u003c/b>（ここで誰のタスクを出すか選ぶため）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v9：予定・実績の1件ずつのタイトル（利用者 2026-11-20 決定）\u003c/h3>\n    \u003cp>チケットは復命の単位のまま大きく持ち、細かい作業は予定・実績の1件ずつで表す。\u003c/p>\n    \u003cul>\n      \u003cli>予定・実績の1件ずつに\u003cb>カテゴリ（Redmine の作業分類）とタイトル\u003c/b>を付けられる。実績は作業時間の作業分類・コメントをそのまま使う。予定にはタイトルの項目を足す（仕様の変更。2026-11-20 承認）。\u003c/li>\n      \u003cli>枠には\u003cb>タイトル\u003c/b>を出し、\u003cb>チケットの題名は小さく\u003c/b>添える。タイトルが空ならチケットの題名を出す（今までどおり）。チケットの無い予定は灰色の枠。\u003c/li>\n      \u003cli>タイトルは予定も実績も\u003cb>公開\u003c/b>。実績のタイトルは Redmine の作業時間のコメントに持ち、予定のタイトルは予定に足す項目に持つ。チケットを見られる人に見える（利用者 2026-11-20 決定。最初の「本人だけ」から変更）。\u003c/li>\n      \u003cli>自分のタスク・今週やるのチケットを\u003cb>予定の枠へドロップするとひもづく\u003c/b>（別のチケットが付いていれば付け替え）。空いた所へドロップすると、そのチケットを入れた登録のポップアップが開く。\u003c/li>\n      \u003cli>空いた所をクリックすると\u003cb>登録のポップアップ\u003c/b>（種類・開始/終了・チケット・カテゴリ・タイトル）。枠をダブルクリックすると変更・削除。未来の日に実績は付けられない。\u003c/li>\n      \u003cli>チケットの単票（New Gantt のチケットのポップアップ）の「作業の記録」は gantt-table-unified-v3.html（表の番号をクリック）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v7：一体化モックの雰囲気に合わせた点\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>カード1枚にまとめる。上端のツールバー（週の移動・期間・Outlook・週/日。表示する人は 2026-11-21 に自分のタスクの見出しへ移した）、左の自分のタスク、右のカレンダー、下端の合計（ガントの表とタイムラインと同じ並び）\u003c/li>\n      \u003cli>タブはガント／稼働日／比較／テンプレート（表タブはガントへ統合）→ 2026-11-21 にガント／稼働日の2つへ。ヘッダーの高さ 52px\u003c/li>\n      \u003cli>ボタンは小さい型（28px）に揃え、区切り線でまとまりを分ける\u003c/li>\n      \u003cli>日付の見出し（40px、表の見出しと同じ地の色）とレーンの見出しは、縦にスクロールしても上に残す\u003c/li>\n    \u003c/ul>\n    \u003ch3>決定事項（2026-11-17 時点）\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>ボックスはタイトルだけ。期日超過は色だけで示す。その他の属性はホバー／フォーカス時のティップ\u003c/li>\n      \u003cli>期日超過は公式の期日だけで判定する\u003c/li>\n      \u003cli>「公式の期日より後」の警告はティップだけ（ボックスには色も文字も出さない）\u003c/li>\n      \u003cli>予定の重なりは警告を出さない（ボックスの重なりで見て分かるため。ティップにも出さない）\u003c/li>\n      \u003cli>自分のタスクは「期日」「プロジェクト・バージョン」のタブで切り替える\u003c/li>\n      \u003cli>期日タブ：公式の期日だけで 期日超過／本日／今週／来週以降／期日なし。今週の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）\u003c/li>\n      \u003cli>プロジェクト・バージョンタブ：並び順はガントと同じ（Redmine の階層順。バージョンも期日順）。サブプロジェクトは親の下に入れ子。終了したバージョンのタスクも出す（「終了」の札を付けて淡く表示）\u003c/li>\n      \u003cli>日付は同じ年なら「11/14」のように短く表示する（別の年は「2027/1/29」）\u003c/li>\n      \u003cli>カレンダーの1時間の高さは 48px\u003c/li>\n      \u003cli>今日の列は青い枠で囲み、見出しを淡い青にする（v6）\u003c/li>\n      \u003cli>角丸は 4 / 6 / 10 / 12px（共通の見た目と同じ。v6）\u003c/li>\n    \u003c/ul>\n    \u003ch3>v3：自分のタスクのタブ\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>タブ\u003c/th>\u003cth>分け方\u003c/th>\u003cth>並び順・操作\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>期日（既定）\u003c/td>\u003ctd>\u003cb>公式の期日だけ\u003c/b>で判定：期日超過（今日より前）／本日（今日）／今週（明日〜今週の終わり。Redmine の週の始まりの設定に合わせ、モックは日曜まで）／来週以降／期日なし（期日のないタスク）\u003c/td>\u003ctd>各区分の中は期日の早い順。自分の締め切りや予定の有無は区分に使わない（ティップで確認）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>プロジェクト・バージョン\u003c/td>\u003ctd>プロジェクト → バージョンの段。並びはガントと同じ（階層順）で、サブプロジェクトは親の中に入れ子。バージョンなしは各プロジェクトの最後。終了したバージョンも出す\u003c/td>\u003ctd>各段は折りたたみ可（開閉状態を保存）。期日超過を含むプロジェクトは見出しに赤い点。バージョンの期日などはティップ\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>選んだタブは保存し、次に開いた時も同じタブで表示する。どちらのタブでもタスクは同じ見た目（タイトルだけ・期日超過は色）で、カレンダーへのドラッグも同じ。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：⑦期日のないタスクは最後の「期日なし」に置く。⑧「今週」の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）。\u003c/p>\n    \u003ch3 style=\"margin-top:14px\">v2 の表示ルール（v1 からの変更）\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>ボックス\u003c/th>\u003cth>ボックスに出すもの\u003c/th>\u003cth>ティップに移したもの\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>自分のタスク\u003c/td>\u003ctd>タイトルだけ（2行まで、文節で改行し「…」で止める）\u003c/td>\u003ctd>プロジェクト・番号・期日・自分の締め切り・予定／実績／工数・「公式の期日より後」\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>予定・実績の枠\u003c/td>\u003ctd>タイトルだけ（枠の高さに入る行数まで。低い枠は1行）\u003c/td>\u003ctd>時刻・予定／実績の別・紐づく実績・プロジェクト・期日（重なりは v5 で警告なしに決定）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>時刻なし・今週やる\u003c/td>\u003ctd>タイトルだけ（1行で「…」止め）\u003c/td>\u003ctd>時間・実績・期日\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>期日超過\u003c/td>\u003ctd colspan=\"2\">文字ではなく色で示す。タスク・予定・実績・チップのどこでも、期日を過ぎたチケットは赤系の背景・左線・赤い文字。ツールバーに凡例を置く\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>ティップはマウスを乗せた時と、Tab でフォーカスした時に出す。読み上げ用の名前（aria-label）には従来どおり全属性を入れる想定。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：①期日超過は公式の期日だけで判定する。\u003cbr>決定（2026-11-17）：②「公式の期日より後」はティップだけ。③重なりは警告を出さない。\u003c/p>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"tip\" id=\"tip\">\u003c/div>\n\u003cdiv class=\"entry-backdrop\" id=\"entryBackdrop\" hidden aria-hidden=\"true\">\u003c/div>\n\u003cdiv class=\"edlg\" id=\"entryDlg\" role=\"dialog\" aria-modal=\"true\" aria-label=\"予定・実績\" aria-hidden=\"true\" tabindex=\"-1\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"toast\" role=\"status\">\u003c/div>\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
+registerMockView("calendar", "\n\u003cdiv class=\"mockbar\">\n  \u003cb>モック v24\u003c/b>\n  \u003cspan class=\"hint\">今日表現\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"今日の列の表現\">\n    \u003cbutton type=\"button\" data-today=\"today-frame\">現行 (青枠)\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-tint\" class=\"on\">A: 面ティント\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-elev\">B: 浮遊\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-min\">C: ミニマル\u003c/button>\n  \u003c/div>\n  \u003cspan class=\"sep\" aria-hidden=\"true\">\u003c/span>\n  \u003cspan class=\"hint\">フォント\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"フォント切替\">\n    \u003cbutton type=\"button\" data-font=\"font-orig\">Yu Gothic\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-os\">Segoe+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-biz\">Inter+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-ibm\" class=\"on\">Inter+IBM Plex\u003c/button>\n  \u003c/div>\n  \u003cdiv class=\"sw\" role=\"group\" aria-label=\"表示切替\">\n    \u003cbutton type=\"button\" data-mode=\"legacy\">現行（実画面）\u003c/button>\n    \u003cbutton type=\"button\" data-mode=\"modern\" class=\"on\">モダン案\u003c/button>\n  \u003c/div>\n\u003c/div>\n\n\n\u003cdiv id=\"modernView\">\n  \u003cheader class=\"app\">\n    \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n      \u003cbutton type=\"button\" class=\"on\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"予算\">予算\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n    \u003c/nav>\n    \u003cdiv class=\"calendar-user\">\u003cdiv class=\"avatar\">山田\u003c/div>\n      \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"calendarSettings\" data-calendar-settings aria-label=\"ホームの設定\" title=\"ホームの設定\">\n        \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M10 3h4l.55 2.3 1.55.9 2.28-.7 2 3.46-1.74 1.63v1.82l1.74 1.63-2 3.46-2.28-.7-1.55.9L14 20h-4l-.55-2.3-1.55-.9-2.28.7-2-3.46 1.74-1.63v-1.82L3.62 8.96l2-3.46 2.28.7 1.55-.9Z\" transform=\"translate(0 .5)\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"3\"/>\u003c/svg>\n      \u003c/button>\n    \u003c/div>\n  \u003c/header>\n\n  \u003cmain>\n    \u003csection class=\"card calcard\">\n      \u003cdiv class=\"toolbar\">\n        \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\n          \u003cbutton type=\"button\" aria-label=\"前の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m15 6-6 6 6 6\"/>\u003c/svg>\u003c/button>\n          \u003cbutton type=\"button\" class=\"mid\">今週\u003c/button>\n          \u003cbutton type=\"button\" aria-label=\"次の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m9 6 6 6-6 6\"/>\u003c/svg>\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"vsep\">\u003c/div>\n        \u003cdiv class=\"range num\">2026年11月16日 – 22日\u003csmall>第47週\u003c/small>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cdiv class=\"feed\">\n          \u003cspan class=\"pill gray\" id=\"outlookStatus\">\u003cspan class=\"dot\">\u003c/span>Outlook 予定を表示\u003c/span>\n          \u003cbutton class=\"btn sm embedded-calendar-action\" type=\"button\" id=\"outlookSettings\">Outlook\u003c/button>\n          \u003cbutton class=\"btn sm ghost embedded-calendar-action\" type=\"button\" data-calendar-settings aria-label=\"ホームの設定\">設定\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"calendar-view-controls\">\n          \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\">\u003cbutton type=\"button\" class=\"on\">日\u003c/button>\u003cbutton type=\"button\">週\u003c/button>\u003c/div>\n          \u003cbutton class=\"btn sm\" type=\"button\" id=\"meetingCandidates\">会議候補\u003c/button>\n          \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"outlookRefresh\" aria-label=\"Outlook予定を更新\" title=\"Outlook予定を更新\">\n            \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M20 4v6h-6M4 20v-6h6M4.9 9a7.7 7.7 0 0 1 12.7-3.1L20 10M4 14l2.4 4.1A7.7 7.7 0 0 0 19.1 15\"/>\u003c/svg>\n          \u003c/button>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"cbody\">\n        \u003caside class=\"shelf\" id=\"shelf\" aria-label=\"表示する人のタスク\">\u003c/aside>\n        \u003cdiv class=\"divider\">\u003c/div>\n        \u003cdiv class=\"rightpane\">\n          \u003cdiv class=\"drop-dock\" id=\"dropDock\" aria-label=\"やるタブへの振り分け\">\n            \u003cdiv class=\"drop-slot today\" data-do-drop=\"today\">\u003cb>今日やる に入れる（11/17 火）\u003c/b>\u003cspan>時刻は決めず「やる」タブの今日やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot week\" data-do-drop=\"week\">\u003cb>今週やる に入れる\u003c/b>\u003cspan>時刻は決めず「やる」タブの今週やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot fav\" data-do-drop=\"fav\">\u003cb>☆ お気に入り に追加\u003c/b>\u003cspan>長期対応などよく工数入力するチケットを常駐\u003c/span>\u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"calwrap\">\u003cdiv class=\"cal\" id=\"cal\">\u003c/div>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"foot\">\n        \u003cspan>今週の予定 \u003cb class=\"num\">9.5h\u003c/b> / 容量 \u003cb class=\"num\">37.5h\u003c/b>\u003c/span>\u003cspan>実績 \u003cb class=\"num\">4.5h\u003c/b>\u003c/span>\u003cbutton class=\"btn sm\" id=\"workloadBtn\" type=\"button\">工数内訳\u003c/button>\u003cbutton class=\"btn sm ghost\" id=\"reflectionBtn\" type=\"button\">振り返り\u003c/button>\u003cspan>期日超過 \u003cb class=\"num\" style=\"color:var(--error-text)\">1\u003c/b> 件\u003c/span>\n        \u003cdiv class=\"legend\">\u003cspan>\u003ci style=\"background:var(--plan-line)\">\u003c/i>予定\u003c/span>\u003cspan>\u003ci style=\"background:var(--act-line)\">\u003c/i>実績\u003c/span>\u003cspan>\u003ci style=\"background:var(--ind-line)\">\u003c/i>間接作業\u003c/span>\u003cspan>\u003ci style=\"background:var(--error)\">\u003c/i>期日超過\u003c/span>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cspan class=\"cal-help\">15分刻み ／ 予定から実績へドラッグ・枠をダブルクリックで編集\u003c/span>\n      \u003c/div>\n    \u003c/section>\n  \u003c/main>\n\n  \u003cdiv class=\"notes\">\n    \u003ch3>v22：カレンダー＆タスクUIの定石 5 点を統合（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>左ペイン 4 セクションの折りたたみ＋密度調整\u003c/b>：今日やる／今週やる／今週締め切り／☆ お気に入りの見出しをクリックで開閉（状態保存）。カード余白もわずかに整え、Full HD で「☆ お気に入り」まで視界に入りやすくした。\u003c/li>\n      \u003cli>\u003cb>過去日（昨日以前）をほんのり静かに\u003c/b>：昨日のブロックの彩度・コントラストをわずかに落とし（ホバーで鮮明に復元）、今日とこれからの予定へ視線が自然に集まるようにした。\u003c/li>\n      \u003cli>\u003cb>左時間軸に現在時刻ピル（\u003ccode>10:40\u003c/code>）\u003c/b>：赤い現在時刻線と同じ高さに時刻ピルを重ね、現在位置を一目で把握可能。\u003c/li>\n      \u003cli>\u003cb>未来実績レーンの斜線を繊細化\u003c/b>：入力不可の意味を保ったまま斜線濃度を半分程度へ落とし、画面右半分のノイズを軽減。\u003c/li>\n      \u003cli>\u003cb>「元に戻す（Undo）」付きトースト ＋ \u003ccode>Ctrl+Z\u003c/code>\u003c/b>：枠の削除・移動・編集や「今日へ／今週へ／✕／★」の直後にワンクリック（または \u003ccode>Ctrl+Z\u003c/code>）で即座に元へ戻せる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v21：「今日の列」の表現比較（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>現行（青枠）\u003c/b>：2px の青い枠線で今日列全体を囲う。\u003c/li>\n      \u003cli>\u003cb>A: 面ティント（既定・推奨）\u003c/b>：太い枠線を外し、日付見出し上辺の 3px 青バー＋今日列全体のごく淡い青ティント（\u003ccode>rgba(36,111,196,.036)\u003c/code>）＋繊細な境界線で示す（Fantastical / Notion Calendar 流）。\u003c/li>\n      \u003cli>\u003cb>B: 浮遊\u003c/b>：他の平日をごく淡いグレー白にし、今日列だけ真っ白＋1px 淡青線＋柔らかい青影で 1 段手前に浮かす（Tactile UI 流）。\u003c/li>\n      \u003cli>\u003cb>C: ミニマル\u003c/b>：列の背景も枠線も他日と揃え、青丸日付と赤い現在時刻線だけで示す（Apple / Google Calendar 流）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v20：酔わない穏やかな出現モーション＆既定フォント Inter + IBM Plex Sans JP（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>出現モーションの抑制\u003c/b>：拡大バウンド（\u003ccode>scale(1.015)\u003c/code>）と強い全面フラッシュを廃止し、4px だけの静かな着地＋ごく淡いティントと細い枠線ハイライト（0.78秒で自然に引く）へ調整。\u003c/li>\n      \u003cli>\u003cb>既定フォント\u003c/b>：\u003ccode>Inter + IBM Plex Sans JP\u003c/code> を既定に設定（上部バーで他プリセットとの比較も可能）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v19：フォント比較スイッチ＆タイポグラフィ微調整（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>上部バーで 4 種類のフォント構成を即時切替\u003c/b>：現行（\u003ccode>Yu Gothic UI\u003c/code>）／ OS標準（\u003ccode>Segoe UI Variable + BIZ UDPGothic\u003c/code>）／ 推奨（\u003ccode>Inter + BIZ UDPGothic\u003c/code>、英数字のみ軽量ローカル同梱想定）／ フル Web フォント（\u003ccode>Inter + IBM Plex Sans JP\u003c/code>）。\u003c/li>\n      \u003cli>\u003cb>タイポグラフィ微調整\u003c/b>：現行以外の 3 パターンでは、見出し・題名の字間詰め（\u003ccode>-0.015em\u003c/code>）、小ラベルの字間広げ（\u003ccode>+0.015em\u003c/code>）、数字の等幅＋判別性向上（\u003ccode>tnum / cv05 / ss01\u003c/code>）も合わせて適用。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v18：カード移動の「消滅 → 出現」モーション強化（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>元の位置での消滅\u003c/b>：「今日へ」「今週へ」「✕」「★外す」を押したカードが、移動方向（上・下・右）へ縮みながらフェードアウトし、スペースが滑らかに詰まる（220ms）。\u003c/li>\n      \u003cli>\u003cb>移動先での出現＋ハイライト余韻\u003c/b>：新しい区分にふわっと展開しながら色付きリング＆淡い背景フラッシュで着地し、約1秒かけて落ち着くため、どこへ移ったか視線が自然に追える。画面外なら自動でスムーズスクロール。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v17：手触り（粘り気・質量感）チューニング（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>セグメントの滑るピル\u003c/b>：「やる｜期日｜プロジェクト」「予定｜実績」「週｜日」の選択背景が瞬間移動せず、減衰カーブで横へ滑らかに移動。\u003c/li>\n      \u003cli>\u003cb>跳ねないホバー＋押し込み沈み感＋面の厚み\u003c/b>：カードや予定枠の上辺ハイライト・多層シャドウで質量感を持たせ、ホバーで跳ねずに影が締まり、クリックでわずかに沈む手触りに調整。\u003c/li>\n      \u003cli>\u003cb>カード移動の着地アニメーション\u003c/b>：「今日へ」「今週へ」「☆ お気に入り」へ移したカードが新しい居場所でふわりと収まり、左ペインのスクロール位置も維持。\u003c/li>\n      \u003cli>\u003cb>予定枠ドラッグの滑らか追従＋磁気スナップ着地\u003c/b>：ドラッグ中は 1px 単位で追従しつつ 15 分枠への弱い吸い付きと着地ガイドを表示し、離した瞬間にコトッと吸い付いて収まる。\u003c/li>\n      \u003cli>\u003cb>すりガラス（Vibrancy）と奥行き\u003c/b>：モーダル・ポップアップ・ドロップ帯・固定ヘッダ・トーストに半透明ぼかしと深い影を追加。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v16：「今週やる」の下に「今週締め切り」（自動抽出）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>未振り分けの今週締め切りを自動で可視化\u003c/b>：「今日やる」「今週やる」に入っていないチケットのうち、公式期日が今週の終わり（11/22）まで（期日超過・本日・今週）のものを \u003cb>「今週締め切り」\u003c/b> に自動で並べる。\u003c/li>\n      \u003cli>\u003cb>ワンクリック／ドラッグで即振り分け\u003c/b>：カードにホバーすると \u003cb>「今日へ」「今週へ」「☆」\u003c/b> が出て、「今日やる」「今週やる」に入れた瞬間に「今週締め切り」から自動で消えて重複しない。逆に「今日やる」「今週やる」から ✕ で外した今週期日チケットは自動でここへ戻るため見落とさない。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v15：チケットなし時の新規作成・Full HD 8:30〜20:00表示・ドロップ帯修正（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>チケットなしでも単票モーダルで新規作成\u003c/b>：予定・実績ポップアップで「なし（チケット外）」を選んでいるとき、右のボタンが \u003cb>「＋ 新規チケット」\u003c/b> に変わり、押すとチケット単票モーダルが新規作成モードで開く（入力済みのタイトルを引き継ぎ）。作成すると自動でその予定・実績に紐づく。\u003c/li>\n      \u003cli>\u003cb>Full HD（縦1080px）で 8:30〜20:00 程度を表示\u003c/b>：1時間の高さを 56px（15分=14px）に調整し、日付・予定/実績合計ヘッダを上部固定したまま 8:30〜20:00 がちょうど収まり、前後は縦スクロールで確認できるようにした。\u003c/li>\n      \u003cli>\u003cb>ドロップ帯が消えなくなる不具合を修正\u003c/b>：カードをドロップして左ペインを再描画した際に \u003ccode>dragend\u003c/code> が取りこぼされて「今日やる に入れる」等のドロップ帯が残る問題を修正。ドロップ完了時・キャンセル時・Esc キーで確実に閉じる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v14：「☆ お気に入り」（長期対応の常駐枠）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」の下に「☆ お気に入り」\u003c/b>：長期対応でちょくちょく工数入力するチケットを常駐表示。「今日やる／今週やる」とは独立した星フラグのため、お気に入りに入れたまま今日やる・今週やるに一時的に入れることも可能。\u003c/li>\n      \u003cli>\u003cb>付け外しの方法\u003c/b>：どのタブのカードでも右上の \u003cb>☆ / ★\u003c/b> をワンクリック、またはドラッグ時にカレンダー上端へ出るドロップ帯の \u003cb>「☆ お気に入り に追加」\u003c/b>（もしくはお気に入り欄）へドロップで追加。\u003c/li>\n      \u003cli>\u003cb>登録ポップアップとの連動\u003c/b>：予定・実績登録ポップアップのチケット選択プルダウンでも、お気に入りチケットを先頭グループ（★ お気に入り）に並べて素早く選べるようにした。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v13：予定→実績ドラッグ・進捗率更新＆チケット単票・プロジェクト名表示（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>予定からドラッグで実績登録\u003c/b>：予定枠（Outlook 予定を含む）を今日までの日の実績レーンへドラッグすると、緑色の実績仮枠が追従し、離すとタイトル・カテゴリ・チケット・長さを引き継いだ実績登録ポップアップが開く（元の予定枠はそのまま残る。登録すると Outlook 枠には ✓ 印、通常予定には紐づく実績が反映）。\u003c/li>\n      \u003cli>\u003cb>実績モーダルで進捗率も同時更新 ＋ チケット単票モーダルを呼べる\u003c/b>：種類が「実績」かつチケット選択時は、保存ボタンでチケット進捗率（既定は「変更しない（現在 ○○%）」、10%刻み＋「100% 完了」ボタン）もまとめて更新可能。さらにチケット欄の横の \u003cb>「単票を開く ↗」\u003c/b> から New Gantt のチケット単票モーダルも直接開ける（ステータス・進捗・詳細を確認・編集して戻れる）。\u003c/li>\n      \u003cli>\u003cb>「やる」「期日」タブのカードにプロジェクト名も表示\u003c/b>：プロジェクトの色ドット＋プロジェクト名をカード上段に表示し、下段に期日と配置時刻印を表示（「プロジェクト」タブでは見出しと重複するため非表示）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v12：「やる」タブ内のクイック作成・左ペイン拡張・期日表示（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブ順と名前\u003c/b>：\u003cb>やる（既定・一番左）｜ 期日 ｜ プロジェクト\u003c/b> に変更。\u003c/li>\n      \u003cli>\u003cb>左ペイン幅を 1.3 倍（377px）に拡大\u003c/b>：チケット題名や期日・クイック作成フォームがゆったり読める幅に調整。\u003c/li>\n      \u003cli>\u003cb>各チケットカードに期日を表示\u003c/b>：「やる」「期日」「プロジェクト」のどのタブでもカード下段に期日を表示（v2 のタイトルのみから利用者指示で変更）。また今日（11/17）の時間割に配置済みのチケットには時刻印を添えて未配置の残りが分かるようにした。\u003c/li>\n      \u003cli>\u003cb>「やる」タブ内でのクイックチケット作成\u003c/b>：「今日やる」「今週やる」の見出し右の \u003cb>＋ 追加\u003c/b> から、題名・期日（今日／明日／金曜／なし／日付指定）・プロジェクト（既定記憶）だけで簡単なチケットをその場で作成（担当＝自分）。問合せ対応など「外部確認待ち・○日までに返答」の軽いチケットを Outlook の終日予定代わりに即起票できる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v11：「やる」タブ統合と時刻なし廃止（利用者 2026-11-20 案A）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」トレイと「時刻なし」行を廃止\u003c/b>：時刻なし実績も作らない前提にし、カレンダー上部の固定見出しを「日付＋予定/実績合計」の2段（84px）だけに絞って時間割を広く表示。\u003c/li>\n      \u003cli>\u003cb>左ペインの一番右に既定の「やる」タブ\u003c/b>：タブは \u003cb>期日 ｜ PJ・Ver ｜ やる（既定）\u003c/b>。「やる」タブには\u003cb>チケットのみ\u003c/b>が入り、\u003cb>今日やる／今週やる\u003c/b> の2区分で管理。他のチケットは普段視界から外し、必要な時だけ期日／PJ・Verタブから探す（期日超過は期日タブの赤い点で気付ける）。\u003c/li>\n      \u003cli>\u003cb>ドラッグ一発で振り分け\u003c/b>：期日／PJ・Verタブ（または「やる」タブ内）からチケットをドラッグし始めると、カレンダー上端の見出し位置に \u003cb>「今日やる に入れる」「今週やる に入れる」\u003c/b> のドロップ帯がオーバーレイ表示（下の時間割は隠さない）。そこへ落とせば即振り分け、下の時間割の空きに落とせば時刻つき予定、既存予定枠に落とせばひもづけ。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v10：15分刻み・タイムラインペイント・0〜24時縦スクロール（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>0:00〜24:00 の縦スクロールとヘッダー固定\u003c/b>：時間軸を 0:00〜24:00 に広げ、日付見出し・予定/実績の合計行・\u003cb>時刻なし行まで\u003c/b>を上部に固定（sticky）。初期スクロール位置を \u003cb>8:30\u003c/b> に合わせ、Full HD で \u003cb>8:30〜19:00\u003c/b> がスクロールなしで収まる高さに調整（1時間 48px を維持）。\u003c/li>\n      \u003cli>\u003cb>15分刻み\u003c/b>：タイムラインの補助線・ドラッグ塗り・クリック登録・枠の移動と下端伸縮・ポップアップの時刻選択をすべて15分単位に統一。時間数も \u003ccode>0.25h / 0.75h / 1.25h\u003c/code> のように丸めず表示。\u003c/li>\n      \u003cli>\u003cb>タイムラインペイント\u003c/b>：予定レーン／実績レーンの空いた時間帯を上下にドラッグして塗ると、15分刻みの半透明枠と時刻・長さのバッジが追従。マウスを離すと塗った時間帯がセットされた登録ポップアップが開き、確定まで仮枠が残る（ポップアップで時刻を変えると仮枠も連動）。単クリックでも従来どおり登録可能。\u003c/li>\n      \u003cli>\u003cb>枠の直接調整\u003c/b>：登録済みの予定・実績の枠を上下ドラッグで15分刻み移動、下端ハンドルで15分刻み伸縮できる（Outlookの予定は読み取り専用）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>ヘッダーと表示する人（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブはガント・稼働日の2つだけ\u003c/b>（比較・テンプレートはガントに統合済み）。タブの行のプロジェクト名は消した（複数のプロジェクトを選べるため）。\u003c/li>\n      \u003cli>「\u003cb>表示する人\u003c/b>」はツールバーから左のタスクの一覧の上へ移し、\u003cb>「自分のタスク」の見出しは消した\u003c/b>（ここで誰のタスクを出すか選ぶため）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v9：予定・実績の1件ずつのタイトル（利用者 2026-11-20 決定）\u003c/h3>\n    \u003cp>チケットは復命の単位のまま大きく持ち、細かい作業は予定・実績の1件ずつで表す。\u003c/p>\n    \u003cul>\n      \u003cli>予定・実績の1件ずつに\u003cb>カテゴリ（Redmine の作業分類）とタイトル\u003c/b>を付けられる。実績は作業時間の作業分類・コメントをそのまま使う。予定にはタイトルの項目を足す（仕様の変更。2026-11-20 承認）。\u003c/li>\n      \u003cli>枠には\u003cb>タイトル\u003c/b>を出し、\u003cb>チケットの題名は小さく\u003c/b>添える。タイトルが空ならチケットの題名を出す（今までどおり）。チケットの無い予定は灰色の枠。\u003c/li>\n      \u003cli>タイトルは予定も実績も\u003cb>公開\u003c/b>。実績のタイトルは Redmine の作業時間のコメントに持ち、予定のタイトルは予定に足す項目に持つ。チケットを見られる人に見える（利用者 2026-11-20 決定。最初の「本人だけ」から変更）。\u003c/li>\n      \u003cli>自分のタスク・今週やるのチケットを\u003cb>予定の枠へドロップするとひもづく\u003c/b>（別のチケットが付いていれば付け替え）。空いた所へドロップすると、そのチケットを入れた登録のポップアップが開く。\u003c/li>\n      \u003cli>空いた所をクリックすると\u003cb>登録のポップアップ\u003c/b>（種類・開始/終了・チケット・カテゴリ・タイトル）。枠をダブルクリックすると変更・削除。未来の日に実績は付けられない。\u003c/li>\n      \u003cli>チケットの単票（New Gantt のチケットのポップアップ）の「作業の記録」は gantt-table-unified-v3.html（表の番号をクリック）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v7：一体化モックの雰囲気に合わせた点\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>カード1枚にまとめる。上端のツールバー（週の移動・期間・Outlook・週/日。表示する人は 2026-11-21 に自分のタスクの見出しへ移した）、左の自分のタスク、右のカレンダー、下端の合計（ガントの表とタイムラインと同じ並び）\u003c/li>\n      \u003cli>タブはガント／稼働日／比較／テンプレート（表タブはガントへ統合）→ 2026-11-21 にガント／稼働日の2つへ。ヘッダーの高さ 52px\u003c/li>\n      \u003cli>ボタンは小さい型（28px）に揃え、区切り線でまとまりを分ける\u003c/li>\n      \u003cli>日付の見出し（40px、表の見出しと同じ地の色）とレーンの見出しは、縦にスクロールしても上に残す\u003c/li>\n    \u003c/ul>\n    \u003ch3>決定事項（2026-11-17 時点）\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>ボックスはタイトルだけ。期日超過は色だけで示す。その他の属性はホバー／フォーカス時のティップ\u003c/li>\n      \u003cli>期日超過は公式の期日だけで判定する\u003c/li>\n      \u003cli>「公式の期日より後」の警告はティップだけ（ボックスには色も文字も出さない）\u003c/li>\n      \u003cli>予定の重なりは警告を出さない（ボックスの重なりで見て分かるため。ティップにも出さない）\u003c/li>\n      \u003cli>自分のタスクは「期日」「プロジェクト・バージョン」のタブで切り替える\u003c/li>\n      \u003cli>期日タブ：公式の期日だけで 期日超過／本日／今週／来週以降／期日なし。今週の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）\u003c/li>\n      \u003cli>プロジェクト・バージョンタブ：並び順はガントと同じ（Redmine の階層順。バージョンも期日順）。サブプロジェクトは親の下に入れ子。終了したバージョンのタスクも出す（「終了」の札を付けて淡く表示）\u003c/li>\n      \u003cli>日付は同じ年なら「11/14」のように短く表示する（別の年は「2027/1/29」）\u003c/li>\n      \u003cli>カレンダーの1時間の高さは 48px\u003c/li>\n      \u003cli>今日の列は青い枠で囲み、見出しを淡い青にする（v6）\u003c/li>\n      \u003cli>角丸は 4 / 6 / 10 / 12px（共通の見た目と同じ。v6）\u003c/li>\n    \u003c/ul>\n    \u003ch3>v3：自分のタスクのタブ\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>タブ\u003c/th>\u003cth>分け方\u003c/th>\u003cth>並び順・操作\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>期日（既定）\u003c/td>\u003ctd>\u003cb>公式の期日だけ\u003c/b>で判定：期日超過（今日より前）／本日（今日）／今週（明日〜今週の終わり。Redmine の週の始まりの設定に合わせ、モックは日曜まで）／来週以降／期日なし（期日のないタスク）\u003c/td>\u003ctd>各区分の中は期日の早い順。自分の締め切りや予定の有無は区分に使わない（ティップで確認）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>プロジェクト・バージョン\u003c/td>\u003ctd>プロジェクト → バージョンの段。並びはガントと同じ（階層順）で、サブプロジェクトは親の中に入れ子。バージョンなしは各プロジェクトの最後。終了したバージョンも出す\u003c/td>\u003ctd>各段は折りたたみ可（開閉状態を保存）。期日超過を含むプロジェクトは見出しに赤い点。バージョンの期日などはティップ\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>選んだタブは保存し、次に開いた時も同じタブで表示する。どちらのタブでもタスクは同じ見た目（タイトルだけ・期日超過は色）で、カレンダーへのドラッグも同じ。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：⑦期日のないタスクは最後の「期日なし」に置く。⑧「今週」の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）。\u003c/p>\n    \u003ch3 style=\"margin-top:14px\">v2 の表示ルール（v1 からの変更）\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>ボックス\u003c/th>\u003cth>ボックスに出すもの\u003c/th>\u003cth>ティップに移したもの\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>自分のタスク\u003c/td>\u003ctd>タイトルだけ（2行まで、文節で改行し「…」で止める）\u003c/td>\u003ctd>プロジェクト・番号・期日・自分の締め切り・予定／実績／工数・「公式の期日より後」\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>予定・実績の枠\u003c/td>\u003ctd>タイトルだけ（枠の高さに入る行数まで。低い枠は1行）\u003c/td>\u003ctd>時刻・予定／実績の別・紐づく実績・プロジェクト・期日（重なりは v5 で警告なしに決定）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>時刻なし・今週やる\u003c/td>\u003ctd>タイトルだけ（1行で「…」止め）\u003c/td>\u003ctd>時間・実績・期日\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>期日超過\u003c/td>\u003ctd colspan=\"2\">文字ではなく色で示す。タスク・予定・実績・チップのどこでも、期日を過ぎたチケットは赤系の背景・左線・赤い文字。ツールバーに凡例を置く\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>ティップはマウスを乗せた時と、Tab でフォーカスした時に出す。読み上げ用の名前（aria-label）には従来どおり全属性を入れる想定。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：①期日超過は公式の期日だけで判定する。\u003cbr>決定（2026-11-17）：②「公式の期日より後」はティップだけ。③重なりは警告を出さない。\u003c/p>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"tip\" id=\"tip\">\u003c/div>\n\u003cdiv class=\"entry-backdrop\" id=\"entryBackdrop\" hidden aria-hidden=\"true\">\u003c/div>\n\u003cdiv class=\"edlg\" id=\"entryDlg\" role=\"dialog\" aria-modal=\"true\" aria-label=\"予定・実績\" aria-hidden=\"true\" tabindex=\"-1\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"toast\" role=\"status\">\u003c/div>\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 // The caller supplies the displayed entry and edit permission. The view does
 // not need to know whether entries came from mock storage or a Redmine API.
@@ -14378,7 +14838,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     const own = '稼働日';
     document.querySelectorAll('header.app .tabs button').forEach(b => b.addEventListener('click', () => {
       const t = b.dataset.tab || b.textContent.trim();
-      if (t !== own && ['ガント','稼働日','工数管理','通知'].includes(t)) parent.postMessage({ ngTab: t }, '*');
+      if (t !== own && ['ガント','稼働日','工数管理','予算','通知'].includes(t)) parent.postMessage({ ngTab: t }, '*');
       setTimeout(() => {
         document.querySelectorAll('header.app .tabs button').forEach(x => x.classList.toggle('on', (x.dataset.tab || x.textContent.trim()) === own));
         if (typeof syncSegThumb === 'function') syncSegThumb(document.querySelector('header.app .tabs'));
@@ -14896,7 +15356,7 @@ window.v59Mount?.();
 
 }</style>
 <script>
-registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:8px\">\u003cdiv class=\"avatar\" id=\"avatar\">山田\u003c/div>\u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\" aria-label=\"活動の表示\">\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"record\" aria-pressed=\"true\">活動記録\u003c/button>\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"assignment\" aria-pressed=\"false\">業務分担\u003c/button>\n  \u003c/nav>\n  \u003csection id=\"activity-assignment\" class=\"card\" hidden>\u003c/section>\n  \u003csection class=\"card gridcard\">\n    \u003cdiv class=\"toolbar\">\n      \u003ch1>活動\u003c/h1>\n      \u003clabel class=\"field\">表示する範囲 \u003cselect id=\"scope\">\u003c/select>\u003c/label>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\u003cbutton type=\"button\" id=\"prevWeek\" aria-label=\"前の週\">◀\u003c/button>\u003cbutton type=\"button\" id=\"thisWeek\">今週\u003c/button>\u003cbutton type=\"button\" id=\"nextWeek\" aria-label=\"次の週\">▶\u003c/button>\u003c/div>\n      \u003cspan class=\"wkrange num\" id=\"wkrange\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openActivityCost\">活動原価\u003c/button>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openWorkload\">内訳・CSV・AI出力\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"rules\" id=\"rules\">\u003c/div>\n    \u003cdiv class=\"scroll\" id=\"gridscroll\">\u003ctable class=\"grid\" id=\"grid\">\u003c/table>\u003csection class=\"calpane\" id=\"calpane\" hidden>\u003c/section>\u003c/div>\n  \u003c/section>\n\n  \u003csection class=\"card rulespanel\">\n    \u003cdiv class=\"cols\">\n      \u003ch2 style=\"font-size:13px;margin:0\">見方\u003c/h2>\n      \u003col class=\"rulelist\">\n        \u003cli>行は担当者の下に「月日」（既定）・「工数カテゴリ」・「チケット」のどれかでまとめ、その直下に個別の記録を並べます。表の左上のボタンで入れ替えられます。記録の頭には工数カテゴリの印を付け、2行目にチケットを出します（「チケット」の並びでは2行目を省きます）。\u003c/li>\n        \u003cli>日付の欄は月曜〜日曜の1週間で、すべて作業時間の記録（実績）の合計です。◀ ▶ で前の週・次の週へ移ります。\u003c/li>\n        \u003cli>一番下の行の ▶ を押すと、個別の作業時間の記録（日時と内容のタイトル）が出ます。日時を押すと、ホームの入力画面と同じポップアップで記録を開きます（他の人の記録は閲覧のみ）。閲覧できないプロジェクトの記録は内容を出しません。\u003c/li>\n        \u003cli>担当者の行の右端のカレンダーのボタンを押すと、実績と合計の枠がその人の1週間のカレンダーに替わります。カレンダーの左上のドロップダウンで人を切り替え、日／週の右の × で表に戻ります。週は活動タブの ◀ ▶ と連動します。\u003c/li>\n        \u003cli>「期間の実績」は、その行の1週間の合計です。工数カテゴリの行には、この実績と比率だけを出します。\u003c/li>\n        \u003cli>比率は、その担当者の1週間の合計に対する割合です（小数点第1位まで）。担当者の行は常に100.0%です。\u003c/li>\n        \u003cli>予定工数・実績の累計・見積残・期日はチケットの値です。担当者の行には、その下に並んだチケットの予定工数・実績の累計・見積残の合計を出します（同じチケットは1回だけ数え、期日は出しません）。実績の累計はほかの人の記録も含みます。\u003c/li>\n        \u003cli>見積残＝予定工数−実績の累計。実績が上回ったら0とし、「予定超過」を付けます。\u003c/li>\n        \u003cli>担当者の行には、1日の稼働時間（7.75h）を超えた日を\u003cb style=\"color:var(--crit)\">赤字\u003c/b>で、記録のない平日を\u003cb style=\"color:var(--warn)\">未入力\u003c/b>で示します。\u003c/li>\n        \u003cli>チケットのない作業は「チケットなし」として、工数カテゴリと組み合わせて出します。\u003c/li>\n        \u003cli>部署の表示では、閲覧できないプロジェクトはプロジェクト名・工数カテゴリ・時間だけを出し、題名と内容は出しません。\u003c/li>\n        \u003cli>「チケット」の並びでは、この週に記録のない担当チケットも、期日がこの週以降か期日超過で、この週の終わりまでに始まっているものは並べます（完了・承認待ちを除く）。担当者の行の予定工数・見積残の合計には、並びに関係なくこれらも含めます。\u003c/li>\n      \u003c/ol>\n    \u003c/div>\n  \u003c/section>\n\u003c/main>\n\n\n\n\n", function (view) {
+registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"予算\">予算\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:8px\">\u003cdiv class=\"avatar\" id=\"avatar\">山田\u003c/div>\u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\" aria-label=\"活動の表示\">\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"record\" aria-pressed=\"true\">活動記録\u003c/button>\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"assignment\" aria-pressed=\"false\">業務分担\u003c/button>\n  \u003c/nav>\n  \u003csection id=\"activity-assignment\" class=\"card\" hidden>\u003c/section>\n  \u003csection class=\"card gridcard\">\n    \u003cdiv class=\"toolbar\">\n      \u003ch1>活動\u003c/h1>\n      \u003clabel class=\"field\">表示する範囲 \u003cselect id=\"scope\">\u003c/select>\u003c/label>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\u003cbutton type=\"button\" id=\"prevWeek\" aria-label=\"前の週\">◀\u003c/button>\u003cbutton type=\"button\" id=\"thisWeek\">今週\u003c/button>\u003cbutton type=\"button\" id=\"nextWeek\" aria-label=\"次の週\">▶\u003c/button>\u003c/div>\n      \u003cspan class=\"wkrange num\" id=\"wkrange\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openActivityCost\">活動原価\u003c/button>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openWorkload\">内訳・CSV・AI出力\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"rules\" id=\"rules\">\u003c/div>\n    \u003cdiv class=\"scroll\" id=\"gridscroll\">\u003ctable class=\"grid\" id=\"grid\">\u003c/table>\u003csection class=\"calpane\" id=\"calpane\" hidden>\u003c/section>\u003c/div>\n  \u003c/section>\n\n  \u003csection class=\"card rulespanel\">\n    \u003cdiv class=\"cols\">\n      \u003ch2 style=\"font-size:13px;margin:0\">見方\u003c/h2>\n      \u003col class=\"rulelist\">\n        \u003cli>行は担当者の下に「月日」（既定）・「工数カテゴリ」・「チケット」のどれかでまとめ、その直下に個別の記録を並べます。表の左上のボタンで入れ替えられます。記録の頭には工数カテゴリの印を付け、2行目にチケットを出します（「チケット」の並びでは2行目を省きます）。\u003c/li>\n        \u003cli>日付の欄は月曜〜日曜の1週間で、すべて作業時間の記録（実績）の合計です。◀ ▶ で前の週・次の週へ移ります。\u003c/li>\n        \u003cli>一番下の行の ▶ を押すと、個別の作業時間の記録（日時と内容のタイトル）が出ます。日時を押すと、ホームの入力画面と同じポップアップで記録を開きます（他の人の記録は閲覧のみ）。閲覧できないプロジェクトの記録は内容を出しません。\u003c/li>\n        \u003cli>担当者の行の右端のカレンダーのボタンを押すと、実績と合計の枠がその人の1週間のカレンダーに替わります。カレンダーの左上のドロップダウンで人を切り替え、日／週の右の × で表に戻ります。週は活動タブの ◀ ▶ と連動します。\u003c/li>\n        \u003cli>「期間の実績」は、その行の1週間の合計です。工数カテゴリの行には、この実績と比率だけを出します。\u003c/li>\n        \u003cli>比率は、その担当者の1週間の合計に対する割合です（小数点第1位まで）。担当者の行は常に100.0%です。\u003c/li>\n        \u003cli>予定工数・実績の累計・見積残・期日はチケットの値です。担当者の行には、その下に並んだチケットの予定工数・実績の累計・見積残の合計を出します（同じチケットは1回だけ数え、期日は出しません）。実績の累計はほかの人の記録も含みます。\u003c/li>\n        \u003cli>見積残＝予定工数−実績の累計。実績が上回ったら0とし、「予定超過」を付けます。\u003c/li>\n        \u003cli>担当者の行には、1日の稼働時間（7.75h）を超えた日を\u003cb style=\"color:var(--crit)\">赤字\u003c/b>で、記録のない平日を\u003cb style=\"color:var(--warn)\">未入力\u003c/b>で示します。\u003c/li>\n        \u003cli>チケットのない作業は「チケットなし」として、工数カテゴリと組み合わせて出します。\u003c/li>\n        \u003cli>部署の表示では、閲覧できないプロジェクトはプロジェクト名・工数カテゴリ・時間だけを出し、題名と内容は出しません。\u003c/li>\n        \u003cli>「チケット」の並びでは、この週に記録のない担当チケットも、期日がこの週以降か期日超過で、この週の終わりまでに始まっているものは並べます（完了・承認待ちを除く）。担当者の行の予定工数・見積残の合計には、並びに関係なくこれらも含めます。\u003c/li>\n      \u003c/ol>\n    \u003c/div>\n  \u003c/section>\n\u003c/main>\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 
 (function(){
@@ -15504,6 +15964,7 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
 })();
 </script>
 <script>let mountedMockScreens = [];
+mountBudgetCalendar(document.getElementById('f-budget'), window.MockHub, window.MOCK_SEED.today);
 function remountMockScreens() {
   const hub = window.MockHub;
   const bridge = {MockHub:hub, postMessage:message => hub.receiveViewMessage(message)};
