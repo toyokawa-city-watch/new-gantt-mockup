@@ -1,4 +1,5 @@
 const activityReconciliation = (() => {
+  const invoiceKey = invoice => JSON.stringify([invoice.issueId, invoice.sourceId]);
   const sumYen = values => {
     if (!values.length) return null;
     const total = values.reduce((sum, value) => sum + BigInt(value), 0n);
@@ -30,6 +31,28 @@ const activityReconciliation = (() => {
     };
   }
 
+  function assignInvoices(rows) {
+    // Anchor the invoice in the earliest linked actual before applying any display filters.
+    const anchors = new Map();
+    for (const row of rows) {
+      if (row.kind !== 'act') continue;
+      for (const invoice of row.invoices) {
+        if (invoice.amount == null) continue;
+        const key = invoiceKey(invoice), previous = anchors.get(key);
+        if (!previous || row.date < previous.date || (row.date === previous.date && row.uid < previous.uid)) {
+          anchors.set(key, row);
+        }
+      }
+    }
+    return rows.map(row => ({
+      ...row,
+      invoices: row.invoices.map(invoice => {
+        const anchor = anchors.get(invoiceKey(invoice));
+        return { ...invoice, adoptedOn: anchor?.date ?? null, counted: anchor === row };
+      })
+    }));
+  }
+
   function summarize(details) {
     const payroll = [], adopted = new Map();
     for (const row of details) {
@@ -39,7 +62,7 @@ const activityReconciliation = (() => {
         continue;
       }
       for (const invoice of row.invoices) {
-        if (invoice.amount != null) adopted.set(JSON.stringify([invoice.issueId, invoice.sourceId]), invoice.amount);
+        if (invoice.counted) adopted.set(invoiceKey(invoice), invoice.amount);
       }
     }
     return {
@@ -48,5 +71,5 @@ const activityReconciliation = (() => {
     };
   }
 
-  return { index, summarize };
+  return { index, assignInvoices, summarize };
 })();

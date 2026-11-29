@@ -59,7 +59,7 @@ const activityCost = (() => {
       const issues = new Map(current.rows.map(row => [String(row.id), row]));
       const standards = rates();
       const reconcile = activityReconciliation.index(current.entries, current.payments, readInvoices);
-      return current.entries.flatMap(entry => {
+      const rows = current.entries.flatMap(entry => {
         if (!entry.uid || !validDate(entry.date) || !['plan', 'act'].includes(entry.kind)) return [];
         const result = calculate(entry, standards);
         if (!Number.isFinite(result.hours) || result.hours <= 0) return [];
@@ -72,6 +72,7 @@ const activityCost = (() => {
           ...reconcile(entry, entry.scopeType === 'group' && !entry.id ? null : projectId)
         }];
       });
+      return activityReconciliation.assignInvoices(rows);
     }
     function read(source, { from, to, projectId, issueIds, people, fiscalYear, month, kind } = {}) {
       const current = state();
@@ -95,8 +96,8 @@ const activityCost = (() => {
         (!from || row.date >= from) && (!to || row.date <= to));
       const availableDetails = details.map(row => ({
         ...row, basis: row.basis ?? 'payroll',
-        invoices: (row.invoices ?? []).filter(invoice => canViewProject(invoice.projectId) &&
-          canViewProject(invoice.paymentProjectId) && canViewIssue(invoice.issueId))
+        invoices: (row.invoices ?? []).filter(invoice =>
+          invoice.requiredProjectIds.every(id => canViewProject(id)) && canViewIssue(invoice.issueId))
       }));
       return summarize(structuredClone(availableDetails), Array.isArray(rows));
     }

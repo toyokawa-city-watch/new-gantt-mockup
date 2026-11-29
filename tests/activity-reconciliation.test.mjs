@@ -17,23 +17,26 @@ function setup() {
   const payment = { issueId: 10, projectId: 1, activityLinks: [{ sourceId: 'single', activityUid: plan.uid, activityUser: plan.user, projectId: 1 }],
     actual: { amount: 10000 }, references: {} };
   const state = { rows: [{ id: 10, p: 1 }], entries: [internal, plan], payments: [payment], histories: [],
-    budgetCards: [{ id: 'card', projectId: 1 }] };
+    budgetCards: [{ id: 'card', projectId: 1 }, { id: 'other-card', projectId: 2 }] };
   let canViewIssue = true;
   let canManage = true;
+  const allowedProjects = new Set([1, 2]);
+  const canView = id => allowedProjects.has(id);
   const payments = paymentModel.createStore({
-    state: () => state, canView: id => id === 1, canManage: () => canManage,
+    state: () => state, canView, canManage: () => canManage,
     transact: (_label, change) => change(),
     activityForLink: (projectId, uid) => projectId === 1 && state.entries.find(entry => entry.uid === uid && entry.p === 1)
   });
   const costs = activityCost.createStore({
-    state: () => state, managedPeople: () => ['actor'], canViewProject: id => id === 1, readInvoices: payments.costSources,
+    state: () => state, managedPeople: () => ['actor'], canViewProject: canView, readInvoices: payments.costSources,
     canViewIssue: () => canViewIssue
   });
-  return { state, payment, costs, payments, hideInvoice() { canViewIssue = false; }, denyEdit() { canManage = false; } };
+  return { state, payment, costs, payments, hideInvoice() { canViewIssue = false; },
+    denyEdit() { canManage = false; }, hideProject(id) { allowedProjects.delete(id); } };
 }
 
 test('an adopted invoice is counted once after converting a plan, while payroll allocation adds zero to salary', () => {
-  const { state, costs } = setup();
+  const { state, costs, payments } = setup();
   assert.equal(costs.detail(live, plan.uid).yen, 8000);
   assert.equal(costs.read(live).reconciliation.invoiceYen, null);
   state.entries.push(actual, { ...actual, uid: 'same-invoice-other-row' });
@@ -45,6 +48,8 @@ test('an adopted invoice is counted once after converting a plan, while payroll 
   assert.equal(view.reconciliation.invoiceCount, 1);
   state.entries = state.entries.filter(entry => entry.uid !== plan.uid);
   assert.equal(costs.read(live).reconciliation.invoiceYen, 10000);
+  assert.equal(payments.linkedActivity(10, 'single').linked, true);
+  assert.equal(payments.linkedActivity(10, 'single').uid, null);
 });
 
 test('a saved view retains the accepted amount and rechecks permission for invoice identifiers and totals', () => {
@@ -60,6 +65,34 @@ test('a saved view retains the accepted amount and rechecks permission for invoi
   assert.equal(view.reconciliation.invoiceYen, null);
   assert.equal(view.reconciliation.payrollAllocationYen, 6000);
   assert.equal(costs.detail(fixed, actual.uid).basis, 'invoice');
+  assert.equal(costs.detail(fixed, actual.uid).invoices.length, 0);
+});
+
+test('the source invoice contributes only on the first linked actual date across months', () => {
+  const { state, costs } = setup();
+  state.entries.push(actual);
+  state.entries[1] = { ...plan, kind: 'act', date: '2026-11-02' };
+  assert.equal(costs.read(live, { fiscalYear: 2026, month: 10 }).reconciliation.invoiceYen, 10000);
+  assert.equal(costs.read(live, { fiscalYear: 2026, month: 11 }).reconciliation.invoiceYen, null);
+  assert.equal(costs.detail(live, plan.uid).invoices[0].adoptedOn, actual.date);
+});
+
+test('a saved installment retains the same dependent project access as the payment source', () => {
+  const fixture = setup(), { state, payment, costs, payments } = fixture;
+  state.entries.push(actual);
+  const stage = { id: 'stage', name: '分割', lines: [
+    { id: 'line', name: '対象', cardId: 'card', projectId: 1, amount: 10000 },
+    { id: 'other-line', name: '別案件', cardId: 'other-card', projectId: 2, amount: 20000 }
+  ], unallocated: 0, events: [] };
+  payment.allocations = [paymentAllocation.applyEvent(stage, { kind: 'confirm', operationId: 'confirmed',
+    inspectedOn: '2026-10-20', paidOn: '2026-10-20', serviceMonth: '2026-10' }, 'actor')];
+  assert.equal(payments.linkActivity(10, 'line', plan.uid), true);
+  state.histories.push({ id: 'fixed', activityCosts: costs.capture(live) });
+  const fixed = { type: 'history', id: 'fixed' };
+  assert.equal(costs.read(fixed).reconciliation.invoiceYen, 10000);
+  fixture.hideProject(2);
+  assert.equal(payments.costSources(10).length, 0);
+  assert.equal(costs.read(fixed).reconciliation.invoiceYen, null);
   assert.equal(costs.detail(fixed, actual.uid).invoices.length, 0);
 });
 

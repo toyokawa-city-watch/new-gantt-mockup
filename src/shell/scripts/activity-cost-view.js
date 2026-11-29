@@ -9,7 +9,8 @@ function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, init
     : row.status === 'overlap' ? '単価の適用期間が重複' : '適用単価なし';
   const costBasis = row => row.basis !== 'invoice' ? '給与の管理配賦'
     : row.kind === 'plan' ? '外注の予定'
-    : row.invoices.some(invoice => invoice.amount != null) ? '確定請求を採用' : '請求額は未確定・閲覧対象外';
+    : row.invoices.some(invoice => invoice.counted) ? '確定請求を採用'
+    : row.invoices.some(invoice => invoice.adoptedOn) ? '確定請求は関連する活動で計上' : '請求額は未確定・閲覧対象外';
   let from = scope?.from ?? '', to = scope?.to ?? '', kind = scope?.kind ?? 'all';
   const host = () => document.getElementById('hub-mask');
 
@@ -53,7 +54,7 @@ function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, init
       <dt>標準換算額</dt><dd>${hours(row.hours)} × ${esc(basis(row))} ＝ ${money(row.yen)}</dd>
       <dt>原価の根拠</dt><dd>${costBasis(row)}
         ${row.basis === 'payroll' && row.kind === 'act' ? '（給与総額への追加 0円）' : ''}
-        ${row.invoices.length ? `<ul>${row.invoices.map((invoice, index) => `<li>${esc(invoice.name ?? '請求明細')} · ${money(invoice.amount)}
+        ${row.invoices.length ? `<ul>${row.invoices.map((invoice, index) => `<li>${esc(invoice.name ?? '請求明細')} · ${money(invoice.amount)}${invoice.adoptedOn ? ' · 計上日 ' + esc(invoice.adoptedOn) : ''}
           ${source.type === 'live' ? `<button class="hlink" type="button" data-cost-invoice="${index}">支払明細を開く #${invoice.issueId}</button>` : ''}</li>`).join('')}</ul>` : ''}</dd></dl>`,
       '<button class="hbtn" type="button" id="cost-back">一覧に戻る</button>' +
       (source.type === 'live' && canOpenWorkEntry(row.user) ? '<button class="hbtn primary" type="button" id="cost-entry">ホームで記録を開く</button>' : ''));
@@ -71,7 +72,7 @@ function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, init
           invoice.issueId === selected.issueId && invoice.sourceId === selected.sourceId);
         if (!visible) return render();
         closePanel();
-        openPayment(selected.issueId);
+        openPayment(selected);
       };
     });
   }

@@ -353,12 +353,12 @@
     }
     openIssue(id);
   }
-  function openIssue(id,{tab}={}){
+  function openIssue(id,{tab,paymentSourceId}={}){
     if(!canViewIssue(id)){toast('プロジェクト名と工数まで表示できます。チケット詳細は閲覧対象外です');return false;}
     const gantt=getGantt();if(!gantt?.openIssue){toast('チケット画面を読み込み中です');return false;}
     const fromCalendar=prepareTicketSurface();
     try{
-      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar,tab});
+      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar,tab,paymentSourceId});
       if(opened===false&&fromCalendar)switchTab(state.activeTab||'稼働日');
       return opened!==false;
     }
@@ -543,7 +543,7 @@
     if(kind==='activity-cost')return mountActivityCostPanel({
       dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope, initialUid: opts.uid,
       projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user),
-      openWorkEntry, openPayment: id => openIssue(id,{tab:'related'}), esc, toast
+      openWorkEntry, openPayment: invoice => openIssue(invoice.issueId,{tab:'related',paymentSourceId:invoice.sourceId}), esc, toast
     });
     if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'));
     if(kind==='reflection')return reflectionPanel(opts);

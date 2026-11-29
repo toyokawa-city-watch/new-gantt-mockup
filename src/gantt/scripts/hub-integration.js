@@ -624,7 +624,12 @@ window.MockGantt={
   openIssue:(id,forceLive=true,options={})=>{
     if(forceLive&&world!=='live'&&!setWorld('live'))return false;
     mgSetModalOnly(options.modalOnly??window.frameElement?.classList.contains('modal-overlay'));
-    mgReceive('open');openIssue(Number(id),options.tab);return true;
+    mgReceive('open');openIssue(Number(id),options.tab);
+    if(options.paymentSourceId) {
+      const line=[...mdl.querySelectorAll('[data-payment-source]')].find(item=>item.dataset.paymentSource===options.paymentSourceId);
+      line?.focus();
+    }
+    return true;
   },
   openNewIssue:mgOpenNewIssue,
   setModalOnly:mgSetModalOnly,isIssueOpen:()=>mdl.classList.contains('open'),

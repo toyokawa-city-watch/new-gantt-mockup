@@ -127,15 +127,22 @@ const paymentModel = (() => {
     function costSources(id) {
       const payment = get(id);
       if (!payment) return [];
-      const common = { issueId: payment.issueId, paymentProjectId: payment.projectId };
+      const common = { issueId: payment.issueId, requiredProjectIds: [payment.projectId] };
       if (!payment.allocations) {
         return [{ ...common, sourceId: 'single', projectId: payment.projectId, name: payment.name,
           amount: payment.actual?.amount ?? null }];
       }
       if (!allocationAllowed(payment, canView)) return [];
+      const projects = new Set([payment.projectId]);
+      for (const stage of payment.allocations) {
+        for (const line of stage.lines) {
+          projects.add(line.projectId);
+          projects.add(card(line.cardId).projectId);
+        }
+      }
       return payment.allocations.flatMap(stage => {
         const { active, amounts } = paymentAllocation.balance(stage);
-        return stage.lines.map((line, index) => ({ ...common, sourceId: line.id, projectId: line.projectId,
+        return stage.lines.map((line, index) => ({ ...common, requiredProjectIds: [...projects], sourceId: line.id, projectId: line.projectId,
           name: stage.name + ' ／ ' + line.name, amount: active ? amounts[index] : null }));
       });
     }
@@ -159,7 +166,7 @@ const paymentModel = (() => {
       costSources, linkActivity,
       linkedActivity: (id, sourceId) => {
         const payment = get(id), link = payment?.activityLinks?.find(item => item.sourceId === sourceId);
-        return link && activityForLink(link.projectId, link.activityUid) ? link.activityUid : '';
+        return { linked: !!link, uid: link && activityForLink(link.projectId, link.activityUid) ? link.activityUid : null };
       },
       forCard: id => read(forCard(id)?.issueId),
       canCreate: id => {
