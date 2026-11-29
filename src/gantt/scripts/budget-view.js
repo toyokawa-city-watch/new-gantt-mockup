@@ -88,16 +88,18 @@ function mgOpenBudgetCard(versionId,cardId,onBack){
   if(!writable&&!original)return false;
   const value=original??{versionId,fiscalYear:Number(TODAY.slice(0,4))};
   const disabled=writable?'':'disabled';
+  const recurring=writable&&original&&(Hub.state.recurringBudgets??[]).some(entry=>entry.cardIds.includes(original.id));
   const options=catalog.filter(v=>v.p===current.p).map(v=>
     `<option value="${v.id}" ${value.versionId===v.id?'selected':''}>${escHtml(v.name)}</option>`).join('');
   mgDialog(original?'予算カード':'予算カードを追加',
     `${onBack?'<button class="btn sm" type="button" data-budget-back>集計へ戻る</button>':''}
     <label class="mg-field">カード名<input name="name" required maxlength="200" ${disabled} value="${escHtml(value.name??'')}"></label>
     <div class="mg-two">
-      <label class="mg-field">帰属先<select name="versionId" ${disabled}>${options}</select></label>
+      <label class="mg-field">帰属先<select name="versionId" ${recurring?'disabled':disabled}>${options}</select></label>
+      ${recurring?`<input type="hidden" name="versionId" value="${versionId}">`:''}
       <label class="mg-field">科目<input name="account" ${disabled} value="${escHtml(value.account??'')}"></label>
-      <label class="mg-field">対象年度<input name="fiscalYear" type="number" min="1" max="9999" ${disabled} required value="${value.fiscalYear}"></label>
-      <label class="mg-field">対象月（任意）<input name="month" type="number" min="1" max="12" ${disabled} value="${value.month??''}"></label>
+      <label class="mg-field">対象年度<input name="fiscalYear" type="number" min="1" max="9999" ${recurring?'readonly':disabled} required value="${value.fiscalYear}"></label>
+      <label class="mg-field">対象月（任意）<input name="month" type="number" min="1" max="12" ${recurring?'readonly':disabled} value="${value.month??''}"></label>
       <label class="mg-field">直接見込額（円）<input name="amount" inputmode="numeric" pattern="[0-9]+" ${disabled} value="${value.amount??''}"></label>
       <label class="mg-field">管理対象（任意）<input name="managementTarget" ${disabled} value="${escHtml(value.managementTarget??'')}"></label>
     </div>

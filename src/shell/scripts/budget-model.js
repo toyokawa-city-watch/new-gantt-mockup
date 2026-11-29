@@ -190,6 +190,10 @@ const budgetModel = (() => {
       try {
         card = prepareCard({ files: previous?.files, referenceUrl: previous?.referenceUrl, decisionUrl: previous?.decisionUrl, ...fields }, target.versions);
         if (!canManage(card.projectId)) throw new Error('予算カードを管理する権限がありません');
+        if (previous && (state().recurringBudgets ?? []).some(entry => entry.cardIds.includes(previous.id)) &&
+            ['versionId', 'fiscalYear', 'month'].some(field => previous[field] !== card[field])) {
+          throw new Error('月次明細の帰属先・年度・月は月次テンプレートで指定します');
+        }
       } catch (error) {
         toast(error.message);
         return false;

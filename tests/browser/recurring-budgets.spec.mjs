@@ -36,7 +36,7 @@ test('revises October onwards, keeps the confirmed month and reports quota error
   await expect(report).toContainText('年枠 1,200,000円');
   await expect(report).toContainText('月別見込計 1,320,000円');
   await expect(report).toContainText('確定実績計 100,000円');
-  await expect(report.getByRole('row').filter({ has: report.getByRole('button', { name: '10月', exact: true }) })).toContainText('120,000円');
+  await expect(report.getByRole('row').filter({ has: page.getByRole('button', { name: '10月', exact: true }) })).toContainText('120,000円');
   await dialog.getByRole('button', { name: '再生成' }).click();
   await page.evaluate(() => {
     window.restoreBudgetStorage = Storage.prototype.setItem;
@@ -80,6 +80,7 @@ test('carries the renovation estimate through inspection, revision comparison an
   await dialog.getByRole('button', { name: '成果を承認', exact: true }).click();
   await expect(page.locator('select[data-im-f="status"]')).toHaveValue('完了');
   await page.locator('#imCloseFoot').click();
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
   await openBudget(page, fixture.versionId);
   await dialog.getByRole('button', { name: '庁舎改修の見積', exact: true }).click();
   await dialog.getByRole('button', { name: '支払チケットを作成' }).click();
@@ -103,7 +104,7 @@ test('carries the renovation estimate through inspection, revision comparison an
   await dialog.getByRole('button', { name: '予算版を比較' }).click();
   await dialog.getByLabel('比較元').selectOption(fixture.fixedId);
   await expect(dialog.locator('[data-revision-result]')).toContainText('配下合計 -200,000円');
-  const current = dialog.locator('section').filter({ has: dialog.getByRole('heading', { name: '現在', exact: true }) });
+  const current = dialog.locator('section').filter({ has: page.getByRole('heading', { name: '現在', exact: true }) });
   await current.getByText('支払・配分').click();
   await expect(current).toContainText('確定 4,800,000円');
   const copy = await page.evaluate(({ versionId, cardId }) => {

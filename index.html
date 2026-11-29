@@ -906,6 +906,10 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       try {
         card = prepareCard({ files: previous?.files, referenceUrl: previous?.referenceUrl, decisionUrl: previous?.decisionUrl, ...fields }, target.versions);
         if (!canManage(card.projectId)) throw new Error('予算カードを管理する権限がありません');
+        if (previous && (state().recurringBudgets ?? []).some(entry => entry.cardIds.includes(previous.id)) &&
+            ['versionId', 'fiscalYear', 'month'].some(field => previous[field] !== card[field])) {
+          throw new Error('月次明細の帰属先・年度・月は月次テンプレートで指定します');
+        }
       } catch (error) {
         toast(error.message);
         return false;
@@ -1571,7 +1575,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
     function read(id) {
       const entry = get(id);
       if (!entry) return null;
-      const cards = new Map(state().budgetCards.filter(card => same(card.projectId, entry.projectId) &&
+      const cards = new Map((state().budgetCards ?? []).filter(card => same(card.projectId, entry.projectId) &&
         same(card.versionId, entry.versionId)).map(card => [card.id, card]));
       const monthly = months.map((month, index) => {
         const cardId = entry.cardIds[index], card = cards.get(cardId);
@@ -1581,7 +1585,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
         confirmed: total(monthly.map(month => month.actual)) });
     }
 
-    function save(entry) {
+    function save(entry, effectiveIndex = months.length) {
       const current = state();
       const cards = current.budgetCards ?? [];
       const byId = new Map(cards.map(card => [card.id, card]));
@@ -1590,7 +1594,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
         if (previous && (!same(previous.projectId, entry.projectId) || !same(previous.versionId, entry.versionId))) {
           throw new Error('月明細の帰属先が変更されています。予算カードを確認してください');
         }
-        if (previous && settled(id)) return previous;
+        if (previous && (index < effectiveIndex || settled(id))) return previous;
         return { ...budgetModel.prepareCard({
           ...previous, versionId: entry.versionId, fiscalYear: entry.fiscalYear, month,
           name: previous?.name ?? entry.name.slice(0, 190) + ' ' + month + '月',
@@ -1635,7 +1639,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       const index = months.indexOf(Number(fields.startMonth));
       if (index < 0) throw new Error('改定の開始月を選択してください');
       const schedule = [...entry.schedule.filter(rule => rule.index < index), { index, amount: yen(fields.amount) }];
-      return save({ ...entry, schedule });
+      return save({ ...entry, schedule }, index);
     }
 
     return {
@@ -9010,16 +9014,18 @@ function mgOpenBudgetCard(versionId,cardId,onBack){
   if(!writable&&!original)return false;
   const value=original??{versionId,fiscalYear:Number(TODAY.slice(0,4))};
   const disabled=writable?'':'disabled';
+  const recurring=writable&&original&&(Hub.state.recurringBudgets??[]).some(entry=>entry.cardIds.includes(original.id));
   const options=catalog.filter(v=>v.p===current.p).map(v=>
     `<option value="${v.id}" ${value.versionId===v.id?'selected':''}>${escHtml(v.name)}</option>`).join('');
   mgDialog(original?'予算カード':'予算カードを追加',
     `${onBack?'<button class="btn sm" type="button" data-budget-back>集計へ戻る</button>':''}
     <label class="mg-field">カード名<input name="name" required maxlength="200" ${disabled} value="${escHtml(value.name??'')}"></label>
     <div class="mg-two">
-      <label class="mg-field">帰属先<select name="versionId" ${disabled}>${options}</select></label>
+      <label class="mg-field">帰属先<select name="versionId" ${recurring?'disabled':disabled}>${options}</select></label>
+      ${recurring?`<input type="hidden" name="versionId" value="${versionId}">`:''}
       <label class="mg-field">科目<input name="account" ${disabled} value="${escHtml(value.account??'')}"></label>
-      <label class="mg-field">対象年度<input name="fiscalYear" type="number" min="1" max="9999" ${disabled} required value="${value.fiscalYear}"></label>
-      <label class="mg-field">対象月（任意）<input name="month" type="number" min="1" max="12" ${disabled} value="${value.month??''}"></label>
+      <label class="mg-field">対象年度<input name="fiscalYear" type="number" min="1" max="9999" ${recurring?'readonly':disabled} required value="${value.fiscalYear}"></label>
+      <label class="mg-field">対象月（任意）<input name="month" type="number" min="1" max="12" ${recurring?'readonly':disabled} value="${value.month??''}"></label>
       <label class="mg-field">直接見込額（円）<input name="amount" inputmode="numeric" pattern="[0-9]+" ${disabled} value="${value.amount??''}"></label>
       <label class="mg-field">管理対象（任意）<input name="managementTarget" ${disabled} value="${escHtml(value.managementTarget??'')}"></label>
     </div>
@@ -9412,7 +9418,7 @@ function mgOpenRecurringBudgets(period,selectedId){
       ${writable?`<button type="button" class="btn sm" data-recurring-revise>開始月を指定して改定</button>
       <button type="button" class="btn sm" data-recurring-regenerate>再生成</button>
       <button type="button" class="btn sm" data-recurring-next>翌年度へ展開</button>`:''}
-      <table class="mg-diff"><thead><tr><th>対象月</th><th>見込</th><th>確定実績</th></tr></thead><tbody>
+      <table class="mg-diff"><thead><tr><th>対象月</th><th>見込</th><th>カードに紐づく確定実績</th></tr></thead><tbody>
       ${entry.months.map(row=>`<tr><td>${row.cardId?`<button type="button" class="btn sm ghost" data-month-card="${escHtml(row.cardId)}">${row.month}月</button>`:`${row.month}月`}</td>
         <td>${format(row.amount)}</td><td>${format(row.actual)}</td></tr>`).join('')}
       </tbody></table>`;
@@ -9457,7 +9463,7 @@ function mgEditRecurringBudget(period,existing,reopen,defaults={}){
     <div class="mg-two">${values}
       <label class="mg-field">月額（円）<input name="amount" inputmode="numeric" pattern="[0-9]+" required value="${defaults.amount??existing?.schedule.at(-1).amount??''}"></label>
     </div>
-    ${editing?'<p>指定月以降を改定します。確定履歴のある月の明細は保持します。</p>':'<p>4月から翌年3月までの月別明細を作成します。</p>'}`,editing?'改定を保存':'予定を生成',fields=>{
+    ${editing?'<p>指定月以降の予算見込を改定します。確定履歴のある月の明細と発行済み支払チケットの金額を保持します。</p>':'<p>4月から翌年3月までの月別明細を作成します。</p>'}`,editing?'改定を保存':'予定を生成',fields=>{
     if(world!=='live'||Hub.who()!==actor)return mgDialogError('操作する状態が変わりました');
     const store=Hub.budgets.recurring;
     const input=Object.fromEntries(fields);

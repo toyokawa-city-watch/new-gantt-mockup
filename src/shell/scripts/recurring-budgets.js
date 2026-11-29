@@ -46,7 +46,7 @@ const recurringBudgets = (() => {
     function read(id) {
       const entry = get(id);
       if (!entry) return null;
-      const cards = new Map(state().budgetCards.filter(card => same(card.projectId, entry.projectId) &&
+      const cards = new Map((state().budgetCards ?? []).filter(card => same(card.projectId, entry.projectId) &&
         same(card.versionId, entry.versionId)).map(card => [card.id, card]));
       const monthly = months.map((month, index) => {
         const cardId = entry.cardIds[index], card = cards.get(cardId);
@@ -56,7 +56,7 @@ const recurringBudgets = (() => {
         confirmed: total(monthly.map(month => month.actual)) });
     }
 
-    function save(entry) {
+    function save(entry, effectiveIndex = months.length) {
       const current = state();
       const cards = current.budgetCards ?? [];
       const byId = new Map(cards.map(card => [card.id, card]));
@@ -65,7 +65,7 @@ const recurringBudgets = (() => {
         if (previous && (!same(previous.projectId, entry.projectId) || !same(previous.versionId, entry.versionId))) {
           throw new Error('月明細の帰属先が変更されています。予算カードを確認してください');
         }
-        if (previous && settled(id)) return previous;
+        if (previous && (index < effectiveIndex || settled(id))) return previous;
         return { ...budgetModel.prepareCard({
           ...previous, versionId: entry.versionId, fiscalYear: entry.fiscalYear, month,
           name: previous?.name ?? entry.name.slice(0, 190) + ' ' + month + '月',
@@ -110,7 +110,7 @@ const recurringBudgets = (() => {
       const index = months.indexOf(Number(fields.startMonth));
       if (index < 0) throw new Error('改定の開始月を選択してください');
       const schedule = [...entry.schedule.filter(rule => rule.index < index), { index, amount: yen(fields.amount) }];
-      return save({ ...entry, schedule });
+      return save({ ...entry, schedule }, index);
     }
 
     return {
