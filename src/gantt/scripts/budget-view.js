@@ -78,7 +78,7 @@ function mgMountBudgetMaterials(card,writable){
   return {files,loading:()=>loading};
 }
 
-function mgOpenBudgetCard(versionId,cardId,onBack){
+function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false}={}){
   const openedWorld=world,openedActor=Hub.who(),source=mgBudgetSource();
   const {versions:catalog,cards}=Hub.budgets.read(source);
   const current=catalog.find(v=>v.id===versionId);
@@ -92,7 +92,7 @@ function mgOpenBudgetCard(versionId,cardId,onBack){
   const options=catalog.filter(v=>v.p===current.p).map(v=>
     `<option value="${v.id}" ${value.versionId===v.id?'selected':''}>${escHtml(v.name)}</option>`).join('');
   mgDialog(original?'予算カード':'予算カードを追加',
-    `${onBack?'<button class="btn sm" type="button" data-budget-back>集計へ戻る</button>':''}
+    `${onBack?`<button class="btn sm" type="button" data-budget-back>${returnToSummary?'バージョン単票へ戻る':'集計へ戻る'}</button>`:''}
     <label class="mg-field">カード名<input name="name" required maxlength="200" ${disabled} value="${escHtml(value.name??'')}"></label>
     <div class="mg-two">
       <label class="mg-field">帰属先<select name="versionId" ${recurring?'disabled':disabled}>${options}</select></label>
@@ -117,16 +117,18 @@ function mgOpenBudgetCard(versionId,cardId,onBack){
       fd.delete('budgetFiles');
       if(!Hub.budgets.saveCard(source.type,{...Object.fromEntries(fd),files:materials.files},cardId))return mgDialogError('入力内容と操作権限を確認してください');
       toast('予算カードを保存しました');
+      if(returnToSummary&&onBack){onBack();return false;}
       return true;
-    });
+    },{onDismiss:returnToSummary?onBack:undefined});
   const materials=mgMountBudgetMaterials(value,writable);
   if(onBack)mgDialogEl.querySelector('[data-budget-back]').onclick=onBack;
   const paymentAction=mgDialogEl.querySelector('[data-payment-card]');
   if(paymentAction)paymentAction.onclick=()=>{
     if(world!==openedWorld||Hub.who()!==openedActor)return mgDialogError('操作する状態が変わりました');
     const payment=Hub.payments.forCard(cardId);
-    if(payment)mgOpenPayment(payment.issueId);
-    else mgNewPayment(original,()=>mgOpenBudgetCard(versionId,cardId,onBack));
+    const reopen=()=>mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary});
+    if(payment)mgOpenPayment(payment.issueId,returnToSummary?reopen:undefined);
+    else mgNewPayment(original,reopen,returnToSummary?reopen:undefined);
   };
   return true;
 }

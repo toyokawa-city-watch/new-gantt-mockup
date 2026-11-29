@@ -12,7 +12,7 @@ function mgValidateVersionFields(value,excludeId=null,catalog=versions){
   return budgetModel.parentError({...value,id:excludeId},catalog);
 }
 
-function mgOpenVersionForm({projectId,versionId,parentVersionId}={}){
+function mgOpenVersionForm({projectId,versionId,parentVersionId,onReturn}={}){
   if(isSnap(world)){roToast();return false;}
   const openedWorld=world,openedActor=Hub.who(),editing=versionId!=null;
   const original=editing?versions.find(v=>v.id===Number(versionId)):null;
@@ -52,8 +52,10 @@ function mgOpenVersionForm({projectId,versionId,parentVersionId}={}){
       }
       if(!editing){if(!fst.p.includes(value.p))fst.p.push(value.p);let project=projects.find(p=>p.id===value.p);const seen=new Set();while(project&&!seen.has(project.id)){seen.add(project.id);collapsed.delete('p'+project.id);project=projects.find(p=>p.id===project.parent);}}
       for(let parent=value.parentVersionId;parent!=null;parent=versions.find(v=>v.id===parent)?.parentVersionId)collapsed.delete('v'+parent);
-      render();renderFP();toast(world==='draft'?'バージョンを仮登録へ保存しました':'バージョンを保存しました');return true;
-    });
+      render();renderFP();toast(world==='draft'?'バージョンを仮登録へ保存しました':'バージョンを保存しました');
+      if(onReturn){onReturn();return false;}
+      return true;
+    },{onDismiss:onReturn});
   return true;
 }
 

@@ -219,19 +219,23 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
   await save();
   const designRow = page.locator('#tbl tr.version').filter({ hasText: '設計' }).filter({ has: page.getByText('設計', { exact: true }) });
   const buildRow = page.locator('#tbl tr.version').filter({ hasText: '施工' }).filter({ has: page.getByText('施工', { exact: true }) });
+  const close = () => dialog.locator('footer').getByRole('button', { name: '閉じる', exact: true }).click();
+  const openVersion = row => row.locator('[data-gantt-version]').click();
   for (const [row, name, amount] of [[designRow, '設計見積', '3000000'], [buildRow, '施工見積', '1800000'], [buildRow, '予備費', '']]) {
-    await menu(row, '予算カードを追加');
+    await openVersion(row);
+    await dialog.getByRole('button', { name: '予算カードを追加', exact: true }).click();
     await dialog.getByLabel('カード名').fill(name);
     if (amount) await dialog.getByLabel('直接見込額（円）').fill(amount);
     await save();
+    await close();
   }
-  const openRollup = () => menu(parentRow, '予算カード・集計を開く');
+  const openRollup = () => openVersion(parentRow);
   const card = name => dialog.getByRole('button', { name, exact: true }).click();
-  const close = () => dialog.locator('footer').getByRole('button', { name: '閉じる', exact: true }).click();
   await openRollup();
   await card('親の概算');
   await dialog.getByLabel('直接見込額（円）').fill('0');
   await save();
+  await close();
   await menu(parentRow, 'バージョンを編集');
   await dialog.getByLabel('親バージョン').selectOption({ label: '設計' });
   await save();
@@ -246,7 +250,6 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
   await card('施工見積');
   await dialog.getByLabel('直接見込額（円）').fill('1900000');
   await save();
-  await openRollup();
   await expect(dialog.locator('.mg-hint')).toContainText('4,900,000円');
   await close();
   await page.locator('#worldBtn').click();
