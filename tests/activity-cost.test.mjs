@@ -31,7 +31,7 @@ test('shares actor-filtered details, planned and actual totals, and frozen value
   let saves = true;
   const live = { type: 'live' };
   const store = model.createStore({
-    state: () => state, managedPeople: () => people, canViewProject: id => +id === 1,
+    state: () => state, managedPeople: () => people, canViewProject: id => +id === 1, canViewProjectPerson: () => false,
     canManageRates: () => manager, checkpoint() {}, notify: () => saves
   });
   assert.deepEqual(JSON.parse(JSON.stringify(store.read(live).totals)), {
@@ -54,4 +54,32 @@ test('shares actor-filtered details, planned and actual totals, and frozen value
   assert.equal(store.detail({ type: 'history', id: 'fixed' }, 'actual').yen, 6000);
   assert.equal(store.detail({ type: 'history', id: 'fixed' }, 'other'), undefined);
   assert.equal(store.read({ type: 'history', id: 'old' }).recorded, false);
+});
+
+test('a project manager sees costs of project members, and issue-scoped output excludes other issues in that version', () => {
+  const state = {
+    activityRates: [rate],
+    entries: [entry, { ...entry, uid: 'one', user: 'cross-department', id: 11 },
+      { ...entry, uid: 'two', id: 12 }, { ...entry, uid: 'group', user: 'cross-department', scopeType: 'group' }],
+    rows: [{ id: 11, p: 1, v: 1 }, { id: 12, p: 1, v: 1 }]
+  };
+  const store = model.createStore({
+    state: () => state, managedPeople: () => ['worker'], canViewProject: () => true,
+    canViewProjectPerson: (id, user) => id === 1 && user === 'cross-department'
+  });
+  const live = { type: 'live' };
+  assert.deepEqual(Array.from(store.read(live, { projectId: 1 }).details, row => row.uid), ['actual', 'one', 'two']);
+  const scoped = store.read(live, { issueIds: [11] });
+  assert.deepEqual(Array.from(scoped.details, row => row.uid), ['one']);
+  assert.equal(scoped.totals.act.yen, 6000);
+});
+
+test('sums authorized amounts exactly above the safe integer limit', () => {
+  const state = {
+    activityRates: [{ ...rate, yenPerHour: Number.MAX_SAFE_INTEGER }, { ...rate, id: 'nov', from: '2026-11-01', through: '', yenPerHour: 2 }],
+    entries: [{ ...entry, duration: 1 }, { ...entry, uid: 'nov', date: '2026-11-01', duration: 1 }],
+    rows: []
+  };
+  const store = model.createStore({ state: () => state, managedPeople: () => ['worker'], canViewProject: () => true });
+  assert.equal(store.read({ type: 'live' }).totals.act.yen, '9007199254740993');
 });

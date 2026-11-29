@@ -1580,12 +1580,15 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       const total = totals[row.kind];
       total.hours += row.hours;
       if (row.yen == null) total.uncosted += 1;
-      else total.yen = (total.yen ?? 0) + row.yen;
+      else total.yen = (total.yen ?? 0n) + BigInt(row.yen);
+    }
+    for (const total of Object.values(totals)) {
+      if (total.yen !== null) total.yen = total.yen <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total.yen) : String(total.yen);
     }
     return { recorded, details, totals };
   }
 
-  function createStore({ state, managedPeople, canViewProject, canManageRates, checkpoint, notify }) {
+  function createStore({ state, managedPeople, canViewProject, canViewProjectPerson, canManageRates, checkpoint, notify }) {
     const rates = () => state().activityRates ?? defaultRates;
     function liveRows() {
       const current = state();
@@ -1603,7 +1606,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
         }];
       });
     }
-    function read(source, { from, to, projectId, versionIds, people, fiscalYear, month, kind } = {}) {
+    function read(source, { from, to, projectId, issueIds, people, fiscalYear, month, kind } = {}) {
       const current = state();
       const stored = source.type === 'working' ? current.workingPlans?.[current.actor]
         : source.type === 'draft' ? current.drafts.find(record => record.id === source.id && (!record.by || record.by === current.actor))
@@ -1611,11 +1614,14 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       const rows = source.type === 'live' ? liveRows() : stored?.activityCosts;
       const allowed = new Set(managedPeople());
       const selected = people && new Set(people);
-      const versions = versionIds && new Set(versionIds);
-      const details = (rows ?? []).filter(row => allowed.has(row.user) && (!selected || selected.has(row.user)) &&
-        ((row.scopeType === 'group' && !row.issueId) || canViewProject(row.projectId)) &&
+      const issues = issueIds && new Set(issueIds);
+      const visible = row => {
+        if (row.scopeType === 'group' && !row.issueId) return allowed.has(row.user);
+        return canViewProject(row.projectId) && (allowed.has(row.user) || canViewProjectPerson(row.projectId, row.user));
+      };
+      const details = (rows ?? []).filter(row => visible(row) && (!selected || selected.has(row.user)) &&
         (projectId == null || (row.scopeType === 'project' && row.projectId === projectId)) &&
-        (!versions || versions.has(row.versionId)) &&
+        (!issues || issues.has(row.issueId)) &&
         (fiscalYear == null || fiscalYearOf(row.date) === fiscalYear) &&
         (month == null || Number(row.date.slice(5, 7)) === month) &&
         (!kind || row.kind === kind) &&
@@ -1651,9 +1657,9 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   return { rateError, calculate, createStore };
 })();
 </script>
-<script>function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, projectName, openWorkEntry, esc, toast }) {
+<script>function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, projectName, canOpenWorkEntry, openWorkEntry, esc, toast }) {
   const quantity = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
-  const money = value => value == null ? '未算定' : quantity.format(value) + '円';
+  const money = value => value == null ? '未算定' : quantity.format(typeof value === 'string' ? BigInt(value) : value) + '円';
   const hours = value => quantity.format(value) + '時間';
   const kindName = { plan: '予定', act: '実績' };
   const attribution = row => row.scopeType === 'group' ? row.scopeId : projectName(row.projectId);
@@ -1699,7 +1705,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       <dt>作業者・帰属先</dt><dd>${esc(row.user)} · ${esc(attribution(row))}</dd><dt>カテゴリ</dt><dd>${esc(row.category || '未分類')}</dd>
       <dt>管理用原価</dt><dd>${hours(row.hours)} × ${esc(basis(row))} ＝ ${money(row.yen)}</dd></dl>`,
       '<button class="hbtn" type="button" id="cost-back">一覧に戻る</button>' +
-      (source.type === 'live' ? '<button class="hbtn primary" type="button" id="cost-entry">ホームで記録を開く</button>' : ''));
+      (source.type === 'live' && canOpenWorkEntry(row.user) ? '<button class="hbtn primary" type="button" id="cost-entry">ホームで記録を開く</button>' : ''));
     host().querySelector('#cost-back').onclick = render;
     const entry = host().querySelector('#cost-entry');
     if (entry) entry.onclick = () => {
@@ -1922,6 +1928,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   const costs = activityCost.createStore({
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),
+    canViewProjectPerson: (id, user) => isProjectManager(id) && state.projects.find(project=>+project.id===+id)?.members?.includes(user),
     canViewProject, canManageRates: () => currentPerson().manager, checkpoint, notify
   });
   function save(){
@@ -2339,7 +2346,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     if(kind==='workload')return workloadPanel(opts);
     if(kind==='activity-cost')return mountActivityCostPanel({
       dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope,
-      projectName, openWorkEntry, esc, toast
+      projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user), openWorkEntry, esc, toast
     });
     if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'));
     if(kind==='reflection')return reflectionPanel(opts);
@@ -2408,8 +2415,9 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       if(includeCost?.checked){
         if(opts.workload)data.activity_cost=costs.read({type:'live'},{from,to,people:[...new Set(opts.workload.map(row=>row.user))],kind:'act'});
         else{
-          const selection=getGantt()?.getBudgetSelection(document.getElementById('ex-scope').value==='visible');
-          if(selection)data.activity_cost=costs.read(selection.source,{from,to,versionIds:selection.versionIds});
+          const source=getGantt()?.getBudgetSelection(false).source;
+          const issueIds=document.getElementById('ex-scope').value==='visible'?[...ids]:null;
+          if(source)data.activity_cost=costs.read(source,{from,to,issueIds});
         }
       }
       data.source.saved_at=opts.workload?null:(current.savedAt||null);

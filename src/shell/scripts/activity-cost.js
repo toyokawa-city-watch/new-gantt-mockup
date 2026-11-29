@@ -41,12 +41,15 @@ const activityCost = (() => {
       const total = totals[row.kind];
       total.hours += row.hours;
       if (row.yen == null) total.uncosted += 1;
-      else total.yen = (total.yen ?? 0) + row.yen;
+      else total.yen = (total.yen ?? 0n) + BigInt(row.yen);
+    }
+    for (const total of Object.values(totals)) {
+      if (total.yen !== null) total.yen = total.yen <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total.yen) : String(total.yen);
     }
     return { recorded, details, totals };
   }
 
-  function createStore({ state, managedPeople, canViewProject, canManageRates, checkpoint, notify }) {
+  function createStore({ state, managedPeople, canViewProject, canViewProjectPerson, canManageRates, checkpoint, notify }) {
     const rates = () => state().activityRates ?? defaultRates;
     function liveRows() {
       const current = state();
@@ -64,7 +67,7 @@ const activityCost = (() => {
         }];
       });
     }
-    function read(source, { from, to, projectId, versionIds, people, fiscalYear, month, kind } = {}) {
+    function read(source, { from, to, projectId, issueIds, people, fiscalYear, month, kind } = {}) {
       const current = state();
       const stored = source.type === 'working' ? current.workingPlans?.[current.actor]
         : source.type === 'draft' ? current.drafts.find(record => record.id === source.id && (!record.by || record.by === current.actor))
@@ -72,11 +75,14 @@ const activityCost = (() => {
       const rows = source.type === 'live' ? liveRows() : stored?.activityCosts;
       const allowed = new Set(managedPeople());
       const selected = people && new Set(people);
-      const versions = versionIds && new Set(versionIds);
-      const details = (rows ?? []).filter(row => allowed.has(row.user) && (!selected || selected.has(row.user)) &&
-        ((row.scopeType === 'group' && !row.issueId) || canViewProject(row.projectId)) &&
+      const issues = issueIds && new Set(issueIds);
+      const visible = row => {
+        if (row.scopeType === 'group' && !row.issueId) return allowed.has(row.user);
+        return canViewProject(row.projectId) && (allowed.has(row.user) || canViewProjectPerson(row.projectId, row.user));
+      };
+      const details = (rows ?? []).filter(row => visible(row) && (!selected || selected.has(row.user)) &&
         (projectId == null || (row.scopeType === 'project' && row.projectId === projectId)) &&
-        (!versions || versions.has(row.versionId)) &&
+        (!issues || issues.has(row.issueId)) &&
         (fiscalYear == null || fiscalYearOf(row.date) === fiscalYear) &&
         (month == null || Number(row.date.slice(5, 7)) === month) &&
         (!kind || row.kind === kind) &&

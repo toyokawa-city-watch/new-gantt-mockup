@@ -110,6 +110,7 @@
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   const costs = activityCost.createStore({
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),
+    canViewProjectPerson: (id, user) => isProjectManager(id) && state.projects.find(project=>+project.id===+id)?.members?.includes(user),
     canViewProject, canManageRates: () => currentPerson().manager, checkpoint, notify
   });
   function save(){
@@ -527,7 +528,7 @@
     if(kind==='workload')return workloadPanel(opts);
     if(kind==='activity-cost')return mountActivityCostPanel({
       dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope,
-      projectName, openWorkEntry, esc, toast
+      projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user), openWorkEntry, esc, toast
     });
     if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'));
     if(kind==='reflection')return reflectionPanel(opts);
@@ -596,8 +597,9 @@
       if(includeCost?.checked){
         if(opts.workload)data.activity_cost=costs.read({type:'live'},{from,to,people:[...new Set(opts.workload.map(row=>row.user))],kind:'act'});
         else{
-          const selection=getGantt()?.getBudgetSelection(document.getElementById('ex-scope').value==='visible');
-          if(selection)data.activity_cost=costs.read(selection.source,{from,to,versionIds:selection.versionIds});
+          const source=getGantt()?.getBudgetSelection(false).source;
+          const issueIds=document.getElementById('ex-scope').value==='visible'?[...ids]:null;
+          if(source)data.activity_cost=costs.read(source,{from,to,issueIds});
         }
       }
       data.source.saved_at=opts.workload?null:(current.savedAt||null);

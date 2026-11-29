@@ -1,6 +1,6 @@
-function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, projectName, openWorkEntry, esc, toast }) {
+function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, projectName, canOpenWorkEntry, openWorkEntry, esc, toast }) {
   const quantity = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
-  const money = value => value == null ? '未算定' : quantity.format(value) + '円';
+  const money = value => value == null ? '未算定' : quantity.format(typeof value === 'string' ? BigInt(value) : value) + '円';
   const hours = value => quantity.format(value) + '時間';
   const kindName = { plan: '予定', act: '実績' };
   const attribution = row => row.scopeType === 'group' ? row.scopeId : projectName(row.projectId);
@@ -46,7 +46,7 @@ function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, proj
       <dt>作業者・帰属先</dt><dd>${esc(row.user)} · ${esc(attribution(row))}</dd><dt>カテゴリ</dt><dd>${esc(row.category || '未分類')}</dd>
       <dt>管理用原価</dt><dd>${hours(row.hours)} × ${esc(basis(row))} ＝ ${money(row.yen)}</dd></dl>`,
       '<button class="hbtn" type="button" id="cost-back">一覧に戻る</button>' +
-      (source.type === 'live' ? '<button class="hbtn primary" type="button" id="cost-entry">ホームで記録を開く</button>' : ''));
+      (source.type === 'live' && canOpenWorkEntry(row.user) ? '<button class="hbtn primary" type="button" id="cost-entry">ホームで記録を開く</button>' : ''));
     host().querySelector('#cost-back').onclick = render;
     const entry = host().querySelector('#cost-entry');
     if (entry) entry.onclick = () => {
