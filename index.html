@@ -1834,7 +1834,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   let from = scope?.from ?? '', to = scope?.to ?? '', kind = scope?.kind ?? 'all';
   const host = () => document.getElementById('hub-mask');
 
-  function render() {
+  function renderResults(target) {
     const view = costs.read(source, { ...scope, from, to, kind: kind === 'all' ? undefined : kind });
     const kinds = Object.keys(kindName).filter(value => kind === 'all' || kind === value);
     const rows = view.details.sort((a, b) => b.date.localeCompare(a.date));
@@ -1847,21 +1847,28 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     const reconciliation = view.reconciliation && kinds.includes('act') ? `<div class="hsummary" data-cost-reconciliation>
       <span>給与の管理配賦 ${money(view.reconciliation.payrollAllocationYen)}（給与総額への追加 ${money(view.reconciliation.incrementToPayrollYen)}）</span>
       <span>外注の採用原価 ${money(view.reconciliation.invoiceYen)}（確定請求 ${view.reconciliation.invoiceCount}件）</span></div>` : '';
-    dialog('活動原価', `<div class="hrow"><label class="hfield">開始日<input type="date" id="cost-from" value="${esc(from)}"></label><label class="hfield">終了日<input type="date" id="cost-to" value="${esc(to)}"></label>
-      <label class="hfield">区分<select id="cost-kind">${[['all', '予定と実績'], ...Object.entries(kindName)].map(([value, label]) => `<option value="${value}" ${value === kind ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
-      ${source.type === 'live' && costs.rates().length ? '<button class="hbtn" type="button" id="cost-rates">管理用単価を設定</button>' : ''}</div>
-      ${view.recorded ? `<div class="hsummary">${totals}</div>${reconciliation}${table}` : '<p class="hempty">この版に活動原価の記録はありません</p>'}`);
-    const root = host();
-    for (const [id, set] of [['cost-from', value => { from = value; }], ['cost-to', value => { to = value; }], ['cost-kind', value => { kind = value; }]]) {
-      root.querySelector('#' + id).onchange = event => {
-        set(event.target.value);
-        render();
-        host().querySelector('#' + id).focus();
-      };
-    }
-    root.querySelectorAll('[data-cost-row]').forEach(button => {
+    target.innerHTML = view.recorded ? `<div class="hsummary">${totals}</div>${reconciliation}${table}`
+      : '<p class="hempty">この版に活動原価の記録はありません</p>';
+    target.querySelectorAll('[data-cost-row]').forEach(button => {
       button.onclick = () => detail(rows[Number(button.dataset.costRow)].uid);
     });
+  }
+
+  function render() {
+    dialog('活動原価', `<div class="hrow"><label class="hfield">開始日<input type="date" id="cost-from" value="${esc(from)}"></label><label class="hfield">終了日<input type="date" id="cost-to" value="${esc(to)}"></label>
+      <label class="hfield">区分<select id="cost-kind">${[['all', '予定と実績'], ...Object.entries(kindName)].map(([value, label]) => `<option value="${value}" ${value === kind ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      ${source.type === 'live' && costs.rates().length ? '<button class="hbtn" type="button" id="cost-rates">管理用単価を設定</button>' : ''}</div><div id="cost-results"></div>`);
+    const root = host();
+    const start = root.querySelector('#cost-from'), end = root.querySelector('#cost-to'), select = root.querySelector('#cost-kind');
+    const result = root.querySelector('#cost-results');
+    const update = () => {
+      from = start.value;
+      to = end.value;
+      kind = select.value;
+      renderResults(result);
+    };
+    start.oninput = end.oninput = select.onchange = update;
+    update();
     const settings = root.querySelector('#cost-rates');
     if (settings) settings.onclick = showRates;
   }

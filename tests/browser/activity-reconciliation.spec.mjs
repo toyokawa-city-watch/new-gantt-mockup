@@ -66,7 +66,8 @@ test('traces the same activity from home and the project sheet to the adopted in
   await payment.getByRole('button', { name: '外注請求と活動を照合' }).click();
   const linkDialog = page.locator('#mgDialog');
   await expect(linkDialog.getByRole('combobox', { name: '活動', exact: true })).toHaveValue(plan);
-  await page.keyboard.press('Escape');
+  await linkDialog.getByRole('button', { name: 'キャンセル' }).click();
+  await expect(linkDialog).toBeHidden();
   await page.evaluate(uid => {
     const hub = window.MockHub;
     hub.setEntries(hub.who(), hub.state.entries.filter(row => row.user === hub.who() && row.uid !== uid));
