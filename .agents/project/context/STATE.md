@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-12-02/002_budget-templates.md",
         "revision": "d95450171fdf73efc5f2a70ee1a57ede50181725",
         "authorization": null,
-        "status": "in_progress",
-        "summary": null,
+        "status": "ready",
+        "summary": "build・check・単体64件成功。Chromium で翌年度コピー・新ID・外部依存・担当/基準日/単価・再読込・仮登録ID保持と既存の仮登録関係公開の回帰2件を確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "8b16def5e92d56e533e6debf07e0741c319aafc7",
+        "review": "/root/review002 が 8b16def を独立再レビュー。仮登録ID、移動後権限、範囲外の親を確認し阻害指摘なし。",
+        "highImpact": true
       },
       {
         "id": "003",
@@ -65,8 +65,8 @@
         "highImpact": false
       }
     ],
-    "currentTask": "002",
-    "nextTask": "002",
+    "currentTask": null,
+    "nextTask": "003",
     "stop": null
   }
 }
