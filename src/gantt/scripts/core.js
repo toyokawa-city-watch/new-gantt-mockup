@@ -435,7 +435,7 @@
         h += `<tr class="project ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span>${x.p.name}<span class="meta num">${n}件</span></td></tr>`;
       } else if (x.kind === 'version') {
         const budgetButton=budgetVersions.has(x.v.id)?` <button class="btn sm ghost" type="button" data-budget-rollup-version="${x.v.id}" aria-label="${escHtml(x.v.name)}の予算集計">予算</button>`:'';
-        h += `<tr class="version ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth} * var(--lab-indent,20px))"></span>${tw(x.key)}<span class="vlabel"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</span><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}</td></tr>`;
+        h += `<tr class="version ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth} * var(--lab-indent,20px))"></span>${tw(x.key)}<button type="button" class="vlabel mg-version-link" data-gantt-version="${x.v.id}"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</button><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}</td></tr>`;
       } else if (x.kind === 'person') {
         const ov = overlapDays(x.list).length;
         h += `<tr class="person ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}">${tw(x.key)}${x.n ? `<span class="who"><i style="background:${people[x.n]}">${x.n[0]}</i>${x.n}</span>` : '<span class="who none">未割当</span>'}<span class="meta num">${x.list.length}件${ov ? `・重なり ${ov}日` : ''}</span></td></tr>`;
@@ -468,7 +468,7 @@
     const rowY = {};
     vr.forEach((x, i) => {
       let inner = '';
-      if (x.kind === 'version' && vdue(x.v.id)) inner = `<span class="ms" style="left:${idx(vdue(x.v.id)) * DW + DW / 2 - 7}px" title="${escHtml(x.v.name)} 期日 ${fdt(vdue(x.v.id))}"></span>`;
+      if (x.kind === 'version' && vdue(x.v.id)) inner = `<button type="button" class="ms" data-gantt-version="${x.v.id}" style="left:${idx(vdue(x.v.id)) * DW + DW / 2 - 7}px" title="${escHtml(x.v.name)} 期日 ${fdt(vdue(x.v.id))}" aria-label="${escHtml(x.v.name)}のバージョン単票を開く"></button>`;
       if (x.kind === 'person') {
         // 続いている重なりは1本の帯にまとめる（週末をはさんでも続きとみなす）。帯には最大の件数を出す
         const bands = [];
@@ -483,8 +483,9 @@
         if (!s || !d) { t += `<div class="tlrow issue" data-key="${x.key}"></div>`; return; }
         const pad = DW >= 10 ? 2 : 0, left = idx(s) * DW + pad, w = Math.max(3, (idx(d) - idx(s) + 1) * DW - pad * 2);
         const ch = changed.has(r.id + ':start_date') || changed.has(r.id + ':due_date');
-        inner = parent ? `<div class="gbar parent" data-bar="${r.id}" style="left:${left}px;width:${w}px" title="ドラッグで子をまとめて動かす"></div>`
-          : `<div class="gbar ${r.status === '完了' ? 'done' : isLate(r) ? 'late' : ''} ${ch ? 'changed' : ''} ${r.isNew ? 'newbar' : ''} ${checked.has(r.id) ? 'picked' : ''}" data-bar="${r.id}" style="left:${left}px;width:${w}px" ${w < 40 ? 'data-nolbl' : ''}><span class="lab-bar-title">${escHtml(r.subject)}</span><span class="rem" style="width:${100 - r.done}%"></span><span class="lbl">${r.done}%</span></div>`;
+        const link = `data-bar="${r.id}" data-gantt-issue="${r.id}" role="button" tabindex="0" aria-label="${escHtml(r.subject)}のチケットを開く"`;
+        inner = parent ? `<div class="gbar parent" ${link} style="left:${left}px;width:${w}px"></div>`
+          : `<div class="gbar ${r.status === '完了' ? 'done' : isLate(r) ? 'late' : ''} ${ch ? 'changed' : ''} ${r.isNew ? 'newbar' : ''} ${checked.has(r.id) ? 'picked' : ''}" ${link} style="left:${left}px;width:${w}px" ${w < 40 ? 'data-nolbl' : ''}><span class="lab-bar-title">${escHtml(r.subject)}</span><span class="rem" style="width:${100 - r.done}%"></span><span class="lbl">${r.done}%</span></div>`;
         const o = oth.get(r.id);
         if (o && (o[0] !== s || o[1] !== d)) {
           const n = idx(d) - idx(o[1]);
@@ -1139,6 +1140,7 @@
       else mgSetModalOnly(false);
     }
     imNotifyCancelled(pending);
+    if(typeof mgReturnFromVersionIssue==='function')mgReturnFromVersionIssue();
   }
 
   function addMockAttachment(issueId, fileObj, insertToDesc = false) {

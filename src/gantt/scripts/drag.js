@@ -4,6 +4,8 @@
   'use strict';
   let active = null;
   let suppressClickUntil = 0;
+  let activation = null;
+  const opener = '[data-gantt-issue],[data-gantt-version]';
   const tip = document.getElementById('dragtip');
   const grabIcon = '<svg viewBox="0 0 10 16" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="8" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="3" cy="13" r="1.2"/><circle cx="7" cy="13" r="1.2"/></g></svg>';
   const writable = r => !!r && !isSnap(world) && (r.isNew ? Hub.canViewProject(r.p) : Hub.canViewIssue(r.id));
@@ -82,10 +84,7 @@
   function beginSchedule(bar, edge, e) {
     const r = byId[+bar.dataset.bar];
     if (!r) return;
-    if (isSnap(world)) return roToast();
-    if (kids(r.id).length) return toast('親チケットの期間は子チケットから集計します。子のバーを変更してください');
-    if (!writable(r)) return toast('このチケットの日程を変更する権限がありません');
-    if (!r.s || !r.d) return toast('開始日と期日を入力するとバーを変更できます');
+    if (!writable(r) || kids(r.id).length || !r.s || !r.d) return;
     if (e.shiftKey && !edge) {
       checked.has(r.id) ? checked.delete(r.id) : checked.add(r.id);
       render();
@@ -398,21 +397,66 @@
   const previousRender=render;
   render=function(){stop(true);previousRender();decorate();};
 
+  function invalidateActivation(event) {
+    if (!activation || (event.pointerId != null && activation.id !== event.pointerId)) return;
+    activation.valid=false;
+  }
+
+  function markMotion(event) {
+    if (!activation || event.pointerId !== activation.id) return;
+    if (Math.hypot(event.clientX-activation.x,event.clientY-activation.y)>4) invalidateActivation(event);
+  }
+
+  function activate(node) {
+    if (node.closest('[data-version-summary]')) return mgVersionSummaryActivate(node);
+    if (node.dataset.ganttVersion != null) return mgOpenVersionSummary(Number(node.dataset.ganttVersion));
+    const id=Number(node.dataset.ganttIssue);
+    if (!byId[id] || !mgPermitted(byId[id])) return;
+    pickedBar=id;
+    drawDeps();
+    return openIssue(id);
+  }
+
   document.addEventListener('pointerdown',e=>{
-    if(e.button!==0)return;
+    activation=null;
+    if(e.button!==0||e.isPrimary===false)return;
     const grip=e.target.closest('[data-mg-row-drag]');
     const bar=e.target.closest('#tl [data-bar]');
+    const target=e.target.closest(opener);
+    if(target&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target.closest('[data-mg-resize]')){
+      activation={target,id:e.pointerId,x:e.clientX,y:e.clientY,started:performance.now(),valid:true,up:false};
+    }
     if(!grip&&!bar)return;
-    e.preventDefault();e.stopImmediatePropagation();
-    if(grip)beginRow(grip,e);
-    else beginSchedule(bar,e.target.closest('[data-mg-resize]')?.dataset.mgResize,e);
+    e.stopImmediatePropagation();
+    if(grip){e.preventDefault();beginRow(grip,e);return;}
+    const edge=e.target.closest('[data-mg-resize]')?.dataset.mgResize;
+    if(bar.hasAttribute('data-mg-schedule'))e.preventDefault();
+    beginSchedule(bar,edge,e);
   },true);
+  document.addEventListener('pointermove',markMotion,true);
+  document.addEventListener('pointerup',e=>{
+    if(!activation||activation.id!==e.pointerId)return;
+    markMotion(e);
+    activation.up=performance.now()-activation.started<600;
+  },true);
+  document.addEventListener('pointercancel',invalidateActivation,true);
+  document.addEventListener('contextmenu',()=>{if(activation)activation.valid=false;},true);
   document.addEventListener('click',e=>{
-    if(performance.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}
-    else if(e.target.closest('[data-mg-row-drag]')){e.preventDefault();e.stopImmediatePropagation();}
+    const node=e.target.closest(opener);
+    if(performance.now()<suppressClickUntil||e.target.closest('[data-mg-row-drag]')){
+      e.preventDefault();e.stopImmediatePropagation();activation=null;return;
+    }
+    if(!node)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    const eligible=e.detail===0||activation?.target===node&&activation.valid&&activation.up;
+    activation=null;
+    if(eligible&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target.closest('[data-mg-resize]'))activate(node);
   },true);
   document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&activation)activation.valid=false;
     if(e.key==='Escape'&&active){e.preventDefault();e.stopImmediatePropagation();stop(true);return;}
+    const link=e.target.closest('[role=button][data-gantt-issue]');
+    if(link&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)activate(link);return;}
     const grip=e.target.closest('[data-mg-row-drag]');
     if(grip&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopImmediatePropagation();openMovePicker(+grip.dataset.mgRowDrag);}
   },true);

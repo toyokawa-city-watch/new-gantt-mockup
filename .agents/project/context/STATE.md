@@ -57,7 +57,7 @@
         "instruction": ".agents/project/plans/2026-12-02/004_version-summary-and-gantt-links.md",
         "revision": "2f02069283513dd1c3200b38cebc733e1a6abd76",
         "authorization": null,
-        "status": "planned",
+        "status": "in_progress",
         "summary": null,
         "unverified": [],
         "verifiedRevision": null,
@@ -65,7 +65,7 @@
         "highImpact": false
       }
     ],
-    "currentTask": null,
+    "currentTask": "004",
     "nextTask": "004",
     "stop": null
   }

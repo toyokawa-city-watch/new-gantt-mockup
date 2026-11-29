@@ -1,6 +1,9 @@
 
 /* Drag affordances share the existing table and timeline dimensions. */
-.gbar[data-mg-schedule]{overflow:visible;touch-action:none}
+.gbar[data-mg-schedule]{overflow:visible;touch-action:pan-y}
+.mg-version-link{border:0;background:transparent;padding:0;text-align:left;font:inherit;cursor:pointer}
+.ms[data-gantt-version]{border:0;padding:0;cursor:pointer}
+[data-gantt-version]:focus-visible,[data-gantt-issue]:focus-visible{outline:2px solid var(--ng-focus,#005fb8);outline-offset:2px}
 .gbar[data-mg-schedule] .rem{border-radius:inherit;pointer-events:none}
 .gbar[data-mg-schedule] .lbl{overflow:hidden;border-radius:inherit;pointer-events:none}
 .gbar.mg-schedule-readonly{cursor:default}

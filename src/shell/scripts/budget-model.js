@@ -169,7 +169,7 @@ const budgetModel = (() => {
       referenceUrl, decisionUrl };
   }
 
-  function createStore({ state, canView, canManage, checkpoint, notify, toast }) {
+  function createStore({ state, canView, canManage, checkpoint, notify, toast, readPayments }) {
     const current = () => state();
     const draft = () => state().workingPlans[state().actor];
     function source({ type, id } = {}) {
@@ -209,11 +209,32 @@ const budgetModel = (() => {
       }
       return structuredClone(saved);
     }
+    function summarize(options, period) {
+      const record = source(options);
+      const view = read(record, canView);
+      const version = view.versions.find(item => item.id === period.versionId);
+      if (!version) return null;
+      const live = record === current();
+      const asOf = record.baseAt ?? record.savedAt;
+      const approved = record.budgetRevision?.stage === 'approval' ? record : current().histories?.find(entry =>
+        entry.budgetRevision?.stage === 'approval' && entry.budgetRevision.projectId === version.p &&
+        (live || (asOf && entry.savedAt <= asOf)) && entry.versions?.some(item => item.id === version.id));
+      const approvals = approved && read(approved, canView);
+      const summary = versionBudgetSummary(version.id, view.versions,
+        id => rollupView(view, { ...period, versionId: id }),
+        id => approvals && rollupView(approvals, { ...period, versionId: id }),
+        readPayments(record, live));
+      return {
+        ...summary,
+        projectName: record.projects?.find(project => Number(project.id) === Number(version.p))?.name
+      };
+    }
     return {
       read: options => read(source(options), canView),
       capture: options => capture(source(options), canView),
       rollup: (options, period) => rollup(source(options), period, canView),
       markedVersions: options => markedVersions(source(options), canView),
+      summarize,
       exportBudget: (options, versionIds) => exportBudget(source(options), versionIds, canView),
       saveCard
     };

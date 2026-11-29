@@ -103,7 +103,8 @@
   function canManageVersions(id){return isProjectManager(id);}
   state.budgetCards ??= [];
   const budgets = budgetModel.createStore({
-    state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast
+    state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast,
+    readPayments: (record, live) => live ? payments.capture() : payments.readCapture(record.payments)
   });
   budgets.revisions = budgetRevisions.createStore({
     state: () => state, canView: canViewProject, canViewIssue, canManage: canManageVersions, transact,

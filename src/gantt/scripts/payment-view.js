@@ -1,6 +1,7 @@
-function mgOpenPayment(issueId) {
+function mgOpenPayment(issueId,onReturn) {
   mgDialogEl.close();
   mgReceive('支払チケット');
+  if(onReturn)mgSetVersionIssueReturn(onReturn);
   openIssue(issueId, 'related');
 }
 
@@ -12,7 +13,7 @@ function mgPaymentCardAction(card) {
     ? '<button class="btn sm" type="button" data-payment-card>支払チケットを作成</button>' : '';
 }
 
-function mgNewPayment(card, back) {
+function mgNewPayment(card, back, onReturn) {
   const actor = Hub.who();
   const assignees = Hub.state.people.map(({ name }) =>
     `<option ${name === actor ? 'selected' : ''}>${escHtml(name)}</option>`).join('');
@@ -36,12 +37,12 @@ function mgNewPayment(card, back) {
     try {
       const issue = Hub.payments.create(card.id, card.versionId, Object.fromEntries(fields));
       if (!issue) return mgDialogError('ブラウザに保存できませんでした');
-      mgOpenPayment(issue.id);
+      mgOpenPayment(issue.id,onReturn);
       return true;
     } catch (error) {
       return mgDialogError(error.message);
     }
-  });
+  },{onDismiss:onReturn?back:undefined});
   mgDialogEl.querySelector('[data-payment-back]').onclick = back;
 }
 
