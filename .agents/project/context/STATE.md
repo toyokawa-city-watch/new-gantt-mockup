@@ -44,16 +44,16 @@
         "instruction": ".agents/project/plans/2026-11-30/003_allocation-reconciliation.md",
         "revision": "b7cdd0dfaa9f35332a68168b34cd7c401dbb61f5",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build・単体42件・check合格。支払300万円＝資産180万円＋経費120万円、参照追加時の重複なし、250万円＋未配賦50万円を確認。Chromium全22件、WebKit支払3件で一社一括と分割の通し受入合格。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "4d5d2a46438a111c7b62957a9b06dc2377173f89",
+        "review": "独立レビュー /root/review001。元明細IDと配賦条件、日付総差分のドラフト・履歴、権限と保存の互換性を確認し指摘なし。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "003",
+    "nextTask": null,
     "stop": null
   }
 }
