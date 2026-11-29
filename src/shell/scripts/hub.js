@@ -105,6 +105,10 @@
   const budgets = budgetModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast
   });
+  budgets.revisions = budgetRevisions.createStore({
+    state: () => state, canView: canViewProject, canManage: canManageVersions, transact,
+    readCosts: (...args) => costs.read(...args), readPayment: id => payments.read(id)
+  });
   const payments = paymentModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions,
     transact, insertIssue,

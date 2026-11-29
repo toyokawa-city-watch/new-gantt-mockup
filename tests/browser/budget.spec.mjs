@@ -1,6 +1,53 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
+test('compares approved and revised budgets without replacing the saved point in time', async ({ page }) => {
+  await page.goto('/');
+  const ids = await page.evaluate(() => {
+    const hub = window.MockHub;
+    const version = hub.addVersion({ p: 1, name: '庁舎改修の比較' });
+    const card = hub.budgets.saveCard('live', {
+      name: '工事の概算', versionId: version.id, fiscalYear: 2026, amount: 5000000
+    });
+    return { versionId: version.id, cardId: card.id };
+  });
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  const dialog = page.locator('#mgDialog');
+  async function compare() {
+    await page.locator('#mgBudgetSheet').click();
+    await dialog.getByLabel('対象バージョン').selectOption(String(ids.versionId));
+    await dialog.getByRole('button', { name: '予算版を比較' }).click();
+  }
+  async function save(stage, label) {
+    await dialog.getByRole('button', { name: '現在を予算版として保存' }).click();
+    await dialog.getByLabel('段階').selectOption(stage);
+    await dialog.getByLabel('版の名前').fill(label);
+    await dialog.getByLabel('変更理由').fill('部材の見積を確認');
+    await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  }
+  await compare();
+  await save('approval', '庁舎改修の承認版');
+  await expect(dialog.getByRole('heading', { name: '庁舎改修の承認版' })).toBeVisible();
+  await page.evaluate(({ versionId, cardId }) => {
+    const hub = window.MockHub;
+    hub.updateVersion(versionId, { name: '庁舎改修の比較（改名後）' });
+    const card = hub.budgets.read({ type: 'live' }).cards.find(item => item.id === cardId);
+    hub.budgets.saveCard('live', { ...card, amount: 4800000 }, cardId);
+  }, ids);
+  await page.reload();
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  await compare();
+  const result = dialog.locator('[data-revision-result]');
+  await expect(result).toContainText('配下合計 -200,000円');
+  await expect(result).toContainText('庁舎改修の比較 #');
+  await expect(result).toContainText('庁舎改修の比較（改名後）');
+  await expect(result).toContainText('部材の見積を確認');
+  await save('revision', '庁舎改修の修正予算');
+  await dialog.getByLabel('比較元').selectOption({ label: '承認 · 庁舎改修の承認版' });
+  await dialog.getByLabel('比較先').selectOption({ label: '修正予算 · 庁舎改修の修正予算' });
+  await expect(result).toContainText('配下合計 -200,000円');
+});
+
 test('keeps an empty version estimate isolated in a history and a working draft', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/');
