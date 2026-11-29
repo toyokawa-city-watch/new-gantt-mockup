@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-12-01/002_meeting-actuals.md",
         "revision": "b8cc5d46b87b8cca163d8c92e7f16f32767daf2b",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build・check・単体53件成功。最終headのChromium、Edge、WebKit各1件で、3人の招待から欠席・30分・60分を確定し、再取込と再読込後も1.5時間・6,000円。翌週の別開催、識別不足、同日未来時刻拒否を確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "2f3d0a50f0f0ccec7b94c66e6e6175cd33b36c57",
+        "review": "/root/review002。未来時刻と予定への切替を経由した二重計上を修正し、2f3d0a5 で独立再レビュー合格。",
+        "highImpact": true
       },
       {
         "id": "003",
@@ -53,7 +53,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "002",
+    "nextTask": "003",
     "stop": null
   }
 }

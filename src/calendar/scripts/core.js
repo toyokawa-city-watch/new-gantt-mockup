@@ -513,7 +513,7 @@
     17: [{ s: 540, e: 600, cat: '打合せ・会議', t: '課内の定例会議', ind: true }, { s: 600, e: 630, id: 1214, cat: '電話・来客対応', t: '電話の転送についての質問に回答' }],
   };
   const y = m => (m - START) * PPM;
-  const NOW = 640; // 10:40
+  const NOW = ACTIVITY_DEMO_NOW;
   const sumH = (list = []) => list.reduce((a, f) => a + (f.e - f.s) / 60, 0);
   const dayPlan = d => sumH(plans[d.d])+v59Unscheduled('day',d.date,'plan').reduce((n,f)=>n+(+f.duration||0),0);
   const dayAct = d => sumH(acts[d.d])+v59Unscheduled('day',d.date,'act').reduce((n,f)=>n+(+f.duration||0),0);
@@ -2116,9 +2116,11 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   document.querySelectorAll('[data-calendar-settings]').forEach(button =>
     button.addEventListener('click', () => HUB?.openPanel('settings', {tab:'calendar'})));
   document.getElementById('outlookRefresh')?.addEventListener('click', () => {
+    const saved = HUB?.refreshMeetingCandidates();
     receiveHub();
-    toast('Outlookのサンプル予定を更新しました');
+    toast(saved === false ? 'Outlookのサンプルを保存できませんでした' : 'Outlookのサンプル予定を更新しました');
   });
+  document.getElementById('meetingCandidates')?.addEventListener('click', () => HUB?.openPanel('meeting-candidates'));
   document.getElementById('outlookSettings')?.addEventListener('click',()=>HUB?.openPanel('settings',{tab:'outlook'}));
   window.addEventListener('message',e=>{
     if(e.source!==parent)return;
