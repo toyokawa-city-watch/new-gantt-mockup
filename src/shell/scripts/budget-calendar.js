@@ -6,8 +6,8 @@ const budgetCalendar = (() => {
 
   function periods(year, month) {
     const key = month == null ? null : monthKey(year, month);
-    const count = key ? new Date(key + '-01T00:00:00Z') : null;
-    if (count) count.setUTCMonth(count.getUTCMonth() + 1, 0);
+    const count = new Date(0);
+    if (key) count.setUTCFullYear(year + Number(month < 4), month, 0);
     const columns = key
       ? Array.from({ length: count.getUTCDate() }, (_, index) => ({ key: key + '-' + pad(index + 1), label: (index + 1) + '日' }))
       : fiscalMonths.map(value => ({ key: monthKey(year, value), label: value + '月', month: value }));
@@ -73,8 +73,8 @@ const budgetCalendar = (() => {
         }
         for (const stage of payment.allocations) {
           if (metric === 'planned') {
-            for (const line of stage.lines) cash(cardById.get(line.cardId), stage.paidOn, line.amount, 'planned', stage.name, stage.id, stage.serviceMonth);
-            if (stage.unallocated) cash(null, stage.paidOn, stage.unallocated, 'planned', stage.name, stage.id, stage.serviceMonth);
+            for (const line of stage.lines) cash(cardById.get(line.cardId), stage.paidOn, line.amount, 'planned', stage.name, line.id, stage.serviceMonth);
+            if (stage.unallocated) cash(null, stage.paidOn, stage.unallocated, 'planned', stage.name, null, stage.serviceMonth);
           } else {
             const { movements } = paymentAllocation.balance(stage);
             for (const movement of movements) {
@@ -82,9 +82,9 @@ const budgetCalendar = (() => {
               stage.lines.forEach((line, index) => {
                 const amount = movement.amounts[index];
                 if (!refund || amount !== 0) cash(cardById.get(line.cardId), movement.paidOn,
-                  refund ? -amount : amount, movement.kind, stage.name, stage.id, movement.serviceMonth);
+                  refund ? -amount : amount, movement.kind, stage.name, line.id, movement.serviceMonth);
               });
-              if (!refund && stage.unallocated) cash(null, movement.paidOn, stage.unallocated, movement.kind, stage.name, stage.id, movement.serviceMonth);
+              if (!refund && stage.unallocated) cash(null, movement.paidOn, stage.unallocated, movement.kind, stage.name, null, movement.serviceMonth);
             }
           }
         }

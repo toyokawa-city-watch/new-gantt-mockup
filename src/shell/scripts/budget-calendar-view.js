@@ -47,7 +47,7 @@ function mountBudgetCalendar(root, hub, today) {
       actual: '有効な確定・訂正・返金の支払日で集計します。'
     }[metric];
     get('[data-budget-navigation="-1"]').disabled = year === 1 && (month == null || month === 4);
-    get('[data-budget-navigation="1"]').disabled = year === 9998 && (month == null || month === 3);
+    get('[data-budget-navigation="1"]').disabled = year === 9999 && (month == null || month === 3);
     cells = [];
     const row = (label, heading, values, className) => `<tr class="${className}"><th scope="row">${heading}</th>${columns.map(column => {
       const cell = values.get(column.key);
@@ -65,7 +65,7 @@ function mountBudgetCalendar(root, hub, today) {
       ${report.groups.map((group, index) => {
         const isExpanded = expanded.has(group.account);
         const groupButton = `<button type="button" class="budget-calendar-group" aria-expanded="${isExpanded}"
-          data-budget-group="${index}">${escape(group.account)}</button>`;
+          data-budget-group="${index}"><span aria-hidden="true">${isExpanded ? '▾' : '▸'}</span> ${escape(group.account)}</button>`;
         return row(group.account, groupButton, group.cells, 'budget-calendar-account') + (isExpanded
           ? group.rows.map(item => row(item.name, `${escape(item.name)}<small>${escape([item.projectName, item.versionName].filter(Boolean).join(' ／ '))}</small>`,
             item.cells, 'budget-calendar-row')).join('') : '');
@@ -122,9 +122,11 @@ function mountBudgetCalendar(root, hub, today) {
       drilldownPosition = { left: scroll.scrollLeft, top: scroll.scrollTop };
       details.close();
       if (button.dataset.budgetOpen === 'issue') {
-        if (!hub.openIssue(entry.issue.id, { tab: 'related', paymentSourceId: entry.sourceId })) drilldownPosition = null;
+        hub.openBudgetRecord({ issueId: entry.issue.id, paymentSourceId: entry.sourceId });
+      } else {
+        hub.openBudgetRecord({ versionId: entry.card.versionId,
+          cardId: button.dataset.budgetOpen === 'card' ? entry.card.id : null });
       }
-      else hub.openBudgetRecord(entry.card.versionId, button.dataset.budgetOpen === 'card' ? entry.card.id : null);
     } else if (button.hasAttribute('data-budget-monthly')) {
       const focusMonth = month;
       month = null;

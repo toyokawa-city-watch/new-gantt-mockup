@@ -26,7 +26,7 @@ test('drills from forecast month and payment day into the source without losing 
     });
     const issue = hub.addIssue({ p: 1, v: version.id, subject: '検算 一括支払', d: '2026-11-30' });
     hub.payments.linkExisting(issue.id, { lines, serviceMonth: '2026-10', paidOn: '2026-11-30' });
-    return issue.id;
+    return { issueId: issue.id, sourceId: hub.payments.read(issue.id).allocations[0].lines[0].id };
   });
   const budgetTab = page.getByRole('button', { name: '予算', exact: true });
   await expect(budgetTab).toBeVisible();
@@ -54,6 +54,9 @@ test('drills from forecast month and payment day into the source without losing 
   await expect(gantt.getByRole('heading', { name: /予算タブの検算案件/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(october).toBeVisible();
+  await matrix.getByRole('button', { name: 'タスク', exact: true }).click();
+  await page.locator('[data-mode="draft"]').click();
+  await budgetTab.click();
   await matrix.getByRole('button', { name: '月別へ戻る' }).click();
   await matrix.getByLabel('指標').selectOption('planned');
   await matrix.getByRole('button', { name: '11月', exact: true }).click();
@@ -63,8 +66,13 @@ test('drills from forecast month and payment day into the source without losing 
   const payments = detail.getByRole('button', { name: /支払チケットを開く/ });
   await payments.first().click();
   await expect(page.locator('#imTitle')).toHaveValue('検算 一括支払');
+  await expect(page.locator('[data-payment-source]').filter({ hasText: '検算費目1' }).first()).toHaveAttribute('data-payment-source', ids.sourceId);
+  await expect(page.locator(`[data-payment-source="${ids.sourceId}"]`)).toBeFocused();
   await page.locator('#imCloseFoot').click();
   await expect(matrix.getByRole('row', { name: /タブ検算委託料/ })).toContainText('3,000,000円');
+  await matrix.getByRole('button', { name: 'タスク', exact: true }).click();
+  await expect(page.locator('[data-mode="draft"]')).toHaveClass(/\bon\b/);
+  await budgetTab.click();
   await matrix.getByLabel('指標').selectOption('actual');
   await expect(matrix.getByRole('row', { name: /タブ検算委託料/ })).toHaveCount(0);
   await page.evaluate(issue => {
@@ -72,7 +80,7 @@ test('drills from forecast month and payment day into the source without losing 
     const stage = hub.payments.read(issue).allocations[0];
     hub.payments.allocationEvent(issue, stage.id, { kind: 'confirm', operationId: 'calendar-confirm',
       paidOn: '2026-11-30', inspectedOn: '2026-11-29', serviceMonth: '2026-10' }, JSON.stringify(stage));
-  }, ids);
+  }, ids.issueId);
   await expect(matrix.getByRole('row', { name: /タブ検算委託料/ })).toContainText('3,000,000円');
   await page.locator('#actor').selectOption('田中 直樹');
   await expect(matrix.getByText('タブ検算委託料', { exact: true })).toHaveCount(0);
@@ -84,21 +92,32 @@ test('keeps headings fixed while scrolling the tablet grid and shows an empty fi
   page.setDefaultTimeout(12_000);
   await page.setViewportSize({ width: 820, height: 1040 });
   await page.goto('/');
+  await page.evaluate(() => {
+    const hub = window.MockHub;
+    const version = hub.addVersion({ p: 1, name: 'スクロール確認用' });
+    for (let index = 0; index < 27; index++) {
+      hub.budgets.saveCard('live', { versionId: version.id, name: '確認用明細 ' + index,
+        account: 'スクロール検算', fiscalYear: 2026, month: 11, amount: 1000 });
+    }
+  });
   await page.getByRole('button', { name: '予算', exact: true }).click();
   const matrix = page.getByRole('region', { name: '予算カレンダー' });
   const grid = matrix.getByRole('region', { name: '科目と期間の表' });
   await matrix.getByRole('button', { name: '11月', exact: true }).click();
+  await matrix.getByRole('button', { name: 'スクロール検算', exact: true }).click();
   const position = await grid.evaluate(element => {
     const column = element.querySelector('thead th:first-child');
     const before = column.getBoundingClientRect();
     element.scrollLeft = 440;
+    element.scrollTop = 250;
     const after = column.getBoundingClientRect();
-    return { left: after.left - before.left, top: after.top - before.top, moved: element.scrollLeft };
+    return { left: after.left - before.left, top: after.top - before.top, x: element.scrollLeft, y: element.scrollTop };
   });
-  expect(position.moved).toBeGreaterThan(350);
+  expect(position.x).toBeGreaterThan(350);
+  expect(position.y).toBeGreaterThan(100);
   expect(Math.abs(position.left)).toBeLessThanOrEqual(1);
   expect(Math.abs(position.top)).toBeLessThanOrEqual(1);
-  const year = matrix.getByLabel('年度');
+  const year = matrix.getByRole('spinbutton', { name: '年度', exact: true });
   await year.fill('2099');
   await year.press('Tab');
   await expect(matrix.getByText('この期間に計上された明細はありません。')).toBeVisible();

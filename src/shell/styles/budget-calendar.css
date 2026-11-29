@@ -36,8 +36,11 @@ body:has(#f-budget.on) > .mockbar { overflow-x: auto; }
 .budget-calendar-filters input { width: 85px; }
 .budget-calendar-period strong { min-width: 7em; text-align: center; font-variant-numeric: tabular-nums; }
 .budget-calendar-scroll {
+  --budget-row-heading-width: clamp(168px, 24vw, 278px);
   flex: 1;
   overflow: auto;
+  scroll-padding-inline-start: var(--budget-row-heading-width);
+  scroll-padding-block-start: 36px;
   min-height: 0;
   margin: 12px 16px 8px;
   border: 1px solid var(--line);
@@ -56,8 +59,8 @@ body:has(#f-budget.on) > .mockbar { overflow-x: auto; }
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
-  min-width: clamp(168px, 24vw, 278px);
-  width: clamp(168px, 24vw, 278px);
+  min-width: var(--budget-row-heading-width);
+  width: var(--budget-row-heading-width);
   text-align: start;
   background: var(--ng-surface-panel, white);
 }
@@ -76,8 +79,7 @@ body:has(#f-budget.on) > .mockbar { overflow-x: auto; }
   font-weight: 600;
   padding: 3px 4px;
 }
-.budget-calendar-group::before { content: '▸'; margin-inline-end: 6px; }
-.budget-calendar-group[aria-expanded="true"]::before { content: '▾'; }
+.budget-calendar-group span { margin-inline-end: 4px; }
 .budget-calendar-value:hover, .budget-calendar-group:hover { background: var(--ng-control-hover, #e8effa); }
 .budget-calendar-row [scope="row"] { padding-inline-start: 22px; }
 .budget-calendar-row [scope="row"] small { display: block; color: var(--muted); font-weight: 400; }

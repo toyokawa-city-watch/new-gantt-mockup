@@ -127,8 +127,11 @@ body:has(#f-budget.on) > .mockbar { overflow-x: auto; }
 .budget-calendar-filters input { width: 85px; }
 .budget-calendar-period strong { min-width: 7em; text-align: center; font-variant-numeric: tabular-nums; }
 .budget-calendar-scroll {
+  --budget-row-heading-width: clamp(168px, 24vw, 278px);
   flex: 1;
   overflow: auto;
+  scroll-padding-inline-start: var(--budget-row-heading-width);
+  scroll-padding-block-start: 36px;
   min-height: 0;
   margin: 12px 16px 8px;
   border: 1px solid var(--line);
@@ -147,8 +150,8 @@ body:has(#f-budget.on) > .mockbar { overflow-x: auto; }
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
-  min-width: clamp(168px, 24vw, 278px);
-  width: clamp(168px, 24vw, 278px);
+  min-width: var(--budget-row-heading-width);
+  width: var(--budget-row-heading-width);
   text-align: start;
   background: var(--ng-surface-panel, white);
 }
@@ -167,8 +170,7 @@ body:has(#f-budget.on) > .mockbar { overflow-x: auto; }
   font-weight: 600;
   padding: 3px 4px;
 }
-.budget-calendar-group::before { content: '▸'; margin-inline-end: 6px; }
-.budget-calendar-group[aria-expanded="true"]::before { content: '▾'; }
+.budget-calendar-group span { margin-inline-end: 4px; }
 .budget-calendar-value:hover, .budget-calendar-group:hover { background: var(--ng-control-hover, #e8effa); }
 .budget-calendar-row [scope="row"] { padding-inline-start: 22px; }
 .budget-calendar-row [scope="row"] small { display: block; color: var(--muted); font-weight: 400; }
@@ -644,7 +646,7 @@ SOFTWARE.
   <div class="budget-calendar-tools">
     <h1>予算カレンダー</h1>
     <div class="budget-calendar-filters">
-      <label>年度 <input name="budgetCalendarYear" type="number" min="1" max="9998" step="1"></label>
+      <label>年度 <input name="budgetCalendarYear" type="number" min="1" max="9999" step="1"></label>
       <label>プロジェクト <select name="budgetCalendarProject"></select></label>
       <label>指標 <select name="budgetCalendarMetric">
         <option value="forecast">現在見込</option>
@@ -1710,8 +1712,8 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
 
   function periods(year, month) {
     const key = month == null ? null : monthKey(year, month);
-    const count = key ? new Date(key + '-01T00:00:00Z') : null;
-    if (count) count.setUTCMonth(count.getUTCMonth() + 1, 0);
+    const count = new Date(0);
+    if (key) count.setUTCFullYear(year + Number(month < 4), month, 0);
     const columns = key
       ? Array.from({ length: count.getUTCDate() }, (_, index) => ({ key: key + '-' + pad(index + 1), label: (index + 1) + '日' }))
       : fiscalMonths.map(value => ({ key: monthKey(year, value), label: value + '月', month: value }));
@@ -1777,8 +1779,8 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
         }
         for (const stage of payment.allocations) {
           if (metric === 'planned') {
-            for (const line of stage.lines) cash(cardById.get(line.cardId), stage.paidOn, line.amount, 'planned', stage.name, stage.id, stage.serviceMonth);
-            if (stage.unallocated) cash(null, stage.paidOn, stage.unallocated, 'planned', stage.name, stage.id, stage.serviceMonth);
+            for (const line of stage.lines) cash(cardById.get(line.cardId), stage.paidOn, line.amount, 'planned', stage.name, line.id, stage.serviceMonth);
+            if (stage.unallocated) cash(null, stage.paidOn, stage.unallocated, 'planned', stage.name, null, stage.serviceMonth);
           } else {
             const { movements } = paymentAllocation.balance(stage);
             for (const movement of movements) {
@@ -1786,9 +1788,9 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
               stage.lines.forEach((line, index) => {
                 const amount = movement.amounts[index];
                 if (!refund || amount !== 0) cash(cardById.get(line.cardId), movement.paidOn,
-                  refund ? -amount : amount, movement.kind, stage.name, stage.id, movement.serviceMonth);
+                  refund ? -amount : amount, movement.kind, stage.name, line.id, movement.serviceMonth);
               });
-              if (!refund && stage.unallocated) cash(null, movement.paidOn, stage.unallocated, movement.kind, stage.name, stage.id, movement.serviceMonth);
+              if (!refund && stage.unallocated) cash(null, movement.paidOn, stage.unallocated, movement.kind, stage.name, null, movement.serviceMonth);
             }
           }
         }
@@ -3661,10 +3663,10 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     state.activeTab=name;save();
     screenApis.get(selected)?.activate?.();
   }
-  function openBudgetRecord(versionId, cardId) {
+  function openBudgetRecord(record) {
     switchTab('ガント');
     const back = () => switchTab('予算');
-    if (getGantt()?.openBudgetRecord?.(versionId, cardId, back)) return true;
+    if (getGantt()?.openBudgetRecord?.(record, back)) return true;
     back();
     toast('予算明細を開けませんでした');
     return false;
@@ -4159,7 +4161,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       actual: '有効な確定・訂正・返金の支払日で集計します。'
     }[metric];
     get('[data-budget-navigation="-1"]').disabled = year === 1 && (month == null || month === 4);
-    get('[data-budget-navigation="1"]').disabled = year === 9998 && (month == null || month === 3);
+    get('[data-budget-navigation="1"]').disabled = year === 9999 && (month == null || month === 3);
     cells = [];
     const row = (label, heading, values, className) => `<tr class="${className}"><th scope="row">${heading}</th>${columns.map(column => {
       const cell = values.get(column.key);
@@ -4177,7 +4179,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       ${report.groups.map((group, index) => {
         const isExpanded = expanded.has(group.account);
         const groupButton = `<button type="button" class="budget-calendar-group" aria-expanded="${isExpanded}"
-          data-budget-group="${index}">${escape(group.account)}</button>`;
+          data-budget-group="${index}"><span aria-hidden="true">${isExpanded ? '▾' : '▸'}</span> ${escape(group.account)}</button>`;
         return row(group.account, groupButton, group.cells, 'budget-calendar-account') + (isExpanded
           ? group.rows.map(item => row(item.name, `${escape(item.name)}<small>${escape([item.projectName, item.versionName].filter(Boolean).join(' ／ '))}</small>`,
             item.cells, 'budget-calendar-row')).join('') : '');
@@ -4234,9 +4236,11 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       drilldownPosition = { left: scroll.scrollLeft, top: scroll.scrollTop };
       details.close();
       if (button.dataset.budgetOpen === 'issue') {
-        if (!hub.openIssue(entry.issue.id, { tab: 'related', paymentSourceId: entry.sourceId })) drilldownPosition = null;
+        hub.openBudgetRecord({ issueId: entry.issue.id, paymentSourceId: entry.sourceId });
+      } else {
+        hub.openBudgetRecord({ versionId: entry.card.versionId,
+          cardId: button.dataset.budgetOpen === 'card' ? entry.card.id : null });
       }
-      else hub.openBudgetRecord(entry.card.versionId, button.dataset.budgetOpen === 'card' ? entry.card.id : null);
     } else if (button.hasAttribute('data-budget-monthly')) {
       const focusMonth = month;
       month = null;
@@ -8935,7 +8939,7 @@ window.MockGantt={
     mgReceive('open');openIssue(Number(id),options.tab,options.paymentSourceId);return true;
   },
   openNewIssue:mgOpenNewIssue,
-  openBudgetRecord:(versionId,cardId,onReturn)=>{
+  openBudgetRecord:({versionId,cardId,issueId,paymentSourceId},onReturn)=>{
     const previousWorld=world,previousOverlay=overlay,actor=Hub.who();
     if(world!=='live'&&!setWorld('live'))return false;
     function restore(){
@@ -8945,6 +8949,11 @@ window.MockGantt={
       }
     }
     const back=()=>{if(mgDialogEl.open)mgDialogEl.close();restore();onReturn();};
+    if(issueId!=null&&Hub.canViewIssue(issueId)&&byId[issueId]){
+      mgSetVersionIssueReturn(back);
+      openIssue(issueId,'related',paymentSourceId);
+      return true;
+    }
     const backLabel='予算カレンダーへ戻る';
     const opened=cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
       mgOpenBudgetCard(versionId,cardId,back,{returnToSummary:true,backLabel});

@@ -348,10 +348,10 @@
     state.activeTab=name;save();
     screenApis.get(selected)?.activate?.();
   }
-  function openBudgetRecord(versionId, cardId) {
+  function openBudgetRecord(record) {
     switchTab('ガント');
     const back = () => switchTab('予算');
-    if (getGantt()?.openBudgetRecord?.(versionId, cardId, back)) return true;
+    if (getGantt()?.openBudgetRecord?.(record, back)) return true;
     back();
     toast('予算明細を開けませんでした');
     return false;

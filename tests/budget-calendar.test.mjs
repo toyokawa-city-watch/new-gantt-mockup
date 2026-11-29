@@ -71,4 +71,5 @@ test('keeps unknown-only, recorded zero and an empty period distinct', () => {
   assert.equal(cell(result, 'undated').hasUnknown, true);
   assert.equal(cell(result, '2026-04'), undefined);
   assert.equal(calendar.periods(2027, 2).at(-2).key, '2028-02-29');
+  assert.equal(calendar.periods(9999, 2).at(-2).key, '10000-02-29');
 });
