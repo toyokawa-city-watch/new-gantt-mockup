@@ -100,10 +100,15 @@ test('adds the business samples to a saved demo once and preserves later edits a
     const tag = 'sample-budget-calendar-maintenance-10';
     return { edited: state.budgetCards.filter(item => item.id === tag).map(item => item.amount),
       olderIssue: state.rows.find(issue => issue.id === 8801).subject,
-      olderAmounts: [payments.read(8801).amount, payments.read(8811).amount, payments.read(8872).amount] };
+      olderAmounts: [payments.read(8801).amount, payments.read(8811).amount],
+      existingTaskCount: state.rows.filter(issue => issue.id === 8872).length,
+      existingTaskPayment: payments.read(8872),
+      existingCardAmounts: ['a', 'b'].map(key =>
+        state.budgetCards.find(card => card.id === 'sample-budget-verification-payment-' + key).amount) };
   });
   expect(restored).toEqual({ edited: [130000], olderIssue: '以前の保存で編集した一社一括',
-    olderAmounts: [3000000, 12000000, 3000000] });
+    olderAmounts: [3000000, 12000000], existingTaskCount: 1, existingTaskPayment: null,
+    existingCardAmounts: [2000000, 1000000] });
   await openBudget(page);
   await project(matrix, 4);
   await page.locator('#actor').selectOption('田中 直樹');
