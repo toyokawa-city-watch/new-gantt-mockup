@@ -48,6 +48,7 @@
       <strong aria-live="polite">${period.start}${period.end===period.start?'':' 〜 '+period.end}</strong>
       <div class="seg" role="group" aria-label="活動の種類">${[['act','実績'],['plan','予定']].map(([value,label])=>`<button type="button" data-assignment-kind="${value}" class="${kind===value?'on':''}" aria-pressed="${kind===value}">${label}</button>`).join('')}</div>
       <button class="btn" type="button" data-assignment-settings>カテゴリ設定</button>
+      <button class="btn" type="button" data-assignment-cost>活動原価</button>
     </div>
     <div class="assignment-people"><strong>表示する人</strong><button class="btn" type="button" data-assignment-people="all">全選択</button><button class="btn" type="button" data-assignment-people="none">全解除</button>
       ${people.map(name=>`<label><input type="checkbox" data-assignment-person="${esc(name)}" ${selected.includes(name)?'checked':''}>${esc(name)}</label>`).join('')}
@@ -87,6 +88,12 @@
     const button=event.target.closest('button');
     if(!button)return;
     if(button.hasAttribute('data-assignment-settings')){hub.openPanel('settings',{section:'activity'});return;}
+    if(button.hasAttribute('data-assignment-cost')){
+      const {start:from,end:to}=activityPeriod(hub.state.today,unit,offset);
+      const selected=[...host.querySelectorAll('[data-assignment-person]:checked')].map(input=>input.dataset.assignmentPerson);
+      hub.openPanel('activity-cost',{scope:{from,to,people:selected,kind}});
+      return;
+    }
     if(button.dataset.assignmentKind)kind=button.dataset.assignmentKind;
     else if(button.hasAttribute('data-assignment-offset'))offset=+button.dataset.assignmentOffset?offset+Number(button.dataset.assignmentOffset):0;
     else if(button.dataset.assignmentPeople){

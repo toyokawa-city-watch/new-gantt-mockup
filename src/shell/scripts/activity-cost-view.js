@@ -1,0 +1,89 @@
+function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, projectName, canOpenWorkEntry, openWorkEntry, esc, toast }) {
+  const quantity = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
+  const money = value => value == null ? '未算定' : quantity.format(typeof value === 'string' ? BigInt(value) : value) + '円';
+  const hours = value => quantity.format(value) + '時間';
+  const kindName = { plan: '予定', act: '実績' };
+  const attribution = row => row.scopeType === 'group' ? row.scopeId : projectName(row.projectId);
+  const basis = row => row.rate
+    ? money(row.rate.yenPerHour) + '/時（' + row.rate.from + '〜' + (row.rate.through || '終了日なし') + '）'
+    : row.status === 'overlap' ? '単価の適用期間が重複' : '適用単価なし';
+  let from = scope?.from ?? '', to = scope?.to ?? '', kind = scope?.kind ?? 'all';
+  const host = () => document.getElementById('hub-mask');
+
+  function render() {
+    const view = costs.read(source, { ...scope, from, to, kind: kind === 'all' ? undefined : kind });
+    const kinds = Object.keys(kindName).filter(value => kind === 'all' || kind === value);
+    const rows = view.details.sort((a, b) => b.date.localeCompare(a.date));
+    const totals = kinds.map(value => {
+      const total = view.totals[value];
+      return `<span>${kindName[value]} ${hours(total.hours)} · ${money(total.yen)}${total.uncosted ? '（未算定 ' + total.uncosted + '件）' : ''}</span>`;
+    }).join('');
+    const table = rows.length ? `<table class="htable"><thead><tr><th>日付・区分</th><th>作業者</th><th>帰属先・カテゴリ</th><th class="num">時間</th><th class="num">管理用原価</th></tr></thead><tbody>${rows.map((row, index) =>
+      `<tr><td>${esc(row.date)} · ${kindName[row.kind]}</td><td>${esc(row.user)}</td><td><button class="hlink" type="button" data-cost-row="${index}">${esc(attribution(row))} · ${esc(row.category || '未分類')}</button></td><td class="num">${hours(row.hours)}</td><td class="num">${money(row.yen)}</td></tr>`).join('')}</tbody></table>` : '<p class="hempty">この範囲に活動はありません</p>';
+    dialog('活動原価', `<div class="hrow"><label class="hfield">開始日<input type="date" id="cost-from" value="${esc(from)}"></label><label class="hfield">終了日<input type="date" id="cost-to" value="${esc(to)}"></label>
+      <label class="hfield">区分<select id="cost-kind">${[['all', '予定と実績'], ...Object.entries(kindName)].map(([value, label]) => `<option value="${value}" ${value === kind ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      ${source.type === 'live' && costs.rates().length ? '<button class="hbtn" type="button" id="cost-rates">管理用単価を設定</button>' : ''}</div>
+      ${view.recorded ? `<div class="hsummary">${totals}</div>${table}` : '<p class="hempty">この版に活動原価の記録はありません</p>'}`);
+    const root = host();
+    for (const [id, set] of [['cost-from', value => { from = value; }], ['cost-to', value => { to = value; }], ['cost-kind', value => { kind = value; }]]) {
+      root.querySelector('#' + id).onchange = event => {
+        set(event.target.value);
+        render();
+        host().querySelector('#' + id).focus();
+      };
+    }
+    root.querySelectorAll('[data-cost-row]').forEach(button => {
+      button.onclick = () => detail(rows[Number(button.dataset.costRow)].uid);
+    });
+    const settings = root.querySelector('#cost-rates');
+    if (settings) settings.onclick = showRates;
+  }
+
+  function detail(uid) {
+    const row = costs.detail(source, uid);
+    if (!row) return render();
+    dialog('活動原価の明細', `<dl><dt>活動ID</dt><dd>${esc(row.uid)}</dd><dt>活動日・区分</dt><dd>${esc(row.date)} · ${kindName[row.kind]}</dd>
+      <dt>作業者・帰属先</dt><dd>${esc(row.user)} · ${esc(attribution(row))}</dd><dt>カテゴリ</dt><dd>${esc(row.category || '未分類')}</dd>
+      <dt>管理用原価</dt><dd>${hours(row.hours)} × ${esc(basis(row))} ＝ ${money(row.yen)}</dd></dl>`,
+      '<button class="hbtn" type="button" id="cost-back">一覧に戻る</button>' +
+      (source.type === 'live' && canOpenWorkEntry(row.user) ? '<button class="hbtn primary" type="button" id="cost-entry">ホームで記録を開く</button>' : ''));
+    host().querySelector('#cost-back').onclick = render;
+    const entry = host().querySelector('#cost-entry');
+    if (entry) entry.onclick = () => {
+      if (!costs.detail(source, uid)) return render();
+      closePanel();
+      openWorkEntry(uid);
+    };
+  }
+
+  function showRates() {
+    const rates = costs.rates();
+    dialog('管理用単価', `<p class="hhelp">架空の標準単価です。開始日と終了日を含む期間に適用します。</p>
+      <div class="hrow">${rates.map((rate, index) => `<button class="hbtn" type="button" data-cost-rate="${index}">${esc(rate.from)}〜${esc(rate.through)} · ${money(rate.yenPerHour)}/時</button>`).join('')}
+      <button class="hbtn" type="button" id="cost-new-rate">単価を追加</button></div>`,
+      '<button class="hbtn" type="button" id="cost-back">一覧に戻る</button>');
+    host().querySelector('#cost-back').onclick = render;
+    host().querySelector('#cost-new-rate').onclick = () => editRate();
+    host().querySelectorAll('[data-cost-rate]').forEach(button => {
+      button.onclick = () => editRate(rates[Number(button.dataset.costRate)]);
+    });
+  }
+
+  function editRate(rate = {}) {
+    dialog('適用期間と単価', `<form id="cost-edit"><div class="hrow"><label class="hfield">適用開始日<input type="date" name="from" required value="${esc(rate.from)}"></label>
+      <label class="hfield">適用終了日（任意）<input type="date" name="through" value="${esc(rate.through)}"></label>
+      <label class="hfield">標準単価（円/時）<input type="number" name="yen" min="1" step="1" required value="${esc(rate.yenPerHour)}"></label></div>
+      <p id="cost-rate-error" role="alert"></p></form>`, '<button class="hbtn" type="button" id="cost-back">単価一覧に戻る</button><button class="hbtn primary" type="submit" form="cost-edit">単価を保存</button>');
+    const root = host();
+    root.querySelector('#cost-back').onclick = showRates;
+    root.querySelector('#cost-edit').onsubmit = event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const error = costs.saveRate({ id: rate.id, from: form.get('from'), through: form.get('through'), yenPerHour: Number(form.get('yen')) });
+      if (error) root.querySelector('#cost-rate-error').textContent = error;
+      else { showRates(); toast('管理用単価を保存しました'); }
+    };
+  }
+
+  render();
+}

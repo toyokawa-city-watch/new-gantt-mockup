@@ -253,6 +253,13 @@
   document.addEventListener('change',e=>{ if(e.target.id==='cpWho'){ ui.cal=e.target.value; render(); } });
   $('scope').addEventListener('change',e=>{ ui.scope=e.target.value; ui.open=new Set(); ui.init=false; render(); });
   $('openWorkload').addEventListener('click',()=>{ const r=ranges(); Hub.openPanel('workload',{from:r.start,to:r.end}); });
+  $('openActivityCost').addEventListener('click',()=>{
+    const { start:from, end:to } = ranges();
+    const scope=scopeOptions().find(option=>option.key===ui.scope);
+    const filter=scope?.type==='proj'?{projectId:scope.pid}
+      : {people:Hub.managedPeople().filter(person=>person.dept===scope?.dept).map(person=>person.name)};
+    Hub.openPanel('activity-cost',{scope:{from,to,...filter}});
+  });
   document.querySelectorAll('header.app .tabs button').forEach(b=>b.addEventListener('click',()=>{
     const t=b.dataset.tab; if(t!=='工数管理') parent.postMessage({ngTab:t},'*');
   }));

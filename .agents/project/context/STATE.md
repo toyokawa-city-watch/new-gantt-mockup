@@ -6,28 +6,54 @@
 {
   "version": 1,
   "run": {
-    "batch": "2026-11-30_2",
-    "mode": "normal",
+    "batch": "2026-12-01",
+    "mode": "batch",
     "executor": "codex",
-    "baseBranch": "main",
-    "baseSha": "941bf6e3c27cfb29889fbde4ae7a6ef71d45c7dd",
+    "baseBranch": "day/2026-12-01",
+    "baseSha": "2122d3078cfc7e8b9bb23e6581fa841a269a5eb1",
     "tasks": [
       {
         "id": "001",
-        "branch": "codex/2026-11-30_2/001-payment-samples",
-        "instruction": ".agents/project/plans/2026-11-30_2/001_payment-samples.md",
-        "revision": "ec12e1dd78b96908c1410ca0411514868d8a5bb6",
+        "branch": "codex/2026-12-01/001-activity-cost",
+        "instruction": ".agents/project/plans/2026-12-01/001_activity-cost.md",
+        "revision": "bb9872be0e7bbbaa0d85b84fa34131aefe0a9f38",
         "authorization": null,
         "status": "ready",
-        "summary": "build・単体45件・check合格。Chromium 9件、Edge・WebKit各1件で、直接リンク、#8805の検収待ち、300万円／900万円／1,200万円と再読込を確認。",
+        "summary": "build・check・単体49件成功。Chromiumの活動・予算・既存操作15件、Edgeの活動原価1件で予定と実績、1.5時間＝6,000円、未算定、固定版、現場と管理者のAI出力を確認。旧文字列IDの最終修正は専用単体で確認。",
         "unverified": [],
-        "verifiedRevision": "70bfa82d87d639ed6d3fe90dcb582e6deacc3dab",
-        "review": "独立レビュー /root/review001。旧保存データとのバージョン名の衝突を解消し、再レビュー合格。",
+        "verifiedRevision": "eea02dfcdb575ad2b01973f5fcf2118e1c271d02",
+        "review": "/root/review001。AI出力範囲、案件メンバー、円合計、旧IDを修正し、eea02df の独立再レビュー合格。",
         "highImpact": true
+      },
+      {
+        "id": "002",
+        "branch": "codex/2026-12-01/002-meeting-actuals",
+        "instruction": ".agents/project/plans/2026-12-01/002_meeting-actuals.md",
+        "revision": "b8cc5d46b87b8cca163d8c92e7f16f32767daf2b",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
+      },
+      {
+        "id": "003",
+        "branch": "codex/2026-12-01/003-cost-reconciliation",
+        "instruction": ".agents/project/plans/2026-12-01/003_cost-reconciliation.md",
+        "revision": "8d26fd6a7c4c172353d420f8501f710a888c5431",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
       }
     ],
     "currentTask": null,
-    "nextTask": null,
+    "nextTask": "002",
     "stop": null
   }
 }
