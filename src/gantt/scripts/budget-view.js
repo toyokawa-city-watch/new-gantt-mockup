@@ -101,6 +101,7 @@ function mgOpenBudgetCard(versionId,cardId,onBack){
       <label class="mg-field">直接見込額（円）<input name="amount" inputmode="numeric" pattern="[0-9]+" ${disabled} value="${value.amount??''}"></label>
       <label class="mg-field">管理対象（任意）<input name="managementTarget" ${disabled} value="${escHtml(value.managementTarget??'')}"></label>
     </div>
+    ${value.templateUnitRate!=null?`<p class="mg-hint">テンプレート適用時の概算単価 ${mgBudgetAmount(value.templateUnitRate)}／時間</p>`:''}
     <label class="mg-field">根拠<textarea name="basis" ${disabled} rows="3">${escHtml(value.basis??'')}</textarea></label>
     ${mgBudgetMaterials(value,writable)}
     ${mgPaymentCardAction(original)}`,
@@ -165,7 +166,8 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
     <fieldset class="mg-two"><legend>集計期間</legend>
       <label class="mg-field">対象年度（空欄で全年度）<input name="budgetYear" type="number" min="1" max="9999" value="${fiscalYear??''}"></label>
       <label class="mg-field">対象月（空欄で全月）<input name="budgetMonth" type="number" min="1" max="12" value="${monthNumber??''}"></label>
-    </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button> <button class="btn sm" type="button" data-budget-revisions>予算版を比較</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
+    </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button> <button class="btn sm" type="button" data-budget-revisions>予算版を比較</button>':''}
+    ${sheet&&world==='live'?'<button class="btn sm" type="button" data-budget-templates>案件テンプレート</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
   const body=mgDialogEl.querySelector('[data-budget-rollup]');
   const year=mgDialogEl.querySelector('[name="budgetYear"]');
   const month=mgDialogEl.querySelector('[name="budgetMonth"]');
@@ -185,6 +187,12 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
   const revisions=mgDialogEl.querySelector('[data-budget-revisions]');
   if(revisions)revisions.onclick=()=>{
     if(sameContext()&&year.reportValidity()&&month.reportValidity())mgOpenBudgetRevisions(period());
+  };
+  const templates=mgDialogEl.querySelector('[data-budget-templates]');
+  if(templates)templates.onclick=()=>{
+    if(!sameContext())return;
+    const projectId=catalog.find(version=>version.id===period().versionId)?.p;
+    mgOpenBudgetTemplates(projectId);
   };
   const costs = mgDialogEl.querySelector('[data-budget-activity-cost]');
   if(costs) costs.onclick=()=>{

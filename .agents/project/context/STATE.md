@@ -31,7 +31,7 @@
         "instruction": ".agents/project/plans/2026-12-02/002_budget-templates.md",
         "revision": "d95450171fdf73efc5f2a70ee1a57ede50181725",
         "authorization": null,
-        "status": "planned",
+        "status": "in_progress",
         "summary": null,
         "unverified": [],
         "verifiedRevision": null,
@@ -65,7 +65,7 @@
         "highImpact": false
       }
     ],
-    "currentTask": null,
+    "currentTask": "002",
     "nextTask": "002",
     "stop": null
   }

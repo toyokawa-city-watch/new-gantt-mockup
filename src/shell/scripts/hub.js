@@ -109,6 +109,10 @@
     state: () => state, canView: canViewProject, canViewIssue, canManage: canManageVersions, transact,
     readCosts: (...args) => costs.read(...args), readPayment: id => payments.read(id)
   });
+  budgets.templates = budgetTemplates.createStore({
+    state: () => state, canView: canViewProject, canManage: canManageVersions, transact, insertIssue,
+    rates: () => costs.rates()
+  });
   const payments = paymentModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions,
     transact, insertIssue,
