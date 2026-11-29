@@ -165,7 +165,7 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
     <fieldset class="mg-two"><legend>集計期間</legend>
       <label class="mg-field">対象年度（空欄で全年度）<input name="budgetYear" type="number" min="1" max="9999" value="${fiscalYear??''}"></label>
       <label class="mg-field">対象月（空欄で全月）<input name="budgetMonth" type="number" min="1" max="12" value="${monthNumber??''}"></label>
-    </fieldset><div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
+    </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
   const body=mgDialogEl.querySelector('[data-budget-rollup]');
   const year=mgDialogEl.querySelector('[name="budgetYear"]');
   const month=mgDialogEl.querySelector('[name="budgetMonth"]');
@@ -182,6 +182,15 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
   };
   year.addEventListener('change',update);month.addEventListener('change',update);
   select?.addEventListener('change',update);
+  const costs = mgDialogEl.querySelector('[data-budget-activity-cost]');
+  if(costs) costs.onclick=()=>{
+    if(!sameContext()||!year.reportValidity()||!month.reportValidity())return;
+    const selected=period();
+    const projectId=catalog.find(version=>version.id===selected.versionId)?.p;
+    if(projectId==null)return;
+    mgDialogEl.close();
+    Hub.openPanel('activity-cost',{source,scope:{projectId,fiscalYear:selected.fiscalYear,month:selected.month}});
+  };
   body.addEventListener('click',event=>{
     const button=event.target.closest('[data-budget-card]');
     if(button&&sameContext()){

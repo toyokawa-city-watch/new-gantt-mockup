@@ -1112,7 +1112,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
     return Number.isFinite(+day) && day.toISOString().slice(0, 10) === value;
   }
 
-  function createStore({ state, canView, canManage, transact, insertIssue }) {
+  function createStore({ state, canView, canManage, transact, insertIssue, activityForLink }) {
     const row = id => state().rows.find(item => item.id === Number(id));
     const records = () => state().payments ?? [];
     const card = id => state().budgetCards?.find(item => item.id === id);
@@ -1221,13 +1221,56 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       const payment = get(id);
       if (!payment) return null;
       const result = structuredClone(payment);
+      delete result.activityLinks;
       result.references = Object.fromEntries(Object.entries(payment.references).filter(([, target]) => visible(row(target))));
       if (payment.allocations && !allocationAllowed(payment, canView)) result.allocations = null;
       return result;
     }
 
+    function costSources(id) {
+      const payment = get(id);
+      if (!payment) return [];
+      const common = { issueId: payment.issueId, requiredProjectIds: [payment.projectId] };
+      if (!payment.allocations) {
+        return [{ ...common, sourceId: 'single', projectId: payment.projectId, name: payment.name,
+          amount: payment.actual?.amount ?? null }];
+      }
+      if (!allocationAllowed(payment, canView)) return [];
+      const projects = new Set([payment.projectId]);
+      for (const stage of payment.allocations) {
+        for (const line of stage.lines) {
+          projects.add(line.projectId);
+          projects.add(card(line.cardId).projectId);
+        }
+      }
+      return payment.allocations.flatMap(stage => {
+        const { active, amounts } = paymentAllocation.balance(stage);
+        return stage.lines.map((line, index) => ({ ...common, requiredProjectIds: [...projects], sourceId: line.id, projectId: line.projectId,
+          name: stage.name + ' ／ ' + line.name, amount: active ? amounts[index] : null }));
+      });
+    }
+
+    function linkActivity(id, sourceId, activityUid) {
+      const payment = get(id), source = costSources(id).find(invoice => invoice.sourceId === sourceId);
+      if (!writable(id) || !source || !canManage(source.projectId)) throw new Error('照合する支払明細と操作権限を確認してください');
+      const activity = activityUid ? activityForLink(source.projectId, activityUid) : null;
+      if (activityUid && !activity) throw new Error('同じ案件で閲覧できる活動IDを選択してください');
+      const links = payment.activityLinks ?? [];
+      if ((links.find(link => link.sourceId === sourceId)?.activityUid ?? '') === activityUid) return true;
+      return transact('外注請求を活動に紐づける', () => {
+        payment.activityLinks = links.filter(link => link.sourceId !== sourceId);
+        if (activity) payment.activityLinks.push({ sourceId, activityUid, activityUser: activity.user, projectId: source.projectId });
+        return true;
+      });
+    }
+
     return {
       create, confirm, read, writable, allocationCards, saveAllocations, allocationEvent,
+      costSources, linkActivity,
+      linkedActivity: (id, sourceId) => {
+        const payment = get(id), link = payment?.activityLinks?.find(item => item.sourceId === sourceId);
+        return { linked: !!link, uid: link && activityForLink(link.projectId, link.activityUid) ? link.activityUid : null };
+      },
       forCard: id => read(forCard(id)?.issueId),
       canCreate: id => {
         const source = card(id);
@@ -1316,6 +1359,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
 </script>
 <script>const ACTIVITY_SEED_GROUPS = [['共通業務','打合せ・会議','資料作成','調整・連絡','事務手続き','電話・来客対応','現地確認'],['施設・財産管理','備品台帳確認','施設利用受付','鍵貸出・返却確認','公用車運行記録確認','庁舎点検','貸出簿照合'],['契約・検査','契約書類確認','入札受付','検査依頼受付','請求書照合','保証資料確認'],['財政','予算要求受付','支出記録照合','決算資料確認'],['上下水道','水道工事問い合わせ対応','給水台帳確認','漏水受付'],['公園管理','遊具点検','園路巡回','利用相談対応'],['情報政策','システム入力チェック','庁内申請確認','アカウント登録','端末問い合わせ対応'],['広報','原稿校正','掲載依頼受付','市民問い合わせ対応']];
 const COMPANY_ACTIVITY = '全社';
+const ACTIVITY_DEMO_NOW = 640; // 10:40
 const activityHours = entry => entry.duration != null ? +entry.duration : (+entry.e - +entry.s) / 60;
 const activityKey = (type,id) => type + ':' + id;
 
@@ -1537,6 +1581,559 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   return {data,departments,dept,keys,tree,name,scopeName,editable,edit,cards,available,favorites,toggleFavorite,moveFavorite,preferences};
 }
 </script>
+<script>const activityReconciliation = (() => {
+  const invoiceKey = invoice => JSON.stringify([invoice.issueId, invoice.sourceId]);
+  const sumYen = values => {
+    if (!values.length) return null;
+    const total = values.reduce((sum, value) => sum + BigInt(value), 0n);
+    return total <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total) : String(total);
+  };
+
+  function index(entries, payments, readInvoices) {
+    const entriesById = new Map(entries.map(entry => [entry.uid, entry]));
+    const linksByActivity = new Map();
+    for (const payment of payments ?? []) {
+      if (!payment.activityLinks?.length) continue;
+      const displayed = new Map(readInvoices(payment.issueId).map(invoice => [invoice.sourceId, invoice]));
+      for (const link of payment.activityLinks) {
+        if (!linksByActivity.has(link.activityUid)) linksByActivity.set(link.activityUid, []);
+        linksByActivity.get(link.activityUid).push({ ...link, invoice: displayed.get(link.sourceId) });
+      }
+    }
+    return (entry, projectId) => {
+      const links = [], visited = new Set();
+      for (let uid = entry.uid; uid && !visited.has(uid);) {
+        visited.add(uid);
+        const current = entriesById.get(uid);
+        if (current && current.user !== entry.user) break;
+        links.push(...(linksByActivity.get(uid) ?? []).filter(link => link.projectId === projectId && link.activityUser === entry.user));
+        uid = current?.sourceUid;
+      }
+      const invoices = links.flatMap(({ invoice }) => invoice?.projectId === projectId ? [invoice] : []);
+      return { basis: links.length ? 'invoice' : 'payroll', invoices };
+    };
+  }
+
+  function assignInvoices(rows) {
+    // Anchor the invoice in the earliest linked actual before applying any display filters.
+    const anchors = new Map();
+    for (const row of rows) {
+      if (row.kind !== 'act') continue;
+      for (const invoice of row.invoices) {
+        if (invoice.amount == null) continue;
+        const key = invoiceKey(invoice), previous = anchors.get(key);
+        if (!previous || row.date < previous.date || (row.date === previous.date && row.uid < previous.uid)) {
+          anchors.set(key, row);
+        }
+      }
+    }
+    return rows.map(row => ({
+      ...row,
+      invoices: row.invoices.map(invoice => {
+        const anchor = anchors.get(invoiceKey(invoice));
+        return { ...invoice, adoptedOn: anchor?.date ?? null, counted: anchor === row };
+      })
+    }));
+  }
+
+  function summarize(details) {
+    const payroll = [], adopted = new Map();
+    for (const row of details) {
+      if (row.kind !== 'act') continue;
+      if (row.basis !== 'invoice') {
+        if (row.yen != null) payroll.push(row.yen);
+        continue;
+      }
+      for (const invoice of row.invoices) {
+        if (invoice.counted) adopted.set(invoiceKey(invoice), invoice.amount);
+      }
+    }
+    return {
+      payrollAllocationYen: sumYen(payroll), incrementToPayrollYen: 0,
+      invoiceYen: sumYen([...adopted.values()]), invoiceCount: adopted.size
+    };
+  }
+
+  return { index, assignInvoices, summarize };
+})();
+</script>
+<script>const activityCost = (() => {
+  const defaultRates = [
+    { id: 'standard-2026', from: '2026-10-01', through: '2026-12-31', yenPerHour: 4000 },
+    { id: 'standard-2027', from: '2027-01-01', through: '', yenPerHour: 4200 }
+  ];
+  const fiscalYearOf = date => Number(date.slice(0, 4)) - Number(Number(date.slice(5, 7)) < 4);
+  const validDate = date => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const parsed = new Date(date + 'T00:00:00Z');
+    return !Number.isNaN(+parsed) && parsed.toISOString().slice(0, 10) === date;
+  };
+
+  function rateError(rate, rates) {
+    if (!validDate(rate.from) || (rate.through && (!validDate(rate.through) || rate.through < rate.from))) {
+      return '単価の適用期間を入力してください';
+    }
+    if (!Number.isSafeInteger(rate.yenPerHour) || rate.yenPerHour <= 0) return '単価を正の円整数で入力してください';
+    if (rates.some(other => other.id !== rate.id &&
+      rate.from <= (other.through || '9999-12-31') && other.from <= (rate.through || '9999-12-31'))) {
+      return '単価の適用期間が重複しています';
+    }
+    return null;
+  }
+
+  function calculate(entry, rates) {
+    const hours = activityHours(entry);
+    const applicable = validDate(entry.date) ? rates.filter(rate =>
+      entry.date >= rate.from && (!rate.through || entry.date <= rate.through)) : [];
+    const rate = applicable.length === 1 ? applicable[0] : null;
+    const yen = rate ? Math.round(hours * rate.yenPerHour) : null;
+    const costed = Number.isSafeInteger(yen) && yen >= 0;
+    return {
+      hours, yen: costed ? yen : null, rate: rate ? { ...rate } : null,
+      status: costed ? 'calculated' : applicable.length > 1 ? 'overlap' : 'uncalculated'
+    };
+  }
+
+  function summarize(details, recorded) {
+    const totals = { plan: { hours: 0, yen: null, uncosted: 0 }, act: { hours: 0, yen: null, uncosted: 0 } };
+    for (const row of details) {
+      const total = totals[row.kind];
+      total.hours += row.hours;
+      if (row.yen == null) total.uncosted += 1;
+      else total.yen = (total.yen ?? 0n) + BigInt(row.yen);
+    }
+    for (const total of Object.values(totals)) {
+      if (total.yen !== null) total.yen = total.yen <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total.yen) : String(total.yen);
+    }
+    return { recorded, details, totals, reconciliation: recorded ? activityReconciliation.summarize(details) : null };
+  }
+
+  function createStore({
+    state, managedPeople, canViewProject, canViewProjectPerson = () => false, canManageRates, checkpoint, notify,
+    readInvoices = () => [], canViewIssue = () => false
+  }) {
+    const rates = () => state().activityRates ?? defaultRates;
+    function liveRows() {
+      const current = state();
+      const issues = new Map(current.rows.map(row => [String(row.id), row]));
+      const standards = rates();
+      const reconcile = activityReconciliation.index(current.entries, current.payments, readInvoices);
+      const rows = current.entries.flatMap(entry => {
+        if (!entry.uid || !validDate(entry.date) || !['plan', 'act'].includes(entry.kind)) return [];
+        const result = calculate(entry, standards);
+        if (!Number.isFinite(result.hours) || result.hours <= 0) return [];
+        const issue = issues.get(String(entry.id));
+        const projectId = Number(issue?.p ?? entry.p);
+        return [{
+          uid: entry.uid, date: entry.date, kind: entry.kind, user: entry.user, category: entry.cat,
+          scopeType: entry.scopeType, scopeId: entry.scopeId, projectId,
+          versionId: issue?.v ?? null, issueId: Number(entry.id) || null, ...result,
+          ...reconcile(entry, entry.scopeType === 'group' && !entry.id ? null : projectId)
+        }];
+      });
+      return activityReconciliation.assignInvoices(rows);
+    }
+    function read(source, { from, to, projectId, issueIds, people, fiscalYear, month, kind } = {}) {
+      const current = state();
+      const stored = source.type === 'working' ? current.workingPlans?.[current.actor]
+        : source.type === 'draft' ? current.drafts.find(record => record.id === source.id && (!record.by || record.by === current.actor))
+        : source.type === 'history' ? current.histories.find(record => record.id === source.id) : null;
+      const rows = source.type === 'live' ? liveRows() : stored?.activityCosts;
+      const allowed = new Set(managedPeople());
+      const selected = people && new Set(people);
+      const issues = issueIds && new Set(issueIds);
+      const visible = row => {
+        if (row.scopeType === 'group' && !row.issueId) return allowed.has(row.user);
+        return canViewProject(row.projectId) && (allowed.has(row.user) || canViewProjectPerson(row.projectId, row.user));
+      };
+      const details = (rows ?? []).filter(row => visible(row) && (!selected || selected.has(row.user)) &&
+        (projectId == null || (row.scopeType === 'project' && row.projectId === projectId)) &&
+        (!issues || (row.issueId != null && issues.has(Number(row.issueId)))) &&
+        (fiscalYear == null || fiscalYearOf(row.date) === fiscalYear) &&
+        (month == null || Number(row.date.slice(5, 7)) === month) &&
+        (!kind || row.kind === kind) &&
+        (!from || row.date >= from) && (!to || row.date <= to));
+      const availableDetails = details.map(row => ({
+        ...row, basis: row.basis ?? 'payroll',
+        invoices: (row.invoices ?? []).filter(invoice =>
+          invoice.requiredProjectIds.every(id => canViewProject(id)) && canViewIssue(invoice.issueId))
+      }));
+      return summarize(structuredClone(availableDetails), Array.isArray(rows));
+    }
+
+    function saveRate(fields) {
+      if (!canManageRates()) return '単価を管理する権限がありません';
+      const current = state(), previous = current.activityRates;
+      const rate = { id: fields.id ?? crypto.randomUUID(), from: fields.from, through: fields.through || '', yenPerHour: fields.yenPerHour };
+      const error = rateError(rate, rates());
+      if (error) return error;
+      checkpoint('管理用単価を保存');
+      current.activityRates = [...rates().filter(other => other.id !== rate.id), rate].sort((a, b) => a.from.localeCompare(b.from));
+      if (notify('管理用単価を保存') !== false) return null;
+      if (previous) current.activityRates = previous;
+      else delete current.activityRates;
+      return 'ブラウザに保存できませんでした。空き容量を確認してください';
+    }
+    return {
+      read,
+      detail: (source, uid) => read(source).details.find(row => row.uid === uid),
+      capture: source => {
+        const view = read(source);
+        return view.recorded ? view.details : undefined;
+      },
+      rates: () => canManageRates() ? structuredClone(rates()) : [],
+      saveRate
+    };
+  }
+
+  return { rateError, calculate, createStore };
+})();
+</script>
+<script>function seedActivityCostSample(state) {
+  if (state.activityCostSampleInstalled) return;
+  const issueId = 8821, projectId = 1, versionId = 16, cardId = 'sample-activity-invoice';
+  const activityUid = 'activity-demo-outsourcing-plan', user = '山田 太郎';
+  const amount = 10000, date = '2026-10-27', name = '外注音響調整';
+  if (!state.versions.some(version => version.id === versionId && version.p === projectId) ||
+      !state.people.some(person => person.name === user) ||
+      state.rows.some(row => +row.id === issueId) || state.entries.some(entry => entry.uid === activityUid) ||
+      state.budgetCards?.some(card => card.id === cardId) ||
+      state.payments?.some(payment => +payment.issueId === issueId || payment.cardId === cardId)) return;
+
+  const card = budgetModel.prepareCard({ name, amount, versionId, fiscalYear: 2026, month: 10, account: '委託料',
+    basis: '活動原価の照合に使用する架空の請求' }, state.versions);
+  const issue = { id: issueId, p: projectId, v: versionId, subject: '【サンプル】音響調整の外注請求',
+    status: '完了', who: user, requester: user, s: null, d: date, done: 100, est: null, parent: null,
+    tracker: '発注・契約', category: '庁舎全体・共通', priority: '通常', desc: '同じ活動をホーム・活動・予実表で照合できます。' };
+  const planned = normalizeActivityEntry(state, { uid: activityUid, user, kind: 'plan', date, p: projectId, id: issueId,
+    cat: '資料作成', t: name, s: 540, e: 660 });
+  state.rows.push(issue);
+  state.entries.push(planned);
+  (state.budgetCards ??= []).push({ ...card, id: cardId });
+  (state.payments ??= []).push({
+    issueId, cardId, projectId, versionId, name, amount, references: {},
+    actual: { amount, inspectedOn: date, serviceMonth: date.slice(0, 7), paidOn: date, by: user },
+    activityLinks: [{ sourceId: 'single', activityUid, activityUser: user, projectId }]
+  });
+  state.activityCostSampleInstalled = true;
+}
+</script>
+<script>function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, initialUid, projectName, canOpenWorkEntry, openWorkEntry, openPayment, esc, toast }) {
+  const quantity = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
+  const money = value => value == null ? '未算定' : quantity.format(typeof value === 'string' ? BigInt(value) : value) + '円';
+  const hours = value => quantity.format(value) + '時間';
+  const kindName = { plan: '予定', act: '実績' };
+  const attribution = row => row.scopeType === 'group' ? row.scopeId : projectName(row.projectId);
+  const basis = row => row.rate
+    ? money(row.rate.yenPerHour) + '/時（' + row.rate.from + '〜' + (row.rate.through || '終了日なし') + '）'
+    : row.status === 'overlap' ? '単価の適用期間が重複' : '適用単価なし';
+  const costBasis = row => row.basis !== 'invoice' ? '給与の管理配賦'
+    : row.kind === 'plan' ? '外注の予定'
+    : row.invoices.some(invoice => invoice.counted) ? '確定請求を採用'
+    : row.invoices.some(invoice => invoice.adoptedOn) ? '確定請求は関連する活動で計上' : '請求額は未確定・閲覧対象外';
+  let from = scope?.from ?? '', to = scope?.to ?? '', kind = scope?.kind ?? 'all';
+  const host = () => document.getElementById('hub-mask');
+
+  function renderResults(target) {
+    const view = costs.read(source, { ...scope, from, to, kind: kind === 'all' ? undefined : kind });
+    const kinds = Object.keys(kindName).filter(value => kind === 'all' || kind === value);
+    const rows = view.details.sort((a, b) => b.date.localeCompare(a.date));
+    const totals = kinds.map(value => {
+      const total = view.totals[value];
+      return `<span>${kindName[value]} ${hours(total.hours)} · 標準換算 ${money(total.yen)}${total.uncosted ? '（未算定 ' + total.uncosted + '件）' : ''}</span>`;
+    }).join('');
+    const table = rows.length ? `<table class="htable"><thead><tr><th>日付・区分</th><th>作業者</th><th>帰属先・カテゴリ</th><th class="num">時間</th><th class="num">標準換算額</th><th>原価の根拠</th></tr></thead><tbody>${rows.map((row, index) =>
+      `<tr><td>${esc(row.date)} · ${kindName[row.kind]}</td><td>${esc(row.user)}</td><td><button class="hlink" type="button" data-cost-row="${index}">${esc(attribution(row))} · ${esc(row.category || '未分類')}</button></td><td class="num">${hours(row.hours)}</td><td class="num">${money(row.yen)}</td><td>${costBasis(row)}</td></tr>`).join('')}</tbody></table>` : '<p class="hempty">この範囲に活動はありません</p>';
+    const reconciliation = view.reconciliation && kinds.includes('act') ? `<div class="hsummary" data-cost-reconciliation>
+      <span>給与の管理配賦 ${money(view.reconciliation.payrollAllocationYen)}（給与総額への追加 ${money(view.reconciliation.incrementToPayrollYen)}）</span>
+      <span>外注の採用原価 ${money(view.reconciliation.invoiceYen)}（確定請求 ${view.reconciliation.invoiceCount}件）</span></div>` : '';
+    target.innerHTML = view.recorded ? `<div class="hsummary">${totals}</div>${reconciliation}${table}`
+      : '<p class="hempty">この版に活動原価の記録はありません</p>';
+    target.querySelectorAll('[data-cost-row]').forEach(button => {
+      button.onclick = () => detail(rows[Number(button.dataset.costRow)].uid);
+    });
+  }
+
+  function render() {
+    dialog('活動原価', `<div class="hrow"><label class="hfield">開始日<input type="date" id="cost-from" value="${esc(from)}"></label><label class="hfield">終了日<input type="date" id="cost-to" value="${esc(to)}"></label>
+      <label class="hfield">区分<select id="cost-kind">${[['all', '予定と実績'], ...Object.entries(kindName)].map(([value, label]) => `<option value="${value}" ${value === kind ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      ${source.type === 'live' && costs.rates().length ? '<button class="hbtn" type="button" id="cost-rates">管理用単価を設定</button>' : ''}</div><div id="cost-results"></div>`);
+    const root = host();
+    const start = root.querySelector('#cost-from'), end = root.querySelector('#cost-to'), select = root.querySelector('#cost-kind');
+    const result = root.querySelector('#cost-results');
+    const update = () => {
+      from = start.value;
+      to = end.value;
+      kind = select.value;
+      renderResults(result);
+    };
+    start.oninput = end.oninput = select.onchange = update;
+    update();
+    const settings = root.querySelector('#cost-rates');
+    if (settings) settings.onclick = showRates;
+  }
+
+  function detail(uid) {
+    const row = costs.detail(source, uid);
+    if (!row) return render();
+    dialog('活動原価の明細', `<dl><dt>活動ID</dt><dd>${esc(row.uid)}</dd><dt>活動日・区分</dt><dd>${esc(row.date)} · ${kindName[row.kind]}</dd>
+      <dt>作業者・帰属先</dt><dd>${esc(row.user)} · ${esc(attribution(row))}</dd><dt>カテゴリ</dt><dd>${esc(row.category || '未分類')}</dd>
+      <dt>標準換算額</dt><dd>${hours(row.hours)} × ${esc(basis(row))} ＝ ${money(row.yen)}</dd>
+      <dt>原価の根拠</dt><dd>${costBasis(row)}
+        ${row.basis === 'payroll' && row.kind === 'act' ? '（給与総額への追加 0円）' : ''}
+        ${row.invoices.length ? `<ul>${row.invoices.map((invoice, index) => `<li>${esc(invoice.name ?? '請求明細')} · ${money(invoice.amount)}${invoice.adoptedOn ? ' · 計上日 ' + esc(invoice.adoptedOn) : ''}
+          ${source.type === 'live' ? `<button class="hlink" type="button" data-cost-invoice="${index}">支払明細を開く #${invoice.issueId}</button>` : ''}</li>`).join('')}</ul>` : ''}</dd></dl>`,
+      '<button class="hbtn" type="button" id="cost-back">一覧に戻る</button>' +
+      (source.type === 'live' && canOpenWorkEntry(row.user) ? '<button class="hbtn primary" type="button" id="cost-entry">ホームで記録を開く</button>' : ''));
+    host().querySelector('#cost-back').onclick = render;
+    const entry = host().querySelector('#cost-entry');
+    if (entry) entry.onclick = () => {
+      if (!costs.detail(source, uid)) return render();
+      closePanel();
+      openWorkEntry(uid);
+    };
+    host().querySelectorAll('[data-cost-invoice]').forEach(button => {
+      button.onclick = () => {
+        const selected = row.invoices[Number(button.dataset.costInvoice)];
+        const visible = costs.detail(source, uid)?.invoices.some(invoice =>
+          invoice.issueId === selected.issueId && invoice.sourceId === selected.sourceId);
+        if (!visible) return render();
+        closePanel();
+        openPayment(selected);
+      };
+    });
+  }
+
+  function showRates() {
+    const rates = costs.rates();
+    dialog('管理用単価', `<p class="hhelp">架空の標準単価です。開始日と終了日を含む期間に適用します。</p>
+      <div class="hrow">${rates.map((rate, index) => `<button class="hbtn" type="button" data-cost-rate="${index}">${esc(rate.from)}〜${esc(rate.through)} · ${money(rate.yenPerHour)}/時</button>`).join('')}
+      <button class="hbtn" type="button" id="cost-new-rate">単価を追加</button></div>`,
+      '<button class="hbtn" type="button" id="cost-back">一覧に戻る</button>');
+    host().querySelector('#cost-back').onclick = render;
+    host().querySelector('#cost-new-rate').onclick = () => editRate();
+    host().querySelectorAll('[data-cost-rate]').forEach(button => {
+      button.onclick = () => editRate(rates[Number(button.dataset.costRate)]);
+    });
+  }
+
+  function editRate(rate = {}) {
+    dialog('適用期間と単価', `<form id="cost-edit"><div class="hrow"><label class="hfield">適用開始日<input type="date" name="from" required value="${esc(rate.from)}"></label>
+      <label class="hfield">適用終了日（任意）<input type="date" name="through" value="${esc(rate.through)}"></label>
+      <label class="hfield">標準単価（円/時）<input type="number" name="yen" min="1" step="1" required value="${esc(rate.yenPerHour)}"></label></div>
+      <p id="cost-rate-error" role="alert"></p></form>`, '<button class="hbtn" type="button" id="cost-back">単価一覧に戻る</button><button class="hbtn primary" type="submit" form="cost-edit">単価を保存</button>');
+    const root = host();
+    root.querySelector('#cost-back').onclick = showRates;
+    root.querySelector('#cost-edit').onsubmit = event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const error = costs.saveRate({ id: rate.id, from: form.get('from'), through: form.get('through'), yenPerHour: Number(form.get('yen')) });
+      if (error) root.querySelector('#cost-rate-error').textContent = error;
+      else { showRates(); toast('管理用単価を保存しました'); }
+    };
+  }
+
+  if (initialUid) detail(initialUid);
+  else render();
+}
+</script>
+<script>const meetingActuals = (() => {
+  const label = '会議の参加実績';
+  const marker = value => typeof value === 'string' ? value.trim() : '';
+  const dateIsValid = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString().slice(0, 10) === value;
+  const validTime = (start, end) => Number.isInteger(start) && Number.isInteger(end) &&
+    start >= 0 && end <= 1440 && start < end;
+  const rejected = error => ({ ok: false, error });
+
+  function prepare(input, people) {
+    const { projectId, date, start, end } = input;
+    const sourceId = marker(input.sourceId);
+    const title = marker(input.title);
+    const series = marker(input.series), occurrence = marker(input.occurrence);
+    const participant = marker(input.participant);
+    const mailbox = marker(input.mailbox) || participant;
+    if (!sourceId || !title || !people.has(mailbox) || !dateIsValid(date) || !validTime(start, end) || !Number.isInteger(projectId)) return null;
+    const resolved = !!(series && occurrence && people.has(participant));
+    const sourceKey = JSON.stringify(['mail', mailbox, sourceId]);
+    const key = resolved ? JSON.stringify(['meeting', series, occurrence, participant]) : sourceKey;
+    return { key, sourceKey, sourceId, series, occurrence, participant, mailbox, title, projectId, date, start, end, resolved };
+  }
+
+  function linkedEntries(entries, uid) {
+    if (!uid) return [];
+    const bySource = new Map(), original = entries.find(entry => entry.uid === uid);
+    for (const entry of entries) {
+      if (!entry.sourceUid) continue;
+      if (!bySource.has(entry.sourceUid)) bySource.set(entry.sourceUid, []);
+      bySource.get(entry.sourceUid).push(entry);
+    }
+    const visited = new Set([uid]), matches = original ? [original] : [];
+    for (const id of visited) {
+      for (const entry of bySource.get(id) ?? []) {
+        if (!entry.uid || visited.has(entry.uid)) continue;
+        visited.add(entry.uid);
+        matches.push(entry);
+      }
+    }
+    return matches;
+  }
+
+  function createStore({ state, canViewProject, managedPeople, transact, normalize }) {
+    const candidates = () => state().meetingCandidates ?? [];
+    const decisions = () => state().meetingAttendance ?? {};
+    function entryFor(candidate) {
+      const uid = decisions()[candidate.key]?.uid;
+      if (!uid) return undefined;
+      const entries = linkedEntries(state().entries.filter(entry => entry.user === candidate.participant), uid);
+      return entries.find(entry => entry.kind === 'act') ?? entries[0];
+    }
+    const canSaveEntries = entries => Object.values(decisions()).every(({ uid }) =>
+      linkedEntries(entries, uid).filter(entry => entry.kind === 'act').length <= 1);
+
+    function importCandidates(input) {
+      const people = new Set(state().people.map(person => person.name));
+      const current = candidates();
+      const next = new Map(current.map(candidate => [candidate.key, candidate]));
+      for (const item of input) {
+        const candidate = prepare(item, people);
+        if (!candidate) continue;
+        if (candidate.resolved) next.delete(candidate.sourceKey);
+        else if ([...next.values()].some(previous => previous.resolved && previous.sourceKey === candidate.sourceKey)) continue;
+        next.set(candidate.key, candidate);
+      }
+      const rows = [...next.values()];
+      if (JSON.stringify(rows) === JSON.stringify(current)) return true;
+      return transact('Outlookの会議候補を取り込む', () => {
+        state().meetingCandidates = rows;
+        return true;
+      });
+    }
+
+    function list() {
+      const allowed = new Set(managedPeople());
+      return candidates().filter(candidate => allowed.has(candidate.resolved ? candidate.participant : candidate.mailbox) &&
+        canViewProject(candidate.projectId)).map(candidate => {
+        const decision = decisions()[candidate.key], entry = entryFor(candidate);
+        const status = !candidate.resolved ? 'unresolved' : decision?.absent ? 'absent' : !entry ? 'pending'
+          : entry.kind === 'act' ? 'confirmed' : 'scheduled';
+        const entryVisible = entry && (entry.scopeType === 'group' || canViewProject(entry.p));
+        const actual = status === 'confirmed' && entryVisible ? {
+          uid: entry.uid, date: entry.date, projectId: entry.p, start: entry.s, end: entry.e, hours: activityHours(entry)
+        } : null;
+        return { ...candidate, status, actual, entryUid: entryVisible ? entry.uid : null,
+          editable: status === 'pending' && candidate.participant === state().actor && candidate.date <= state().today };
+      });
+    }
+
+    function confirm(key, input) {
+      const current = state();
+      const candidate = candidates().find(row => row.key === key);
+      if (!candidate?.resolved || candidate.participant !== current.actor || !canViewProject(candidate.projectId)) {
+        return rejected('この会議は確定できません');
+      }
+      if (decisions()[key]?.absent || entryFor(candidate)) return { ok: true };
+      if (candidate.date > current.today) return rejected('開催日以降に参加実績を確定してください');
+      const { absent, start, end } = input;
+      if (!absent && (!validTime(start, end) || start % 15 || end % 15)) return rejected('開始・終了を15分刻みで入力してください');
+      if (!absent && candidate.date === current.today && end > ACTIVITY_DEMO_NOW) return rejected('現在より前の参加時間を入力してください');
+      return transact(label + 'を確定', () => {
+        let decision = { absent: true };
+        if (!absent) {
+          const uid = decisions()[key]?.uid ?? crypto.randomUUID();
+          const entry = normalize({
+            uid, kind: 'act', date: candidate.date, user: current.actor, p: candidate.projectId,
+            scopeType: 'project', scopeId: String(candidate.projectId), cat: '打合せ・会議',
+            t: candidate.title, granularity: 'time', s: start, e: end
+          });
+          current.entries = [...current.entries, entry];
+          decision = { uid };
+        }
+        current.meetingAttendance = { ...decisions(), [key]: decision };
+        return { ok: true };
+      }) || rejected('ブラウザに保存できませんでした。空き容量を確認してください');
+    }
+
+    return { importCandidates, list, confirm, canSaveEntries };
+  }
+
+  return { createStore };
+})();
+</script>
+<script>function meetingSamples(reimport = false) {
+  const people = ['山田 太郎', '佐藤 花子', '岡田 航'];
+  const series = '庁舎改修・定例';
+  const first = { occurrence: 'renovation-2026-11-10', date: '2026-11-10',
+    start: reimport ? 555 : 540, end: reimport ? 615 : 600 };
+  const next = { occurrence: 'renovation-2026-11-17', date: '2026-11-17', start: 540, end: 600 };
+  const rows = [first, next].flatMap(occasion => people.map((participant, index) => ({
+    series, ...occasion, projectId: 1, title: '庁舎改修 定例会議', participant,
+    sourceId: occasion.occurrence + '-mailbox-' + index + (reimport ? '-updated' : '')
+  })));
+  rows.push({ ...first, series, occurrence: '', sourceId: 'meeting-without-occurrence', projectId: 1,
+    title: '庁舎改修 定例会議', participant: people[0] });
+  return rows;
+}
+</script>
+<script>function mountMeetingPanel({ dialog, closePanel, meetings, refresh, projectName, openWorkEntry, esc }) {
+  const at = minutes => String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+  const toMinutes = value => {
+    const [hour, minute] = value.split(':').map(Number);
+    return hour * 60 + minute;
+  };
+  const stateName = { unresolved: '識別情報を要確認', pending: '未確定', absent: '欠席を確定',
+    confirmed: '参加実績を確定', scheduled: 'ホームで予定に変更済み' };
+  const host = () => document.getElementById('hub-mask');
+
+  function list(message = '') {
+    const rows = meetings.list().sort((a, b) => a.date.localeCompare(b.date));
+    const table = rows.length ? `<div><table class="htable"><thead><tr><th>開催回・会議</th><th>参加者</th><th>招待時刻</th><th>確定した実績</th><th>操作</th></tr></thead>
+      <tbody>${rows.map((row, index) => `<tr data-meeting-row><td>${esc(row.date)} · ${esc(row.title)}<br>${esc(projectName(row.projectId))}</td>
+      <td>${esc(row.participant || '未照合')}</td><td>${at(row.start)}〜${at(row.end)}</td>
+      <td>${stateName[row.status]}${row.actual ? ` · ${row.actual.start == null ? '' : at(row.actual.start) + '〜' + at(row.actual.end) + ' · '}${Number(row.actual.hours.toFixed(2))}時間` : ''}</td>
+      <td>${row.editable ? `<button type="button" class="hbtn" data-meeting-confirm="${index}">参加実績を入力</button>`
+        : row.entryUid ? `<button type="button" class="hlink" data-meeting-actual="${index}">${row.actual ? '実績' : '予定'}を開く</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="hempty">表示できる会議候補はありません</p>';
+    dialog('Outlookの会議候補', `<div class="hrow"><button type="button" class="hbtn" id="meeting-refresh">サンプルを取り込む</button><span role="status">${esc(message)}</span></div>${table}`);
+    const root = host();
+    root.querySelector('#meeting-refresh').onclick = () => list(refresh() ? 'サンプルを取り込みました' : 'サンプルを保存できませんでした');
+    root.querySelectorAll('[data-meeting-confirm]').forEach(button => {
+      button.onclick = () => edit(rows[Number(button.dataset.meetingConfirm)]);
+    });
+    root.querySelectorAll('[data-meeting-actual]').forEach(button => {
+      button.onclick = () => {
+        const selected = rows[Number(button.dataset.meetingActual)];
+        const uid = meetings.list().find(row => row.key === selected.key)?.entryUid;
+        if (!uid) return list();
+        closePanel();
+        openWorkEntry(uid);
+      };
+    });
+  }
+
+  function edit(row) {
+    dialog('会議の参加実績', `<p>${esc(row.date)} · ${esc(row.title)} · ${esc(row.participant)}</p><form id="meeting-form">
+      <label class="hcheck"><input type="checkbox" name="absent"> 欠席</label>
+      <div class="hrow"><label class="hfield">参加開始<input type="time" name="start" step="900" value="${at(row.start)}" required></label>
+      <label class="hfield">参加終了<input type="time" name="end" step="900" value="${at(row.end)}" required></label></div>
+      <p id="meeting-error" role="alert"></p></form>`, '<button type="button" class="hbtn" id="meeting-back">候補に戻る</button><button type="submit" class="hbtn primary" form="meeting-form">参加実績を確定</button>', 'small');
+    const root = host(), form = root.querySelector('#meeting-form');
+    root.querySelector('#meeting-back').onclick = () => list();
+    form.elements.absent.onchange = () => {
+      form.elements.start.disabled = form.elements.end.disabled = form.elements.absent.checked;
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      const absent = form.elements.absent.checked;
+      const result = meetings.confirm(row.key, { absent, start: toMinutes(form.elements.start.value), end: toMinutes(form.elements.end.value) });
+      if (result.ok) list(absent ? '欠席を確定しました' : '参加実績を確定しました');
+      else root.querySelector('#meeting-error').textContent = result.error;
+    };
+  }
+
+  list();
+}
+</script>
 <script>function mountActivitySettings(host, activity, getState, esc, canViewProject) {
   let type='global', scope='', query='';
   const option=(value,label,selected)=>`<option value="${esc(value)}" ${String(value)===String(selected)?'selected':''}>${esc(label)}</option>`;
@@ -1664,12 +2261,14 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   seedTodoTasks(state);
   activityModel(state);
   seedPaymentSamples(state);
+  seedActivityCostSample(state);
   const freshState=clone(state);
   try {const cached=JSON.parse(localStorage.getItem(KEY)||'null'); if(cached?.schema==='municipal240-v1' && cached.rows?.length>=seed.baseCount)state=cached;}catch(e){}
   seedPaymentSamples(state);
   state.settings=Object.assign({},defaults.settings,state.settings);
   seedTodoTasks(state);
   activityModel(state);
+  seedActivityCostSample(state);
   state.workingPlans=state.workingPlans||{};
   state.blockRelations??=[];
   state.journals=state.journals||{};
@@ -1713,9 +2312,21 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   });
   const payments = paymentModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions,
-    transact: transactPayment, insertIssue
+    transact, insertIssue,
+    activityForLink: (projectId, uid) => costs.read({ type:'live' }, { projectId }).details.find(row => row.uid === uid)
   });
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
+  const costs = activityCost.createStore({
+    state: () => state, managedPeople: () => managedPeople().map(person => person.name),
+    canViewProjectPerson: (id, user) => isProjectManager(id) && state.projects.find(project=>+project.id===+id)?.members?.includes(user),
+    canViewProject, canManageRates: () => currentPerson().manager, checkpoint, notify,
+    canViewIssue, readInvoices: payments.costSources
+  });
+  const meetings = meetingActuals.createStore({
+    state: () => state, managedPeople: () => managedPeople().map(person => person.name),
+    canViewProject, transact, normalize: entry => normalizeActivityEntry(state, entry)
+  });
+  const refreshMeetingCandidates = () => meetings.importCandidates(meetingSamples(Boolean(state.meetingCandidates?.length)));
   function save(){
     if(designOriginal){
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('シナリオ内の一時作業'));
@@ -1737,7 +2348,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     undo.push({json,label});if(undo.length>25)undo.shift();
   }
   function batch(label,fn){if(!batchDepth)checkpoint(label);batchDepth++;try{return fn();}finally{batchDepth--;}}
-  function transactPayment(label,change){
+  function transact(label,change){
     const before=clone(state), previousUndo=undo.slice();
     checkpoint(label);
     let saved=false;
@@ -1885,6 +2496,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
         : !canViewProject(e.p) || !activity.cards('project',e.scopeId).some(card=>card.activityId===e.activityId);
     });
     if(invalid){toast('帰属先で使用できる活動カテゴリを選択してください');return false;}
+    if(!meetings.canSaveEntries(normalized)){toast('同じ参加者・開催回の実績は一件だけ登録できます');return false;}
     checkpoint(label);state.entries=state.entries.filter(e=>e.user!==user).concat(normalized);notify(label);return true;
   }
   function setTodo(user,data,label='やる仕事を保存'){
@@ -1946,12 +2558,12 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     }
     openIssue(id);
   }
-  function openIssue(id){
+  function openIssue(id,{tab,paymentSourceId}={}){
     if(!canViewIssue(id)){toast('プロジェクト名と工数まで表示できます。チケット詳細は閲覧対象外です');return false;}
     const gantt=getGantt();if(!gantt?.openIssue){toast('チケット画面を読み込み中です');return false;}
     const fromCalendar=prepareTicketSurface();
     try{
-      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar});
+      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar,tab,paymentSourceId});
       if(opened===false&&fromCalendar)switchTab(state.activeTab||'稼働日');
       return opened!==false;
     }
@@ -2110,11 +2722,12 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
-    lastFocus=document.activeElement;
     const mask=document.getElementById('hub-mask');
+    if(mask.hidden)lastFocus=document.activeElement;
     mask.innerHTML=`<section class="hub-dialog ${size}" role="dialog" aria-modal="true" aria-labelledby="hub-title"><header><h2 id="hub-title">${esc(title)}</h2><button type="button" class="hbtn icon" data-hub-close aria-label="閉じる">×</button></header><div class="hub-body">${body}</div>${footer?`<footer>${footer}</footer>`:''}</section>`;
     mask.hidden=false;mask.querySelector('button,input,select,textarea')?.focus();
     document.querySelector('.frames').inert=true;
@@ -2129,6 +2742,14 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   function openPanel(kind,opts={}){
     if(kind==='export')return exportPanel(opts);
     if(kind==='workload')return workloadPanel(opts);
+    if(kind==='meeting-candidates')return mountMeetingPanel({
+      dialog, closePanel, meetings, refresh: refreshMeetingCandidates, projectName, openWorkEntry, esc
+    });
+    if(kind==='activity-cost')return mountActivityCostPanel({
+      dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope, initialUid: opts.uid,
+      projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user),
+      openWorkEntry, openPayment: invoice => openIssue(invoice.issueId,{tab:'related',paymentSourceId:invoice.sourceId}), esc, toast
+    });
     if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'));
     if(kind==='reflection')return reflectionPanel(opts);
     return helpPanel();
@@ -2169,9 +2790,11 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   function exportPanel(opts={}){
     currentPanel={kind:'export',opts};const ctx=context();
     dialog('AI向けに書き出し',`<div class="export-grid"><div><label class="hfield">対象<select id="ex-scope">${opts.workload?'<option value="workload">表示した工数内訳</option>':'<option value="visible">ガントの表示対象</option><option value="all">閲覧できる全チケット</option>'}</select></label><div class="hinfo">元の状態：<strong>${esc(opts.workload?'登録実績':ctx.name)}</strong><br>${esc(opts.workload?`${opts.from}〜${opts.to}`:'ドラフト／履歴は保存された情報の範囲で出力')}</div><label class="hfield">プロンプト<select id="ex-prompt">${state.prompts.map(p=>`<option value="${p.id}">${esc(p.name+' / '+p.scope)}</option>`).join('')}</select></label><label class="hfield">依頼文<textarea id="ex-prompt-text" rows="7"></textarea></label><div class="hchecks"><label><input type="checkbox" id="ex-notes" checked> コメントを含める</label><label><input type="checkbox" id="ex-journal" checked> 属性の変更履歴を含める</label><label><input type="checkbox" id="ex-work"> 閲覧できる作業記録を含める</label></div><div class="hrow">${dateInput('ex-from','履歴・作業記録の開始',opts.from||'2026-11-01')}${dateInput('ex-to','終了',opts.to||'2026-11-30')}</div>${opts.workload?'<p class="hhelp">対象期間は工数内訳で変更できます。</p>':''}<button class="hlink" id="ex-manage">プロンプトを管理</button></div><div><div class="preview-head"><strong>出力プレビュー</strong><span id="ex-count"></span></div><textarea class="export-preview" id="ex-preview" readonly aria-label="AI向け出力プレビュー"></textarea><p class="hhelp">依頼文・意味の説明・データを1つのMarkdownにまとめます。AIへの送信は行いません。</p></div></div>`,button('閉じる','ex-close')+button('コピー','ex-copy')+button('Markdownを書き出し','ex-save',true));
-    if(opts.source==='gantt')document.getElementById('ex-work').closest('.hchecks')
-      .insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-budget"> 閲覧できる予算カード・集計を含める</label>');
+    const exportChecks=document.getElementById('ex-work').closest('.hchecks');
+    if(opts.source==='gantt')exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-budget"> 閲覧できる予算カード・集計を含める</label>');
+    if(opts.source==='gantt'||opts.workload)exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-cost"> 閲覧できる活動原価を含める</label>');
     const includeBudget=document.getElementById('ex-budget');
+    const includeCost=document.getElementById('ex-cost');
     let output='';
     function render(){
       const current=context(),savedSource=!opts.workload&&['draft','history'].includes(current.type);let rows=[];
@@ -2190,6 +2813,14 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       if(includeBudget?.checked){
         const selection=getGantt()?.getBudgetSelection(document.getElementById('ex-scope').value==='visible');
         if(selection)data.budget=budgets.exportBudget(selection.source,selection.versionIds);
+      }
+      if(includeCost?.checked){
+        if(opts.workload)data.activity_cost=costs.read({type:'live'},{from,to,people:[...new Set(opts.workload.map(row=>row.user))],kind:'act'});
+        else{
+          const source=getGantt()?.getBudgetSelection(false).source;
+          const issueIds=document.getElementById('ex-scope').value==='visible'?[...ids]:null;
+          if(source)data.activity_cost=costs.read(source,{from,to,issueIds});
+        }
       }
       data.source.saved_at=opts.workload?null:(current.savedAt||null);
       if(savedSource){data.journals={availability:'not_recorded',value:null};data.work_records={availability:'not_recorded',value:null};data.source.unsaved_fields=['comments','journals','work_records'];}
@@ -2210,6 +2841,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     document.getElementById('ex-prompt-text').value=state.prompts[0]?.text||'';
     ['ex-scope','ex-notes','ex-journal','ex-work','ex-from','ex-to'].forEach(id=>document.getElementById(id).onchange=render);document.getElementById('ex-prompt-text').oninput=render;
     if(includeBudget)includeBudget.onchange=render;
+    if(includeCost)includeCost.onchange=render;
     document.getElementById('ex-close').onclick=closePanel;
     document.getElementById('ex-save').onclick=()=>download('new-gantt-ai-export-'+state.today+'.md',output,'text/markdown');
     document.getElementById('ex-copy').onclick=async()=>{try{await navigator.clipboard.writeText(output);toast('出力をコピーしました');}catch(e){const t=document.getElementById('ex-preview');t.select();document.execCommand('copy');toast('出力をコピーしました');}};
@@ -5170,7 +5802,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     if (e.target.id === 'lbDl') return toast('（モック）ファイルをダウンロードしました');
   });
 
-  function openIssue(id, tab = 'todo') {
+  function openIssue(id, tab = 'todo', paymentSourceId) {
     const r = byId[id]; if (!r) return;
     modalId = id; wlKind = 'act'; imLeftTab = tab; imDescEditing = false; imDescPreview = false; imDirty = false; imJournalTab = 'comments'; imCmtFiles = []; imCmtText = ''; imCmtPrivate = false;
     const [s, d] = kids(r.id).length ? span(r) : [r.s, r.d];
@@ -5179,7 +5811,12 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     mdl.classList.add('open');
     mdl.setAttribute('aria-hidden', 'false');
     Hub.setIssueUrl(world === 'live' && !r.isNew ? r.id : null);
-    setTimeout(() => mdl.querySelector('.im-close')?.focus(), 30);
+    setTimeout(() => {
+      if (modalId !== id) return;
+      const source = paymentSourceId && [...mdl.querySelectorAll('[data-payment-source]')]
+        .find(line => line.dataset.paymentSource === paymentSourceId);
+      (source || mdl.querySelector('.im-close'))?.focus();
+    }, 30);
   }
   function closeIssue() {
     const pending = imDiscardPending();
@@ -6335,7 +6972,7 @@ function mgFreshWorkingPlan(){
   const {versions,budgetCards}=Hub.budgets.capture({type:'live'});
   return {
     rows:liveRows.map(mgClean),baseRows:liveRows.map(mgClean),versions,baseVersions:mgDeep(versions),
-    budgetCards,baseBudgetCards:mgDeep(budgetCards),name:'',baseAt:mgNow()
+    budgetCards,baseBudgetCards:mgDeep(budgetCards),activityCosts:Hub.costs.capture({type:'live'}),name:'',baseAt:mgNow()
   };
 }
 function mgEnsureWorking(){
@@ -6541,7 +7178,7 @@ cellHtml=function(r,c){
 const mgOriginalEdit=edit;
 edit=function(td){const [id,c]=td.dataset.cell.split(':');if(c==='requester'){if(isSnap(world))return roToast();return openPop(td,Object.keys(people).map(p=>`<button class="opt" type="button" data-set="${id}:requester:${escHtml(p)}">${escHtml(p)}</button>`).join(''));}return mgOriginalEdit(td);};
 const mgOriginalOpenIssue=openIssue;
-openIssue=function(id,tab){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このチケットの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id),tab);};
+openIssue=function(id,tab,paymentSourceId){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このチケットの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id),tab,paymentSourceId);};
 const mgOriginalRenderIssue=renderIssue;
 renderIssue=function(){
   mgOriginalRenderIssue();if(!modalId)return;
@@ -6637,7 +7274,7 @@ function mgSaveSnapshot(type){
     const name=String(fd.get('name')||'').trim();if(!name)return mgDialogError('名前を入力してください');
     if(openedActor!==Hub.who()||openedWorld!==world)return mgDialogError('操作する状態が変わりました。画面を開き直してください');
     Hub.checkpoint(isDraft?'ドラフトを保存':'履歴を保存');const st=mgState(),target=isDraft?'drafts':'histories';st[target]=st[target]||[];
-    const record={id:target+'_'+Date.now(),type,name,savedAt:mgNow(),by:Hub.who(),rows:rs.map(mgClean),baseRows:mgDeep(isDraft?mgBaseRows:rs),availableFields:[...MG_FIELDS,...MG_READONLY_FIELDS,'relations'],relations:mgDeep(LIVE_RELS.filter(([a,b])=>rs.some(r=>r.id===a)&&rs.some(r=>r.id===b))),versions:vs,baseVersions:mgDeep(isDraft?mgBaseVersions:vs),budgetCards};
+    const record={id:target+'_'+Date.now(),type,name,savedAt:mgNow(),by:Hub.who(),rows:rs.map(mgClean),baseRows:mgDeep(isDraft?mgBaseRows:rs),availableFields:[...MG_FIELDS,...MG_READONLY_FIELDS,'relations'],relations:mgDeep(LIVE_RELS.filter(([a,b])=>rs.some(r=>r.id===a)&&rs.some(r=>r.id===b))),versions:vs,baseVersions:mgDeep(isDraft?mgBaseVersions:vs),budgetCards,activityCosts:Hub.costs.capture({type:isDraft?'working':'live'})};
     const plan=st.workingPlans[Hub.who()];
     if(isDraft)record.baseBudgetCards=mgDeep((plan?.baseBudgetCards??[]).filter(card=>Hub.canViewProject(card.projectId)));
     record.blockRelations=mgDeep(mgBlockRelations().filter(edge=>rs.some(row=>row.id===edge.from)&&rs.some(row=>row.id===edge.to)));
@@ -6664,6 +7301,7 @@ function mgLoadSnapshot(key=world){
       baseVersions:mgDeep(snap.baseVersions||versions.filter(v=>v.id>0&&!v.isNew)).filter(v=>Hub.canViewProject(v.p)),
       blockRelations:snap.type==='draft'?snap.blockRelations:undefined,baseBlockRelations:snap.baseBlockRelations,
       budgetCards,baseBudgetCards:mgDeep(snap.baseBudgetCards?.filter(card=>Hub.canViewProject(card.projectId))??budgetCards),
+      activityCosts:Hub.costs.capture({type:snap.type,id:snap.id}),
       name:snap.name,baseAt:snap.savedAt
     };
     Hub.checkpoint('保存内容を仮登録へ読み込み');
@@ -6848,7 +7486,7 @@ window.MockGantt={
   openIssue:(id,forceLive=true,options={})=>{
     if(forceLive&&world!=='live'&&!setWorld('live'))return false;
     mgSetModalOnly(options.modalOnly??window.frameElement?.classList.contains('modal-overlay'));
-    mgReceive('open');openIssue(Number(id));return true;
+    mgReceive('open');openIssue(Number(id),options.tab,options.paymentSourceId);return true;
   },
   openNewIssue:mgOpenNewIssue,
   setModalOnly:mgSetModalOnly,isIssueOpen:()=>mdl.classList.contains('open'),
@@ -7882,7 +8520,7 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
     <fieldset class="mg-two"><legend>集計期間</legend>
       <label class="mg-field">対象年度（空欄で全年度）<input name="budgetYear" type="number" min="1" max="9999" value="${fiscalYear??''}"></label>
       <label class="mg-field">対象月（空欄で全月）<input name="budgetMonth" type="number" min="1" max="12" value="${monthNumber??''}"></label>
-    </fieldset><div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
+    </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
   const body=mgDialogEl.querySelector('[data-budget-rollup]');
   const year=mgDialogEl.querySelector('[name="budgetYear"]');
   const month=mgDialogEl.querySelector('[name="budgetMonth"]');
@@ -7899,6 +8537,15 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
   };
   year.addEventListener('change',update);month.addEventListener('change',update);
   select?.addEventListener('change',update);
+  const costs = mgDialogEl.querySelector('[data-budget-activity-cost]');
+  if(costs) costs.onclick=()=>{
+    if(!sameContext()||!year.reportValidity()||!month.reportValidity())return;
+    const selected=period();
+    const projectId=catalog.find(version=>version.id===selected.versionId)?.p;
+    if(projectId==null)return;
+    mgDialogEl.close();
+    Hub.openPanel('activity-cost',{source,scope:{projectId,fiscalYear:selected.fiscalYear,month:selected.month}});
+  };
   body.addEventListener('click',event=>{
     const button=event.target.closest('[data-budget-card]');
     if(button&&sameContext()){
@@ -7996,13 +8643,52 @@ function mgPaymentPanel(id) {
     ${decision ? `<p><a href="${escHtml(decision)}" target="_blank" rel="noopener noreferrer">決裁資料</a></p>` : ''}
     ${pending.length ? `<p>未完了の前提 ${pending.map(row => row ? escHtml('#' + row.id + ' ' + row.subject) : '表示できないチケット').join('、')}</p>` : ''}
     ${payment.allocations !== undefined ? '' : actual
-      ? `<p>確定実績 ${mgBudgetAmount(actual.amount)} ／ 検収日 ${escHtml(actual.inspectedOn)} ／ 役務月 ${escHtml(actual.serviceMonth)} ／ 支払日 ${escHtml(actual.paidOn)}</p>`
-      : `<p>支払実績は未登録</p>${Hub.payments.writable(id) ? `<button class="btn sm" type="button" data-confirm-payment="${id}" ${pending.length ? 'disabled' : ''}>支払実績を確認する</button>` : ''}`}
+      ? `<p data-payment-source="single" tabindex="-1">確定実績 ${mgBudgetAmount(actual.amount)} ／ 検収日 ${escHtml(actual.inspectedOn)} ／ 役務月 ${escHtml(actual.serviceMonth)} ／ 支払日 ${escHtml(actual.paidOn)}</p>`
+      : `<p data-payment-source="single" tabindex="-1">支払実績は未登録</p>${Hub.payments.writable(id) ? `<button class="btn sm" type="button" data-confirm-payment="${id}" ${pending.length ? 'disabled' : ''}>支払実績を確認する</button>` : ''}`}
     ${mgAllocationPanel(payment,pending.length)}
+    ${Hub.payments.writable(id) && Hub.payments.costSources(id).some(source => Hub.canManageVersions(source.projectId))
+      ? '<button class="btn sm" type="button" data-link-payment-activity>外注請求と活動を照合</button>' : ''}
   </section>`;
 }
 
+function mgLinkPaymentActivity(id) {
+  const actor = Hub.who();
+  const keepLink = 'keep-existing-link';
+  const sources = Hub.payments.costSources(id).filter(source => Hub.canManageVersions(source.projectId));
+  if (!sources.length) return;
+  mgDialog('外注請求と活動を照合', `<div class="mg-two">
+    <label class="mg-field">支払明細<select name="sourceId">${sources.map(source =>
+      `<option value="${escHtml(source.sourceId)}">${escHtml(source.name)} · ${mgBudgetAmount(source.amount)}</option>`).join('')}</select></label>
+    <label class="mg-field">活動<select name="activityUid"></select></label></div>`, '照合を保存', fields => {
+    if (world !== 'live' || actor !== Hub.who() || modalId !== id) return mgDialogError('操作する状態が変わりました');
+    const uid = fields.get('activityUid');
+    if (uid === keepLink) return true;
+    try {
+      if (!Hub.payments.linkActivity(id, fields.get('sourceId'), uid)) {
+        return mgDialogError('ブラウザに保存できませんでした');
+      }
+      renderIssue();
+      return true;
+    } catch (error) {
+      return mgDialogError(error.message);
+    }
+  });
+  const source = mgDialogEl.querySelector('[name="sourceId"]');
+  const activity = mgDialogEl.querySelector('[name="activityUid"]');
+  const update = () => {
+    const selected = sources.find(invoice => invoice.sourceId === source.value);
+    const linked = Hub.payments.linkedActivity(id, source.value);
+    const rows = Hub.costs.read({type:'live'}, {projectId:selected.projectId}).details.sort((a,b) => b.date.localeCompare(a.date));
+    const preserve = linked.linked && !linked.uid ? `<option value="${keepLink}" selected>現在の照合を保持</option>` : '';
+    activity.innerHTML = preserve + '<option value="">紐づけなし</option>' + rows.map(row => `<option value="${escHtml(row.uid)}" ${row.uid === linked.uid ? 'selected' : ''}>
+      ${escHtml(row.date + ' · ' + (row.kind === 'act' ? '実績' : '予定') + ' · ' + row.user + ' · ' + (row.category || '未分類') + ' · ' + row.uid)}</option>`).join('');
+  };
+  source.onchange = update;
+  update();
+}
+
 document.addEventListener('click', event => {
+  if (event.target.closest('[data-link-payment-activity]') && world === 'live' && modalId) return mgLinkPaymentActivity(Number(modalId));
   const button = event.target.closest('[data-confirm-payment]');
   if (!button || world !== 'live') return;
   const id = Number(button.dataset.confirmPayment);
@@ -8057,7 +8743,7 @@ function mgAllocationPanel(payment, pending) {
       return `<section class="im-block">
         <div class="im-bh"><h3>${escHtml(stage.name)}</h3></div>
         <p>総額 ${mgBudgetAmount(stage.amount)} ／ 未割当 ${mgBudgetAmount(stage.unallocated)} ／ ${active?'実績登録済み':'見込み'}</p>
-        <ul>${stage.lines.map((line,index)=>`<li>${escHtml(line.name)}　配分 ${mgBudgetAmount(line.amount)}${active?' ／ 純額 '+mgBudgetAmount(amounts[index]):''}</li>`).join('')}</ul>
+        <ul>${stage.lines.map((line,index)=>`<li data-payment-source="${escHtml(line.id)}" tabindex="-1">${escHtml(line.name)}　配分 ${mgBudgetAmount(line.amount)}${active?' ／ 純額 '+mgBudgetAmount(amounts[index]):''}</li>`).join('')}</ul>
         ${editable?actions.map(kind=>`<button class="btn sm" type="button" data-allocation-event="${kind}" data-stage="${escHtml(stage.id)}" ${kind==='confirm'&&pending?'disabled':''}>${mgPaymentEventLabels[kind]}</button>`).join(' '):''}
         ${stage.events.length?`<details><summary>操作履歴</summary><ol>${stage.events.map(event=>`
           <li>${mgPaymentEventLabels[event.kind]} ${escHtml(event.by)} ${escHtml(event.paidOn??'')} ${escHtml(event.reason)}
@@ -9787,7 +10473,7 @@ section.do-zone.drop-ok{box-shadow:none}
 
 }</style>
 <script>
-registerMockView("calendar", "\n\u003cdiv class=\"mockbar\">\n  \u003cb>モック v24\u003c/b>\n  \u003cspan class=\"hint\">今日表現\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"今日の列の表現\">\n    \u003cbutton type=\"button\" data-today=\"today-frame\">現行 (青枠)\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-tint\" class=\"on\">A: 面ティント\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-elev\">B: 浮遊\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-min\">C: ミニマル\u003c/button>\n  \u003c/div>\n  \u003cspan class=\"sep\" aria-hidden=\"true\">\u003c/span>\n  \u003cspan class=\"hint\">フォント\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"フォント切替\">\n    \u003cbutton type=\"button\" data-font=\"font-orig\">Yu Gothic\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-os\">Segoe+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-biz\">Inter+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-ibm\" class=\"on\">Inter+IBM Plex\u003c/button>\n  \u003c/div>\n  \u003cdiv class=\"sw\" role=\"group\" aria-label=\"表示切替\">\n    \u003cbutton type=\"button\" data-mode=\"legacy\">現行（実画面）\u003c/button>\n    \u003cbutton type=\"button\" data-mode=\"modern\" class=\"on\">モダン案\u003c/button>\n  \u003c/div>\n\u003c/div>\n\n\n\u003cdiv id=\"modernView\">\n  \u003cheader class=\"app\">\n    \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n      \u003cbutton type=\"button\" class=\"on\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n    \u003c/nav>\n    \u003cdiv class=\"calendar-user\">\u003cdiv class=\"avatar\">山田\u003c/div>\n      \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"calendarSettings\" data-calendar-settings aria-label=\"ホームの設定\" title=\"ホームの設定\">\n        \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M10 3h4l.55 2.3 1.55.9 2.28-.7 2 3.46-1.74 1.63v1.82l1.74 1.63-2 3.46-2.28-.7-1.55.9L14 20h-4l-.55-2.3-1.55-.9-2.28.7-2-3.46 1.74-1.63v-1.82L3.62 8.96l2-3.46 2.28.7 1.55-.9Z\" transform=\"translate(0 .5)\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"3\"/>\u003c/svg>\n      \u003c/button>\n    \u003c/div>\n  \u003c/header>\n\n  \u003cmain>\n    \u003csection class=\"card calcard\">\n      \u003cdiv class=\"toolbar\">\n        \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\n          \u003cbutton type=\"button\" aria-label=\"前の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m15 6-6 6 6 6\"/>\u003c/svg>\u003c/button>\n          \u003cbutton type=\"button\" class=\"mid\">今週\u003c/button>\n          \u003cbutton type=\"button\" aria-label=\"次の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m9 6 6 6-6 6\"/>\u003c/svg>\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"vsep\">\u003c/div>\n        \u003cdiv class=\"range num\">2026年11月16日 – 22日\u003csmall>第47週\u003c/small>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cdiv class=\"feed\">\n          \u003cspan class=\"pill gray\" id=\"outlookStatus\">\u003cspan class=\"dot\">\u003c/span>Outlook 予定を表示\u003c/span>\n          \u003cbutton class=\"btn sm embedded-calendar-action\" type=\"button\" id=\"outlookSettings\">Outlook\u003c/button>\n          \u003cbutton class=\"btn sm ghost embedded-calendar-action\" type=\"button\" data-calendar-settings aria-label=\"ホームの設定\">設定\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"calendar-view-controls\">\n          \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\">\u003cbutton type=\"button\" class=\"on\">日\u003c/button>\u003cbutton type=\"button\">週\u003c/button>\u003c/div>\n          \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"outlookRefresh\" aria-label=\"Outlook予定を更新\" title=\"Outlook予定を更新\">\n            \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M20 4v6h-6M4 20v-6h6M4.9 9a7.7 7.7 0 0 1 12.7-3.1L20 10M4 14l2.4 4.1A7.7 7.7 0 0 0 19.1 15\"/>\u003c/svg>\n          \u003c/button>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"cbody\">\n        \u003caside class=\"shelf\" id=\"shelf\" aria-label=\"表示する人のタスク\">\u003c/aside>\n        \u003cdiv class=\"divider\">\u003c/div>\n        \u003cdiv class=\"rightpane\">\n          \u003cdiv class=\"drop-dock\" id=\"dropDock\" aria-label=\"やるタブへの振り分け\">\n            \u003cdiv class=\"drop-slot today\" data-do-drop=\"today\">\u003cb>今日やる に入れる（11/17 火）\u003c/b>\u003cspan>時刻は決めず「やる」タブの今日やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot week\" data-do-drop=\"week\">\u003cb>今週やる に入れる\u003c/b>\u003cspan>時刻は決めず「やる」タブの今週やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot fav\" data-do-drop=\"fav\">\u003cb>☆ お気に入り に追加\u003c/b>\u003cspan>長期対応などよく工数入力するチケットを常駐\u003c/span>\u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"calwrap\">\u003cdiv class=\"cal\" id=\"cal\">\u003c/div>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"foot\">\n        \u003cspan>今週の予定 \u003cb class=\"num\">9.5h\u003c/b> / 容量 \u003cb class=\"num\">37.5h\u003c/b>\u003c/span>\u003cspan>実績 \u003cb class=\"num\">4.5h\u003c/b>\u003c/span>\u003cbutton class=\"btn sm\" id=\"workloadBtn\" type=\"button\">工数内訳\u003c/button>\u003cbutton class=\"btn sm ghost\" id=\"reflectionBtn\" type=\"button\">振り返り\u003c/button>\u003cspan>期日超過 \u003cb class=\"num\" style=\"color:var(--error-text)\">1\u003c/b> 件\u003c/span>\n        \u003cdiv class=\"legend\">\u003cspan>\u003ci style=\"background:var(--plan-line)\">\u003c/i>予定\u003c/span>\u003cspan>\u003ci style=\"background:var(--act-line)\">\u003c/i>実績\u003c/span>\u003cspan>\u003ci style=\"background:var(--ind-line)\">\u003c/i>間接作業\u003c/span>\u003cspan>\u003ci style=\"background:var(--error)\">\u003c/i>期日超過\u003c/span>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cspan class=\"cal-help\">15分刻み ／ 予定から実績へドラッグ・枠をダブルクリックで編集\u003c/span>\n      \u003c/div>\n    \u003c/section>\n  \u003c/main>\n\n  \u003cdiv class=\"notes\">\n    \u003ch3>v22：カレンダー＆タスクUIの定石 5 点を統合（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>左ペイン 4 セクションの折りたたみ＋密度調整\u003c/b>：今日やる／今週やる／今週締め切り／☆ お気に入りの見出しをクリックで開閉（状態保存）。カード余白もわずかに整え、Full HD で「☆ お気に入り」まで視界に入りやすくした。\u003c/li>\n      \u003cli>\u003cb>過去日（昨日以前）をほんのり静かに\u003c/b>：昨日のブロックの彩度・コントラストをわずかに落とし（ホバーで鮮明に復元）、今日とこれからの予定へ視線が自然に集まるようにした。\u003c/li>\n      \u003cli>\u003cb>左時間軸に現在時刻ピル（\u003ccode>10:40\u003c/code>）\u003c/b>：赤い現在時刻線と同じ高さに時刻ピルを重ね、現在位置を一目で把握可能。\u003c/li>\n      \u003cli>\u003cb>未来実績レーンの斜線を繊細化\u003c/b>：入力不可の意味を保ったまま斜線濃度を半分程度へ落とし、画面右半分のノイズを軽減。\u003c/li>\n      \u003cli>\u003cb>「元に戻す（Undo）」付きトースト ＋ \u003ccode>Ctrl+Z\u003c/code>\u003c/b>：枠の削除・移動・編集や「今日へ／今週へ／✕／★」の直後にワンクリック（または \u003ccode>Ctrl+Z\u003c/code>）で即座に元へ戻せる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v21：「今日の列」の表現比較（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>現行（青枠）\u003c/b>：2px の青い枠線で今日列全体を囲う。\u003c/li>\n      \u003cli>\u003cb>A: 面ティント（既定・推奨）\u003c/b>：太い枠線を外し、日付見出し上辺の 3px 青バー＋今日列全体のごく淡い青ティント（\u003ccode>rgba(36,111,196,.036)\u003c/code>）＋繊細な境界線で示す（Fantastical / Notion Calendar 流）。\u003c/li>\n      \u003cli>\u003cb>B: 浮遊\u003c/b>：他の平日をごく淡いグレー白にし、今日列だけ真っ白＋1px 淡青線＋柔らかい青影で 1 段手前に浮かす（Tactile UI 流）。\u003c/li>\n      \u003cli>\u003cb>C: ミニマル\u003c/b>：列の背景も枠線も他日と揃え、青丸日付と赤い現在時刻線だけで示す（Apple / Google Calendar 流）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v20：酔わない穏やかな出現モーション＆既定フォント Inter + IBM Plex Sans JP（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>出現モーションの抑制\u003c/b>：拡大バウンド（\u003ccode>scale(1.015)\u003c/code>）と強い全面フラッシュを廃止し、4px だけの静かな着地＋ごく淡いティントと細い枠線ハイライト（0.78秒で自然に引く）へ調整。\u003c/li>\n      \u003cli>\u003cb>既定フォント\u003c/b>：\u003ccode>Inter + IBM Plex Sans JP\u003c/code> を既定に設定（上部バーで他プリセットとの比較も可能）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v19：フォント比較スイッチ＆タイポグラフィ微調整（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>上部バーで 4 種類のフォント構成を即時切替\u003c/b>：現行（\u003ccode>Yu Gothic UI\u003c/code>）／ OS標準（\u003ccode>Segoe UI Variable + BIZ UDPGothic\u003c/code>）／ 推奨（\u003ccode>Inter + BIZ UDPGothic\u003c/code>、英数字のみ軽量ローカル同梱想定）／ フル Web フォント（\u003ccode>Inter + IBM Plex Sans JP\u003c/code>）。\u003c/li>\n      \u003cli>\u003cb>タイポグラフィ微調整\u003c/b>：現行以外の 3 パターンでは、見出し・題名の字間詰め（\u003ccode>-0.015em\u003c/code>）、小ラベルの字間広げ（\u003ccode>+0.015em\u003c/code>）、数字の等幅＋判別性向上（\u003ccode>tnum / cv05 / ss01\u003c/code>）も合わせて適用。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v18：カード移動の「消滅 → 出現」モーション強化（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>元の位置での消滅\u003c/b>：「今日へ」「今週へ」「✕」「★外す」を押したカードが、移動方向（上・下・右）へ縮みながらフェードアウトし、スペースが滑らかに詰まる（220ms）。\u003c/li>\n      \u003cli>\u003cb>移動先での出現＋ハイライト余韻\u003c/b>：新しい区分にふわっと展開しながら色付きリング＆淡い背景フラッシュで着地し、約1秒かけて落ち着くため、どこへ移ったか視線が自然に追える。画面外なら自動でスムーズスクロール。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v17：手触り（粘り気・質量感）チューニング（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>セグメントの滑るピル\u003c/b>：「やる｜期日｜プロジェクト」「予定｜実績」「週｜日」の選択背景が瞬間移動せず、減衰カーブで横へ滑らかに移動。\u003c/li>\n      \u003cli>\u003cb>跳ねないホバー＋押し込み沈み感＋面の厚み\u003c/b>：カードや予定枠の上辺ハイライト・多層シャドウで質量感を持たせ、ホバーで跳ねずに影が締まり、クリックでわずかに沈む手触りに調整。\u003c/li>\n      \u003cli>\u003cb>カード移動の着地アニメーション\u003c/b>：「今日へ」「今週へ」「☆ お気に入り」へ移したカードが新しい居場所でふわりと収まり、左ペインのスクロール位置も維持。\u003c/li>\n      \u003cli>\u003cb>予定枠ドラッグの滑らか追従＋磁気スナップ着地\u003c/b>：ドラッグ中は 1px 単位で追従しつつ 15 分枠への弱い吸い付きと着地ガイドを表示し、離した瞬間にコトッと吸い付いて収まる。\u003c/li>\n      \u003cli>\u003cb>すりガラス（Vibrancy）と奥行き\u003c/b>：モーダル・ポップアップ・ドロップ帯・固定ヘッダ・トーストに半透明ぼかしと深い影を追加。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v16：「今週やる」の下に「今週締め切り」（自動抽出）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>未振り分けの今週締め切りを自動で可視化\u003c/b>：「今日やる」「今週やる」に入っていないチケットのうち、公式期日が今週の終わり（11/22）まで（期日超過・本日・今週）のものを \u003cb>「今週締め切り」\u003c/b> に自動で並べる。\u003c/li>\n      \u003cli>\u003cb>ワンクリック／ドラッグで即振り分け\u003c/b>：カードにホバーすると \u003cb>「今日へ」「今週へ」「☆」\u003c/b> が出て、「今日やる」「今週やる」に入れた瞬間に「今週締め切り」から自動で消えて重複しない。逆に「今日やる」「今週やる」から ✕ で外した今週期日チケットは自動でここへ戻るため見落とさない。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v15：チケットなし時の新規作成・Full HD 8:30〜20:00表示・ドロップ帯修正（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>チケットなしでも単票モーダルで新規作成\u003c/b>：予定・実績ポップアップで「なし（チケット外）」を選んでいるとき、右のボタンが \u003cb>「＋ 新規チケット」\u003c/b> に変わり、押すとチケット単票モーダルが新規作成モードで開く（入力済みのタイトルを引き継ぎ）。作成すると自動でその予定・実績に紐づく。\u003c/li>\n      \u003cli>\u003cb>Full HD（縦1080px）で 8:30〜20:00 程度を表示\u003c/b>：1時間の高さを 56px（15分=14px）に調整し、日付・予定/実績合計ヘッダを上部固定したまま 8:30〜20:00 がちょうど収まり、前後は縦スクロールで確認できるようにした。\u003c/li>\n      \u003cli>\u003cb>ドロップ帯が消えなくなる不具合を修正\u003c/b>：カードをドロップして左ペインを再描画した際に \u003ccode>dragend\u003c/code> が取りこぼされて「今日やる に入れる」等のドロップ帯が残る問題を修正。ドロップ完了時・キャンセル時・Esc キーで確実に閉じる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v14：「☆ お気に入り」（長期対応の常駐枠）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」の下に「☆ お気に入り」\u003c/b>：長期対応でちょくちょく工数入力するチケットを常駐表示。「今日やる／今週やる」とは独立した星フラグのため、お気に入りに入れたまま今日やる・今週やるに一時的に入れることも可能。\u003c/li>\n      \u003cli>\u003cb>付け外しの方法\u003c/b>：どのタブのカードでも右上の \u003cb>☆ / ★\u003c/b> をワンクリック、またはドラッグ時にカレンダー上端へ出るドロップ帯の \u003cb>「☆ お気に入り に追加」\u003c/b>（もしくはお気に入り欄）へドロップで追加。\u003c/li>\n      \u003cli>\u003cb>登録ポップアップとの連動\u003c/b>：予定・実績登録ポップアップのチケット選択プルダウンでも、お気に入りチケットを先頭グループ（★ お気に入り）に並べて素早く選べるようにした。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v13：予定→実績ドラッグ・進捗率更新＆チケット単票・プロジェクト名表示（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>予定からドラッグで実績登録\u003c/b>：予定枠（Outlook 予定を含む）を今日までの日の実績レーンへドラッグすると、緑色の実績仮枠が追従し、離すとタイトル・カテゴリ・チケット・長さを引き継いだ実績登録ポップアップが開く（元の予定枠はそのまま残る。登録すると Outlook 枠には ✓ 印、通常予定には紐づく実績が反映）。\u003c/li>\n      \u003cli>\u003cb>実績モーダルで進捗率も同時更新 ＋ チケット単票モーダルを呼べる\u003c/b>：種類が「実績」かつチケット選択時は、保存ボタンでチケット進捗率（既定は「変更しない（現在 ○○%）」、10%刻み＋「100% 完了」ボタン）もまとめて更新可能。さらにチケット欄の横の \u003cb>「単票を開く ↗」\u003c/b> から New Gantt のチケット単票モーダルも直接開ける（ステータス・進捗・詳細を確認・編集して戻れる）。\u003c/li>\n      \u003cli>\u003cb>「やる」「期日」タブのカードにプロジェクト名も表示\u003c/b>：プロジェクトの色ドット＋プロジェクト名をカード上段に表示し、下段に期日と配置時刻印を表示（「プロジェクト」タブでは見出しと重複するため非表示）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v12：「やる」タブ内のクイック作成・左ペイン拡張・期日表示（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブ順と名前\u003c/b>：\u003cb>やる（既定・一番左）｜ 期日 ｜ プロジェクト\u003c/b> に変更。\u003c/li>\n      \u003cli>\u003cb>左ペイン幅を 1.3 倍（377px）に拡大\u003c/b>：チケット題名や期日・クイック作成フォームがゆったり読める幅に調整。\u003c/li>\n      \u003cli>\u003cb>各チケットカードに期日を表示\u003c/b>：「やる」「期日」「プロジェクト」のどのタブでもカード下段に期日を表示（v2 のタイトルのみから利用者指示で変更）。また今日（11/17）の時間割に配置済みのチケットには時刻印を添えて未配置の残りが分かるようにした。\u003c/li>\n      \u003cli>\u003cb>「やる」タブ内でのクイックチケット作成\u003c/b>：「今日やる」「今週やる」の見出し右の \u003cb>＋ 追加\u003c/b> から、題名・期日（今日／明日／金曜／なし／日付指定）・プロジェクト（既定記憶）だけで簡単なチケットをその場で作成（担当＝自分）。問合せ対応など「外部確認待ち・○日までに返答」の軽いチケットを Outlook の終日予定代わりに即起票できる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v11：「やる」タブ統合と時刻なし廃止（利用者 2026-11-20 案A）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」トレイと「時刻なし」行を廃止\u003c/b>：時刻なし実績も作らない前提にし、カレンダー上部の固定見出しを「日付＋予定/実績合計」の2段（84px）だけに絞って時間割を広く表示。\u003c/li>\n      \u003cli>\u003cb>左ペインの一番右に既定の「やる」タブ\u003c/b>：タブは \u003cb>期日 ｜ PJ・Ver ｜ やる（既定）\u003c/b>。「やる」タブには\u003cb>チケットのみ\u003c/b>が入り、\u003cb>今日やる／今週やる\u003c/b> の2区分で管理。他のチケットは普段視界から外し、必要な時だけ期日／PJ・Verタブから探す（期日超過は期日タブの赤い点で気付ける）。\u003c/li>\n      \u003cli>\u003cb>ドラッグ一発で振り分け\u003c/b>：期日／PJ・Verタブ（または「やる」タブ内）からチケットをドラッグし始めると、カレンダー上端の見出し位置に \u003cb>「今日やる に入れる」「今週やる に入れる」\u003c/b> のドロップ帯がオーバーレイ表示（下の時間割は隠さない）。そこへ落とせば即振り分け、下の時間割の空きに落とせば時刻つき予定、既存予定枠に落とせばひもづけ。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v10：15分刻み・タイムラインペイント・0〜24時縦スクロール（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>0:00〜24:00 の縦スクロールとヘッダー固定\u003c/b>：時間軸を 0:00〜24:00 に広げ、日付見出し・予定/実績の合計行・\u003cb>時刻なし行まで\u003c/b>を上部に固定（sticky）。初期スクロール位置を \u003cb>8:30\u003c/b> に合わせ、Full HD で \u003cb>8:30〜19:00\u003c/b> がスクロールなしで収まる高さに調整（1時間 48px を維持）。\u003c/li>\n      \u003cli>\u003cb>15分刻み\u003c/b>：タイムラインの補助線・ドラッグ塗り・クリック登録・枠の移動と下端伸縮・ポップアップの時刻選択をすべて15分単位に統一。時間数も \u003ccode>0.25h / 0.75h / 1.25h\u003c/code> のように丸めず表示。\u003c/li>\n      \u003cli>\u003cb>タイムラインペイント\u003c/b>：予定レーン／実績レーンの空いた時間帯を上下にドラッグして塗ると、15分刻みの半透明枠と時刻・長さのバッジが追従。マウスを離すと塗った時間帯がセットされた登録ポップアップが開き、確定まで仮枠が残る（ポップアップで時刻を変えると仮枠も連動）。単クリックでも従来どおり登録可能。\u003c/li>\n      \u003cli>\u003cb>枠の直接調整\u003c/b>：登録済みの予定・実績の枠を上下ドラッグで15分刻み移動、下端ハンドルで15分刻み伸縮できる（Outlookの予定は読み取り専用）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>ヘッダーと表示する人（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブはガント・稼働日の2つだけ\u003c/b>（比較・テンプレートはガントに統合済み）。タブの行のプロジェクト名は消した（複数のプロジェクトを選べるため）。\u003c/li>\n      \u003cli>「\u003cb>表示する人\u003c/b>」はツールバーから左のタスクの一覧の上へ移し、\u003cb>「自分のタスク」の見出しは消した\u003c/b>（ここで誰のタスクを出すか選ぶため）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v9：予定・実績の1件ずつのタイトル（利用者 2026-11-20 決定）\u003c/h3>\n    \u003cp>チケットは復命の単位のまま大きく持ち、細かい作業は予定・実績の1件ずつで表す。\u003c/p>\n    \u003cul>\n      \u003cli>予定・実績の1件ずつに\u003cb>カテゴリ（Redmine の作業分類）とタイトル\u003c/b>を付けられる。実績は作業時間の作業分類・コメントをそのまま使う。予定にはタイトルの項目を足す（仕様の変更。2026-11-20 承認）。\u003c/li>\n      \u003cli>枠には\u003cb>タイトル\u003c/b>を出し、\u003cb>チケットの題名は小さく\u003c/b>添える。タイトルが空ならチケットの題名を出す（今までどおり）。チケットの無い予定は灰色の枠。\u003c/li>\n      \u003cli>タイトルは予定も実績も\u003cb>公開\u003c/b>。実績のタイトルは Redmine の作業時間のコメントに持ち、予定のタイトルは予定に足す項目に持つ。チケットを見られる人に見える（利用者 2026-11-20 決定。最初の「本人だけ」から変更）。\u003c/li>\n      \u003cli>自分のタスク・今週やるのチケットを\u003cb>予定の枠へドロップするとひもづく\u003c/b>（別のチケットが付いていれば付け替え）。空いた所へドロップすると、そのチケットを入れた登録のポップアップが開く。\u003c/li>\n      \u003cli>空いた所をクリックすると\u003cb>登録のポップアップ\u003c/b>（種類・開始/終了・チケット・カテゴリ・タイトル）。枠をダブルクリックすると変更・削除。未来の日に実績は付けられない。\u003c/li>\n      \u003cli>チケットの単票（New Gantt のチケットのポップアップ）の「作業の記録」は gantt-table-unified-v3.html（表の番号をクリック）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v7：一体化モックの雰囲気に合わせた点\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>カード1枚にまとめる。上端のツールバー（週の移動・期間・Outlook・週/日。表示する人は 2026-11-21 に自分のタスクの見出しへ移した）、左の自分のタスク、右のカレンダー、下端の合計（ガントの表とタイムラインと同じ並び）\u003c/li>\n      \u003cli>タブはガント／稼働日／比較／テンプレート（表タブはガントへ統合）→ 2026-11-21 にガント／稼働日の2つへ。ヘッダーの高さ 52px\u003c/li>\n      \u003cli>ボタンは小さい型（28px）に揃え、区切り線でまとまりを分ける\u003c/li>\n      \u003cli>日付の見出し（40px、表の見出しと同じ地の色）とレーンの見出しは、縦にスクロールしても上に残す\u003c/li>\n    \u003c/ul>\n    \u003ch3>決定事項（2026-11-17 時点）\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>ボックスはタイトルだけ。期日超過は色だけで示す。その他の属性はホバー／フォーカス時のティップ\u003c/li>\n      \u003cli>期日超過は公式の期日だけで判定する\u003c/li>\n      \u003cli>「公式の期日より後」の警告はティップだけ（ボックスには色も文字も出さない）\u003c/li>\n      \u003cli>予定の重なりは警告を出さない（ボックスの重なりで見て分かるため。ティップにも出さない）\u003c/li>\n      \u003cli>自分のタスクは「期日」「プロジェクト・バージョン」のタブで切り替える\u003c/li>\n      \u003cli>期日タブ：公式の期日だけで 期日超過／本日／今週／来週以降／期日なし。今週の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）\u003c/li>\n      \u003cli>プロジェクト・バージョンタブ：並び順はガントと同じ（Redmine の階層順。バージョンも期日順）。サブプロジェクトは親の下に入れ子。終了したバージョンのタスクも出す（「終了」の札を付けて淡く表示）\u003c/li>\n      \u003cli>日付は同じ年なら「11/14」のように短く表示する（別の年は「2027/1/29」）\u003c/li>\n      \u003cli>カレンダーの1時間の高さは 48px\u003c/li>\n      \u003cli>今日の列は青い枠で囲み、見出しを淡い青にする（v6）\u003c/li>\n      \u003cli>角丸は 4 / 6 / 10 / 12px（共通の見た目と同じ。v6）\u003c/li>\n    \u003c/ul>\n    \u003ch3>v3：自分のタスクのタブ\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>タブ\u003c/th>\u003cth>分け方\u003c/th>\u003cth>並び順・操作\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>期日（既定）\u003c/td>\u003ctd>\u003cb>公式の期日だけ\u003c/b>で判定：期日超過（今日より前）／本日（今日）／今週（明日〜今週の終わり。Redmine の週の始まりの設定に合わせ、モックは日曜まで）／来週以降／期日なし（期日のないタスク）\u003c/td>\u003ctd>各区分の中は期日の早い順。自分の締め切りや予定の有無は区分に使わない（ティップで確認）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>プロジェクト・バージョン\u003c/td>\u003ctd>プロジェクト → バージョンの段。並びはガントと同じ（階層順）で、サブプロジェクトは親の中に入れ子。バージョンなしは各プロジェクトの最後。終了したバージョンも出す\u003c/td>\u003ctd>各段は折りたたみ可（開閉状態を保存）。期日超過を含むプロジェクトは見出しに赤い点。バージョンの期日などはティップ\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>選んだタブは保存し、次に開いた時も同じタブで表示する。どちらのタブでもタスクは同じ見た目（タイトルだけ・期日超過は色）で、カレンダーへのドラッグも同じ。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：⑦期日のないタスクは最後の「期日なし」に置く。⑧「今週」の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）。\u003c/p>\n    \u003ch3 style=\"margin-top:14px\">v2 の表示ルール（v1 からの変更）\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>ボックス\u003c/th>\u003cth>ボックスに出すもの\u003c/th>\u003cth>ティップに移したもの\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>自分のタスク\u003c/td>\u003ctd>タイトルだけ（2行まで、文節で改行し「…」で止める）\u003c/td>\u003ctd>プロジェクト・番号・期日・自分の締め切り・予定／実績／工数・「公式の期日より後」\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>予定・実績の枠\u003c/td>\u003ctd>タイトルだけ（枠の高さに入る行数まで。低い枠は1行）\u003c/td>\u003ctd>時刻・予定／実績の別・紐づく実績・プロジェクト・期日（重なりは v5 で警告なしに決定）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>時刻なし・今週やる\u003c/td>\u003ctd>タイトルだけ（1行で「…」止め）\u003c/td>\u003ctd>時間・実績・期日\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>期日超過\u003c/td>\u003ctd colspan=\"2\">文字ではなく色で示す。タスク・予定・実績・チップのどこでも、期日を過ぎたチケットは赤系の背景・左線・赤い文字。ツールバーに凡例を置く\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>ティップはマウスを乗せた時と、Tab でフォーカスした時に出す。読み上げ用の名前（aria-label）には従来どおり全属性を入れる想定。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：①期日超過は公式の期日だけで判定する。\u003cbr>決定（2026-11-17）：②「公式の期日より後」はティップだけ。③重なりは警告を出さない。\u003c/p>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"tip\" id=\"tip\">\u003c/div>\n\u003cdiv class=\"entry-backdrop\" id=\"entryBackdrop\" hidden aria-hidden=\"true\">\u003c/div>\n\u003cdiv class=\"edlg\" id=\"entryDlg\" role=\"dialog\" aria-modal=\"true\" aria-label=\"予定・実績\" aria-hidden=\"true\" tabindex=\"-1\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"toast\" role=\"status\">\u003c/div>\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
+registerMockView("calendar", "\n\u003cdiv class=\"mockbar\">\n  \u003cb>モック v24\u003c/b>\n  \u003cspan class=\"hint\">今日表現\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"今日の列の表現\">\n    \u003cbutton type=\"button\" data-today=\"today-frame\">現行 (青枠)\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-tint\" class=\"on\">A: 面ティント\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-elev\">B: 浮遊\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-min\">C: ミニマル\u003c/button>\n  \u003c/div>\n  \u003cspan class=\"sep\" aria-hidden=\"true\">\u003c/span>\n  \u003cspan class=\"hint\">フォント\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"フォント切替\">\n    \u003cbutton type=\"button\" data-font=\"font-orig\">Yu Gothic\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-os\">Segoe+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-biz\">Inter+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-ibm\" class=\"on\">Inter+IBM Plex\u003c/button>\n  \u003c/div>\n  \u003cdiv class=\"sw\" role=\"group\" aria-label=\"表示切替\">\n    \u003cbutton type=\"button\" data-mode=\"legacy\">現行（実画面）\u003c/button>\n    \u003cbutton type=\"button\" data-mode=\"modern\" class=\"on\">モダン案\u003c/button>\n  \u003c/div>\n\u003c/div>\n\n\n\u003cdiv id=\"modernView\">\n  \u003cheader class=\"app\">\n    \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n      \u003cbutton type=\"button\" class=\"on\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n    \u003c/nav>\n    \u003cdiv class=\"calendar-user\">\u003cdiv class=\"avatar\">山田\u003c/div>\n      \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"calendarSettings\" data-calendar-settings aria-label=\"ホームの設定\" title=\"ホームの設定\">\n        \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M10 3h4l.55 2.3 1.55.9 2.28-.7 2 3.46-1.74 1.63v1.82l1.74 1.63-2 3.46-2.28-.7-1.55.9L14 20h-4l-.55-2.3-1.55-.9-2.28.7-2-3.46 1.74-1.63v-1.82L3.62 8.96l2-3.46 2.28.7 1.55-.9Z\" transform=\"translate(0 .5)\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"3\"/>\u003c/svg>\n      \u003c/button>\n    \u003c/div>\n  \u003c/header>\n\n  \u003cmain>\n    \u003csection class=\"card calcard\">\n      \u003cdiv class=\"toolbar\">\n        \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\n          \u003cbutton type=\"button\" aria-label=\"前の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m15 6-6 6 6 6\"/>\u003c/svg>\u003c/button>\n          \u003cbutton type=\"button\" class=\"mid\">今週\u003c/button>\n          \u003cbutton type=\"button\" aria-label=\"次の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m9 6 6 6-6 6\"/>\u003c/svg>\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"vsep\">\u003c/div>\n        \u003cdiv class=\"range num\">2026年11月16日 – 22日\u003csmall>第47週\u003c/small>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cdiv class=\"feed\">\n          \u003cspan class=\"pill gray\" id=\"outlookStatus\">\u003cspan class=\"dot\">\u003c/span>Outlook 予定を表示\u003c/span>\n          \u003cbutton class=\"btn sm embedded-calendar-action\" type=\"button\" id=\"outlookSettings\">Outlook\u003c/button>\n          \u003cbutton class=\"btn sm ghost embedded-calendar-action\" type=\"button\" data-calendar-settings aria-label=\"ホームの設定\">設定\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"calendar-view-controls\">\n          \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\">\u003cbutton type=\"button\" class=\"on\">日\u003c/button>\u003cbutton type=\"button\">週\u003c/button>\u003c/div>\n          \u003cbutton class=\"btn sm\" type=\"button\" id=\"meetingCandidates\">会議候補\u003c/button>\n          \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"outlookRefresh\" aria-label=\"Outlook予定を更新\" title=\"Outlook予定を更新\">\n            \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M20 4v6h-6M4 20v-6h6M4.9 9a7.7 7.7 0 0 1 12.7-3.1L20 10M4 14l2.4 4.1A7.7 7.7 0 0 0 19.1 15\"/>\u003c/svg>\n          \u003c/button>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"cbody\">\n        \u003caside class=\"shelf\" id=\"shelf\" aria-label=\"表示する人のタスク\">\u003c/aside>\n        \u003cdiv class=\"divider\">\u003c/div>\n        \u003cdiv class=\"rightpane\">\n          \u003cdiv class=\"drop-dock\" id=\"dropDock\" aria-label=\"やるタブへの振り分け\">\n            \u003cdiv class=\"drop-slot today\" data-do-drop=\"today\">\u003cb>今日やる に入れる（11/17 火）\u003c/b>\u003cspan>時刻は決めず「やる」タブの今日やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot week\" data-do-drop=\"week\">\u003cb>今週やる に入れる\u003c/b>\u003cspan>時刻は決めず「やる」タブの今週やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot fav\" data-do-drop=\"fav\">\u003cb>☆ お気に入り に追加\u003c/b>\u003cspan>長期対応などよく工数入力するチケットを常駐\u003c/span>\u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"calwrap\">\u003cdiv class=\"cal\" id=\"cal\">\u003c/div>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"foot\">\n        \u003cspan>今週の予定 \u003cb class=\"num\">9.5h\u003c/b> / 容量 \u003cb class=\"num\">37.5h\u003c/b>\u003c/span>\u003cspan>実績 \u003cb class=\"num\">4.5h\u003c/b>\u003c/span>\u003cbutton class=\"btn sm\" id=\"workloadBtn\" type=\"button\">工数内訳\u003c/button>\u003cbutton class=\"btn sm ghost\" id=\"reflectionBtn\" type=\"button\">振り返り\u003c/button>\u003cspan>期日超過 \u003cb class=\"num\" style=\"color:var(--error-text)\">1\u003c/b> 件\u003c/span>\n        \u003cdiv class=\"legend\">\u003cspan>\u003ci style=\"background:var(--plan-line)\">\u003c/i>予定\u003c/span>\u003cspan>\u003ci style=\"background:var(--act-line)\">\u003c/i>実績\u003c/span>\u003cspan>\u003ci style=\"background:var(--ind-line)\">\u003c/i>間接作業\u003c/span>\u003cspan>\u003ci style=\"background:var(--error)\">\u003c/i>期日超過\u003c/span>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cspan class=\"cal-help\">15分刻み ／ 予定から実績へドラッグ・枠をダブルクリックで編集\u003c/span>\n      \u003c/div>\n    \u003c/section>\n  \u003c/main>\n\n  \u003cdiv class=\"notes\">\n    \u003ch3>v22：カレンダー＆タスクUIの定石 5 点を統合（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>左ペイン 4 セクションの折りたたみ＋密度調整\u003c/b>：今日やる／今週やる／今週締め切り／☆ お気に入りの見出しをクリックで開閉（状態保存）。カード余白もわずかに整え、Full HD で「☆ お気に入り」まで視界に入りやすくした。\u003c/li>\n      \u003cli>\u003cb>過去日（昨日以前）をほんのり静かに\u003c/b>：昨日のブロックの彩度・コントラストをわずかに落とし（ホバーで鮮明に復元）、今日とこれからの予定へ視線が自然に集まるようにした。\u003c/li>\n      \u003cli>\u003cb>左時間軸に現在時刻ピル（\u003ccode>10:40\u003c/code>）\u003c/b>：赤い現在時刻線と同じ高さに時刻ピルを重ね、現在位置を一目で把握可能。\u003c/li>\n      \u003cli>\u003cb>未来実績レーンの斜線を繊細化\u003c/b>：入力不可の意味を保ったまま斜線濃度を半分程度へ落とし、画面右半分のノイズを軽減。\u003c/li>\n      \u003cli>\u003cb>「元に戻す（Undo）」付きトースト ＋ \u003ccode>Ctrl+Z\u003c/code>\u003c/b>：枠の削除・移動・編集や「今日へ／今週へ／✕／★」の直後にワンクリック（または \u003ccode>Ctrl+Z\u003c/code>）で即座に元へ戻せる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v21：「今日の列」の表現比較（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>現行（青枠）\u003c/b>：2px の青い枠線で今日列全体を囲う。\u003c/li>\n      \u003cli>\u003cb>A: 面ティント（既定・推奨）\u003c/b>：太い枠線を外し、日付見出し上辺の 3px 青バー＋今日列全体のごく淡い青ティント（\u003ccode>rgba(36,111,196,.036)\u003c/code>）＋繊細な境界線で示す（Fantastical / Notion Calendar 流）。\u003c/li>\n      \u003cli>\u003cb>B: 浮遊\u003c/b>：他の平日をごく淡いグレー白にし、今日列だけ真っ白＋1px 淡青線＋柔らかい青影で 1 段手前に浮かす（Tactile UI 流）。\u003c/li>\n      \u003cli>\u003cb>C: ミニマル\u003c/b>：列の背景も枠線も他日と揃え、青丸日付と赤い現在時刻線だけで示す（Apple / Google Calendar 流）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v20：酔わない穏やかな出現モーション＆既定フォント Inter + IBM Plex Sans JP（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>出現モーションの抑制\u003c/b>：拡大バウンド（\u003ccode>scale(1.015)\u003c/code>）と強い全面フラッシュを廃止し、4px だけの静かな着地＋ごく淡いティントと細い枠線ハイライト（0.78秒で自然に引く）へ調整。\u003c/li>\n      \u003cli>\u003cb>既定フォント\u003c/b>：\u003ccode>Inter + IBM Plex Sans JP\u003c/code> を既定に設定（上部バーで他プリセットとの比較も可能）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v19：フォント比較スイッチ＆タイポグラフィ微調整（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>上部バーで 4 種類のフォント構成を即時切替\u003c/b>：現行（\u003ccode>Yu Gothic UI\u003c/code>）／ OS標準（\u003ccode>Segoe UI Variable + BIZ UDPGothic\u003c/code>）／ 推奨（\u003ccode>Inter + BIZ UDPGothic\u003c/code>、英数字のみ軽量ローカル同梱想定）／ フル Web フォント（\u003ccode>Inter + IBM Plex Sans JP\u003c/code>）。\u003c/li>\n      \u003cli>\u003cb>タイポグラフィ微調整\u003c/b>：現行以外の 3 パターンでは、見出し・題名の字間詰め（\u003ccode>-0.015em\u003c/code>）、小ラベルの字間広げ（\u003ccode>+0.015em\u003c/code>）、数字の等幅＋判別性向上（\u003ccode>tnum / cv05 / ss01\u003c/code>）も合わせて適用。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v18：カード移動の「消滅 → 出現」モーション強化（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>元の位置での消滅\u003c/b>：「今日へ」「今週へ」「✕」「★外す」を押したカードが、移動方向（上・下・右）へ縮みながらフェードアウトし、スペースが滑らかに詰まる（220ms）。\u003c/li>\n      \u003cli>\u003cb>移動先での出現＋ハイライト余韻\u003c/b>：新しい区分にふわっと展開しながら色付きリング＆淡い背景フラッシュで着地し、約1秒かけて落ち着くため、どこへ移ったか視線が自然に追える。画面外なら自動でスムーズスクロール。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v17：手触り（粘り気・質量感）チューニング（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>セグメントの滑るピル\u003c/b>：「やる｜期日｜プロジェクト」「予定｜実績」「週｜日」の選択背景が瞬間移動せず、減衰カーブで横へ滑らかに移動。\u003c/li>\n      \u003cli>\u003cb>跳ねないホバー＋押し込み沈み感＋面の厚み\u003c/b>：カードや予定枠の上辺ハイライト・多層シャドウで質量感を持たせ、ホバーで跳ねずに影が締まり、クリックでわずかに沈む手触りに調整。\u003c/li>\n      \u003cli>\u003cb>カード移動の着地アニメーション\u003c/b>：「今日へ」「今週へ」「☆ お気に入り」へ移したカードが新しい居場所でふわりと収まり、左ペインのスクロール位置も維持。\u003c/li>\n      \u003cli>\u003cb>予定枠ドラッグの滑らか追従＋磁気スナップ着地\u003c/b>：ドラッグ中は 1px 単位で追従しつつ 15 分枠への弱い吸い付きと着地ガイドを表示し、離した瞬間にコトッと吸い付いて収まる。\u003c/li>\n      \u003cli>\u003cb>すりガラス（Vibrancy）と奥行き\u003c/b>：モーダル・ポップアップ・ドロップ帯・固定ヘッダ・トーストに半透明ぼかしと深い影を追加。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v16：「今週やる」の下に「今週締め切り」（自動抽出）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>未振り分けの今週締め切りを自動で可視化\u003c/b>：「今日やる」「今週やる」に入っていないチケットのうち、公式期日が今週の終わり（11/22）まで（期日超過・本日・今週）のものを \u003cb>「今週締め切り」\u003c/b> に自動で並べる。\u003c/li>\n      \u003cli>\u003cb>ワンクリック／ドラッグで即振り分け\u003c/b>：カードにホバーすると \u003cb>「今日へ」「今週へ」「☆」\u003c/b> が出て、「今日やる」「今週やる」に入れた瞬間に「今週締め切り」から自動で消えて重複しない。逆に「今日やる」「今週やる」から ✕ で外した今週期日チケットは自動でここへ戻るため見落とさない。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v15：チケットなし時の新規作成・Full HD 8:30〜20:00表示・ドロップ帯修正（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>チケットなしでも単票モーダルで新規作成\u003c/b>：予定・実績ポップアップで「なし（チケット外）」を選んでいるとき、右のボタンが \u003cb>「＋ 新規チケット」\u003c/b> に変わり、押すとチケット単票モーダルが新規作成モードで開く（入力済みのタイトルを引き継ぎ）。作成すると自動でその予定・実績に紐づく。\u003c/li>\n      \u003cli>\u003cb>Full HD（縦1080px）で 8:30〜20:00 程度を表示\u003c/b>：1時間の高さを 56px（15分=14px）に調整し、日付・予定/実績合計ヘッダを上部固定したまま 8:30〜20:00 がちょうど収まり、前後は縦スクロールで確認できるようにした。\u003c/li>\n      \u003cli>\u003cb>ドロップ帯が消えなくなる不具合を修正\u003c/b>：カードをドロップして左ペインを再描画した際に \u003ccode>dragend\u003c/code> が取りこぼされて「今日やる に入れる」等のドロップ帯が残る問題を修正。ドロップ完了時・キャンセル時・Esc キーで確実に閉じる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v14：「☆ お気に入り」（長期対応の常駐枠）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」の下に「☆ お気に入り」\u003c/b>：長期対応でちょくちょく工数入力するチケットを常駐表示。「今日やる／今週やる」とは独立した星フラグのため、お気に入りに入れたまま今日やる・今週やるに一時的に入れることも可能。\u003c/li>\n      \u003cli>\u003cb>付け外しの方法\u003c/b>：どのタブのカードでも右上の \u003cb>☆ / ★\u003c/b> をワンクリック、またはドラッグ時にカレンダー上端へ出るドロップ帯の \u003cb>「☆ お気に入り に追加」\u003c/b>（もしくはお気に入り欄）へドロップで追加。\u003c/li>\n      \u003cli>\u003cb>登録ポップアップとの連動\u003c/b>：予定・実績登録ポップアップのチケット選択プルダウンでも、お気に入りチケットを先頭グループ（★ お気に入り）に並べて素早く選べるようにした。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v13：予定→実績ドラッグ・進捗率更新＆チケット単票・プロジェクト名表示（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>予定からドラッグで実績登録\u003c/b>：予定枠（Outlook 予定を含む）を今日までの日の実績レーンへドラッグすると、緑色の実績仮枠が追従し、離すとタイトル・カテゴリ・チケット・長さを引き継いだ実績登録ポップアップが開く（元の予定枠はそのまま残る。登録すると Outlook 枠には ✓ 印、通常予定には紐づく実績が反映）。\u003c/li>\n      \u003cli>\u003cb>実績モーダルで進捗率も同時更新 ＋ チケット単票モーダルを呼べる\u003c/b>：種類が「実績」かつチケット選択時は、保存ボタンでチケット進捗率（既定は「変更しない（現在 ○○%）」、10%刻み＋「100% 完了」ボタン）もまとめて更新可能。さらにチケット欄の横の \u003cb>「単票を開く ↗」\u003c/b> から New Gantt のチケット単票モーダルも直接開ける（ステータス・進捗・詳細を確認・編集して戻れる）。\u003c/li>\n      \u003cli>\u003cb>「やる」「期日」タブのカードにプロジェクト名も表示\u003c/b>：プロジェクトの色ドット＋プロジェクト名をカード上段に表示し、下段に期日と配置時刻印を表示（「プロジェクト」タブでは見出しと重複するため非表示）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v12：「やる」タブ内のクイック作成・左ペイン拡張・期日表示（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブ順と名前\u003c/b>：\u003cb>やる（既定・一番左）｜ 期日 ｜ プロジェクト\u003c/b> に変更。\u003c/li>\n      \u003cli>\u003cb>左ペイン幅を 1.3 倍（377px）に拡大\u003c/b>：チケット題名や期日・クイック作成フォームがゆったり読める幅に調整。\u003c/li>\n      \u003cli>\u003cb>各チケットカードに期日を表示\u003c/b>：「やる」「期日」「プロジェクト」のどのタブでもカード下段に期日を表示（v2 のタイトルのみから利用者指示で変更）。また今日（11/17）の時間割に配置済みのチケットには時刻印を添えて未配置の残りが分かるようにした。\u003c/li>\n      \u003cli>\u003cb>「やる」タブ内でのクイックチケット作成\u003c/b>：「今日やる」「今週やる」の見出し右の \u003cb>＋ 追加\u003c/b> から、題名・期日（今日／明日／金曜／なし／日付指定）・プロジェクト（既定記憶）だけで簡単なチケットをその場で作成（担当＝自分）。問合せ対応など「外部確認待ち・○日までに返答」の軽いチケットを Outlook の終日予定代わりに即起票できる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v11：「やる」タブ統合と時刻なし廃止（利用者 2026-11-20 案A）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」トレイと「時刻なし」行を廃止\u003c/b>：時刻なし実績も作らない前提にし、カレンダー上部の固定見出しを「日付＋予定/実績合計」の2段（84px）だけに絞って時間割を広く表示。\u003c/li>\n      \u003cli>\u003cb>左ペインの一番右に既定の「やる」タブ\u003c/b>：タブは \u003cb>期日 ｜ PJ・Ver ｜ やる（既定）\u003c/b>。「やる」タブには\u003cb>チケットのみ\u003c/b>が入り、\u003cb>今日やる／今週やる\u003c/b> の2区分で管理。他のチケットは普段視界から外し、必要な時だけ期日／PJ・Verタブから探す（期日超過は期日タブの赤い点で気付ける）。\u003c/li>\n      \u003cli>\u003cb>ドラッグ一発で振り分け\u003c/b>：期日／PJ・Verタブ（または「やる」タブ内）からチケットをドラッグし始めると、カレンダー上端の見出し位置に \u003cb>「今日やる に入れる」「今週やる に入れる」\u003c/b> のドロップ帯がオーバーレイ表示（下の時間割は隠さない）。そこへ落とせば即振り分け、下の時間割の空きに落とせば時刻つき予定、既存予定枠に落とせばひもづけ。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v10：15分刻み・タイムラインペイント・0〜24時縦スクロール（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>0:00〜24:00 の縦スクロールとヘッダー固定\u003c/b>：時間軸を 0:00〜24:00 に広げ、日付見出し・予定/実績の合計行・\u003cb>時刻なし行まで\u003c/b>を上部に固定（sticky）。初期スクロール位置を \u003cb>8:30\u003c/b> に合わせ、Full HD で \u003cb>8:30〜19:00\u003c/b> がスクロールなしで収まる高さに調整（1時間 48px を維持）。\u003c/li>\n      \u003cli>\u003cb>15分刻み\u003c/b>：タイムラインの補助線・ドラッグ塗り・クリック登録・枠の移動と下端伸縮・ポップアップの時刻選択をすべて15分単位に統一。時間数も \u003ccode>0.25h / 0.75h / 1.25h\u003c/code> のように丸めず表示。\u003c/li>\n      \u003cli>\u003cb>タイムラインペイント\u003c/b>：予定レーン／実績レーンの空いた時間帯を上下にドラッグして塗ると、15分刻みの半透明枠と時刻・長さのバッジが追従。マウスを離すと塗った時間帯がセットされた登録ポップアップが開き、確定まで仮枠が残る（ポップアップで時刻を変えると仮枠も連動）。単クリックでも従来どおり登録可能。\u003c/li>\n      \u003cli>\u003cb>枠の直接調整\u003c/b>：登録済みの予定・実績の枠を上下ドラッグで15分刻み移動、下端ハンドルで15分刻み伸縮できる（Outlookの予定は読み取り専用）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>ヘッダーと表示する人（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブはガント・稼働日の2つだけ\u003c/b>（比較・テンプレートはガントに統合済み）。タブの行のプロジェクト名は消した（複数のプロジェクトを選べるため）。\u003c/li>\n      \u003cli>「\u003cb>表示する人\u003c/b>」はツールバーから左のタスクの一覧の上へ移し、\u003cb>「自分のタスク」の見出しは消した\u003c/b>（ここで誰のタスクを出すか選ぶため）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v9：予定・実績の1件ずつのタイトル（利用者 2026-11-20 決定）\u003c/h3>\n    \u003cp>チケットは復命の単位のまま大きく持ち、細かい作業は予定・実績の1件ずつで表す。\u003c/p>\n    \u003cul>\n      \u003cli>予定・実績の1件ずつに\u003cb>カテゴリ（Redmine の作業分類）とタイトル\u003c/b>を付けられる。実績は作業時間の作業分類・コメントをそのまま使う。予定にはタイトルの項目を足す（仕様の変更。2026-11-20 承認）。\u003c/li>\n      \u003cli>枠には\u003cb>タイトル\u003c/b>を出し、\u003cb>チケットの題名は小さく\u003c/b>添える。タイトルが空ならチケットの題名を出す（今までどおり）。チケットの無い予定は灰色の枠。\u003c/li>\n      \u003cli>タイトルは予定も実績も\u003cb>公開\u003c/b>。実績のタイトルは Redmine の作業時間のコメントに持ち、予定のタイトルは予定に足す項目に持つ。チケットを見られる人に見える（利用者 2026-11-20 決定。最初の「本人だけ」から変更）。\u003c/li>\n      \u003cli>自分のタスク・今週やるのチケットを\u003cb>予定の枠へドロップするとひもづく\u003c/b>（別のチケットが付いていれば付け替え）。空いた所へドロップすると、そのチケットを入れた登録のポップアップが開く。\u003c/li>\n      \u003cli>空いた所をクリックすると\u003cb>登録のポップアップ\u003c/b>（種類・開始/終了・チケット・カテゴリ・タイトル）。枠をダブルクリックすると変更・削除。未来の日に実績は付けられない。\u003c/li>\n      \u003cli>チケットの単票（New Gantt のチケットのポップアップ）の「作業の記録」は gantt-table-unified-v3.html（表の番号をクリック）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v7：一体化モックの雰囲気に合わせた点\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>カード1枚にまとめる。上端のツールバー（週の移動・期間・Outlook・週/日。表示する人は 2026-11-21 に自分のタスクの見出しへ移した）、左の自分のタスク、右のカレンダー、下端の合計（ガントの表とタイムラインと同じ並び）\u003c/li>\n      \u003cli>タブはガント／稼働日／比較／テンプレート（表タブはガントへ統合）→ 2026-11-21 にガント／稼働日の2つへ。ヘッダーの高さ 52px\u003c/li>\n      \u003cli>ボタンは小さい型（28px）に揃え、区切り線でまとまりを分ける\u003c/li>\n      \u003cli>日付の見出し（40px、表の見出しと同じ地の色）とレーンの見出しは、縦にスクロールしても上に残す\u003c/li>\n    \u003c/ul>\n    \u003ch3>決定事項（2026-11-17 時点）\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>ボックスはタイトルだけ。期日超過は色だけで示す。その他の属性はホバー／フォーカス時のティップ\u003c/li>\n      \u003cli>期日超過は公式の期日だけで判定する\u003c/li>\n      \u003cli>「公式の期日より後」の警告はティップだけ（ボックスには色も文字も出さない）\u003c/li>\n      \u003cli>予定の重なりは警告を出さない（ボックスの重なりで見て分かるため。ティップにも出さない）\u003c/li>\n      \u003cli>自分のタスクは「期日」「プロジェクト・バージョン」のタブで切り替える\u003c/li>\n      \u003cli>期日タブ：公式の期日だけで 期日超過／本日／今週／来週以降／期日なし。今週の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）\u003c/li>\n      \u003cli>プロジェクト・バージョンタブ：並び順はガントと同じ（Redmine の階層順。バージョンも期日順）。サブプロジェクトは親の下に入れ子。終了したバージョンのタスクも出す（「終了」の札を付けて淡く表示）\u003c/li>\n      \u003cli>日付は同じ年なら「11/14」のように短く表示する（別の年は「2027/1/29」）\u003c/li>\n      \u003cli>カレンダーの1時間の高さは 48px\u003c/li>\n      \u003cli>今日の列は青い枠で囲み、見出しを淡い青にする（v6）\u003c/li>\n      \u003cli>角丸は 4 / 6 / 10 / 12px（共通の見た目と同じ。v6）\u003c/li>\n    \u003c/ul>\n    \u003ch3>v3：自分のタスクのタブ\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>タブ\u003c/th>\u003cth>分け方\u003c/th>\u003cth>並び順・操作\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>期日（既定）\u003c/td>\u003ctd>\u003cb>公式の期日だけ\u003c/b>で判定：期日超過（今日より前）／本日（今日）／今週（明日〜今週の終わり。Redmine の週の始まりの設定に合わせ、モックは日曜まで）／来週以降／期日なし（期日のないタスク）\u003c/td>\u003ctd>各区分の中は期日の早い順。自分の締め切りや予定の有無は区分に使わない（ティップで確認）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>プロジェクト・バージョン\u003c/td>\u003ctd>プロジェクト → バージョンの段。並びはガントと同じ（階層順）で、サブプロジェクトは親の中に入れ子。バージョンなしは各プロジェクトの最後。終了したバージョンも出す\u003c/td>\u003ctd>各段は折りたたみ可（開閉状態を保存）。期日超過を含むプロジェクトは見出しに赤い点。バージョンの期日などはティップ\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>選んだタブは保存し、次に開いた時も同じタブで表示する。どちらのタブでもタスクは同じ見た目（タイトルだけ・期日超過は色）で、カレンダーへのドラッグも同じ。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：⑦期日のないタスクは最後の「期日なし」に置く。⑧「今週」の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）。\u003c/p>\n    \u003ch3 style=\"margin-top:14px\">v2 の表示ルール（v1 からの変更）\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>ボックス\u003c/th>\u003cth>ボックスに出すもの\u003c/th>\u003cth>ティップに移したもの\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>自分のタスク\u003c/td>\u003ctd>タイトルだけ（2行まで、文節で改行し「…」で止める）\u003c/td>\u003ctd>プロジェクト・番号・期日・自分の締め切り・予定／実績／工数・「公式の期日より後」\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>予定・実績の枠\u003c/td>\u003ctd>タイトルだけ（枠の高さに入る行数まで。低い枠は1行）\u003c/td>\u003ctd>時刻・予定／実績の別・紐づく実績・プロジェクト・期日（重なりは v5 で警告なしに決定）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>時刻なし・今週やる\u003c/td>\u003ctd>タイトルだけ（1行で「…」止め）\u003c/td>\u003ctd>時間・実績・期日\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>期日超過\u003c/td>\u003ctd colspan=\"2\">文字ではなく色で示す。タスク・予定・実績・チップのどこでも、期日を過ぎたチケットは赤系の背景・左線・赤い文字。ツールバーに凡例を置く\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>ティップはマウスを乗せた時と、Tab でフォーカスした時に出す。読み上げ用の名前（aria-label）には従来どおり全属性を入れる想定。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：①期日超過は公式の期日だけで判定する。\u003cbr>決定（2026-11-17）：②「公式の期日より後」はティップだけ。③重なりは警告を出さない。\u003c/p>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"tip\" id=\"tip\">\u003c/div>\n\u003cdiv class=\"entry-backdrop\" id=\"entryBackdrop\" hidden aria-hidden=\"true\">\u003c/div>\n\u003cdiv class=\"edlg\" id=\"entryDlg\" role=\"dialog\" aria-modal=\"true\" aria-label=\"予定・実績\" aria-hidden=\"true\" tabindex=\"-1\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"toast\" role=\"status\">\u003c/div>\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 // The caller supplies the displayed entry and edit permission. The view does
 // not need to know whether entries came from mock storage or a Redmine API.
@@ -10329,7 +11015,7 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
     17: [{ s: 540, e: 600, cat: '打合せ・会議', t: '課内の定例会議', ind: true }, { s: 600, e: 630, id: 1214, cat: '電話・来客対応', t: '電話の転送についての質問に回答' }],
   };
   const y = m => (m - START) * PPM;
-  const NOW = 640; // 10:40
+  const NOW = ACTIVITY_DEMO_NOW;
   const sumH = (list = []) => list.reduce((a, f) => a + (f.e - f.s) / 60, 0);
   const dayPlan = d => sumH(plans[d.d])+v59Unscheduled('day',d.date,'plan').reduce((n,f)=>n+(+f.duration||0),0);
   const dayAct = d => sumH(acts[d.d])+v59Unscheduled('day',d.date,'act').reduce((n,f)=>n+(+f.duration||0),0);
@@ -11013,6 +11699,8 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     const source=o.sourceUid||o.fromPlan?.uid;
     const templates=getEntryTemplates();
     const gran=o.granularity||'time';
+    const costButton = edit && HUB.costs.detail({type:'live'},o.uid)
+      ? '<button type="button" class="btn sm" id="eActivityCost">活動原価</button>' : '';
     const safeText=splitWorkComment(canReadEntry(entry)?(o.t||''):'');
     dlg.innerHTML=`<div class="eh"><b>${titleLabel}</b><span class="when num">${dateLabel(entry.date)}</span><button type="button" class="x" data-close aria-label="閉じる">✕</button></div>
       <div class="e-date-row"><div class="ekind" role="group" aria-label="種類" style="margin-bottom:0"><button type="button" data-k="plan" class="${o.kind==='plan'?'on':''}" ${readOnly?'disabled':''}>予定</button><button type="button" data-k="act" class="${o.kind==='act'?'on':''}" ${entry.date>FIXED_TODAY||readOnly?'disabled':''}>実績</button></div><label>日付<input type="date" id="eDate" value="${esc(entry.date)}" ${readOnly?'disabled':''}></label></div>
@@ -11033,7 +11721,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       </div>
       ${!readOnly?`<div class="entry-tools"><select id="eTemplate" aria-label="入力定型を適用"><option value="">入力定型を使う…</option>${templates.map(t=>`<option value="${esc(t.uid)}">${esc(t.name)}</option>`).join('')}</select><button type="button" class="btn sm" id="eSaveTemplate">定型に保存</button></div>`:''}
       </section><section class="v59-form-section v59-task"><h3>タスクの履行</h3><div class="prog-box" id="eProgBox" hidden></div><p class="v59-task-note">チケットに紐づく実績のみ変更できます。</p></section></div><p class="ehint">${readOnly?'他の人の記録は閲覧のみです。プロジェクトへの参加権限がない場合、名称と時間のみ確認できます。':'作業100%と依頼者の承認は別です。状態を選択すると工数と一緒に更新します。'}</p>
-      <div class="ef2">${edit&&!readOnly?'<button type="button" class="btn sm ghost danger" id="eDel">削除</button><button type="button" class="btn sm" id="eCopy">コピー</button>':''}<span class="sp"></span>${!readOnly?'<span class="e-save-key">Ctrl＋Enter</span>':''}<button type="button" class="btn sm" data-close>${readOnly?'閉じる':'キャンセル'}</button>${!readOnly?`<button type="button" class="btn sm solid" id="eSave">${edit||o.fromPlan?'保存':'登録'}</button>`:''}</div>`;
+      <div class="ef2">${edit&&!readOnly?'<button type="button" class="btn sm ghost danger" id="eDel">削除</button><button type="button" class="btn sm" id="eCopy">コピー</button>':''}${costButton}<span class="sp"></span>${!readOnly?'<span class="e-save-key">Ctrl＋Enter</span>':''}<button type="button" class="btn sm" data-close>${readOnly?'閉じる':'キャンセル'}</button>${!readOnly?`<button type="button" class="btn sm solid" id="eSave">${edit||o.fromPlan?'保存':'登録'}</button>`:''}</div>`;
     document.getElementById('eContent').value=safeText.body;
     setEntryLayerVisible(true);dlg.scrollTop=0;showTip(null);syncSegThumb(dlg.querySelector('.ekind'));syncOpenIssueBtn();syncEntryProject();syncActivityCategory(o.cat);renderProgressBox(true);syncContentCount();v59Gran();v59Qty();
     if(readOnly){dlg.querySelectorAll('#eP,#eP100').forEach(el=>el.disabled=true);const ob=document.getElementById('eOpenIssue');if(ob&&!canReadEntry(entry))ob.disabled=true;}
@@ -11102,6 +11790,10 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       return;
     }
     if (e.target.id === 'eCopy') return copyEntry();
+    if (e.target.id === 'eActivityCost') {
+      e.target.focus();
+      return HUB.openPanel('activity-cost',{uid:entry.uid});
+    }
     if (e.target.id === 'eSaveTemplate') return saveEntryTemplate();
     const kb = e.target.closest('[data-k]'); if (kb && !kb.disabled) { entry.kind = kb.dataset.k; dlg.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === kb)); syncSegThumb(dlg.querySelector('.ekind')); syncGhostFromDlg(); renderProgressBox(); return; }
     if (e.target.id === 'eDel') return deleteEntry();
@@ -11109,7 +11801,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
 
   });
   document.addEventListener('keydown', e => {
-    if (ticketCreationContext || e.isComposing || e.keyCode===229) return;
+    if (ticketCreationContext || e.isComposing || e.keyCode===229 || e.target.closest?.('#hub-mask')) return;
     if(e.key==='Tab'&&dlg.classList.contains('show')&&!document.body.classList.contains('entry-ticket-covered')){
       const controls=[...dlg.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(el=>el.getClientRects().length);
       const first=controls[0],last=controls.at(-1),focused=document.activeElement;
@@ -11932,9 +12624,11 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   document.querySelectorAll('[data-calendar-settings]').forEach(button =>
     button.addEventListener('click', () => HUB?.openPanel('settings', {tab:'calendar'})));
   document.getElementById('outlookRefresh')?.addEventListener('click', () => {
+    const saved = HUB?.refreshMeetingCandidates();
     receiveHub();
-    toast('Outlookのサンプル予定を更新しました');
+    toast(saved === false ? 'Outlookのサンプルを保存できませんでした' : 'Outlookのサンプル予定を更新しました');
   });
+  document.getElementById('meetingCandidates')?.addEventListener('click', () => HUB?.openPanel('meeting-candidates'));
   document.getElementById('outlookSettings')?.addEventListener('click',()=>HUB?.openPanel('settings',{tab:'outlook'}));
   window.addEventListener('message',e=>{
     if(e.source!==parent)return;
@@ -12536,7 +13230,7 @@ window.v59Mount?.();
 
 }</style>
 <script>
-registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:8px\">\u003cdiv class=\"avatar\" id=\"avatar\">山田\u003c/div>\u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\" aria-label=\"活動の表示\">\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"record\" aria-pressed=\"true\">活動記録\u003c/button>\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"assignment\" aria-pressed=\"false\">業務分担\u003c/button>\n  \u003c/nav>\n  \u003csection id=\"activity-assignment\" class=\"card\" hidden>\u003c/section>\n  \u003csection class=\"card gridcard\">\n    \u003cdiv class=\"toolbar\">\n      \u003ch1>活動\u003c/h1>\n      \u003clabel class=\"field\">表示する範囲 \u003cselect id=\"scope\">\u003c/select>\u003c/label>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\u003cbutton type=\"button\" id=\"prevWeek\" aria-label=\"前の週\">◀\u003c/button>\u003cbutton type=\"button\" id=\"thisWeek\">今週\u003c/button>\u003cbutton type=\"button\" id=\"nextWeek\" aria-label=\"次の週\">▶\u003c/button>\u003c/div>\n      \u003cspan class=\"wkrange num\" id=\"wkrange\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openWorkload\">内訳・CSV・AI出力\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"rules\" id=\"rules\">\u003c/div>\n    \u003cdiv class=\"scroll\" id=\"gridscroll\">\u003ctable class=\"grid\" id=\"grid\">\u003c/table>\u003csection class=\"calpane\" id=\"calpane\" hidden>\u003c/section>\u003c/div>\n  \u003c/section>\n\n  \u003csection class=\"card rulespanel\">\n    \u003cdiv class=\"cols\">\n      \u003ch2 style=\"font-size:13px;margin:0\">見方\u003c/h2>\n      \u003col class=\"rulelist\">\n        \u003cli>行は担当者の下に「月日」（既定）・「工数カテゴリ」・「チケット」のどれかでまとめ、その直下に個別の記録を並べます。表の左上のボタンで入れ替えられます。記録の頭には工数カテゴリの印を付け、2行目にチケットを出します（「チケット」の並びでは2行目を省きます）。\u003c/li>\n        \u003cli>日付の欄は月曜〜日曜の1週間で、すべて作業時間の記録（実績）の合計です。◀ ▶ で前の週・次の週へ移ります。\u003c/li>\n        \u003cli>一番下の行の ▶ を押すと、個別の作業時間の記録（日時と内容のタイトル）が出ます。日時を押すと、ホームの入力画面と同じポップアップで記録を開きます（他の人の記録は閲覧のみ）。閲覧できないプロジェクトの記録は内容を出しません。\u003c/li>\n        \u003cli>担当者の行の右端のカレンダーのボタンを押すと、実績と合計の枠がその人の1週間のカレンダーに替わります。カレンダーの左上のドロップダウンで人を切り替え、日／週の右の × で表に戻ります。週は活動タブの ◀ ▶ と連動します。\u003c/li>\n        \u003cli>「期間の実績」は、その行の1週間の合計です。工数カテゴリの行には、この実績と比率だけを出します。\u003c/li>\n        \u003cli>比率は、その担当者の1週間の合計に対する割合です（小数点第1位まで）。担当者の行は常に100.0%です。\u003c/li>\n        \u003cli>予定工数・実績の累計・見積残・期日はチケットの値です。担当者の行には、その下に並んだチケットの予定工数・実績の累計・見積残の合計を出します（同じチケットは1回だけ数え、期日は出しません）。実績の累計はほかの人の記録も含みます。\u003c/li>\n        \u003cli>見積残＝予定工数−実績の累計。実績が上回ったら0とし、「予定超過」を付けます。\u003c/li>\n        \u003cli>担当者の行には、1日の稼働時間（7.75h）を超えた日を\u003cb style=\"color:var(--crit)\">赤字\u003c/b>で、記録のない平日を\u003cb style=\"color:var(--warn)\">未入力\u003c/b>で示します。\u003c/li>\n        \u003cli>チケットのない作業は「チケットなし」として、工数カテゴリと組み合わせて出します。\u003c/li>\n        \u003cli>部署の表示では、閲覧できないプロジェクトはプロジェクト名・工数カテゴリ・時間だけを出し、題名と内容は出しません。\u003c/li>\n        \u003cli>「チケット」の並びでは、この週に記録のない担当チケットも、期日がこの週以降か期日超過で、この週の終わりまでに始まっているものは並べます（完了・承認待ちを除く）。担当者の行の予定工数・見積残の合計には、並びに関係なくこれらも含めます。\u003c/li>\n      \u003c/ol>\n    \u003c/div>\n  \u003c/section>\n\u003c/main>\n\n\n\n\n", function (view) {
+registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:8px\">\u003cdiv class=\"avatar\" id=\"avatar\">山田\u003c/div>\u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\" aria-label=\"活動の表示\">\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"record\" aria-pressed=\"true\">活動記録\u003c/button>\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"assignment\" aria-pressed=\"false\">業務分担\u003c/button>\n  \u003c/nav>\n  \u003csection id=\"activity-assignment\" class=\"card\" hidden>\u003c/section>\n  \u003csection class=\"card gridcard\">\n    \u003cdiv class=\"toolbar\">\n      \u003ch1>活動\u003c/h1>\n      \u003clabel class=\"field\">表示する範囲 \u003cselect id=\"scope\">\u003c/select>\u003c/label>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\u003cbutton type=\"button\" id=\"prevWeek\" aria-label=\"前の週\">◀\u003c/button>\u003cbutton type=\"button\" id=\"thisWeek\">今週\u003c/button>\u003cbutton type=\"button\" id=\"nextWeek\" aria-label=\"次の週\">▶\u003c/button>\u003c/div>\n      \u003cspan class=\"wkrange num\" id=\"wkrange\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openActivityCost\">活動原価\u003c/button>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openWorkload\">内訳・CSV・AI出力\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"rules\" id=\"rules\">\u003c/div>\n    \u003cdiv class=\"scroll\" id=\"gridscroll\">\u003ctable class=\"grid\" id=\"grid\">\u003c/table>\u003csection class=\"calpane\" id=\"calpane\" hidden>\u003c/section>\u003c/div>\n  \u003c/section>\n\n  \u003csection class=\"card rulespanel\">\n    \u003cdiv class=\"cols\">\n      \u003ch2 style=\"font-size:13px;margin:0\">見方\u003c/h2>\n      \u003col class=\"rulelist\">\n        \u003cli>行は担当者の下に「月日」（既定）・「工数カテゴリ」・「チケット」のどれかでまとめ、その直下に個別の記録を並べます。表の左上のボタンで入れ替えられます。記録の頭には工数カテゴリの印を付け、2行目にチケットを出します（「チケット」の並びでは2行目を省きます）。\u003c/li>\n        \u003cli>日付の欄は月曜〜日曜の1週間で、すべて作業時間の記録（実績）の合計です。◀ ▶ で前の週・次の週へ移ります。\u003c/li>\n        \u003cli>一番下の行の ▶ を押すと、個別の作業時間の記録（日時と内容のタイトル）が出ます。日時を押すと、ホームの入力画面と同じポップアップで記録を開きます（他の人の記録は閲覧のみ）。閲覧できないプロジェクトの記録は内容を出しません。\u003c/li>\n        \u003cli>担当者の行の右端のカレンダーのボタンを押すと、実績と合計の枠がその人の1週間のカレンダーに替わります。カレンダーの左上のドロップダウンで人を切り替え、日／週の右の × で表に戻ります。週は活動タブの ◀ ▶ と連動します。\u003c/li>\n        \u003cli>「期間の実績」は、その行の1週間の合計です。工数カテゴリの行には、この実績と比率だけを出します。\u003c/li>\n        \u003cli>比率は、その担当者の1週間の合計に対する割合です（小数点第1位まで）。担当者の行は常に100.0%です。\u003c/li>\n        \u003cli>予定工数・実績の累計・見積残・期日はチケットの値です。担当者の行には、その下に並んだチケットの予定工数・実績の累計・見積残の合計を出します（同じチケットは1回だけ数え、期日は出しません）。実績の累計はほかの人の記録も含みます。\u003c/li>\n        \u003cli>見積残＝予定工数−実績の累計。実績が上回ったら0とし、「予定超過」を付けます。\u003c/li>\n        \u003cli>担当者の行には、1日の稼働時間（7.75h）を超えた日を\u003cb style=\"color:var(--crit)\">赤字\u003c/b>で、記録のない平日を\u003cb style=\"color:var(--warn)\">未入力\u003c/b>で示します。\u003c/li>\n        \u003cli>チケットのない作業は「チケットなし」として、工数カテゴリと組み合わせて出します。\u003c/li>\n        \u003cli>部署の表示では、閲覧できないプロジェクトはプロジェクト名・工数カテゴリ・時間だけを出し、題名と内容は出しません。\u003c/li>\n        \u003cli>「チケット」の並びでは、この週に記録のない担当チケットも、期日がこの週以降か期日超過で、この週の終わりまでに始まっているものは並べます（完了・承認待ちを除く）。担当者の行の予定工数・見積残の合計には、並びに関係なくこれらも含めます。\u003c/li>\n      \u003c/ol>\n    \u003c/div>\n  \u003c/section>\n\u003c/main>\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 
 (function(){
@@ -12793,6 +13487,13 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
   document.addEventListener('change',e=>{ if(e.target.id==='cpWho'){ ui.cal=e.target.value; render(); } });
   $('scope').addEventListener('change',e=>{ ui.scope=e.target.value; ui.open=new Set(); ui.init=false; render(); });
   $('openWorkload').addEventListener('click',()=>{ const r=ranges(); Hub.openPanel('workload',{from:r.start,to:r.end}); });
+  $('openActivityCost').addEventListener('click',()=>{
+    const { start:from, end:to } = ranges();
+    const scope=scopeOptions().find(option=>option.key===ui.scope);
+    const filter=scope?.type==='proj'?{projectId:scope.pid}
+      : {people:Hub.managedPeople().filter(person=>person.dept===scope?.dept).map(person=>person.name)};
+    Hub.openPanel('activity-cost',{scope:{from,to,...filter}});
+  });
   document.querySelectorAll('header.app .tabs button').forEach(b=>b.addEventListener('click',()=>{
     const t=b.dataset.tab; if(t!=='工数管理') parent.postMessage({ngTab:t},'*');
   }));
@@ -12856,6 +13557,7 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
       <strong aria-live="polite">${period.start}${period.end===period.start?'':' 〜 '+period.end}</strong>
       <div class="seg" role="group" aria-label="活動の種類">${[['act','実績'],['plan','予定']].map(([value,label])=>`<button type="button" data-assignment-kind="${value}" class="${kind===value?'on':''}" aria-pressed="${kind===value}">${label}</button>`).join('')}</div>
       <button class="btn" type="button" data-assignment-settings>カテゴリ設定</button>
+      <button class="btn" type="button" data-assignment-cost>活動原価</button>
     </div>
     <div class="assignment-people"><strong>表示する人</strong><button class="btn" type="button" data-assignment-people="all">全選択</button><button class="btn" type="button" data-assignment-people="none">全解除</button>
       ${people.map(name=>`<label><input type="checkbox" data-assignment-person="${esc(name)}" ${selected.includes(name)?'checked':''}>${esc(name)}</label>`).join('')}
@@ -12895,6 +13597,12 @@ registerMockView("kousu", "\n\u003cheader class=\"app\">\n  \u003cnav class=\"ta
     const button=event.target.closest('button');
     if(!button)return;
     if(button.hasAttribute('data-assignment-settings')){hub.openPanel('settings',{section:'activity'});return;}
+    if(button.hasAttribute('data-assignment-cost')){
+      const {start:from,end:to}=activityPeriod(hub.state.today,unit,offset);
+      const selected=[...host.querySelectorAll('[data-assignment-person]:checked')].map(input=>input.dataset.assignmentPerson);
+      hub.openPanel('activity-cost',{scope:{from,to,people:selected,kind}});
+      return;
+    }
     if(button.dataset.assignmentKind)kind=button.dataset.assignmentKind;
     else if(button.hasAttribute('data-assignment-offset'))offset=+button.dataset.assignmentOffset?offset+Number(button.dataset.assignmentOffset):0;
     else if(button.dataset.assignmentPeople){

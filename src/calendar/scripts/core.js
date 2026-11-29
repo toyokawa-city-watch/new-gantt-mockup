@@ -513,7 +513,7 @@
     17: [{ s: 540, e: 600, cat: '打合せ・会議', t: '課内の定例会議', ind: true }, { s: 600, e: 630, id: 1214, cat: '電話・来客対応', t: '電話の転送についての質問に回答' }],
   };
   const y = m => (m - START) * PPM;
-  const NOW = 640; // 10:40
+  const NOW = ACTIVITY_DEMO_NOW;
   const sumH = (list = []) => list.reduce((a, f) => a + (f.e - f.s) / 60, 0);
   const dayPlan = d => sumH(plans[d.d])+v59Unscheduled('day',d.date,'plan').reduce((n,f)=>n+(+f.duration||0),0);
   const dayAct = d => sumH(acts[d.d])+v59Unscheduled('day',d.date,'act').reduce((n,f)=>n+(+f.duration||0),0);
@@ -1197,6 +1197,8 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     const source=o.sourceUid||o.fromPlan?.uid;
     const templates=getEntryTemplates();
     const gran=o.granularity||'time';
+    const costButton = edit && HUB.costs.detail({type:'live'},o.uid)
+      ? '<button type="button" class="btn sm" id="eActivityCost">活動原価</button>' : '';
     const safeText=splitWorkComment(canReadEntry(entry)?(o.t||''):'');
     dlg.innerHTML=`<div class="eh"><b>${titleLabel}</b><span class="when num">${dateLabel(entry.date)}</span><button type="button" class="x" data-close aria-label="閉じる">✕</button></div>
       <div class="e-date-row"><div class="ekind" role="group" aria-label="種類" style="margin-bottom:0"><button type="button" data-k="plan" class="${o.kind==='plan'?'on':''}" ${readOnly?'disabled':''}>予定</button><button type="button" data-k="act" class="${o.kind==='act'?'on':''}" ${entry.date>FIXED_TODAY||readOnly?'disabled':''}>実績</button></div><label>日付<input type="date" id="eDate" value="${esc(entry.date)}" ${readOnly?'disabled':''}></label></div>
@@ -1217,7 +1219,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       </div>
       ${!readOnly?`<div class="entry-tools"><select id="eTemplate" aria-label="入力定型を適用"><option value="">入力定型を使う…</option>${templates.map(t=>`<option value="${esc(t.uid)}">${esc(t.name)}</option>`).join('')}</select><button type="button" class="btn sm" id="eSaveTemplate">定型に保存</button></div>`:''}
       </section><section class="v59-form-section v59-task"><h3>タスクの履行</h3><div class="prog-box" id="eProgBox" hidden></div><p class="v59-task-note">チケットに紐づく実績のみ変更できます。</p></section></div><p class="ehint">${readOnly?'他の人の記録は閲覧のみです。プロジェクトへの参加権限がない場合、名称と時間のみ確認できます。':'作業100%と依頼者の承認は別です。状態を選択すると工数と一緒に更新します。'}</p>
-      <div class="ef2">${edit&&!readOnly?'<button type="button" class="btn sm ghost danger" id="eDel">削除</button><button type="button" class="btn sm" id="eCopy">コピー</button>':''}<span class="sp"></span>${!readOnly?'<span class="e-save-key">Ctrl＋Enter</span>':''}<button type="button" class="btn sm" data-close>${readOnly?'閉じる':'キャンセル'}</button>${!readOnly?`<button type="button" class="btn sm solid" id="eSave">${edit||o.fromPlan?'保存':'登録'}</button>`:''}</div>`;
+      <div class="ef2">${edit&&!readOnly?'<button type="button" class="btn sm ghost danger" id="eDel">削除</button><button type="button" class="btn sm" id="eCopy">コピー</button>':''}${costButton}<span class="sp"></span>${!readOnly?'<span class="e-save-key">Ctrl＋Enter</span>':''}<button type="button" class="btn sm" data-close>${readOnly?'閉じる':'キャンセル'}</button>${!readOnly?`<button type="button" class="btn sm solid" id="eSave">${edit||o.fromPlan?'保存':'登録'}</button>`:''}</div>`;
     document.getElementById('eContent').value=safeText.body;
     setEntryLayerVisible(true);dlg.scrollTop=0;showTip(null);syncSegThumb(dlg.querySelector('.ekind'));syncOpenIssueBtn();syncEntryProject();syncActivityCategory(o.cat);renderProgressBox(true);syncContentCount();v59Gran();v59Qty();
     if(readOnly){dlg.querySelectorAll('#eP,#eP100').forEach(el=>el.disabled=true);const ob=document.getElementById('eOpenIssue');if(ob&&!canReadEntry(entry))ob.disabled=true;}
@@ -1286,6 +1288,10 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       return;
     }
     if (e.target.id === 'eCopy') return copyEntry();
+    if (e.target.id === 'eActivityCost') {
+      e.target.focus();
+      return HUB.openPanel('activity-cost',{uid:entry.uid});
+    }
     if (e.target.id === 'eSaveTemplate') return saveEntryTemplate();
     const kb = e.target.closest('[data-k]'); if (kb && !kb.disabled) { entry.kind = kb.dataset.k; dlg.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === kb)); syncSegThumb(dlg.querySelector('.ekind')); syncGhostFromDlg(); renderProgressBox(); return; }
     if (e.target.id === 'eDel') return deleteEntry();
@@ -1293,7 +1299,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
 
   });
   document.addEventListener('keydown', e => {
-    if (ticketCreationContext || e.isComposing || e.keyCode===229) return;
+    if (ticketCreationContext || e.isComposing || e.keyCode===229 || e.target.closest?.('#hub-mask')) return;
     if(e.key==='Tab'&&dlg.classList.contains('show')&&!document.body.classList.contains('entry-ticket-covered')){
       const controls=[...dlg.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(el=>el.getClientRects().length);
       const first=controls[0],last=controls.at(-1),focused=document.activeElement;
@@ -2116,9 +2122,11 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   document.querySelectorAll('[data-calendar-settings]').forEach(button =>
     button.addEventListener('click', () => HUB?.openPanel('settings', {tab:'calendar'})));
   document.getElementById('outlookRefresh')?.addEventListener('click', () => {
+    const saved = HUB?.refreshMeetingCandidates();
     receiveHub();
-    toast('Outlookのサンプル予定を更新しました');
+    toast(saved === false ? 'Outlookのサンプルを保存できませんでした' : 'Outlookのサンプル予定を更新しました');
   });
+  document.getElementById('meetingCandidates')?.addEventListener('click', () => HUB?.openPanel('meeting-candidates'));
   document.getElementById('outlookSettings')?.addEventListener('click',()=>HUB?.openPanel('settings',{tab:'outlook'}));
   window.addEventListener('message',e=>{
     if(e.source!==parent)return;

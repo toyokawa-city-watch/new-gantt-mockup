@@ -110,7 +110,7 @@ function mgFreshWorkingPlan(){
   const {versions,budgetCards}=Hub.budgets.capture({type:'live'});
   return {
     rows:liveRows.map(mgClean),baseRows:liveRows.map(mgClean),versions,baseVersions:mgDeep(versions),
-    budgetCards,baseBudgetCards:mgDeep(budgetCards),name:'',baseAt:mgNow()
+    budgetCards,baseBudgetCards:mgDeep(budgetCards),activityCosts:Hub.costs.capture({type:'live'}),name:'',baseAt:mgNow()
   };
 }
 function mgEnsureWorking(){
@@ -316,7 +316,7 @@ cellHtml=function(r,c){
 const mgOriginalEdit=edit;
 edit=function(td){const [id,c]=td.dataset.cell.split(':');if(c==='requester'){if(isSnap(world))return roToast();return openPop(td,Object.keys(people).map(p=>`<button class="opt" type="button" data-set="${id}:requester:${escHtml(p)}">${escHtml(p)}</button>`).join(''));}return mgOriginalEdit(td);};
 const mgOriginalOpenIssue=openIssue;
-openIssue=function(id,tab){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このチケットの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id),tab);};
+openIssue=function(id,tab,paymentSourceId){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このチケットの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id),tab,paymentSourceId);};
 const mgOriginalRenderIssue=renderIssue;
 renderIssue=function(){
   mgOriginalRenderIssue();if(!modalId)return;
@@ -412,7 +412,7 @@ function mgSaveSnapshot(type){
     const name=String(fd.get('name')||'').trim();if(!name)return mgDialogError('名前を入力してください');
     if(openedActor!==Hub.who()||openedWorld!==world)return mgDialogError('操作する状態が変わりました。画面を開き直してください');
     Hub.checkpoint(isDraft?'ドラフトを保存':'履歴を保存');const st=mgState(),target=isDraft?'drafts':'histories';st[target]=st[target]||[];
-    const record={id:target+'_'+Date.now(),type,name,savedAt:mgNow(),by:Hub.who(),rows:rs.map(mgClean),baseRows:mgDeep(isDraft?mgBaseRows:rs),availableFields:[...MG_FIELDS,...MG_READONLY_FIELDS,'relations'],relations:mgDeep(LIVE_RELS.filter(([a,b])=>rs.some(r=>r.id===a)&&rs.some(r=>r.id===b))),versions:vs,baseVersions:mgDeep(isDraft?mgBaseVersions:vs),budgetCards};
+    const record={id:target+'_'+Date.now(),type,name,savedAt:mgNow(),by:Hub.who(),rows:rs.map(mgClean),baseRows:mgDeep(isDraft?mgBaseRows:rs),availableFields:[...MG_FIELDS,...MG_READONLY_FIELDS,'relations'],relations:mgDeep(LIVE_RELS.filter(([a,b])=>rs.some(r=>r.id===a)&&rs.some(r=>r.id===b))),versions:vs,baseVersions:mgDeep(isDraft?mgBaseVersions:vs),budgetCards,activityCosts:Hub.costs.capture({type:isDraft?'working':'live'})};
     const plan=st.workingPlans[Hub.who()];
     if(isDraft)record.baseBudgetCards=mgDeep((plan?.baseBudgetCards??[]).filter(card=>Hub.canViewProject(card.projectId)));
     record.blockRelations=mgDeep(mgBlockRelations().filter(edge=>rs.some(row=>row.id===edge.from)&&rs.some(row=>row.id===edge.to)));
@@ -439,6 +439,7 @@ function mgLoadSnapshot(key=world){
       baseVersions:mgDeep(snap.baseVersions||versions.filter(v=>v.id>0&&!v.isNew)).filter(v=>Hub.canViewProject(v.p)),
       blockRelations:snap.type==='draft'?snap.blockRelations:undefined,baseBlockRelations:snap.baseBlockRelations,
       budgetCards,baseBudgetCards:mgDeep(snap.baseBudgetCards?.filter(card=>Hub.canViewProject(card.projectId))??budgetCards),
+      activityCosts:Hub.costs.capture({type:snap.type,id:snap.id}),
       name:snap.name,baseAt:snap.savedAt
     };
     Hub.checkpoint('保存内容を仮登録へ読み込み');
@@ -623,7 +624,7 @@ window.MockGantt={
   openIssue:(id,forceLive=true,options={})=>{
     if(forceLive&&world!=='live'&&!setWorld('live'))return false;
     mgSetModalOnly(options.modalOnly??window.frameElement?.classList.contains('modal-overlay'));
-    mgReceive('open');openIssue(Number(id));return true;
+    mgReceive('open');openIssue(Number(id),options.tab,options.paymentSourceId);return true;
   },
   openNewIssue:mgOpenNewIssue,
   setModalOnly:mgSetModalOnly,isIssueOpen:()=>mdl.classList.contains('open'),

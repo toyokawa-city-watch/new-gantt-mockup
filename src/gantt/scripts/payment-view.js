@@ -66,13 +66,52 @@ function mgPaymentPanel(id) {
     ${decision ? `<p><a href="${escHtml(decision)}" target="_blank" rel="noopener noreferrer">決裁資料</a></p>` : ''}
     ${pending.length ? `<p>未完了の前提 ${pending.map(row => row ? escHtml('#' + row.id + ' ' + row.subject) : '表示できないチケット').join('、')}</p>` : ''}
     ${payment.allocations !== undefined ? '' : actual
-      ? `<p>確定実績 ${mgBudgetAmount(actual.amount)} ／ 検収日 ${escHtml(actual.inspectedOn)} ／ 役務月 ${escHtml(actual.serviceMonth)} ／ 支払日 ${escHtml(actual.paidOn)}</p>`
-      : `<p>支払実績は未登録</p>${Hub.payments.writable(id) ? `<button class="btn sm" type="button" data-confirm-payment="${id}" ${pending.length ? 'disabled' : ''}>支払実績を確認する</button>` : ''}`}
+      ? `<p data-payment-source="single" tabindex="-1">確定実績 ${mgBudgetAmount(actual.amount)} ／ 検収日 ${escHtml(actual.inspectedOn)} ／ 役務月 ${escHtml(actual.serviceMonth)} ／ 支払日 ${escHtml(actual.paidOn)}</p>`
+      : `<p data-payment-source="single" tabindex="-1">支払実績は未登録</p>${Hub.payments.writable(id) ? `<button class="btn sm" type="button" data-confirm-payment="${id}" ${pending.length ? 'disabled' : ''}>支払実績を確認する</button>` : ''}`}
     ${mgAllocationPanel(payment,pending.length)}
+    ${Hub.payments.writable(id) && Hub.payments.costSources(id).some(source => Hub.canManageVersions(source.projectId))
+      ? '<button class="btn sm" type="button" data-link-payment-activity>外注請求と活動を照合</button>' : ''}
   </section>`;
 }
 
+function mgLinkPaymentActivity(id) {
+  const actor = Hub.who();
+  const keepLink = 'keep-existing-link';
+  const sources = Hub.payments.costSources(id).filter(source => Hub.canManageVersions(source.projectId));
+  if (!sources.length) return;
+  mgDialog('外注請求と活動を照合', `<div class="mg-two">
+    <label class="mg-field">支払明細<select name="sourceId">${sources.map(source =>
+      `<option value="${escHtml(source.sourceId)}">${escHtml(source.name)} · ${mgBudgetAmount(source.amount)}</option>`).join('')}</select></label>
+    <label class="mg-field">活動<select name="activityUid"></select></label></div>`, '照合を保存', fields => {
+    if (world !== 'live' || actor !== Hub.who() || modalId !== id) return mgDialogError('操作する状態が変わりました');
+    const uid = fields.get('activityUid');
+    if (uid === keepLink) return true;
+    try {
+      if (!Hub.payments.linkActivity(id, fields.get('sourceId'), uid)) {
+        return mgDialogError('ブラウザに保存できませんでした');
+      }
+      renderIssue();
+      return true;
+    } catch (error) {
+      return mgDialogError(error.message);
+    }
+  });
+  const source = mgDialogEl.querySelector('[name="sourceId"]');
+  const activity = mgDialogEl.querySelector('[name="activityUid"]');
+  const update = () => {
+    const selected = sources.find(invoice => invoice.sourceId === source.value);
+    const linked = Hub.payments.linkedActivity(id, source.value);
+    const rows = Hub.costs.read({type:'live'}, {projectId:selected.projectId}).details.sort((a,b) => b.date.localeCompare(a.date));
+    const preserve = linked.linked && !linked.uid ? `<option value="${keepLink}" selected>現在の照合を保持</option>` : '';
+    activity.innerHTML = preserve + '<option value="">紐づけなし</option>' + rows.map(row => `<option value="${escHtml(row.uid)}" ${row.uid === linked.uid ? 'selected' : ''}>
+      ${escHtml(row.date + ' · ' + (row.kind === 'act' ? '実績' : '予定') + ' · ' + row.user + ' · ' + (row.category || '未分類') + ' · ' + row.uid)}</option>`).join('');
+  };
+  source.onchange = update;
+  update();
+}
+
 document.addEventListener('click', event => {
+  if (event.target.closest('[data-link-payment-activity]') && world === 'live' && modalId) return mgLinkPaymentActivity(Number(modalId));
   const button = event.target.closest('[data-confirm-payment]');
   if (!button || world !== 'live') return;
   const id = Number(button.dataset.confirmPayment);
