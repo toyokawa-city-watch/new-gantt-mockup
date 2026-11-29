@@ -46,24 +46,30 @@ const activityCost = (() => {
     for (const total of Object.values(totals)) {
       if (total.yen !== null) total.yen = total.yen <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total.yen) : String(total.yen);
     }
-    return { recorded, details, totals };
+    return { recorded, details, totals, reconciliation: recorded ? activityReconciliation.summarize(details) : null };
   }
 
-  function createStore({ state, managedPeople, canViewProject, canViewProjectPerson, canManageRates, checkpoint, notify }) {
+  function createStore({
+    state, managedPeople, canViewProject, canViewProjectPerson = () => false, canManageRates, checkpoint, notify,
+    readInvoices = () => [], canViewIssue = () => false
+  }) {
     const rates = () => state().activityRates ?? defaultRates;
     function liveRows() {
       const current = state();
       const issues = new Map(current.rows.map(row => [String(row.id), row]));
       const standards = rates();
+      const reconcile = activityReconciliation.index(current.entries, current.payments, readInvoices);
       return current.entries.flatMap(entry => {
         if (!entry.uid || !validDate(entry.date) || !['plan', 'act'].includes(entry.kind)) return [];
         const result = calculate(entry, standards);
         if (!Number.isFinite(result.hours) || result.hours <= 0) return [];
         const issue = issues.get(String(entry.id));
+        const projectId = Number(issue?.p ?? entry.p);
         return [{
           uid: entry.uid, date: entry.date, kind: entry.kind, user: entry.user, category: entry.cat,
-          scopeType: entry.scopeType, scopeId: entry.scopeId, projectId: issue?.p ?? entry.p,
-          versionId: issue?.v ?? null, issueId: Number(entry.id) || null, ...result
+          scopeType: entry.scopeType, scopeId: entry.scopeId, projectId,
+          versionId: issue?.v ?? null, issueId: Number(entry.id) || null, ...result,
+          ...reconcile(entry, entry.scopeType === 'group' && !entry.id ? null : projectId)
         }];
       });
     }
@@ -87,7 +93,12 @@ const activityCost = (() => {
         (month == null || Number(row.date.slice(5, 7)) === month) &&
         (!kind || row.kind === kind) &&
         (!from || row.date >= from) && (!to || row.date <= to));
-      return summarize(structuredClone(details), Array.isArray(rows));
+      const availableDetails = details.map(row => ({
+        ...row, basis: row.basis ?? 'payroll',
+        invoices: (row.invoices ?? []).filter(invoice => canViewProject(invoice.projectId) &&
+          canViewProject(invoice.paymentProjectId) && canViewIssue(invoice.issueId))
+      }));
+      return summarize(structuredClone(availableDetails), Array.isArray(rows));
     }
 
     function saveRate(fields) {

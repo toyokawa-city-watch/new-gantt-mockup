@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 
 const script = name => readFileSync(new URL('../src/shell/scripts/' + name + '.js', import.meta.url), 'utf8');
 const { meetings, costs } = runInNewContext(
-  ['activity-model', 'activity-cost', 'meeting-actuals'].map(script).join('\n') +
+  ['activity-model', 'activity-reconciliation', 'activity-cost', 'meeting-actuals'].map(script).join('\n') +
     '\n({ meetings: meetingActuals, costs: activityCost })', { structuredClone, crypto }
 );
 const event = { series: 'series', occurrence: 'first', projectId: 1, title: '定例', date: '2026-11-10', start: 540, end: 600 };

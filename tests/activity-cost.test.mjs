@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const script = name => readFileSync(new URL('../src/shell/scripts/' + name + '.js', import.meta.url), 'utf8');
-const model = runInNewContext(script('activity-model') + script('activity-cost') + '\nactivityCost', { structuredClone });
+const model = runInNewContext(['activity-model', 'activity-reconciliation', 'activity-cost'].map(script).join('\n') +
+  '\nactivityCost', { structuredClone });
 const rate = { id: 'oct', from: '2026-10-01', through: '2026-10-31', yenPerHour: 4000 };
 const entry = { uid: 'actual', kind: 'act', date: '2026-10-26', user: 'worker', scopeType: 'project', scopeId: '1', p: 1, cat: '資料作成', s: 600, e: 690 };
 

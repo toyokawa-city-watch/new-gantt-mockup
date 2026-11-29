@@ -1112,7 +1112,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
     return Number.isFinite(+day) && day.toISOString().slice(0, 10) === value;
   }
 
-  function createStore({ state, canView, canManage, transact, insertIssue }) {
+  function createStore({ state, canView, canManage, transact, insertIssue, activityForLink }) {
     const row = id => state().rows.find(item => item.id === Number(id));
     const records = () => state().payments ?? [];
     const card = id => state().budgetCards?.find(item => item.id === id);
@@ -1221,13 +1221,49 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       const payment = get(id);
       if (!payment) return null;
       const result = structuredClone(payment);
+      delete result.activityLinks;
       result.references = Object.fromEntries(Object.entries(payment.references).filter(([, target]) => visible(row(target))));
       if (payment.allocations && !allocationAllowed(payment, canView)) result.allocations = null;
       return result;
     }
 
+    function costSources(id) {
+      const payment = get(id);
+      if (!payment) return [];
+      const common = { issueId: payment.issueId, paymentProjectId: payment.projectId };
+      if (!payment.allocations) {
+        return [{ ...common, sourceId: 'single', projectId: payment.projectId, name: payment.name,
+          amount: payment.actual?.amount ?? null }];
+      }
+      if (!allocationAllowed(payment, canView)) return [];
+      return payment.allocations.flatMap(stage => {
+        const { active, amounts } = paymentAllocation.balance(stage);
+        return stage.lines.map((line, index) => ({ ...common, sourceId: line.id, projectId: line.projectId,
+          name: stage.name + ' ／ ' + line.name, amount: active ? amounts[index] : null }));
+      });
+    }
+
+    function linkActivity(id, sourceId, activityUid) {
+      const payment = get(id), source = costSources(id).find(invoice => invoice.sourceId === sourceId);
+      if (!writable(id) || !source || !canManage(source.projectId)) throw new Error('照合する支払明細と操作権限を確認してください');
+      const activity = activityUid ? activityForLink(source.projectId, activityUid) : null;
+      if (activityUid && !activity) throw new Error('同じ案件で閲覧できる活動IDを選択してください');
+      const links = payment.activityLinks ?? [];
+      if ((links.find(link => link.sourceId === sourceId)?.activityUid ?? '') === activityUid) return true;
+      return transact('外注請求を活動に紐づける', () => {
+        payment.activityLinks = links.filter(link => link.sourceId !== sourceId);
+        if (activity) payment.activityLinks.push({ sourceId, activityUid, activityUser: activity.user, projectId: source.projectId });
+        return true;
+      });
+    }
+
     return {
       create, confirm, read, writable, allocationCards, saveAllocations, allocationEvent,
+      costSources, linkActivity,
+      linkedActivity: (id, sourceId) => {
+        const payment = get(id), link = payment?.activityLinks?.find(item => item.sourceId === sourceId);
+        return link && activityForLink(link.projectId, link.activityUid) ? link.activityUid : '';
+      },
       forCard: id => read(forCard(id)?.issueId),
       canCreate: id => {
         const source = card(id);
@@ -1538,6 +1574,59 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   return {data,departments,dept,keys,tree,name,scopeName,editable,edit,cards,available,favorites,toggleFavorite,moveFavorite,preferences};
 }
 </script>
+<script>const activityReconciliation = (() => {
+  const sumYen = values => {
+    if (!values.length) return null;
+    const total = values.reduce((sum, value) => sum + BigInt(value), 0n);
+    return total <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total) : String(total);
+  };
+
+  function index(entries, payments, readInvoices) {
+    const entriesById = new Map(entries.map(entry => [entry.uid, entry]));
+    const linksByActivity = new Map();
+    for (const payment of payments ?? []) {
+      if (!payment.activityLinks?.length) continue;
+      const displayed = new Map(readInvoices(payment.issueId).map(invoice => [invoice.sourceId, invoice]));
+      for (const link of payment.activityLinks) {
+        if (!linksByActivity.has(link.activityUid)) linksByActivity.set(link.activityUid, []);
+        linksByActivity.get(link.activityUid).push({ ...link, invoice: displayed.get(link.sourceId) });
+      }
+    }
+    return (entry, projectId) => {
+      const links = [], visited = new Set();
+      for (let uid = entry.uid; uid && !visited.has(uid);) {
+        visited.add(uid);
+        const current = entriesById.get(uid);
+        if (current && current.user !== entry.user) break;
+        links.push(...(linksByActivity.get(uid) ?? []).filter(link => link.projectId === projectId && link.activityUser === entry.user));
+        uid = current?.sourceUid;
+      }
+      const invoices = links.flatMap(({ invoice }) => invoice?.projectId === projectId ? [invoice] : []);
+      return { basis: links.length ? 'invoice' : 'payroll', invoices };
+    };
+  }
+
+  function summarize(details) {
+    const payroll = [], adopted = new Map();
+    for (const row of details) {
+      if (row.kind !== 'act') continue;
+      if (row.basis !== 'invoice') {
+        if (row.yen != null) payroll.push(row.yen);
+        continue;
+      }
+      for (const invoice of row.invoices) {
+        if (invoice.amount != null) adopted.set(JSON.stringify([invoice.issueId, invoice.sourceId]), invoice.amount);
+      }
+    }
+    return {
+      payrollAllocationYen: sumYen(payroll), incrementToPayrollYen: 0,
+      invoiceYen: sumYen([...adopted.values()]), invoiceCount: adopted.size
+    };
+  }
+
+  return { index, summarize };
+})();
+</script>
 <script>const activityCost = (() => {
   const defaultRates = [
     { id: 'standard-2026', from: '2026-10-01', through: '2026-12-31', yenPerHour: 4000 },
@@ -1586,24 +1675,30 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     for (const total of Object.values(totals)) {
       if (total.yen !== null) total.yen = total.yen <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total.yen) : String(total.yen);
     }
-    return { recorded, details, totals };
+    return { recorded, details, totals, reconciliation: recorded ? activityReconciliation.summarize(details) : null };
   }
 
-  function createStore({ state, managedPeople, canViewProject, canViewProjectPerson, canManageRates, checkpoint, notify }) {
+  function createStore({
+    state, managedPeople, canViewProject, canViewProjectPerson = () => false, canManageRates, checkpoint, notify,
+    readInvoices = () => [], canViewIssue = () => false
+  }) {
     const rates = () => state().activityRates ?? defaultRates;
     function liveRows() {
       const current = state();
       const issues = new Map(current.rows.map(row => [String(row.id), row]));
       const standards = rates();
+      const reconcile = activityReconciliation.index(current.entries, current.payments, readInvoices);
       return current.entries.flatMap(entry => {
         if (!entry.uid || !validDate(entry.date) || !['plan', 'act'].includes(entry.kind)) return [];
         const result = calculate(entry, standards);
         if (!Number.isFinite(result.hours) || result.hours <= 0) return [];
         const issue = issues.get(String(entry.id));
+        const projectId = Number(issue?.p ?? entry.p);
         return [{
           uid: entry.uid, date: entry.date, kind: entry.kind, user: entry.user, category: entry.cat,
-          scopeType: entry.scopeType, scopeId: entry.scopeId, projectId: issue?.p ?? entry.p,
-          versionId: issue?.v ?? null, issueId: Number(entry.id) || null, ...result
+          scopeType: entry.scopeType, scopeId: entry.scopeId, projectId,
+          versionId: issue?.v ?? null, issueId: Number(entry.id) || null, ...result,
+          ...reconcile(entry, entry.scopeType === 'group' && !entry.id ? null : projectId)
         }];
       });
     }
@@ -1627,7 +1722,12 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
         (month == null || Number(row.date.slice(5, 7)) === month) &&
         (!kind || row.kind === kind) &&
         (!from || row.date >= from) && (!to || row.date <= to));
-      return summarize(structuredClone(details), Array.isArray(rows));
+      const availableDetails = details.map(row => ({
+        ...row, basis: row.basis ?? 'payroll',
+        invoices: (row.invoices ?? []).filter(invoice => canViewProject(invoice.projectId) &&
+          canViewProject(invoice.paymentProjectId) && canViewIssue(invoice.issueId))
+      }));
+      return summarize(structuredClone(availableDetails), Array.isArray(rows));
     }
 
     function saveRate(fields) {
@@ -1658,7 +1758,36 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   return { rateError, calculate, createStore };
 })();
 </script>
-<script>function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, projectName, canOpenWorkEntry, openWorkEntry, esc, toast }) {
+<script>function seedActivityCostSample(state) {
+  if (state.activityCostSampleInstalled) return;
+  const issueId = 8821, projectId = 1, versionId = 16, cardId = 'sample-activity-invoice';
+  const activityUid = 'activity-demo-outsourcing-plan', user = '山田 太郎';
+  const amount = 10000, date = '2026-10-27', name = '外注音響調整';
+  if (!state.versions.some(version => version.id === versionId && version.p === projectId) ||
+      !state.people.some(person => person.name === user) ||
+      state.rows.some(row => +row.id === issueId) || state.entries.some(entry => entry.uid === activityUid) ||
+      state.budgetCards?.some(card => card.id === cardId) ||
+      state.payments?.some(payment => +payment.issueId === issueId || payment.cardId === cardId)) return;
+
+  const card = budgetModel.prepareCard({ name, amount, versionId, fiscalYear: 2026, month: 10, account: '委託料',
+    basis: '活動原価の照合に使用する架空の請求' }, state.versions);
+  const issue = { id: issueId, p: projectId, v: versionId, subject: '【サンプル】音響調整の外注請求',
+    status: '完了', who: user, requester: user, s: null, d: date, done: 100, est: null, parent: null,
+    tracker: '発注・契約', category: '庁舎全体・共通', priority: '通常', desc: '同じ活動をホーム・活動・予実表で照合できます。' };
+  const planned = normalizeActivityEntry(state, { uid: activityUid, user, kind: 'plan', date, p: projectId, id: issueId,
+    cat: '資料作成', t: name, s: 540, e: 660 });
+  state.rows.push(issue);
+  state.entries.push(planned);
+  (state.budgetCards ??= []).push({ ...card, id: cardId });
+  (state.payments ??= []).push({
+    issueId, cardId, projectId, versionId, name, amount, references: {},
+    actual: { amount, inspectedOn: date, serviceMonth: date.slice(0, 7), paidOn: date, by: user },
+    activityLinks: [{ sourceId: 'single', activityUid, activityUser: user, projectId }]
+  });
+  state.activityCostSampleInstalled = true;
+}
+</script>
+<script>function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, initialUid, projectName, canOpenWorkEntry, openWorkEntry, openPayment, esc, toast }) {
   const quantity = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
   const money = value => value == null ? '未算定' : quantity.format(typeof value === 'string' ? BigInt(value) : value) + '円';
   const hours = value => quantity.format(value) + '時間';
@@ -1667,6 +1796,9 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   const basis = row => row.rate
     ? money(row.rate.yenPerHour) + '/時（' + row.rate.from + '〜' + (row.rate.through || '終了日なし') + '）'
     : row.status === 'overlap' ? '単価の適用期間が重複' : '適用単価なし';
+  const costBasis = row => row.basis !== 'invoice' ? '給与の管理配賦'
+    : row.kind === 'plan' ? '外注の予定'
+    : row.invoices.some(invoice => invoice.amount != null) ? '確定請求を採用' : '請求額は未確定・閲覧対象外';
   let from = scope?.from ?? '', to = scope?.to ?? '', kind = scope?.kind ?? 'all';
   const host = () => document.getElementById('hub-mask');
 
@@ -1676,14 +1808,17 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     const rows = view.details.sort((a, b) => b.date.localeCompare(a.date));
     const totals = kinds.map(value => {
       const total = view.totals[value];
-      return `<span>${kindName[value]} ${hours(total.hours)} · ${money(total.yen)}${total.uncosted ? '（未算定 ' + total.uncosted + '件）' : ''}</span>`;
+      return `<span>${kindName[value]} ${hours(total.hours)} · 標準換算 ${money(total.yen)}${total.uncosted ? '（未算定 ' + total.uncosted + '件）' : ''}</span>`;
     }).join('');
-    const table = rows.length ? `<table class="htable"><thead><tr><th>日付・区分</th><th>作業者</th><th>帰属先・カテゴリ</th><th class="num">時間</th><th class="num">管理用原価</th></tr></thead><tbody>${rows.map((row, index) =>
-      `<tr><td>${esc(row.date)} · ${kindName[row.kind]}</td><td>${esc(row.user)}</td><td><button class="hlink" type="button" data-cost-row="${index}">${esc(attribution(row))} · ${esc(row.category || '未分類')}</button></td><td class="num">${hours(row.hours)}</td><td class="num">${money(row.yen)}</td></tr>`).join('')}</tbody></table>` : '<p class="hempty">この範囲に活動はありません</p>';
+    const table = rows.length ? `<table class="htable"><thead><tr><th>日付・区分</th><th>作業者</th><th>帰属先・カテゴリ</th><th class="num">時間</th><th class="num">標準換算額</th><th>原価の根拠</th></tr></thead><tbody>${rows.map((row, index) =>
+      `<tr><td>${esc(row.date)} · ${kindName[row.kind]}</td><td>${esc(row.user)}</td><td><button class="hlink" type="button" data-cost-row="${index}">${esc(attribution(row))} · ${esc(row.category || '未分類')}</button></td><td class="num">${hours(row.hours)}</td><td class="num">${money(row.yen)}</td><td>${costBasis(row)}</td></tr>`).join('')}</tbody></table>` : '<p class="hempty">この範囲に活動はありません</p>';
+    const reconciliation = view.reconciliation && kinds.includes('act') ? `<div class="hsummary" data-cost-reconciliation>
+      <span>給与の管理配賦 ${money(view.reconciliation.payrollAllocationYen)}（給与総額への追加 ${money(view.reconciliation.incrementToPayrollYen)}）</span>
+      <span>外注の採用原価 ${money(view.reconciliation.invoiceYen)}（確定請求 ${view.reconciliation.invoiceCount}件）</span></div>` : '';
     dialog('活動原価', `<div class="hrow"><label class="hfield">開始日<input type="date" id="cost-from" value="${esc(from)}"></label><label class="hfield">終了日<input type="date" id="cost-to" value="${esc(to)}"></label>
       <label class="hfield">区分<select id="cost-kind">${[['all', '予定と実績'], ...Object.entries(kindName)].map(([value, label]) => `<option value="${value}" ${value === kind ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
       ${source.type === 'live' && costs.rates().length ? '<button class="hbtn" type="button" id="cost-rates">管理用単価を設定</button>' : ''}</div>
-      ${view.recorded ? `<div class="hsummary">${totals}</div>${table}` : '<p class="hempty">この版に活動原価の記録はありません</p>'}`);
+      ${view.recorded ? `<div class="hsummary">${totals}</div>${reconciliation}${table}` : '<p class="hempty">この版に活動原価の記録はありません</p>'}`);
     const root = host();
     for (const [id, set] of [['cost-from', value => { from = value; }], ['cost-to', value => { to = value; }], ['cost-kind', value => { kind = value; }]]) {
       root.querySelector('#' + id).onchange = event => {
@@ -1704,7 +1839,11 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     if (!row) return render();
     dialog('活動原価の明細', `<dl><dt>活動ID</dt><dd>${esc(row.uid)}</dd><dt>活動日・区分</dt><dd>${esc(row.date)} · ${kindName[row.kind]}</dd>
       <dt>作業者・帰属先</dt><dd>${esc(row.user)} · ${esc(attribution(row))}</dd><dt>カテゴリ</dt><dd>${esc(row.category || '未分類')}</dd>
-      <dt>管理用原価</dt><dd>${hours(row.hours)} × ${esc(basis(row))} ＝ ${money(row.yen)}</dd></dl>`,
+      <dt>標準換算額</dt><dd>${hours(row.hours)} × ${esc(basis(row))} ＝ ${money(row.yen)}</dd>
+      <dt>原価の根拠</dt><dd>${costBasis(row)}
+        ${row.basis === 'payroll' && row.kind === 'act' ? '（給与総額への追加 0円）' : ''}
+        ${row.invoices.length ? `<ul>${row.invoices.map((invoice, index) => `<li>${esc(invoice.name ?? '請求明細')} · ${money(invoice.amount)}
+          ${source.type === 'live' ? `<button class="hlink" type="button" data-cost-invoice="${index}">支払明細を開く #${invoice.issueId}</button>` : ''}</li>`).join('')}</ul>` : ''}</dd></dl>`,
       '<button class="hbtn" type="button" id="cost-back">一覧に戻る</button>' +
       (source.type === 'live' && canOpenWorkEntry(row.user) ? '<button class="hbtn primary" type="button" id="cost-entry">ホームで記録を開く</button>' : ''));
     host().querySelector('#cost-back').onclick = render;
@@ -1714,6 +1853,16 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       closePanel();
       openWorkEntry(uid);
     };
+    host().querySelectorAll('[data-cost-invoice]').forEach(button => {
+      button.onclick = () => {
+        const selected = row.invoices[Number(button.dataset.costInvoice)];
+        const visible = costs.detail(source, uid)?.invoices.some(invoice =>
+          invoice.issueId === selected.issueId && invoice.sourceId === selected.sourceId);
+        if (!visible) return render();
+        closePanel();
+        openPayment(selected.issueId);
+      };
+    });
   }
 
   function showRates() {
@@ -1745,7 +1894,8 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     };
   }
 
-  render();
+  if (initialUid) detail(initialUid);
+  else render();
 }
 </script>
 <script>const meetingActuals = (() => {
@@ -2072,12 +2222,14 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   seedTodoTasks(state);
   activityModel(state);
   seedPaymentSamples(state);
+  seedActivityCostSample(state);
   const freshState=clone(state);
   try {const cached=JSON.parse(localStorage.getItem(KEY)||'null'); if(cached?.schema==='municipal240-v1' && cached.rows?.length>=seed.baseCount)state=cached;}catch(e){}
   seedPaymentSamples(state);
   state.settings=Object.assign({},defaults.settings,state.settings);
   seedTodoTasks(state);
   activityModel(state);
+  seedActivityCostSample(state);
   state.workingPlans=state.workingPlans||{};
   state.blockRelations??=[];
   state.journals=state.journals||{};
@@ -2121,13 +2273,15 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   });
   const payments = paymentModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions,
-    transact, insertIssue
+    transact, insertIssue,
+    activityForLink: (projectId, uid) => costs.read({ type:'live' }, { projectId }).details.find(row => row.uid === uid)
   });
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   const costs = activityCost.createStore({
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),
     canViewProjectPerson: (id, user) => isProjectManager(id) && state.projects.find(project=>+project.id===+id)?.members?.includes(user),
-    canViewProject, canManageRates: () => currentPerson().manager, checkpoint, notify
+    canViewProject, canManageRates: () => currentPerson().manager, checkpoint, notify,
+    canViewIssue, readInvoices: payments.costSources
   });
   const meetings = meetingActuals.createStore({
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),
@@ -2365,12 +2519,12 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     }
     openIssue(id);
   }
-  function openIssue(id){
+  function openIssue(id,{tab}={}){
     if(!canViewIssue(id)){toast('プロジェクト名と工数まで表示できます。チケット詳細は閲覧対象外です');return false;}
     const gantt=getGantt();if(!gantt?.openIssue){toast('チケット画面を読み込み中です');return false;}
     const fromCalendar=prepareTicketSurface();
     try{
-      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar});
+      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar,tab});
       if(opened===false&&fromCalendar)switchTab(state.activeTab||'稼働日');
       return opened!==false;
     }
@@ -2533,8 +2687,8 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
-    lastFocus=document.activeElement;
     const mask=document.getElementById('hub-mask');
+    if(mask.hidden)lastFocus=document.activeElement;
     mask.innerHTML=`<section class="hub-dialog ${size}" role="dialog" aria-modal="true" aria-labelledby="hub-title"><header><h2 id="hub-title">${esc(title)}</h2><button type="button" class="hbtn icon" data-hub-close aria-label="閉じる">×</button></header><div class="hub-body">${body}</div>${footer?`<footer>${footer}</footer>`:''}</section>`;
     mask.hidden=false;mask.querySelector('button,input,select,textarea')?.focus();
     document.querySelector('.frames').inert=true;
@@ -2553,8 +2707,9 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
       dialog, closePanel, meetings, refresh: refreshMeetingCandidates, projectName, openWorkEntry, esc
     });
     if(kind==='activity-cost')return mountActivityCostPanel({
-      dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope,
-      projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user), openWorkEntry, esc, toast
+      dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope, initialUid: opts.uid,
+      projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user),
+      openWorkEntry, openPayment: id => openIssue(id,{tab:'related'}), esc, toast
     });
     if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'));
     if(kind==='reflection')return reflectionPanel(opts);
@@ -7287,7 +7442,7 @@ window.MockGantt={
   openIssue:(id,forceLive=true,options={})=>{
     if(forceLive&&world!=='live'&&!setWorld('live'))return false;
     mgSetModalOnly(options.modalOnly??window.frameElement?.classList.contains('modal-overlay'));
-    mgReceive('open');openIssue(Number(id));return true;
+    mgReceive('open');openIssue(Number(id),options.tab);return true;
   },
   openNewIssue:mgOpenNewIssue,
   setModalOnly:mgSetModalOnly,isIssueOpen:()=>mdl.classList.contains('open'),
@@ -8447,10 +8602,45 @@ function mgPaymentPanel(id) {
       ? `<p>確定実績 ${mgBudgetAmount(actual.amount)} ／ 検収日 ${escHtml(actual.inspectedOn)} ／ 役務月 ${escHtml(actual.serviceMonth)} ／ 支払日 ${escHtml(actual.paidOn)}</p>`
       : `<p>支払実績は未登録</p>${Hub.payments.writable(id) ? `<button class="btn sm" type="button" data-confirm-payment="${id}" ${pending.length ? 'disabled' : ''}>支払実績を確認する</button>` : ''}`}
     ${mgAllocationPanel(payment,pending.length)}
+    ${Hub.payments.writable(id) && Hub.payments.costSources(id).some(source => Hub.canManageVersions(source.projectId))
+      ? '<button class="btn sm" type="button" data-link-payment-activity>外注請求と活動を照合</button>' : ''}
   </section>`;
 }
 
+function mgLinkPaymentActivity(id) {
+  const actor = Hub.who();
+  const sources = Hub.payments.costSources(id).filter(source => Hub.canManageVersions(source.projectId));
+  if (!sources.length) return;
+  mgDialog('外注請求と活動を照合', `<div class="mg-two">
+    <label class="mg-field">支払明細<select name="sourceId">${sources.map(source =>
+      `<option value="${escHtml(source.sourceId)}">${escHtml(source.name)} · ${mgBudgetAmount(source.amount)}</option>`).join('')}</select></label>
+    <label class="mg-field">活動<select name="activityUid"></select></label></div>`, '照合を保存', fields => {
+    if (world !== 'live' || actor !== Hub.who() || modalId !== id) return mgDialogError('操作する状態が変わりました');
+    try {
+      if (!Hub.payments.linkActivity(id, fields.get('sourceId'), fields.get('activityUid'))) {
+        return mgDialogError('ブラウザに保存できませんでした');
+      }
+      renderIssue();
+      return true;
+    } catch (error) {
+      return mgDialogError(error.message);
+    }
+  });
+  const source = mgDialogEl.querySelector('[name="sourceId"]');
+  const activity = mgDialogEl.querySelector('[name="activityUid"]');
+  const update = () => {
+    const selected = sources.find(invoice => invoice.sourceId === source.value);
+    const linked = Hub.payments.linkedActivity(id, source.value);
+    const rows = Hub.costs.read({type:'live'}, {projectId:selected.projectId}).details.sort((a,b) => b.date.localeCompare(a.date));
+    activity.innerHTML = '<option value="">紐づけなし</option>' + rows.map(row => `<option value="${escHtml(row.uid)}" ${row.uid === linked ? 'selected' : ''}>
+      ${escHtml(row.date + ' · ' + (row.kind === 'act' ? '実績' : '予定') + ' · ' + row.user + ' · ' + (row.category || '未分類') + ' · ' + row.uid)}</option>`).join('');
+  };
+  source.onchange = update;
+  update();
+}
+
 document.addEventListener('click', event => {
+  if (event.target.closest('[data-link-payment-activity]') && world === 'live' && modalId) return mgLinkPaymentActivity(Number(modalId));
   const button = event.target.closest('[data-confirm-payment]');
   if (!button || world !== 'live') return;
   const id = Number(button.dataset.confirmPayment);
@@ -11461,6 +11651,8 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     const source=o.sourceUid||o.fromPlan?.uid;
     const templates=getEntryTemplates();
     const gran=o.granularity||'time';
+    const costButton = edit && HUB.costs.detail({type:'live'},o.uid)
+      ? '<button type="button" class="btn sm" id="eActivityCost">活動原価</button>' : '';
     const safeText=splitWorkComment(canReadEntry(entry)?(o.t||''):'');
     dlg.innerHTML=`<div class="eh"><b>${titleLabel}</b><span class="when num">${dateLabel(entry.date)}</span><button type="button" class="x" data-close aria-label="閉じる">✕</button></div>
       <div class="e-date-row"><div class="ekind" role="group" aria-label="種類" style="margin-bottom:0"><button type="button" data-k="plan" class="${o.kind==='plan'?'on':''}" ${readOnly?'disabled':''}>予定</button><button type="button" data-k="act" class="${o.kind==='act'?'on':''}" ${entry.date>FIXED_TODAY||readOnly?'disabled':''}>実績</button></div><label>日付<input type="date" id="eDate" value="${esc(entry.date)}" ${readOnly?'disabled':''}></label></div>
@@ -11481,7 +11673,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       </div>
       ${!readOnly?`<div class="entry-tools"><select id="eTemplate" aria-label="入力定型を適用"><option value="">入力定型を使う…</option>${templates.map(t=>`<option value="${esc(t.uid)}">${esc(t.name)}</option>`).join('')}</select><button type="button" class="btn sm" id="eSaveTemplate">定型に保存</button></div>`:''}
       </section><section class="v59-form-section v59-task"><h3>タスクの履行</h3><div class="prog-box" id="eProgBox" hidden></div><p class="v59-task-note">チケットに紐づく実績のみ変更できます。</p></section></div><p class="ehint">${readOnly?'他の人の記録は閲覧のみです。プロジェクトへの参加権限がない場合、名称と時間のみ確認できます。':'作業100%と依頼者の承認は別です。状態を選択すると工数と一緒に更新します。'}</p>
-      <div class="ef2">${edit&&!readOnly?'<button type="button" class="btn sm ghost danger" id="eDel">削除</button><button type="button" class="btn sm" id="eCopy">コピー</button>':''}<span class="sp"></span>${!readOnly?'<span class="e-save-key">Ctrl＋Enter</span>':''}<button type="button" class="btn sm" data-close>${readOnly?'閉じる':'キャンセル'}</button>${!readOnly?`<button type="button" class="btn sm solid" id="eSave">${edit||o.fromPlan?'保存':'登録'}</button>`:''}</div>`;
+      <div class="ef2">${edit&&!readOnly?'<button type="button" class="btn sm ghost danger" id="eDel">削除</button><button type="button" class="btn sm" id="eCopy">コピー</button>':''}${costButton}<span class="sp"></span>${!readOnly?'<span class="e-save-key">Ctrl＋Enter</span>':''}<button type="button" class="btn sm" data-close>${readOnly?'閉じる':'キャンセル'}</button>${!readOnly?`<button type="button" class="btn sm solid" id="eSave">${edit||o.fromPlan?'保存':'登録'}</button>`:''}</div>`;
     document.getElementById('eContent').value=safeText.body;
     setEntryLayerVisible(true);dlg.scrollTop=0;showTip(null);syncSegThumb(dlg.querySelector('.ekind'));syncOpenIssueBtn();syncEntryProject();syncActivityCategory(o.cat);renderProgressBox(true);syncContentCount();v59Gran();v59Qty();
     if(readOnly){dlg.querySelectorAll('#eP,#eP100').forEach(el=>el.disabled=true);const ob=document.getElementById('eOpenIssue');if(ob&&!canReadEntry(entry))ob.disabled=true;}
@@ -11550,6 +11742,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       return;
     }
     if (e.target.id === 'eCopy') return copyEntry();
+    if (e.target.id === 'eActivityCost') return HUB.openPanel('activity-cost',{uid:entry.uid});
     if (e.target.id === 'eSaveTemplate') return saveEntryTemplate();
     const kb = e.target.closest('[data-k]'); if (kb && !kb.disabled) { entry.kind = kb.dataset.k; dlg.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === kb)); syncSegThumb(dlg.querySelector('.ekind')); syncGhostFromDlg(); renderProgressBox(); return; }
     if (e.target.id === 'eDel') return deleteEntry();
@@ -11557,7 +11750,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
 
   });
   document.addEventListener('keydown', e => {
-    if (ticketCreationContext || e.isComposing || e.keyCode===229) return;
+    if (ticketCreationContext || e.isComposing || e.keyCode===229 || e.target.closest?.('#hub-mask')) return;
     if(e.key==='Tab'&&dlg.classList.contains('show')&&!document.body.classList.contains('entry-ticket-covered')){
       const controls=[...dlg.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(el=>el.getClientRects().length);
       const first=controls[0],last=controls.at(-1),focused=document.activeElement;

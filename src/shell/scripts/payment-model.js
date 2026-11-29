@@ -9,7 +9,7 @@ const paymentModel = (() => {
     return Number.isFinite(+day) && day.toISOString().slice(0, 10) === value;
   }
 
-  function createStore({ state, canView, canManage, transact, insertIssue }) {
+  function createStore({ state, canView, canManage, transact, insertIssue, activityForLink }) {
     const row = id => state().rows.find(item => item.id === Number(id));
     const records = () => state().payments ?? [];
     const card = id => state().budgetCards?.find(item => item.id === id);
@@ -118,13 +118,49 @@ const paymentModel = (() => {
       const payment = get(id);
       if (!payment) return null;
       const result = structuredClone(payment);
+      delete result.activityLinks;
       result.references = Object.fromEntries(Object.entries(payment.references).filter(([, target]) => visible(row(target))));
       if (payment.allocations && !allocationAllowed(payment, canView)) result.allocations = null;
       return result;
     }
 
+    function costSources(id) {
+      const payment = get(id);
+      if (!payment) return [];
+      const common = { issueId: payment.issueId, paymentProjectId: payment.projectId };
+      if (!payment.allocations) {
+        return [{ ...common, sourceId: 'single', projectId: payment.projectId, name: payment.name,
+          amount: payment.actual?.amount ?? null }];
+      }
+      if (!allocationAllowed(payment, canView)) return [];
+      return payment.allocations.flatMap(stage => {
+        const { active, amounts } = paymentAllocation.balance(stage);
+        return stage.lines.map((line, index) => ({ ...common, sourceId: line.id, projectId: line.projectId,
+          name: stage.name + ' ／ ' + line.name, amount: active ? amounts[index] : null }));
+      });
+    }
+
+    function linkActivity(id, sourceId, activityUid) {
+      const payment = get(id), source = costSources(id).find(invoice => invoice.sourceId === sourceId);
+      if (!writable(id) || !source || !canManage(source.projectId)) throw new Error('照合する支払明細と操作権限を確認してください');
+      const activity = activityUid ? activityForLink(source.projectId, activityUid) : null;
+      if (activityUid && !activity) throw new Error('同じ案件で閲覧できる活動IDを選択してください');
+      const links = payment.activityLinks ?? [];
+      if ((links.find(link => link.sourceId === sourceId)?.activityUid ?? '') === activityUid) return true;
+      return transact('外注請求を活動に紐づける', () => {
+        payment.activityLinks = links.filter(link => link.sourceId !== sourceId);
+        if (activity) payment.activityLinks.push({ sourceId, activityUid, activityUser: activity.user, projectId: source.projectId });
+        return true;
+      });
+    }
+
     return {
       create, confirm, read, writable, allocationCards, saveAllocations, allocationEvent,
+      costSources, linkActivity,
+      linkedActivity: (id, sourceId) => {
+        const payment = get(id), link = payment?.activityLinks?.find(item => item.sourceId === sourceId);
+        return link && activityForLink(link.projectId, link.activityUid) ? link.activityUid : '';
+      },
       forCard: id => read(forCard(id)?.issueId),
       canCreate: id => {
         const source = card(id);

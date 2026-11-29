@@ -1,4 +1,4 @@
-function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, projectName, canOpenWorkEntry, openWorkEntry, esc, toast }) {
+function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, initialUid, projectName, canOpenWorkEntry, openWorkEntry, openPayment, esc, toast }) {
   const quantity = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
   const money = value => value == null ? '未算定' : quantity.format(typeof value === 'string' ? BigInt(value) : value) + '円';
   const hours = value => quantity.format(value) + '時間';
@@ -7,6 +7,9 @@ function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, proj
   const basis = row => row.rate
     ? money(row.rate.yenPerHour) + '/時（' + row.rate.from + '〜' + (row.rate.through || '終了日なし') + '）'
     : row.status === 'overlap' ? '単価の適用期間が重複' : '適用単価なし';
+  const costBasis = row => row.basis !== 'invoice' ? '給与の管理配賦'
+    : row.kind === 'plan' ? '外注の予定'
+    : row.invoices.some(invoice => invoice.amount != null) ? '確定請求を採用' : '請求額は未確定・閲覧対象外';
   let from = scope?.from ?? '', to = scope?.to ?? '', kind = scope?.kind ?? 'all';
   const host = () => document.getElementById('hub-mask');
 
@@ -16,14 +19,17 @@ function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, proj
     const rows = view.details.sort((a, b) => b.date.localeCompare(a.date));
     const totals = kinds.map(value => {
       const total = view.totals[value];
-      return `<span>${kindName[value]} ${hours(total.hours)} · ${money(total.yen)}${total.uncosted ? '（未算定 ' + total.uncosted + '件）' : ''}</span>`;
+      return `<span>${kindName[value]} ${hours(total.hours)} · 標準換算 ${money(total.yen)}${total.uncosted ? '（未算定 ' + total.uncosted + '件）' : ''}</span>`;
     }).join('');
-    const table = rows.length ? `<table class="htable"><thead><tr><th>日付・区分</th><th>作業者</th><th>帰属先・カテゴリ</th><th class="num">時間</th><th class="num">管理用原価</th></tr></thead><tbody>${rows.map((row, index) =>
-      `<tr><td>${esc(row.date)} · ${kindName[row.kind]}</td><td>${esc(row.user)}</td><td><button class="hlink" type="button" data-cost-row="${index}">${esc(attribution(row))} · ${esc(row.category || '未分類')}</button></td><td class="num">${hours(row.hours)}</td><td class="num">${money(row.yen)}</td></tr>`).join('')}</tbody></table>` : '<p class="hempty">この範囲に活動はありません</p>';
+    const table = rows.length ? `<table class="htable"><thead><tr><th>日付・区分</th><th>作業者</th><th>帰属先・カテゴリ</th><th class="num">時間</th><th class="num">標準換算額</th><th>原価の根拠</th></tr></thead><tbody>${rows.map((row, index) =>
+      `<tr><td>${esc(row.date)} · ${kindName[row.kind]}</td><td>${esc(row.user)}</td><td><button class="hlink" type="button" data-cost-row="${index}">${esc(attribution(row))} · ${esc(row.category || '未分類')}</button></td><td class="num">${hours(row.hours)}</td><td class="num">${money(row.yen)}</td><td>${costBasis(row)}</td></tr>`).join('')}</tbody></table>` : '<p class="hempty">この範囲に活動はありません</p>';
+    const reconciliation = view.reconciliation && kinds.includes('act') ? `<div class="hsummary" data-cost-reconciliation>
+      <span>給与の管理配賦 ${money(view.reconciliation.payrollAllocationYen)}（給与総額への追加 ${money(view.reconciliation.incrementToPayrollYen)}）</span>
+      <span>外注の採用原価 ${money(view.reconciliation.invoiceYen)}（確定請求 ${view.reconciliation.invoiceCount}件）</span></div>` : '';
     dialog('活動原価', `<div class="hrow"><label class="hfield">開始日<input type="date" id="cost-from" value="${esc(from)}"></label><label class="hfield">終了日<input type="date" id="cost-to" value="${esc(to)}"></label>
       <label class="hfield">区分<select id="cost-kind">${[['all', '予定と実績'], ...Object.entries(kindName)].map(([value, label]) => `<option value="${value}" ${value === kind ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
       ${source.type === 'live' && costs.rates().length ? '<button class="hbtn" type="button" id="cost-rates">管理用単価を設定</button>' : ''}</div>
-      ${view.recorded ? `<div class="hsummary">${totals}</div>${table}` : '<p class="hempty">この版に活動原価の記録はありません</p>'}`);
+      ${view.recorded ? `<div class="hsummary">${totals}</div>${reconciliation}${table}` : '<p class="hempty">この版に活動原価の記録はありません</p>'}`);
     const root = host();
     for (const [id, set] of [['cost-from', value => { from = value; }], ['cost-to', value => { to = value; }], ['cost-kind', value => { kind = value; }]]) {
       root.querySelector('#' + id).onchange = event => {
@@ -44,7 +50,11 @@ function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, proj
     if (!row) return render();
     dialog('活動原価の明細', `<dl><dt>活動ID</dt><dd>${esc(row.uid)}</dd><dt>活動日・区分</dt><dd>${esc(row.date)} · ${kindName[row.kind]}</dd>
       <dt>作業者・帰属先</dt><dd>${esc(row.user)} · ${esc(attribution(row))}</dd><dt>カテゴリ</dt><dd>${esc(row.category || '未分類')}</dd>
-      <dt>管理用原価</dt><dd>${hours(row.hours)} × ${esc(basis(row))} ＝ ${money(row.yen)}</dd></dl>`,
+      <dt>標準換算額</dt><dd>${hours(row.hours)} × ${esc(basis(row))} ＝ ${money(row.yen)}</dd>
+      <dt>原価の根拠</dt><dd>${costBasis(row)}
+        ${row.basis === 'payroll' && row.kind === 'act' ? '（給与総額への追加 0円）' : ''}
+        ${row.invoices.length ? `<ul>${row.invoices.map((invoice, index) => `<li>${esc(invoice.name ?? '請求明細')} · ${money(invoice.amount)}
+          ${source.type === 'live' ? `<button class="hlink" type="button" data-cost-invoice="${index}">支払明細を開く #${invoice.issueId}</button>` : ''}</li>`).join('')}</ul>` : ''}</dd></dl>`,
       '<button class="hbtn" type="button" id="cost-back">一覧に戻る</button>' +
       (source.type === 'live' && canOpenWorkEntry(row.user) ? '<button class="hbtn primary" type="button" id="cost-entry">ホームで記録を開く</button>' : ''));
     host().querySelector('#cost-back').onclick = render;
@@ -54,6 +64,16 @@ function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, proj
       closePanel();
       openWorkEntry(uid);
     };
+    host().querySelectorAll('[data-cost-invoice]').forEach(button => {
+      button.onclick = () => {
+        const selected = row.invoices[Number(button.dataset.costInvoice)];
+        const visible = costs.detail(source, uid)?.invoices.some(invoice =>
+          invoice.issueId === selected.issueId && invoice.sourceId === selected.sourceId);
+        if (!visible) return render();
+        closePanel();
+        openPayment(selected.issueId);
+      };
+    });
   }
 
   function showRates() {
@@ -85,5 +105,6 @@ function mountActivityCostPanel({ dialog, closePanel, costs, source, scope, proj
     };
   }
 
-  render();
+  if (initialUid) detail(initialUid);
+  else render();
 }

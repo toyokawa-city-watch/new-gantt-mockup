@@ -56,12 +56,14 @@
   seedTodoTasks(state);
   activityModel(state);
   seedPaymentSamples(state);
+  seedActivityCostSample(state);
   const freshState=clone(state);
   try {const cached=JSON.parse(localStorage.getItem(KEY)||'null'); if(cached?.schema==='municipal240-v1' && cached.rows?.length>=seed.baseCount)state=cached;}catch(e){}
   seedPaymentSamples(state);
   state.settings=Object.assign({},defaults.settings,state.settings);
   seedTodoTasks(state);
   activityModel(state);
+  seedActivityCostSample(state);
   state.workingPlans=state.workingPlans||{};
   state.blockRelations??=[];
   state.journals=state.journals||{};
@@ -105,13 +107,15 @@
   });
   const payments = paymentModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions,
-    transact, insertIssue
+    transact, insertIssue,
+    activityForLink: (projectId, uid) => costs.read({ type:'live' }, { projectId }).details.find(row => row.uid === uid)
   });
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   const costs = activityCost.createStore({
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),
     canViewProjectPerson: (id, user) => isProjectManager(id) && state.projects.find(project=>+project.id===+id)?.members?.includes(user),
-    canViewProject, canManageRates: () => currentPerson().manager, checkpoint, notify
+    canViewProject, canManageRates: () => currentPerson().manager, checkpoint, notify,
+    canViewIssue, readInvoices: payments.costSources
   });
   const meetings = meetingActuals.createStore({
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),
@@ -349,12 +353,12 @@
     }
     openIssue(id);
   }
-  function openIssue(id){
+  function openIssue(id,{tab}={}){
     if(!canViewIssue(id)){toast('プロジェクト名と工数まで表示できます。チケット詳細は閲覧対象外です');return false;}
     const gantt=getGantt();if(!gantt?.openIssue){toast('チケット画面を読み込み中です');return false;}
     const fromCalendar=prepareTicketSurface();
     try{
-      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar});
+      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar,tab});
       if(opened===false&&fromCalendar)switchTab(state.activeTab||'稼働日');
       return opened!==false;
     }
@@ -517,8 +521,8 @@
   window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
-    lastFocus=document.activeElement;
     const mask=document.getElementById('hub-mask');
+    if(mask.hidden)lastFocus=document.activeElement;
     mask.innerHTML=`<section class="hub-dialog ${size}" role="dialog" aria-modal="true" aria-labelledby="hub-title"><header><h2 id="hub-title">${esc(title)}</h2><button type="button" class="hbtn icon" data-hub-close aria-label="閉じる">×</button></header><div class="hub-body">${body}</div>${footer?`<footer>${footer}</footer>`:''}</section>`;
     mask.hidden=false;mask.querySelector('button,input,select,textarea')?.focus();
     document.querySelector('.frames').inert=true;
@@ -537,8 +541,9 @@
       dialog, closePanel, meetings, refresh: refreshMeetingCandidates, projectName, openWorkEntry, esc
     });
     if(kind==='activity-cost')return mountActivityCostPanel({
-      dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope,
-      projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user), openWorkEntry, esc, toast
+      dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope, initialUid: opts.uid,
+      projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user),
+      openWorkEntry, openPayment: id => openIssue(id,{tab:'related'}), esc, toast
     });
     if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'));
     if(kind==='reflection')return reflectionPanel(opts);
