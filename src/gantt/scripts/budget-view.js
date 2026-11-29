@@ -167,7 +167,7 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
       <label class="mg-field">対象年度（空欄で全年度）<input name="budgetYear" type="number" min="1" max="9999" value="${fiscalYear??''}"></label>
       <label class="mg-field">対象月（空欄で全月）<input name="budgetMonth" type="number" min="1" max="12" value="${monthNumber??''}"></label>
     </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button> <button class="btn sm" type="button" data-budget-revisions>予算版を比較</button>':''}
-    ${sheet&&world==='live'?'<button class="btn sm" type="button" data-budget-templates>案件テンプレート</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
+    ${sheet&&world==='live'?'<button class="btn sm" type="button" data-budget-templates>案件テンプレート</button> <button class="btn sm" type="button" data-recurring-budgets>月次保守</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
   const body=mgDialogEl.querySelector('[data-budget-rollup]');
   const year=mgDialogEl.querySelector('[name="budgetYear"]');
   const month=mgDialogEl.querySelector('[name="budgetMonth"]');
@@ -193,6 +193,10 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
     if(!sameContext())return;
     const projectId=catalog.find(version=>version.id===period().versionId)?.p;
     mgOpenBudgetTemplates(projectId);
+  };
+  const recurring=mgDialogEl.querySelector('[data-recurring-budgets]');
+  if(recurring)recurring.onclick=()=>{
+    if(sameContext()&&year.reportValidity()&&month.reportValidity())mgOpenRecurringBudgets(period());
   };
   const costs = mgDialogEl.querySelector('[data-budget-activity-cost]');
   if(costs) costs.onclick=()=>{

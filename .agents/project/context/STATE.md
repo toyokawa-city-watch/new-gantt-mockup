@@ -44,7 +44,7 @@
         "instruction": ".agents/project/plans/2026-12-02/003_recurring-budgets.md",
         "revision": "84a88e35ebab6a46492cef5670330fdde989185b",
         "authorization": null,
-        "status": "planned",
+        "status": "in_progress",
         "summary": null,
         "unverified": [],
         "verifiedRevision": null,
@@ -65,7 +65,7 @@
         "highImpact": false
       }
     ],
-    "currentTask": null,
+    "currentTask": "003",
     "nextTask": "003",
     "stop": null
   }
