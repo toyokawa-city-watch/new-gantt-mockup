@@ -44,16 +44,16 @@
         "instruction": ".agents/project/plans/2026-12-01/003_cost-reconciliation.md",
         "revision": "8d26fd6a7c4c172353d420f8501f710a888c5431",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build・check・単体59件成功。Chromium・Edge・WebKit各2件で活動原価と外注請求の通し確認。関連Chromium回帰9件。内製6,000円の給与への追加0円、外注2時間の換算8,000円と採用10,000円1件、会議の再取込後1.5時間・6,000円を確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "44c26a85ad79f0b9e6771f1cef4509aedbb588c4",
+        "review": "/root/review003。計上日、配分権限、元予定削除時の照合保持、元明細へのフォーカスと日付入力を修正し、44c26a8 で再レビュー合格。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "003",
+    "nextTask": null,
     "stop": null
   }
 }
