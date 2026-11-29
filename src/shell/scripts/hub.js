@@ -125,6 +125,16 @@
   budgets.recurring = recurringBudgets.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions, readPayment: payments.read, transact
   });
+  budgets.calendar = () => {
+    const { cards, versions } = budgets.read({ type: 'live' });
+    return {
+      cards, versions,
+      projects: state.projects.filter(project => canViewProject(project.id)).map(({ id, name }) => ({ id, name })),
+      issues: state.rows.filter(issue => canViewProject(issue.p)).map(({ id, p, v, subject, d }) => ({ id, p, v, subject, d })),
+      payments: payments.capture(),
+      annualLimits: structuredClone((state.recurringBudgets ?? []).filter(item => canViewProject(item.projectId)))
+    };
+  };
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   const costs = activityCost.createStore({
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),
@@ -326,18 +336,25 @@
   function registerScreen(id, api) { screenApis.set(id, api); }
   function getGantt(){return screenApis.get('f-gantt');}
   function getCalendar(){return screenApis.get('f-cal');}
-  function getKousu(){return screenApis.get('f-kousu');}
   // 表示名（タスク管理・工数管理・ホーム）と内部のキー（ガント・工数管理・稼働日）の対応。保存済みの activeTab はそのまま使える。
   const TAB_DEFAULT='稼働日';
-  const TAB_KEYS={'通知':'通知','ガント':'ガント','タスク管理':'ガント','工数管理':'工数管理','時間管理':'工数管理','活動':'工数管理','タスク':'ガント','稼働日':'稼働日','ホーム':'稼働日'};
+  const TAB_KEYS={'通知':'通知','ガント':'ガント','タスク管理':'ガント','工数管理':'工数管理','時間管理':'工数管理','活動':'工数管理','タスク':'ガント','稼働日':'稼働日','ホーム':'稼働日','予算':'予算'};
   function switchTab(name){
     name=TAB_KEYS[name]||TAB_DEFAULT;entryOverlay=false;
-    const selected=name==='稼働日'?'f-cal':name==='工数管理'?'f-kousu':name==='通知'?'f-inbox':'f-gantt';
+    const selected={'稼働日':'f-cal','工数管理':'f-kousu','通知':'f-inbox','予算':'f-budget','ガント':'f-gantt'}[name];
     screens().forEach(f=>{f.classList.toggle('on',f.id===selected);f.classList.remove('modal-overlay');f.inert=f.id!==selected;f.setAttribute('aria-hidden',f.id===selected?'false':'true');});
     getGantt()?.setModalOnly?.(false);
     getCalendar()?.setTicketCovered?.(false);
     state.activeTab=name;save();
-    if(selected==='f-cal')getCalendar()?.activate?.();else if(selected==='f-kousu')getKousu()?.activate?.();else if(selected==='f-inbox')screenApis.get('f-inbox')?.activate();else getGantt()?.activate?.();
+    screenApis.get(selected)?.activate?.();
+  }
+  function openBudgetRecord(record) {
+    switchTab('ガント');
+    const back = () => switchTab('予算');
+    if (getGantt()?.openBudgetRecord?.(record, back)) return true;
+    back();
+    toast('予算明細を開けませんでした');
+    return false;
   }
   function prepareTicketSurface(){
     if(entryOverlay){const g=document.getElementById('f-gantt');getGantt()?.setModalOnly?.(true);getCalendar()?.setTicketCovered?.(true);g.classList.add('modal-overlay');g.inert=false;g.setAttribute('aria-hidden','false');document.getElementById('f-cal').inert=true;return true;}
@@ -538,7 +555,7 @@
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
   window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
