@@ -6,54 +6,54 @@
 {
   "version": 1,
   "run": {
-    "batch": "2026-11-29",
+    "batch": "2026-11-30",
     "mode": "batch",
     "executor": "codex",
-    "baseBranch": "day/2026-11-29",
-    "baseSha": "7c28985ed8dc4a3651b7a0cc468f009c6a819a1c",
+    "baseBranch": "day/2026-11-30",
+    "baseSha": "282d7b34c604a64a2d4919c0d0e7470a95106227",
     "tasks": [
       {
         "id": "001",
-        "branch": "codex/2026-11-29/001-budget-state",
-        "instruction": ".agents/project/plans/2026-11-29/001_budget-state.md",
-        "revision": "b1fb5de6ff99a9b3de778dbae75f131672454f98",
+        "branch": "codex/2026-11-30/001-payment-task",
+        "instruction": ".agents/project/plans/2026-11-30/001_payment-task.md",
+        "revision": "6397c7fdb88bcee24fab97e52b4f76081633c009",
         "authorization": null,
         "status": "ready",
-        "summary": "build・単体25件・check合格。Chromium と WebKit で、チケットなし500万円の固定版、改名、ドラフトの再読込・破棄、上書き確認、仮バージョン本登録時の予算の保持を各2件確認。",
+        "summary": "build・単体35件・check合格。Chromium、WebKit、Edgeで支払チケット作成、別バージョンの検収へ移動、完了と実績の分離、再読込後の帰属と支払日を確認。Edgeで支払欄を目視確認。",
         "unverified": [],
-        "verifiedRevision": "7125f108c6e9e08803a16b02f0d1b2a7c18f173f",
-        "review": "独立レビュー /root/review001。予算のみの仮登録の上書き確認と他の変更を本登録した場合の未反映見積保持を修正・再確認し合格。",
+        "verifiedRevision": "a5508f1bd9379192c033977c0ada28994cc3d9c9",
+        "review": "独立レビュー /root/review001。前提解除とテストの指摘を修正して再レビュー合格。閲覧できない既存支払の重複作成ボタンも修正し単体で確認。",
         "highImpact": true
       },
       {
         "id": "002",
-        "branch": "codex/2026-11-29/002-budget-rollup",
-        "instruction": ".agents/project/plans/2026-11-29/002_budget-rollup.md",
-        "revision": "72fcc8b1dd717fd99338b76eb5e0f31552bd6778",
+        "branch": "codex/2026-11-30/002-payment-allocation",
+        "instruction": ".agents/project/plans/2026-11-30/002_payment-allocation.md",
+        "revision": "47404528e13ce684bd10ef5a0eea0b8b68c11d39",
         "authorization": null,
-        "status": "ready",
-        "summary": "build・単体28件・check合格。ChromiumとWebKitで親子作成・カード編集・循環拒否と480／490／500万円を確認。Edge 158でキーボード行メニューから集計を開き、直接額・配下合計・根拠の表示を目視確認。",
+        "status": "planned",
+        "summary": null,
         "unverified": [],
-        "verifiedRevision": "8c5ae131e45a4a050ad31334228a7cac8935c6e3",
-        "review": "独立レビュー /root/review001。大きい合計の円精度と担当者別の階層順に対する指摘を修正し、再レビュー合格。",
-        "highImpact": true
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
       },
       {
         "id": "003",
-        "branch": "codex/2026-11-29/003-budget-views",
-        "instruction": ".agents/project/plans/2026-11-29/003_budget-views.md",
-        "revision": "c10f7ce47649e2c1d7d7e96ca349859e48a87ffa",
+        "branch": "codex/2026-11-30/003-allocation-reconciliation",
+        "instruction": ".agents/project/plans/2026-11-30/003_allocation-reconciliation.md",
+        "revision": "b7cdd0dfaa9f35332a68168b34cd7c401dbb61f5",
         "authorization": null,
-        "status": "ready",
-        "summary": "build・単体31件・check合格。ChromiumとWebKitの予算回帰各5件で、ガント・予実表・単票の資料と480／490／500万円の再読込、権限・容量不足を確認。Chromium既存回帰4件とEdge 158の予実表・資料欄の目視も合格。",
+        "status": "planned",
+        "summary": null,
         "unverified": [],
-        "verifiedRevision": "70eb4bf230f0a66740a5b981492fc4f0de91d4f5",
-        "review": "独立レビュー /root/review001。表示範囲の書き出しと失敗時のドラフト保持・現在への遷移・成功表示に対する指摘を解消。",
-        "highImpact": true
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
       }
     ],
     "currentTask": null,
-    "nextTask": null,
+    "nextTask": "002",
     "stop": null
   }
 }
