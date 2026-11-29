@@ -7171,7 +7171,7 @@ cellHtml=function(r,c){
 const mgOriginalEdit=edit;
 edit=function(td){const [id,c]=td.dataset.cell.split(':');if(c==='requester'){if(isSnap(world))return roToast();return openPop(td,Object.keys(people).map(p=>`<button class="opt" type="button" data-set="${id}:requester:${escHtml(p)}">${escHtml(p)}</button>`).join(''));}return mgOriginalEdit(td);};
 const mgOriginalOpenIssue=openIssue;
-openIssue=function(id,tab){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このチケットの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id),tab);};
+openIssue=function(id,tab,paymentSourceId){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このチケットの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id),tab,paymentSourceId);};
 const mgOriginalRenderIssue=renderIssue;
 renderIssue=function(){
   mgOriginalRenderIssue();if(!modalId)return;
