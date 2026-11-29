@@ -7,7 +7,7 @@ const project = (matrix, id) => matrix.getByLabel('プロジェクト').selectOp
 const metric = (matrix, value) => matrix.getByLabel('指標').selectOption(value);
 const month = (matrix, value) => matrix.getByRole('button', { name: value + '月', exact: true }).click();
 const monthly = matrix => matrix.getByRole('button', { name: '月別へ戻る' }).click();
-const row = (matrix, label) => matrix.getByRole('row').filter({ has: matrix.getByRole('rowheader', { name: label }) });
+const row = (matrix, label) => matrix.getByRole('row', { name: label });
 const amount = (record, label) => record.getByRole('button', { name: label });
 
 test('shows the comparison samples and source details from the initial budget tab', async ({ page }) => {
