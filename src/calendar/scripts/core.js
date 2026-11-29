@@ -1288,7 +1288,10 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       return;
     }
     if (e.target.id === 'eCopy') return copyEntry();
-    if (e.target.id === 'eActivityCost') return HUB.openPanel('activity-cost',{uid:entry.uid});
+    if (e.target.id === 'eActivityCost') {
+      e.target.focus();
+      return HUB.openPanel('activity-cost',{uid:entry.uid});
+    }
     if (e.target.id === 'eSaveTemplate') return saveEntryTemplate();
     const kb = e.target.closest('[data-k]'); if (kb && !kb.disabled) { entry.kind = kb.dataset.k; dlg.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === kb)); syncSegThumb(dlg.querySelector('.ekind')); syncGhostFromDlg(); renderProgressBox(); return; }
     if (e.target.id === 'eDel') return deleteEntry();
