@@ -105,7 +105,7 @@
   });
   const payments = paymentModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions,
-    transact: transactPayment, insertIssue
+    transact, insertIssue
   });
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   const costs = activityCost.createStore({
@@ -113,6 +113,11 @@
     canViewProjectPerson: (id, user) => isProjectManager(id) && state.projects.find(project=>+project.id===+id)?.members?.includes(user),
     canViewProject, canManageRates: () => currentPerson().manager, checkpoint, notify
   });
+  const meetings = meetingActuals.createStore({
+    state: () => state, managedPeople: () => managedPeople().map(person => person.name),
+    canViewProject, transact, normalize: entry => normalizeActivityEntry(state, entry)
+  });
+  const refreshMeetingCandidates = () => meetings.importCandidates(meetingSamples(Boolean(state.meetingCandidates?.length)));
   function save(){
     if(designOriginal){
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('シナリオ内の一時作業'));
@@ -134,7 +139,7 @@
     undo.push({json,label});if(undo.length>25)undo.shift();
   }
   function batch(label,fn){if(!batchDepth)checkpoint(label);batchDepth++;try{return fn();}finally{batchDepth--;}}
-  function transactPayment(label,change){
+  function transact(label,change){
     const before=clone(state), previousUndo=undo.slice();
     checkpoint(label);
     let saved=false;
@@ -508,6 +513,7 @@
     notify('デザインシナリオを切替');
   }
   window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
     lastFocus=document.activeElement;
@@ -526,6 +532,9 @@
   function openPanel(kind,opts={}){
     if(kind==='export')return exportPanel(opts);
     if(kind==='workload')return workloadPanel(opts);
+    if(kind==='meeting-candidates')return mountMeetingPanel({
+      dialog, closePanel, meetings, refresh: refreshMeetingCandidates, projectName, openWorkEntry, esc
+    });
     if(kind==='activity-cost')return mountActivityCostPanel({
       dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope,
       projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user), openWorkEntry, esc, toast
