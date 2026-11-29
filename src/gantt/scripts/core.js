@@ -1324,7 +1324,7 @@
                   </section>
                 </div>`}
               </div>
-              ${isNew ? '' : mgBlockPanel(r.id,ro)}
+              ${isNew ? '' : mgBlockPanel(r.id,ro) + mgPaymentPanel(r.id)}
             ` : imLeftTab === 'budget' ? `
               <section class="im-block mg-budget-issue" aria-label="チケットの予実">${mgIssueBudget(r.v)}</section>
             ` : `
