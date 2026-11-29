@@ -1,6 +1,108 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
+test('copies a project budget template with fresh IDs and a selected external dependency', async ({ page }) => {
+  test.setTimeout(70_000);
+  await page.goto('/');
+  const fixture = await page.evaluate(() => {
+    const hub = window.MockHub;
+    const version = hub.addVersion({ p: 1, name: '雛形の年度事業' });
+    const root = hub.addIssue({ p: 1, v: version.id, subject: '再利用の親', s: '2026-04-01', status: '完了', done: 100 });
+    const child = hub.addIssue({ p: 1, v: version.id, subject: '再利用の子', d: '2026-04-03', parent: root.id });
+    const external = hub.addIssue({ p: 1, subject: '本年度の外部依存' });
+    const next = hub.addIssue({ p: 4, subject: '翌年度の外部依存' });
+    hub.state.workingPlans[hub.who()] = { rows: [{ id: next.id + 1, p: 1, isNew: true, subject: '作業中の仮登録' }] };
+    hub.editBlockRelation(external.id, root.id);
+    hub.state.relations.push([root.id, child.id]);
+    hub.budgets.saveCard('live', { versionId: version.id, fiscalYear: 2026, amount: 5000000, name: '雛形の概算',
+      decisionUrl: 'https://example.invalid/old-approval' });
+    return { version: version.id, parent: root.id, outer: external.id, next: next.id, draftId: next.id + 1 };
+  });
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  await page.locator('#mgBudgetSheet').click();
+  const dialog = page.locator('#mgDialog');
+  await dialog.getByLabel('対象バージョン').selectOption(String(fixture.version));
+  await dialog.getByRole('button', { name: '案件テンプレート' }).click();
+  await dialog.getByLabel('範囲').selectOption('version');
+  await dialog.getByLabel('元の対象').selectOption(String(fixture.version));
+  await dialog.getByLabel(/雛形の概算/).check();
+  await dialog.getByLabel('テンプレート名').fill('翌年度へ再利用');
+  await dialog.getByRole('button', { name: '編集用コピーを保存' }).click();
+  await dialog.getByLabel('作成先プロジェクト').selectOption('4');
+  await dialog.getByLabel('基準日', { exact: true }).fill('2027-04-01');
+  await dialog.getByLabel('会計年度').fill('2027');
+  await dialog.getByLabel('概算の初期単価（円／時間）').fill('4200');
+  await dialog.locator(`[name="connect-${fixture.outer}"]`).selectOption(String(fixture.next));
+  await dialog.getByRole('button', { name: '新規作成', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await page.reload();
+  const copy = await page.evaluate(({ parent, next, draftId }) => {
+    const { state } = window.MockHub;
+    const root = state.rows.find(row => row.p === 4 && row.subject === '再利用の親');
+    const child = state.rows.find(row => row.p === 4 && row.subject === '再利用の子');
+    const card = state.budgetCards.find(row => row.versionId === root.v);
+    return {
+      status: root.status, done: root.done, start: root.s, end: child.d, internal: child.parent === root.id &&
+        state.relations.some(([from, to]) => from === root.id && to === child.id),
+      external: state.blockRelations.some(edge => edge.from === next && edge.to === root.id),
+      draftPreserved: !state.rows.some(row => row.id === draftId) &&
+        state.workingPlans[state.actor]?.rows.some(row => row.id === draftId && row.subject === '作業中の仮登録'),
+      sourceStatus: state.rows.find(row => row.id === parent).status,
+      amount: card.amount, fiscalYear: card.fiscalYear, decisionUrl: card.decisionUrl, rate: card.templateUnitRate
+    };
+  }, fixture);
+  expect(copy).toEqual({ status: '新規', done: 0, start: '2027-04-01', end: '2027-04-03',
+    internal: true, external: true, draftPreserved: true, sourceStatus: '完了', amount: 5000000, fiscalYear: 2027, decisionUrl: '', rate: 4200 });
+});
+
+test('compares approved and revised budgets without replacing the saved point in time', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  const ids = await page.evaluate(() => {
+    const hub = window.MockHub;
+    const version = hub.addVersion({ p: 1, name: '庁舎改修の比較' });
+    const card = hub.budgets.saveCard('live', {
+      name: '工事の概算', versionId: version.id, fiscalYear: 2026, amount: 5000000
+    });
+    return { versionId: version.id, cardId: card.id };
+  });
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  const dialog = page.locator('#mgDialog');
+  async function compare() {
+    await page.locator('#mgBudgetSheet').click();
+    await dialog.getByLabel('対象バージョン').selectOption(String(ids.versionId));
+    await dialog.getByRole('button', { name: '予算版を比較' }).click();
+  }
+  async function save(stage, label) {
+    await dialog.getByRole('button', { name: '現在を予算版として保存' }).click();
+    await dialog.getByLabel('段階').selectOption(stage);
+    await dialog.getByLabel('版の名前').fill(label);
+    await dialog.getByLabel('変更理由').fill('部材の見積を確認');
+    await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  }
+  await compare();
+  await save('approval', '庁舎改修の承認版');
+  await expect(dialog.getByRole('heading', { name: '庁舎改修の承認版' })).toBeVisible();
+  await page.evaluate(({ versionId, cardId }) => {
+    const hub = window.MockHub;
+    hub.updateVersion(versionId, { name: '庁舎改修の比較（改名後）' });
+    const card = hub.budgets.read({ type: 'live' }).cards.find(item => item.id === cardId);
+    hub.budgets.saveCard('live', { ...card, amount: 4800000 }, cardId);
+  }, ids);
+  await page.reload();
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  await compare();
+  const result = dialog.locator('[data-revision-result]');
+  await expect(result).toContainText('配下合計 -200,000円');
+  await expect(result).toContainText('庁舎改修の比較 #');
+  await expect(result).toContainText('庁舎改修の比較（改名後）');
+  await expect(result).toContainText('部材の見積を確認');
+  await save('revision', '庁舎改修の修正予算');
+  await dialog.getByLabel('比較元').selectOption({ label: '承認 · 庁舎改修の承認版' });
+  await dialog.getByLabel('比較先').selectOption({ label: '修正予算 · 庁舎改修の修正予算' });
+  await expect(result).toContainText('配下合計 -200,000円');
+});
+
 test('keeps an empty version estimate isolated in a history and a working draft', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/');
@@ -117,19 +219,23 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
   await save();
   const designRow = page.locator('#tbl tr.version').filter({ hasText: '設計' }).filter({ has: page.getByText('設計', { exact: true }) });
   const buildRow = page.locator('#tbl tr.version').filter({ hasText: '施工' }).filter({ has: page.getByText('施工', { exact: true }) });
+  const close = () => dialog.locator('footer').getByRole('button', { name: '閉じる', exact: true }).click();
+  const openVersion = row => row.locator('[data-gantt-version]').click();
   for (const [row, name, amount] of [[designRow, '設計見積', '3000000'], [buildRow, '施工見積', '1800000'], [buildRow, '予備費', '']]) {
-    await menu(row, '予算カードを追加');
+    await openVersion(row);
+    await dialog.getByRole('button', { name: '予算カードを追加', exact: true }).click();
     await dialog.getByLabel('カード名').fill(name);
     if (amount) await dialog.getByLabel('直接見込額（円）').fill(amount);
     await save();
+    await close();
   }
-  const openRollup = () => menu(parentRow, '予算カード・集計を開く');
+  const openRollup = () => openVersion(parentRow);
   const card = name => dialog.getByRole('button', { name, exact: true }).click();
-  const close = () => dialog.locator('footer').getByRole('button', { name: '閉じる', exact: true }).click();
   await openRollup();
   await card('親の概算');
   await dialog.getByLabel('直接見込額（円）').fill('0');
   await save();
+  await close();
   await menu(parentRow, 'バージョンを編集');
   await dialog.getByLabel('親バージョン').selectOption({ label: '設計' });
   await save();
@@ -144,7 +250,6 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
   await card('施工見積');
   await dialog.getByLabel('直接見込額（円）').fill('1900000');
   await save();
-  await openRollup();
   await expect(dialog.locator('.mg-hint')).toContainText('4,900,000円');
   await close();
   await page.locator('#worldBtn').click();

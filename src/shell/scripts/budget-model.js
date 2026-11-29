@@ -169,7 +169,7 @@ const budgetModel = (() => {
       referenceUrl, decisionUrl };
   }
 
-  function createStore({ state, canView, canManage, checkpoint, notify, toast }) {
+  function createStore({ state, canView, canManage, checkpoint, notify, toast, readPayments }) {
     const current = () => state();
     const draft = () => state().workingPlans[state().actor];
     function source({ type, id } = {}) {
@@ -190,12 +190,17 @@ const budgetModel = (() => {
       try {
         card = prepareCard({ files: previous?.files, referenceUrl: previous?.referenceUrl, decisionUrl: previous?.decisionUrl, ...fields }, target.versions);
         if (!canManage(card.projectId)) throw new Error('予算カードを管理する権限がありません');
+        if (previous && (state().recurringBudgets ?? []).some(entry => entry.cardIds.includes(previous.id)) &&
+            ['versionId', 'fiscalYear', 'month'].some(field => previous[field] !== card[field])) {
+          throw new Error('月次明細の帰属先・年度・月は月次テンプレートで指定します');
+        }
       } catch (error) {
         toast(error.message);
         return false;
       }
       checkpoint('予算カードを保存');
       const saved = { ...card, id: previous?.id ?? crypto.randomUUID() };
+      if (previous?.templateUnitRate != null) saved.templateUnitRate = previous.templateUnitRate;
       target.budgetCards = previous ? cards.map(entry => entry.id === id ? saved : entry) : [...cards, saved];
       if (notify('予算カードを保存') === false) {
         target.budgetCards = cards;
@@ -204,11 +209,32 @@ const budgetModel = (() => {
       }
       return structuredClone(saved);
     }
+    function summarize(options, period) {
+      const record = source(options);
+      const view = read(record, canView);
+      const version = view.versions.find(item => item.id === period.versionId);
+      if (!version) return null;
+      const live = record === current();
+      const asOf = record.baseAt ?? record.savedAt;
+      const approved = record.budgetRevision?.stage === 'approval' ? record : current().histories?.find(entry =>
+        entry.budgetRevision?.stage === 'approval' && entry.budgetRevision.projectId === version.p &&
+        (live || (asOf && entry.savedAt <= asOf)) && entry.versions?.some(item => item.id === version.id));
+      const approvals = approved && read(approved, canView);
+      const summary = versionBudgetSummary(version.id, view.versions,
+        id => rollupView(view, { ...period, versionId: id }),
+        id => approvals && rollupView(approvals, { ...period, versionId: id }),
+        readPayments(record, live), approvals?.versions ?? []);
+      return {
+        ...summary,
+        projectName: record.projects?.find(project => Number(project.id) === Number(version.p))?.name
+      };
+    }
     return {
       read: options => read(source(options), canView),
       capture: options => capture(source(options), canView),
       rollup: (options, period) => rollup(source(options), period, canView),
       markedVersions: options => markedVersions(source(options), canView),
+      summarize,
       exportBudget: (options, versionIds) => exportBudget(source(options), versionIds, canView),
       saveCard
     };

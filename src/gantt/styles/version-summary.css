@@ -1,0 +1,69 @@
+[data-version-summary] section {
+  margin-block-start: 16px;
+}
+
+.mg-summary-description {
+  white-space: pre-wrap;
+}
+
+.mg-summary-scroll {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.mg-summary-gantt {
+  min-width: 670px;
+}
+
+.mg-summary-gantt thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.mg-summary-indent {
+  padding-inline-start: calc(var(--depth) * 14px);
+}
+
+.mg-summary-range,
+.mg-summary-allocation {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.mg-summary-rail {
+  position: relative;
+  height: 24px;
+  margin-inline: 6px;
+  background: var(--ng-surface-subtle);
+}
+
+.mg-summary-task-bar,
+.mg-summary-milestone {
+  position: absolute;
+  inset-inline-start: var(--start);
+  inset-block: 3px;
+  min-width: 12px;
+  width: var(--width);
+  border: 0;
+  border-radius: 3px;
+  background: var(--ng-accent, #005fb8);
+  cursor: pointer;
+}
+
+.mg-summary-milestone {
+  inset-inline-start: clamp(10px, var(--start), calc(100% - 10px));
+  inset-block: 5px;
+  width: 14px;
+  min-width: 14px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--success, #18864b);
+}
+
+.mg-summary-allocation {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin-block: 6px;
+}

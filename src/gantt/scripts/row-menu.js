@@ -32,11 +32,9 @@
     }
     if (row.kind === 'version') {
       return [
-        {id:'add-version-issue', label:'このバージョンにチケットを追加', reason:writableReason(row.v.p), run:() => mgOpenNewIssue({fields:{p:row.v.p,v:row.v.id},contextLabel:'このバージョンにチケットを追加'})},
         {id:'edit-version', label:'バージョンを編集', reason:versionReason(row.v.p), run:() => mgOpenVersionForm({projectId:row.v.p,versionId:row.v.id})},
-        {id:'add-child-version', label:'子バージョンを追加', reason:versionReason(row.v.p), run:() => mgOpenVersionForm({projectId:row.v.p,parentVersionId:row.v.id})},
-        {id:'show-budget', label:'予算カード・集計を開く', run:() => mgOpenBudgetRollup(row.v.id)},
-        {id:'add-budget', label:'予算カードを追加', reason:versionReason(row.v.p), run:() => mgOpenBudgetCard(row.v.id)}
+        {id:'add-version-issue', label:'このバージョンにチケットを追加', reason:writableReason(row.v.p), run:() => mgOpenNewIssue({fields:{p:row.v.p,v:row.v.id},contextLabel:'このバージョンにチケットを追加'})},
+        {id:'add-child-version', label:'子バージョンを追加', reason:versionReason(row.v.p), run:() => mgOpenVersionForm({projectId:row.v.p,parentVersionId:row.v.id})}
       ];
     }
     if (row.kind === 'issue') {

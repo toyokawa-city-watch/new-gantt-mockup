@@ -84,6 +84,7 @@ function mgRebuildSnapshots(){
   for(const [type,records] of [['draft',st.drafts||[]],['history',st.histories||[]]]){
     for(const rec of records){
       if(type==='draft' && rec.by && rec.by!==Hub.who())continue;
+      if(rec.budgetRevision && !Hub.canViewProject(rec.budgetRevision.projectId))continue;
       const key=(type==='draft'?'d_':'h_')+String(rec.id);
       const rs=(rec.rows||[]).filter(mgPermitted).map(mgClean);
       const savedVersions=(rec.versions||[]).filter(v=>Hub.canViewProject(v.p));
@@ -110,8 +111,12 @@ function mgFreshWorkingPlan(){
   const {versions,budgetCards}=Hub.budgets.capture({type:'live'});
   return {
     rows:liveRows.map(mgClean),baseRows:liveRows.map(mgClean),versions,baseVersions:mgDeep(versions),
+    projects:mgCapturedProjects(), payments:Hub.payments.capture(),
     budgetCards,baseBudgetCards:mgDeep(budgetCards),activityCosts:Hub.costs.capture({type:'live'}),name:'',baseAt:mgNow()
   };
+}
+function mgCapturedProjects(){
+  return mgState().projects.filter(project=>Hub.canViewProject(project.id)).map(({id,name,parent})=>({id,name,parent}));
 }
 function mgEnsureWorking(){
   if(mgWorkingRows)return true;
@@ -354,7 +359,9 @@ function mgDialog(title,body,submitText,callback,options={}){
   if(mgDialogEl.open)mgDialogEl.close();
   mgDialogEl.style.width=options.wide?'min(1000px,94vw)':'min(720px,94vw)';
   mgDialogEl.innerHTML=`<form><header class="mg-dhead"><h2>${escHtml(title)}</h2><button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}<p class="mg-field-error" id="mgDialogError" hidden></p></div><footer class="mg-dfoot"><button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
-  mgDialogEl.querySelectorAll('[data-mg-close]').forEach(b=>b.onclick=()=>mgDialogEl.close());
+  const dismiss=()=>{mgDialogEl.close();options.onDismiss?.();};
+  mgDialogEl.querySelectorAll('[data-mg-close]').forEach(b=>b.onclick=dismiss);
+  mgDialogEl.oncancel=options.onDismiss?event=>{event.preventDefault();dismiss();}:null;
   mgDialogEl.querySelector('form').onsubmit=e=>{e.preventDefault();const result=callback?.(new FormData(e.currentTarget));if(result!==false&&mgDialogEl.open)mgDialogEl.close();};
   mgDialogEl.showModal();
   setTimeout(()=>mgDialogEl.querySelector('input:not([type=hidden]),textarea,select,button[type=submit]')?.focus(),30);
@@ -414,12 +421,21 @@ function mgSaveSnapshot(type){
     Hub.checkpoint(isDraft?'ドラフトを保存':'履歴を保存');const st=mgState(),target=isDraft?'drafts':'histories';st[target]=st[target]||[];
     const record={id:target+'_'+Date.now(),type,name,savedAt:mgNow(),by:Hub.who(),rows:rs.map(mgClean),baseRows:mgDeep(isDraft?mgBaseRows:rs),availableFields:[...MG_FIELDS,...MG_READONLY_FIELDS,'relations'],relations:mgDeep(LIVE_RELS.filter(([a,b])=>rs.some(r=>r.id===a)&&rs.some(r=>r.id===b))),versions:vs,baseVersions:mgDeep(isDraft?mgBaseVersions:vs),budgetCards,activityCosts:Hub.costs.capture({type:isDraft?'working':'live'})};
     const plan=st.workingPlans[Hub.who()];
-    if(isDraft)record.baseBudgetCards=mgDeep((plan?.baseBudgetCards??[]).filter(card=>Hub.canViewProject(card.projectId)));
+    if(isDraft){
+      record.baseBudgetCards=mgDeep((plan?.baseBudgetCards??[]).filter(card=>Hub.canViewProject(card.projectId)));
+      record.baseAt=plan?.baseAt;
+      record.projects=plan?.projects?.filter(project=>Hub.canViewProject(project.id));
+      record.payments=Hub.payments.readCapture(plan?.payments);
+    }else{
+      record.projects=mgCapturedProjects();
+      record.payments=Hub.payments.capture();
+    }
     record.blockRelations=mgDeep(mgBlockRelations().filter(edge=>rs.some(row=>row.id===edge.from)&&rs.some(row=>row.id===edge.to)));
     if(isDraft)record.baseBlockRelations=mgDeep((plan?.baseBlockRelations??mgBlockRelations()).filter(edge=>rs.some(row=>row.id===edge.from)&&rs.some(row=>row.id===edge.to)));
     const previous=st[target];
     const limit=isDraft?previous.length+1:Math.max(1,Number(st.settings?.historyLimit)||30);
-    st[target]=[record,...previous].slice(0,limit);
+    let ordinary=0;
+    st[target]=[record,...previous].filter(item=>item.budgetRevision||ordinary++<limit);
     if(Hub.notify('snapshot')===false){
       st[target]=previous;
       return mgDialogError('このブラウザに保存できませんでした。空き容量を確認してください');
@@ -439,8 +455,10 @@ function mgLoadSnapshot(key=world){
       baseVersions:mgDeep(snap.baseVersions||versions.filter(v=>v.id>0&&!v.isNew)).filter(v=>Hub.canViewProject(v.p)),
       blockRelations:snap.type==='draft'?snap.blockRelations:undefined,baseBlockRelations:snap.baseBlockRelations,
       budgetCards,baseBudgetCards:mgDeep(snap.baseBudgetCards?.filter(card=>Hub.canViewProject(card.projectId))??budgetCards),
+      projects:snap.projects?.filter(project=>Hub.canViewProject(project.id)),
+      payments:Hub.payments.readCapture(snap.payments),
       activityCosts:Hub.costs.capture({type:snap.type,id:snap.id}),
-      name:snap.name,baseAt:snap.savedAt
+      name:snap.name,baseAt:snap.baseAt??snap.savedAt
     };
     Hub.checkpoint('保存内容を仮登録へ読み込み');
     if(!mgSaveWorkingPlan(plan))return mgDialogError(MG_DRAFT_SAVE_ERROR);

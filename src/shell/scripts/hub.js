@@ -103,12 +103,25 @@
   function canManageVersions(id){return isProjectManager(id);}
   state.budgetCards ??= [];
   const budgets = budgetModel.createStore({
-    state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast
+    state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast,
+    readPayments: (record, live) => live ? payments.capture() : payments.readCapture(record.payments)
+  });
+  budgets.revisions = budgetRevisions.createStore({
+    state: () => state, canView: canViewProject, canViewIssue, canManage: canManageVersions, transact,
+    readCosts: (...args) => costs.read(...args), readPayment: id => payments.read(id)
+  });
+  budgets.templates = budgetTemplates.createStore({
+    state: () => state, canView: canViewProject, canManage: canManageVersions, transact,
+    insertIssue: row => insertIssue(row, undefined, row.id), nextIssueId: nextTemplateIssueId,
+    rates: () => costs.rates()
   });
   const payments = paymentModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions,
     transact, insertIssue,
     activityForLink: (projectId, uid) => costs.read({ type:'live' }, { projectId }).details.find(row => row.uid === uid)
+  });
+  budgets.recurring = recurringBudgets.createStore({
+    state: () => state, canView: canViewProject, canManage: canManageVersions, readPayment: payments.read, transact
   });
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   const costs = activityCost.createStore({
@@ -230,11 +243,17 @@
     if(before)blockReleaseNotices(before);
     journal(id,text);notify(label);return r;
   }
-  function insertIssue(fields, beforeInsert=()=>{}){
+  function nextTemplateIssueId(){
+    const drafts=[...Object.values(state.workingPlans),...state.drafts];
+    return Math.max(9000,...state.rows.map(row=>+row.id),
+      ...drafts.flatMap(plan=>(plan.rows??[]).filter(row=>row.isNew).map(row=>+row.id)))+1;
+  }
+  function insertIssue(fields, beforeInsert=()=>{},reservedId){
     const p=+fields.p||state.settings.indirectProject;if(!canViewProject(p)){toast('登録先プロジェクトを選択してください');return false;}
     if(fields.v&&!state.versions.some(v=>+v.id===+fields.v&&+v.p===p)){toast('登録先プロジェクトのバージョンを選択してください');return false;}
+    if(reservedId!=null && reservedId!==nextTemplateIssueId())return false;
     beforeInsert();
-    const id=Math.max(9000,...state.rows.map(r=>+r.id))+1;
+    const id=reservedId??Math.max(9000,...state.rows.map(row=>+row.id))+1;
     const r={id,p,v:null,subject:'新しい仕事',status:'新規',who:state.actor,requester:state.actor,s:null,d:null,est:null,done:0,parent:null,desc:'',tracker:'検討・問合せ',category:'庁舎全体・共通',priority:'通常',...fields,id,p};
     r.created_on=new Date().toISOString();r.status_updated_on=r.created_on;
     if(!r.requester)r.requester=state.actor;

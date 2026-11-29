@@ -885,7 +885,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       referenceUrl, decisionUrl };
   }
 
-  function createStore({ state, canView, canManage, checkpoint, notify, toast }) {
+  function createStore({ state, canView, canManage, checkpoint, notify, toast, readPayments }) {
     const current = () => state();
     const draft = () => state().workingPlans[state().actor];
     function source({ type, id } = {}) {
@@ -906,12 +906,17 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       try {
         card = prepareCard({ files: previous?.files, referenceUrl: previous?.referenceUrl, decisionUrl: previous?.decisionUrl, ...fields }, target.versions);
         if (!canManage(card.projectId)) throw new Error('予算カードを管理する権限がありません');
+        if (previous && (state().recurringBudgets ?? []).some(entry => entry.cardIds.includes(previous.id)) &&
+            ['versionId', 'fiscalYear', 'month'].some(field => previous[field] !== card[field])) {
+          throw new Error('月次明細の帰属先・年度・月は月次テンプレートで指定します');
+        }
       } catch (error) {
         toast(error.message);
         return false;
       }
       checkpoint('予算カードを保存');
       const saved = { ...card, id: previous?.id ?? crypto.randomUUID() };
+      if (previous?.templateUnitRate != null) saved.templateUnitRate = previous.templateUnitRate;
       target.budgetCards = previous ? cards.map(entry => entry.id === id ? saved : entry) : [...cards, saved];
       if (notify('予算カードを保存') === false) {
         target.budgetCards = cards;
@@ -920,17 +925,459 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       }
       return structuredClone(saved);
     }
+    function summarize(options, period) {
+      const record = source(options);
+      const view = read(record, canView);
+      const version = view.versions.find(item => item.id === period.versionId);
+      if (!version) return null;
+      const live = record === current();
+      const asOf = record.baseAt ?? record.savedAt;
+      const approved = record.budgetRevision?.stage === 'approval' ? record : current().histories?.find(entry =>
+        entry.budgetRevision?.stage === 'approval' && entry.budgetRevision.projectId === version.p &&
+        (live || (asOf && entry.savedAt <= asOf)) && entry.versions?.some(item => item.id === version.id));
+      const approvals = approved && read(approved, canView);
+      const summary = versionBudgetSummary(version.id, view.versions,
+        id => rollupView(view, { ...period, versionId: id }),
+        id => approvals && rollupView(approvals, { ...period, versionId: id }),
+        readPayments(record, live), approvals?.versions ?? []);
+      return {
+        ...summary,
+        projectName: record.projects?.find(project => Number(project.id) === Number(version.p))?.name
+      };
+    }
     return {
       read: options => read(source(options), canView),
       capture: options => capture(source(options), canView),
       rollup: (options, period) => rollup(source(options), period, canView),
       markedVersions: options => markedVersions(source(options), canView),
+      summarize,
       exportBudget: (options, versionIds) => exportBudget(source(options), versionIds, canView),
       saveCard
     };
   }
 
   return { read, capture, changedCards, prepareCard, parentError, versionChildren, orderedVersions, rollup, exportBudget, documentUrl, fileLimit, createStore };
+})();
+</script>
+<script>const budgetRevisions = (() => {
+  const stages = Object.freeze({ request: '要求', assessment: '査定', approval: '承認', revision: '修正予算' });
+  const same = (left, right) => String(left) === String(right);
+  const amountDelta = (left, right) => {
+    if (left == null || right == null) return null;
+    const value = BigInt(right) - BigInt(left);
+    return value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : String(value);
+  };
+
+  function createStore({ state, canView, canViewIssue, canManage, transact, readCosts, readPayment }) {
+    const liveSource = { type: 'live' };
+    const histories = () => state().histories ?? [];
+    const projectFor = versionId => {
+      const sources = [state(), ...histories()];
+      return sources.flatMap(source => source.versions ?? []).find(version => same(version.id, versionId) && canView(version.p))?.p;
+    };
+
+    function captureProject(projectId) {
+      const current = state();
+      const own = id => same(id, projectId) && canView(id);
+      const { versions, budgetCards } = budgetModel.capture(current, own);
+      const rows = current.rows.filter(row => own(row.p));
+      const rowIds = new Set(rows.map(row => String(row.id)));
+      const visibleRows = new Map(current.rows.filter(row => canView(row.p)).map(row => [String(row.id), row]));
+      const cardProjects = new Map((current.budgetCards ?? []).map(card => [card.id, card.projectId]));
+      const belongs = id => rowIds.has(String(id));
+      const externalIds = new Set();
+      const reference = id => {
+        const key = String(id);
+        if (!visibleRows.has(key)) return false;
+        if (!rowIds.has(key)) externalIds.add(key);
+        return true;
+      };
+      const relevant = (from, to) => (belongs(from) || belongs(to)) && visibleRows.has(String(from)) &&
+        visibleRows.has(String(to)) && reference(from) && reference(to);
+      const relations = (current.relations ?? []).filter(([from, to]) => relevant(from, to));
+      const blockRelations = (current.blockRelations ?? []).filter(edge => relevant(edge.from, edge.to));
+      for (const row of rows) if (row.parent != null) reference(row.parent);
+      const costs = readCosts(liveSource, { projectId });
+      const payments = (current.payments ?? []).flatMap(({ issueId }) => {
+        const payment = readPayment(issueId);
+        if (!payment || payment.allocations === null) return [];
+        const connected = belongs(issueId) || own(cardProjects.get(payment.cardId)) ||
+          payment.allocations?.some(stage => stage.lines.some(line => own(cardProjects.get(line.cardId))));
+        if (!connected || !reference(issueId)) return [];
+        const requiredProjects = new Set([payment.projectId]);
+        if (payment.cardId) requiredProjects.add(cardProjects.get(payment.cardId));
+        for (const stage of payment.allocations ?? []) {
+          for (const line of stage.lines) {
+            requiredProjects.add(line.projectId);
+            requiredProjects.add(cardProjects.get(line.cardId));
+          }
+        }
+        if (![...requiredProjects].every(canView)) return [];
+        return [{ ...payment, requiredProjects: [...requiredProjects], references: Object.fromEntries(
+          Object.entries(payment.references ?? {}).filter(([, id]) => reference(id))) }];
+      });
+      const project = current.projects.find(item => same(item.id, projectId));
+      const activityCosts = costs.recorded ? costs.details.map(row => ({
+        ...row, invoices: (row.invoices ?? []).filter(invoice =>
+          belongs(invoice.issueId) && invoice.requiredProjectIds.every(own))
+      })) : undefined;
+      return structuredClone({
+        projects: project ? [{ id: project.id, name: project.name, parent: project.parent }] : [],
+        versions, budgetCards, rows, relations, blockRelations,
+        issueReferences: [...externalIds].map(id => {
+          const { subject, p } = visibleRows.get(id);
+          return { id, subject, p };
+        }),
+        activityCosts, payments
+      });
+    }
+
+    function list(projectId) {
+      return histories().filter(record => record.budgetRevision
+        ? canView(record.budgetRevision.projectId) && (projectId == null || same(projectId, record.budgetRevision.projectId))
+        : (record.versions ?? []).some(version => canView(version.p) && (projectId == null || same(projectId, version.p))))
+        .map(({ id, name, savedAt, by, budgetRevision }) => ({ id, name, savedAt, by, stage: budgetRevision?.stage }));
+    }
+
+    function save({ projectId, stage, name, reason }) {
+      projectId = Number(projectId);
+      name = String(name ?? '').trim();
+      reason = String(reason ?? '').trim();
+      if (!Object.hasOwn(stages, stage) || !name || name.length > 100 || reason.length > 500 ||
+          !canManage(projectId) || !state().projects.some(project => same(project.id, projectId))) return false;
+      const record = {
+        ...captureProject(projectId), id: 'budget-' + crypto.randomUUID(), type: 'history', name,
+        savedAt: new Date().toISOString(), by: state().actor, budgetRevision: { projectId, stage, reason },
+        availableFields: ['id', 'p', 'v', 'subject', 'status', 'who', 'requester', 's', 'd',
+          'est', 'done', 'parent', 'tracker', 'category', 'priority', 'desc', 'relations', 'created_on', 'status_updated_on']
+      };
+      return transact('予算版を保存', () => {
+        state().histories = [record, ...histories()];
+        return { id: record.id };
+      });
+    }
+
+    function side(id, projectId, period) {
+      const active = id === 'live';
+      const record = active ? captureProject(projectId) : histories().find(entry => entry.id === id);
+      if (!record || (record.budgetRevision && !same(record.budgetRevision.projectId, projectId))) return null;
+      const rollup = budgetModel.rollup(record, period, canView);
+      const versions = (record.versions ?? []).filter(version => canView(version.p) && same(version.p, projectId));
+      const children = budgetModel.versionChildren(versions);
+      const scope = new Set(rollup ? [rollup.version.id] : []);
+      for (const versionId of scope) for (const child of children.get(versionId) ?? []) scope.add(child.id);
+      const versionIds = new Set([...scope].map(String));
+      const issueVisible = row => canView(row.p) && canViewIssue(row.id);
+      const visibleRows = (record.rows ?? []).filter(issueVisible);
+      const rows = visibleRows.filter(row => same(row.p, projectId) && versionIds.has(String(row.v)));
+      const ids = new Set(rows.map(row => String(row.id)));
+      const cardIds = new Set(rollup?.details.map(({ card }) => card.id));
+      const has = id => ids.has(String(id));
+      const projectName = record.projects?.find(project => same(project.id, projectId))?.name;
+      const source = active ? liveSource : { type: 'history', id };
+      const costView = readCosts(source, { projectId, fiscalYear: period.fiscalYear, month: period.month });
+      const costs = costView.recorded ? costView.details.filter(row => (!row.issueId || canViewIssue(row.issueId)) &&
+        (has(row.issueId) || versionIds.has(String(row.versionId)))) : undefined;
+      const issueNames = new Map([...visibleRows, ...(record.issueReferences ?? []).filter(issueVisible)]
+        .map(row => [String(row.id), row.subject]));
+      const relevantRelations = (from, to) => issueNames.has(String(from)) && issueNames.has(String(to)) && (has(from) || has(to));
+      const available = active ? null : record.availableFields ?? Object.keys(record.rows?.[0] ?? {});
+      return structuredClone({
+        name: active ? '現在' : record.name, by: record.by, savedAt: record.savedAt, stage: record.budgetRevision?.stage,
+        reason: record.budgetRevision?.reason, projectName, rollup, available,
+        versions: versions.filter(version => scope.has(version.id)),
+        parentName: versions.find(version => version.id === rollup?.version.parentVersionId)?.name,
+        rows: Array.isArray(record.rows) ? rows.map(row => issueNames.has(String(row.parent)) ? row : { ...row, parent: null }) : undefined,
+        issueNames: [...issueNames],
+        relations: record.relations?.filter(([from, to]) => relevantRelations(from, to)),
+        blockRelations: record.blockRelations?.filter(edge => relevantRelations(edge.from, edge.to)),
+        costs,
+        payments: record.payments?.filter(payment => canViewIssue(payment.issueId) && payment.requiredProjects.every(canView) &&
+          (has(payment.issueId) || cardIds.has(payment.cardId) ||
+            payment.allocations?.some(stage => stage.lines.some(line => cardIds.has(line.cardId)))))
+          .map(payment => ({ ...payment, references: Object.fromEntries(
+            Object.entries(payment.references).filter(([, id]) => issueNames.has(String(id)))) }))
+      });
+    }
+
+    function compare(leftId, rightId, period) {
+      const projectId = projectFor(period.versionId);
+      if (projectId == null) return null;
+      const left = side(leftId, projectId, period);
+      const right = side(rightId, projectId, period);
+      if (!left || !right) return null;
+      const changed = (before, after, key, fields) => {
+        if (!before || !after) return null;
+        const leftEntries = new Map(before.map(entry => [key(entry), JSON.stringify(fields(entry))]));
+        const rightEntries = new Map(after.map(entry => [key(entry), JSON.stringify(fields(entry))]));
+        return [...new Set([...leftEntries.keys(), ...rightEntries.keys()])]
+          .filter(id => leftEntries.get(id) !== rightEntries.get(id)).length;
+      };
+      const cardPeriods = side => side.rollup?.recorded ? side.rollup.details.map(({ card }) => card) : undefined;
+      const taskDiff = fields => [left, right].every(side =>
+        !side.available || fields.every(field => side.available.includes(field)))
+        ? changed(left.rows, right.rows, row => row.id, row => fields.map(field => row[field])) : null;
+      return { left, right, delta: {
+        directAmount: amountDelta(left.rollup?.directAmount, right.rollup?.directAmount),
+        totalAmount: amountDelta(left.rollup?.totalAmount, right.rollup?.totalAmount),
+        cardPeriods: changed(cardPeriods(left), cardPeriods(right), card => card.id,
+          card => [card.versionId, card.fiscalYear, card.month, card.account]),
+        taskDates: taskDiff(['s', 'd']),
+        taskStructure: taskDiff(['v', 'parent', 'subject']),
+        versionStructure: changed(left.versions, right.versions, version => version.id,
+          version => [version.name, version.parentVersionId, version.due]),
+        relations: changed(left.relations, right.relations, edge => edge.join(':'), () => true),
+        blocks: changed(left.blockRelations, right.blockRelations, edge => [edge.from, edge.to].join(':'), () => true)
+      } };
+    }
+
+    function versions() {
+      const catalog = new Map();
+      for (const source of [...histories()].reverse().concat(state())) {
+        for (const version of source.versions ?? []) if (canView(version.p)) catalog.set(version.id, version);
+      }
+      return structuredClone([...catalog.values()]);
+    }
+
+    return { list, save, compare, versions };
+  }
+
+  return { createStore, stages };
+})();
+</script>
+<script>const budgetTemplates = (() => {
+  const dayMs = 86_400_000;
+  const fiscalYear = date => Number(date.slice(0, 4)) - Number(Number(date.slice(5, 7)) < 4);
+  const day = value => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? '')) return null;
+    const converted = Date.parse(value + 'T00:00:00Z');
+    return Number.isFinite(converted) && new Date(converted).toISOString().slice(0, 10) === value ? converted : null;
+  };
+  function descendants(ids, items, parent) {
+    const result = new Set(ids);
+    for (const id of result) {
+      for (const item of items) if (Number(item[parent]) === id) result.add(Number(item.id));
+    }
+    return result;
+  }
+
+  function createStore({ state, canView, canManage, transact, rates, insertIssue, nextIssueId }) {
+    const records = () => state().budgetTemplates ?? [];
+    const visible = row => canView(row.p);
+    const allowed = record => {
+      if (record.owner !== state().actor || !canView(record.projectId)) return false;
+      const current = state();
+      const rowIds = new Set(record.rows.map(row => row.id));
+      const versionIds = new Set(record.versions.map(version => version.id));
+      return !current.rows.some(row => rowIds.has(Number(row.id)) && !visible(row)) &&
+        !current.versions.some(version => versionIds.has(Number(version.id)) && !canView(version.p));
+    };
+    const readRecord = id => records().find(record => record.id === id && allowed(record));
+    const projectRows = id => state().rows.filter(row => Number(row.p) === id && visible(row));
+
+    function scope(projectId, kind, targetId) {
+      if (!canView(projectId)) return null;
+      const allVersions = state().versions.filter(version => Number(version.p) === projectId);
+      const allRows = projectRows(projectId);
+      let versionIds, rows;
+      if (kind === 'project') {
+        versionIds = new Set(allVersions.map(version => Number(version.id)));
+        rows = allRows;
+      } else if (kind === 'version' && allVersions.some(version => Number(version.id) === targetId)) {
+        versionIds = descendants([targetId], allVersions, 'parentVersionId');
+        rows = allRows.filter(row => versionIds.has(Number(row.v)));
+      } else if (['issue', 'tree'].includes(kind) && allRows.some(row => Number(row.id) === targetId)) {
+        const rowIds = kind === 'tree' ? descendants([targetId], allRows, 'parent') : new Set([targetId]);
+        rows = allRows.filter(row => rowIds.has(Number(row.id)));
+        versionIds = new Set(rows.map(row => Number(row.v)));
+      } else return null;
+      const versions = allVersions.filter(version => versionIds.has(Number(version.id)));
+      const cards = (state().budgetCards ?? []).filter(card =>
+        Number(card.projectId) === projectId && versionIds.has(Number(card.versionId)));
+      return { rows, versions, cards };
+    }
+
+    function save({ projectId, kind, targetId, name, cardIds = [], materialIds = [], fileIds = [] }) {
+      projectId = Number(projectId);
+      name = String(name ?? '').trim();
+      const selected = scope(projectId, kind, Number(targetId));
+      if (!selected || !name || name.length > 100 || (!selected.rows.length && !selected.versions.length)) return false;
+      const chosenCards = selected.cards.filter(card => cardIds.includes(card.id));
+      const validFiles = new Set(chosenCards.flatMap(card => (card.files ?? []).map((_, index) => card.id + ':' + index)));
+      if (chosenCards.length !== new Set(cardIds).size || materialIds.some(id => !cardIds.includes(id)) ||
+          fileIds.some(id => !validFiles.has(id))) return false;
+      const baseDate = selected.rows.flatMap(row => [row.s, row.d]).concat(selected.versions.map(version => version.due))
+        .filter(value => day(value) !== null).sort()[0] ?? state().today;
+      const base = day(baseDate);
+      const offset = date => day(date) === null ? null : (day(date) - base) / dayMs;
+      const rowIds = new Set(selected.rows.map(row => Number(row.id)));
+      const versionIds = new Set(selected.versions.map(version => Number(version.id)));
+      const other = new Map(state().rows.filter(visible).map(row => [Number(row.id), row]));
+      const external = new Map();
+      function relationship(type, from, to) {
+        from = Number(from); to = Number(to);
+        if (!rowIds.has(from) && !rowIds.has(to)) return [];
+        for (const id of [from, to]) {
+          if (rowIds.has(id)) continue;
+          const row = other.get(id);
+          if (!row) return [];
+          external.set(id, { key: String(id), issueId: id, subject: row.subject, projectId: row.p });
+        }
+        return [{ type, from, to }];
+      }
+      const relations = (state().relations ?? []).flatMap(edge =>
+        relationship('precedes', edge.from ?? edge[0], edge.to ?? edge[1]));
+      const blocks = (state().blockRelations ?? []).flatMap(edge => relationship('blocks', edge.from, edge.to));
+      const parents = selected.rows.flatMap(row => row.parent != null && !rowIds.has(Number(row.parent))
+        ? relationship('parent', row.parent, row.id) : []);
+      const record = {
+        id: crypto.randomUUID(), owner: state().actor, projectId, name, kind,
+        versions: selected.versions.map(version => ({
+          id: Number(version.id), name: version.name, due: offset(version.due),
+          parent: versionIds.has(Number(version.parentVersionId)) ? Number(version.parentVersionId) : null
+        })),
+        rows: selected.rows.map(row => ({
+          id: Number(row.id), subject: row.subject, tracker: row.tracker, category: row.category, priority: row.priority,
+          est: row.est, start: offset(row.s), end: offset(row.d),
+          versionId: versionIds.has(Number(row.v)) ? Number(row.v) : null,
+          parent: rowIds.has(Number(row.parent)) ? Number(row.parent) : null
+        })),
+        cards: chosenCards.map(card => {
+          const { id, versionId, name, account, fiscalYear: year, month, amount } = card;
+          const material = materialIds.includes(id);
+          return { id, versionId: Number(versionId), name, account, yearOffset: year - fiscalYear(baseDate), month, amount,
+            basis: material ? card.basis : '', referenceUrl: material ? card.referenceUrl : '',
+            files: (card.files ?? []).filter((_, index) => fileIds.includes(id + ':' + index)) };
+        }),
+        relations: [...relations, ...blocks, ...parents], external: [...external.values()],
+        defaults: {
+          baseDate, fiscalYear: fiscalYear(baseDate), assignee: selected.rows.find(row => row.who)?.who ?? state().actor,
+          rate: rates().find(rate => rate.from <= baseDate && (!rate.through || baseDate <= rate.through))?.yenPerHour ?? null
+        }
+      };
+      return transact('案件テンプレートを保存', () => {
+        state().budgetTemplates = [...records(), structuredClone(record)];
+        return { id: record.id };
+      });
+    }
+
+    function apply(id, options) {
+      const template = readRecord(id);
+      const current = state(), projectId = Number(options.projectId);
+      if (!template || !canManage(projectId) || !current.projects.some(project => Number(project.id) === projectId)) {
+        throw new Error('テンプレートと作成先の権限を確認してください');
+      }
+      const base = day(options.baseDate), year = Number(options.fiscalYear), rate = Number(options.rate);
+      if (base === null || !Number.isInteger(year) || year < 1 || year > 9999 ||
+          (options.rate !== '' && options.rate != null && (!Number.isSafeInteger(rate) || rate <= 0)) ||
+          !current.people.some(person => person.name === options.assignee)) throw new Error('担当・基準日・年度・単価を確認してください');
+      const shift = offset => {
+        if (offset == null) return null;
+        const date = new Date(base + offset * dayMs).toISOString().slice(0, 10);
+        if (day(date) === null) throw new Error('日程が登録可能な範囲を超えます');
+        return date;
+      };
+      const suffix = String(options.suffix ?? '').trim() || String(year) + '年度';
+      const versionBase = Math.max(0, ...current.versions.map(version => Number(version.id)));
+      const versionIds = new Map(template.versions.map((version, index) => [version.id, versionBase + index + 1]));
+      const firstIssueId = nextIssueId();
+      const ids = new Map(template.rows.map((row, index) => [row.id, firstIssueId + index]));
+      const versionNames = new Set(current.versions.filter(version => Number(version.p) === projectId).map(version => version.name));
+      const versions = template.versions.map(version => {
+        const label = (version.name.slice(0, Math.max(1, 196 - suffix.length)) + ' ' + suffix).slice(0, 196);
+        let name = label;
+        for (let number = 2; versionNames.has(name); number++) name = label.slice(0, 195) + ' (' + number + ')';
+        versionNames.add(name);
+        return { id: versionIds.get(version.id), p: projectId, name, due: shift(version.due), closed: false,
+          description: '', parentVersionId: versionIds.get(version.parent) ?? null };
+      });
+      const rows = template.rows.map(row => {
+        const subject = String(options.subjects?.[row.id] ?? row.subject).trim();
+        if (!subject || subject.length > 200) throw new Error('チケットの件名を入力してください');
+        return { id: ids.get(row.id), p: projectId, subject, v: versionIds.get(row.versionId) ?? null,
+          parent: ids.get(row.parent) ?? null, s: shift(row.start), d: shift(row.end), who: options.assignee,
+          requester: current.actor, status: '新規', done: 0, desc: '', tracker: row.tracker,
+          category: row.category, priority: row.priority, est: row.est };
+      });
+      const cards = template.cards.map(card => ({
+        ...budgetModel.prepareCard({ ...card, versionId: versionIds.get(card.versionId), fiscalYear: year + card.yearOffset,
+          amount: options.amounts?.[card.id] ?? card.amount }, versions),
+        id: crypto.randomUUID(), templateUnitRate: rate || null
+      }));
+      const visibleRows = new Map(current.rows.filter(visible).map(row => [Number(row.id), row]));
+      const choices = new Map();
+      for (const external of template.external) {
+        const selected = options.connections?.[external.key];
+        if (!selected) continue;
+        const original = visibleRows.get(external.issueId);
+        if (!original || !canView(external.projectId) || !visibleRows.has(Number(selected))) throw new Error('接続先のチケットを確認してください');
+        choices.set(external.issueId, Number(selected));
+      }
+      const relationRows = [...current.rows, ...rows];
+      const newRows = new Map(rows.map(row => [row.id, row]));
+      const currentPrecedence = current.relations ?? [];
+      const precedence = currentPrecedence.map(edge => ({ type: 'blocks', from: Number(edge.from ?? edge[0]), to: Number(edge.to ?? edge[1]) }));
+      const blocks = [...(current.blockRelations ?? [])];
+      const newPrecedence = [];
+      for (const edge of template.relations) {
+        const from = ids.get(edge.from) ?? choices.get(edge.from);
+        const to = ids.get(edge.to) ?? choices.get(edge.to);
+        if (from == null || to == null) continue;
+        if (edge.type === 'parent') {
+          if (Number(visibleRows.get(from)?.p) !== projectId) throw new Error('親チケットは作成先のプロジェクトから選んでください');
+          newRows.get(to).parent = from;
+          continue;
+        }
+        const graph = edge.type === 'blocks' ? blocks : precedence;
+        if (graph.some(item => item.from === from && item.to === to)) continue;
+        const error = blockingRelations.addError(relationRows, graph, from, to);
+        if (error) throw new Error(error);
+        graph.push({ type: 'blocks', from, to });
+        if (edge.type === 'precedes') newPrecedence.push([from, to]);
+      }
+      return transact('案件テンプレートを適用', () => {
+        current.versions = [...current.versions, ...versions];
+        for (const row of rows) {
+          if (insertIssue) {
+            if (insertIssue(row)?.id !== row.id) return false;
+          } else current.rows.push(row);
+        }
+        current.budgetCards = [...(current.budgetCards ?? []), ...cards];
+        current.relations = [...currentPrecedence, ...newPrecedence];
+        current.blockRelations = blocks;
+        return { issueIds: [...ids.values()], versionIds: [...versionIds.values()], cardIds: cards.map(card => card.id) };
+      });
+    }
+
+    return {
+      scope: (projectId, kind, id) => {
+        const selected = scope(Number(projectId), kind, Number(id));
+        if (!selected) return null;
+        return { rowCount: selected.rows.length, versionCount: selected.versions.length,
+          cards: selected.cards.map(({ id, name, amount, basis, referenceUrl, files }) =>
+            ({ id, name, amount, hasReference: Boolean(basis || referenceUrl), files: (files ?? []).map(file => file.name) })) };
+      },
+      targets: projectId => ({
+        rows: projectRows(Number(projectId)).map(({ id, subject }) => ({ id, subject })),
+        versions: state().versions.filter(version => Number(version.p) === Number(projectId) && canView(version.p))
+          .map(({ id, name }) => ({ id, name }))
+      }),
+      candidates: () => state().rows.filter(visible).map(({ id, p, subject }) => ({ id, p, subject })),
+      list: () => records().filter(allowed).map(({ id, name }) => ({ id, name })),
+      read: id => {
+        const template = readRecord(id);
+        if (!template) return null;
+        const external = template.external.filter(ref =>
+          canView(ref.projectId) && state().rows.some(row => Number(row.id) === ref.issueId && visible(row)));
+        const visibleIds = new Set([...template.rows.map(row => row.id), ...external.map(ref => ref.issueId)]);
+        return structuredClone({ ...template, external,
+          relations: template.relations.filter(edge => visibleIds.has(edge.from) && visibleIds.has(edge.to)) });
+      },
+      save, apply
+    };
+  }
+
+  return { createStore };
 })();
 </script>
 <script>const paymentAllocation = (() => {
@@ -1101,6 +1548,131 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
   return { preparePlan, balance, applyEvent, rollup, reconcile };
 })();
 </script>
+<script>const recurringBudgets = (() => {
+  const months = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
+  const same = (left, right) => String(left) === String(right);
+  function yen(value) {
+    const raw = String(value ?? '').trim();
+    const number = Number(raw);
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(number)) throw new Error('金額を0以上の円整数で入力してください');
+    return number;
+  }
+  function total(values) {
+    const amounts = values.filter(value => value != null);
+    if (!amounts.length) return null;
+    const sum = amounts.reduce((result, amount) => result + BigInt(amount), 0n);
+    return sum <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(sum) : String(sum);
+  }
+  function createStore({ state, canView, canManage, readPayment, transact }) {
+    const records = () => state().recurringBudgets ?? [];
+    const accessible = entry => canView(entry.projectId) &&
+      state().versions.some(version => same(version.id, entry.versionId) && same(version.p, entry.projectId));
+    const get = id => records().find(entry => entry.id === id && accessible(entry));
+    const includesCard = (payment, cardId) => payment.cardId === cardId ||
+      payment.allocations?.some(stage => stage.lines.some(line => line.cardId === cardId));
+    const relatedPayments = cardId => (state().payments ?? []).filter(payment => includesCard(payment, cardId));
+    function settled(cardId) {
+      return relatedPayments(cardId).some(payment => payment.allocations
+        ? payment.allocations.some(stage => stage.events.length && stage.lines.some(line => line.cardId === cardId))
+        : payment.actual != null);
+    }
+    function actualFor(cardId) {
+      const amounts = [];
+      for (const { issueId } of relatedPayments(cardId)) {
+        const payment = readPayment(issueId);
+        if (!payment) continue;
+        if (payment.allocations === undefined && payment.cardId === cardId) amounts.push(payment.actual?.amount);
+        for (const stage of payment.allocations ?? []) {
+          const { active, amounts: balances } = paymentAllocation.balance(stage);
+          if (active) stage.lines.forEach((line, index) => {
+            if (line.cardId === cardId) amounts.push(balances[index]);
+          });
+        }
+      }
+      return total(amounts);
+    }
+    const scheduledAmount = (entry, index) => entry.schedule.findLast(rule => rule.index <= index).amount;
+
+    function read(id) {
+      const entry = get(id);
+      if (!entry) return null;
+      const cards = new Map((state().budgetCards ?? []).filter(card => same(card.projectId, entry.projectId) &&
+        same(card.versionId, entry.versionId)).map(card => [card.id, card]));
+      const monthly = months.map((month, index) => {
+        const cardId = entry.cardIds[index], card = cards.get(cardId);
+        return { month, cardId: card ? cardId : null, amount: card?.amount ?? null, actual: card ? actualFor(cardId) : null };
+      });
+      return structuredClone({ ...entry, months: monthly, forecast: total(monthly.map(month => month.amount)),
+        confirmed: total(monthly.map(month => month.actual)) });
+    }
+
+    function save(entry, effectiveIndex = months.length) {
+      const current = state();
+      const cards = current.budgetCards ?? [];
+      const byId = new Map(cards.map(card => [card.id, card]));
+      const monthly = months.map((month, index) => {
+        const id = entry.cardIds[index], previous = byId.get(id);
+        if (previous && (!same(previous.projectId, entry.projectId) || !same(previous.versionId, entry.versionId))) {
+          throw new Error('月明細の帰属先が変更されています。予算カードを確認してください');
+        }
+        if (previous && (index < effectiveIndex || settled(id))) return previous;
+        return { ...budgetModel.prepareCard({
+          ...previous, versionId: entry.versionId, fiscalYear: entry.fiscalYear, month,
+          name: previous?.name ?? entry.name.slice(0, 190) + ' ' + month + '月',
+          account: previous?.account ?? entry.account, amount: scheduledAmount(entry, index)
+        }, current.versions), id };
+      });
+      const updated = new Map(monthly.map(card => [card.id, card]));
+      const list = records().some(record => record.id === entry.id)
+        ? records().map(item => item.id === entry.id ? entry : item) : [...records(), entry];
+      return transact('月次保守の予定を保存', () => {
+        current.recurringBudgets = list;
+        current.budgetCards = [...cards.map(card => updated.get(card.id) ?? card), ...monthly.filter(card => !byId.has(card.id))];
+        return { id: entry.id };
+      });
+    }
+
+    function create(fields) {
+      const versionId = Number(fields.versionId);
+      const version = state().versions.find(item => Number(item.id) === versionId);
+      if (!version || !canManage(version.p)) throw new Error('バージョンの編集権限を確認してください');
+      const fiscalYear = Number(fields.fiscalYear);
+      const name = String(fields.name ?? '').trim();
+      if (!name || name.length > 190 || !Number.isInteger(fiscalYear) || fiscalYear < 1 || fiscalYear > 9998) {
+        throw new Error('テンプレート名と年度を入力してください');
+      }
+      if (records().some(entry => entry.versionId === versionId && entry.fiscalYear === fiscalYear && entry.name === name)) {
+        throw new Error('同じバージョンと年度に月次テンプレートが登録済みです');
+      }
+      return save({ id: crypto.randomUUID(), versionId, projectId: version.p, fiscalYear, name,
+        account: String(fields.account ?? '').trim(), annualLimit: yen(fields.annualLimit),
+        schedule: [{ index: 0, amount: yen(fields.amount) }], cardIds: months.map(() => crypto.randomUUID()) });
+    }
+
+    function writable(id) {
+      const entry = get(id);
+      if (!entry || !canManage(entry.projectId)) throw new Error('月次テンプレートの編集権限を確認してください');
+      return entry;
+    }
+
+    function revise(id, fields) {
+      const entry = writable(id);
+      const index = months.indexOf(Number(fields.startMonth));
+      if (index < 0) throw new Error('改定の開始月を選択してください');
+      const schedule = [...entry.schedule.filter(rule => rule.index < index), { index, amount: yen(fields.amount) }];
+      return save({ ...entry, schedule }, index);
+    }
+
+    return {
+      list: versionId => records().filter(entry => accessible(entry) && same(entry.versionId, versionId))
+        .map(({ id, name, fiscalYear }) => ({ id, name, fiscalYear })),
+      read, create, revise, regenerate: id => save(writable(id))
+    };
+  }
+
+  return { createStore, months };
+})();
+</script>
 <script>const paymentModel = (() => {
   const stages = [
     ['quote', '見積'], ['order', '発注'], ['delivery', '納品'], ['inspection', '検収']
@@ -1200,6 +1772,40 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       });
     }
 
+    function linkExisting(id, fields, expectedCards, expectedIssue) {
+      const issue = row(id);
+      if (!visible(issue) || !canManage(issue.p)) throw new Error('支払タスクの権限を確認してください');
+      if (expectedIssue && (issue.p !== expectedIssue.p || issue.v !== expectedIssue.v || issue.d !== expectedIssue.d)) {
+        throw new Error('支払タスクが更新されました。画面を開き直してください');
+      }
+      if (records().some(item => item.issueId === issue.id)) throw new Error('このチケットには支払が登録済みです');
+      if (!Array.isArray(fields.lines) || !fields.lines.length) throw new Error('予算カードを選択してください');
+      const origin = card(fields.lines?.[0]?.cardId);
+      if (!origin || !canManage(origin.projectId)) throw new Error('予算カードを選択してください');
+      const amount = fields.lines.reduce((sum, line) => {
+        const source = card(line.cardId);
+        if (!source || !canManage(source.projectId) || forCard(line.cardId)) throw new Error('予算カードの帰属・権限・既存支払を確認してください');
+        if (expectedCards && JSON.stringify(source) !== expectedCards[line.cardId]) throw new Error('予算カードが更新されました');
+        const yen = Number(line.amount);
+        if (!/^\d+$/.test(String(line.amount)) || !Number.isSafeInteger(yen) || yen <= 0 || !Number.isSafeInteger(sum + yen)) {
+          throw new Error('今回の支払予定額を正の円整数で入力してください');
+        }
+        return sum + yen;
+      }, 0);
+      const stageName = fields.name || String(issue.subject || '支払予定').slice(0, 100);
+      const plan = paymentAllocation.preparePlan([{ id: 'existing-' + issue.id, name: stageName, amount,
+        serviceMonth: fields.serviceMonth, paidOn: fields.paidOn, lines: fields.lines }], [], state().budgetCards, origin.id,
+      item => canManage(item.projectId) && !forCard(item.id));
+      const payment = {
+        issueId: issue.id, projectId: issue.p, versionId: origin.versionId, cardId: origin.id, name: origin.name,
+        amount, decisionUrl: origin.decisionUrl ?? '', references: {}, actual: null, allocations: plan
+      };
+      return transact('既存チケットに支払配分を登録', () => {
+        state().payments = [...records(), payment];
+        return true;
+      });
+    }
+
     function allocationEvent(id, stageId, input, expected) {
       const payment = get(id);
       if (!allocationWritable(payment)) throw new Error('配分実績を編集する権限がありません');
@@ -1225,6 +1831,30 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       result.references = Object.fromEntries(Object.entries(payment.references).filter(([, target]) => visible(row(target))));
       if (payment.allocations && !allocationAllowed(payment, canView)) result.allocations = null;
       return result;
+    }
+
+    function capture() {
+      return records().flatMap(payment => {
+        const result = read(payment.issueId);
+        if (!result || result.allocations === null || !canView(card(payment.cardId)?.projectId)) return [];
+        const requiredProjects = new Set([payment.projectId, card(payment.cardId).projectId]);
+        for (const stage of payment.allocations ?? []) for (const line of stage.lines) {
+          requiredProjects.add(line.projectId);
+          requiredProjects.add(card(line.cardId).projectId);
+        }
+        return [{ ...result, requiredProjects: [...requiredProjects] }];
+      });
+    }
+
+    function readCapture(entries) {
+      return entries?.filter(payment => gateCaptured(payment)).map(payment => ({
+        ...structuredClone(payment), references: Object.fromEntries(Object.entries(payment.references ?? {})
+          .filter(([, target]) => visible(row(target))))
+      }));
+    }
+
+    function gateCaptured(payment) {
+      return visible(row(payment.issueId)) && (payment.requiredProjects ?? [payment.projectId]).every(canView);
     }
 
     function costSources(id) {
@@ -1265,7 +1895,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
     }
 
     return {
-      create, confirm, read, writable, allocationCards, saveAllocations, allocationEvent,
+      create, confirm, read, capture, readCapture, linkExisting, writable, allocationCards, saveAllocations, allocationEvent,
       costSources, linkActivity,
       linkedActivity: (id, sourceId) => {
         const payment = get(id), link = payment?.activityLinks?.find(item => item.sourceId === sourceId);
@@ -1282,6 +1912,57 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
 
   return { createStore, stages };
 })();
+</script>
+<script>function versionBudgetSummary(versionId, versions, forecast, approval, payments, approvalVersions = versions) {
+  const root = forecast(versionId);
+  if (!root) return null;
+  const rootApproval = approval(versionId);
+  const children = budgetModel.versionChildren(versions).get(versionId) ?? [];
+  const approvedChildren = budgetModel.versionChildren(approvalVersions).get(versionId) ?? [];
+  const approvedChildIds = new Set(approvedChildren.map(child => child.id));
+  const currentChildIds = new Set(children.map(child => child.id));
+  const netByCard = new Map();
+  function add(cardId, amount) {
+    if (cardId == null || amount == null) return;
+    netByCard.set(cardId, (netByCard.get(cardId) ?? 0n) + BigInt(amount));
+  }
+  for (const payment of payments ?? []) {
+    if (payment.allocations === undefined) add(payment.cardId, payment.actual?.amount);
+    for (const stage of payment.allocations ?? []) {
+      const { active, amounts } = paymentAllocation.balance(stage);
+      if (active) {
+        stage.lines.forEach((line, index) => add(line.cardId, amounts[index]));
+        add(payment.cardId, stage.unallocated);
+      }
+    }
+  }
+  function jsonAmount(amount) {
+    return amount <= BigInt(Number.MAX_SAFE_INTEGER) && amount >= BigInt(Number.MIN_SAFE_INTEGER)
+      ? Number(amount) : String(amount);
+  }
+  function metrics(current, approved, direct = false) {
+    const field = direct ? 'directAmount' : 'totalAmount';
+    const details = current.details.filter(({ card }) => !direct || card.versionId === current.version.id);
+    const actual = payments == null ? null : details.reduce((sum, { card }) => sum + (netByCard.get(card.id) ?? 0n), 0n);
+    const amount = current[field];
+    return {
+      version: current.version, approved: approved?.[field] ?? null, forecast: amount,
+      recorded: current.recorded, actual: actual == null ? null : jsonAmount(actual),
+      remaining: actual == null || amount == null ? null : jsonAmount(BigInt(amount) - actual)
+    };
+  }
+  return {
+    total: metrics(root, rootApproval), direct: metrics(root, rootApproval, true),
+    children: [
+      ...children.map(version => metrics(forecast(version.id), approvedChildIds.has(version.id) ? approval(version.id) : undefined)),
+      ...approvedChildren.filter(version => !currentChildIds.has(version.id)).map(version => ({
+        version, approved: approval(version.id)?.totalAmount ?? null, forecast: null, recorded: false, actual: null,
+        remaining: null, historicalChild: true
+      }))
+    ],
+    details: root.details
+  };
+}
 </script>
 <script>function seedPaymentSamples(state) {
   if (state.paymentSamplesVersion || !state.projects.some(project => project.id === 1)) return;
@@ -2308,12 +2989,25 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   function canManageVersions(id){return isProjectManager(id);}
   state.budgetCards ??= [];
   const budgets = budgetModel.createStore({
-    state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast
+    state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast,
+    readPayments: (record, live) => live ? payments.capture() : payments.readCapture(record.payments)
+  });
+  budgets.revisions = budgetRevisions.createStore({
+    state: () => state, canView: canViewProject, canViewIssue, canManage: canManageVersions, transact,
+    readCosts: (...args) => costs.read(...args), readPayment: id => payments.read(id)
+  });
+  budgets.templates = budgetTemplates.createStore({
+    state: () => state, canView: canViewProject, canManage: canManageVersions, transact,
+    insertIssue: row => insertIssue(row, undefined, row.id), nextIssueId: nextTemplateIssueId,
+    rates: () => costs.rates()
   });
   const payments = paymentModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions,
     transact, insertIssue,
     activityForLink: (projectId, uid) => costs.read({ type:'live' }, { projectId }).details.find(row => row.uid === uid)
+  });
+  budgets.recurring = recurringBudgets.createStore({
+    state: () => state, canView: canViewProject, canManage: canManageVersions, readPayment: payments.read, transact
   });
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   const costs = activityCost.createStore({
@@ -2435,11 +3129,17 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     if(before)blockReleaseNotices(before);
     journal(id,text);notify(label);return r;
   }
-  function insertIssue(fields, beforeInsert=()=>{}){
+  function nextTemplateIssueId(){
+    const drafts=[...Object.values(state.workingPlans),...state.drafts];
+    return Math.max(9000,...state.rows.map(row=>+row.id),
+      ...drafts.flatMap(plan=>(plan.rows??[]).filter(row=>row.isNew).map(row=>+row.id)))+1;
+  }
+  function insertIssue(fields, beforeInsert=()=>{},reservedId){
     const p=+fields.p||state.settings.indirectProject;if(!canViewProject(p)){toast('登録先プロジェクトを選択してください');return false;}
     if(fields.v&&!state.versions.some(v=>+v.id===+fields.v&&+v.p===p)){toast('登録先プロジェクトのバージョンを選択してください');return false;}
+    if(reservedId!=null && reservedId!==nextTemplateIssueId())return false;
     beforeInsert();
-    const id=Math.max(9000,...state.rows.map(r=>+r.id))+1;
+    const id=reservedId??Math.max(9000,...state.rows.map(row=>+row.id))+1;
     const r={id,p,v:null,subject:'新しい仕事',status:'新規',who:state.actor,requester:state.actor,s:null,d:null,est:null,done:0,parent:null,desc:'',tracker:'検討・問合せ',category:'庁舎全体・共通',priority:'通常',...fields,id,p};
     r.created_on=new Date().toISOString();r.status_updated_on=r.created_on;
     if(!r.requester)r.requester=state.actor;
@@ -4573,7 +5273,10 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
 
 
 /* Drag affordances share the existing table and timeline dimensions. */
-.gbar[data-mg-schedule]{overflow:visible;touch-action:none}
+.gbar[data-mg-schedule]{overflow:visible;touch-action:pan-y}
+.mg-version-link{border:0;background:transparent;padding:0;text-align:left;font:inherit;cursor:pointer}
+.ms[data-gantt-version]{border:0;padding:0;cursor:pointer}
+[data-gantt-version]:focus-visible,[data-gantt-issue]:focus-visible{outline:2px solid var(--ng-focus,#005fb8);outline-offset:2px}
 .gbar[data-mg-schedule] .rem{border-radius:inherit;pointer-events:none}
 .gbar[data-mg-schedule] .lbl{overflow:hidden;border-radius:inherit;pointer-events:none}
 .gbar.mg-schedule-readonly{cursor:default}
@@ -4643,6 +5346,76 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
 
 
 :scope,.ng-view-body{overscroll-behavior:none}:is(#gridpane,[data-view-id="gridpane"]),:is(#tlpane,[data-view-id="tlpane"]){overscroll-behavior:none;scroll-behavior:auto!important;overflow-anchor:none}main,.split,.split.auto,:is(#gridpane,[data-view-id="gridpane"]),:is(#tlpane,[data-view-id="tlpane"]),:is(#tbl,[data-view-id="tbl"]),:is(#tl,[data-view-id="tl"]){transition:none!important;animation:none!important}:is(#tbl,[data-view-id="tbl"]) tbody tr,:is(#tl,[data-view-id="tl"]) .tlrow{transition:background-color .12s linear!important}:is(#tl,[data-view-id="tl"]) .gbar:hover,:is(#tl,[data-view-id="tl"]) .gbar.drag{translate:none;transform:none}
+[data-version-summary] section {
+  margin-block-start: 16px;
+}
+
+.mg-summary-description {
+  white-space: pre-wrap;
+}
+
+.mg-summary-scroll {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.mg-summary-gantt {
+  min-width: 670px;
+}
+
+.mg-summary-gantt thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.mg-summary-indent {
+  padding-inline-start: calc(var(--depth) * 14px);
+}
+
+.mg-summary-range,
+.mg-summary-allocation {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap:calc(12px * var(--ng-style-spacing-scale, 1));
+}
+
+.mg-summary-rail {
+  position: relative;
+  height: 24px;
+  margin-inline: 6px;
+  background: var(--ng-surface-subtle);
+}
+
+.mg-summary-task-bar,
+.mg-summary-milestone {
+  position: absolute;
+  inset-inline-start: var(--start);
+  inset-block: 3px;
+  min-width: 12px;
+  width: var(--width);
+  border: 0;
+  border-radius:calc(3px * var(--ng-style-radius-scale, 1));
+  background: var(--ng-accent, #005fb8);
+  cursor: pointer;
+}
+
+.mg-summary-milestone {
+  inset-inline-start: clamp(10px, var(--start), calc(100% - 10px));
+  inset-block: 5px;
+  width: 14px;
+  min-width: 14px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--success, #18864b);
+}
+
+.mg-summary-allocation {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin-block: 6px;
+}
+
 
 /* タスク管理タブではコメント・通知ペインを出さない（通知はホームで確認する） */
 :is(#npane,[data-view-id="npane"]){display:none!important}
@@ -4685,7 +5458,7 @@ tr.project .subj .dot{display:none}
 
 }</style>
 <script>
-registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでチケットのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:10px\">\n    \u003cdiv class=\"avatar\">山田\u003c/div>\n  \u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\">\u003crect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/>\u003cpath d=\"M9 4v16M15 4v16\"/>\u003c/svg>列\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったチケット\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">バージョン\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\">\u003cdiv class=\"im-panel\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"imTitle\">\u003c/div>\u003c/div>\n\u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
+registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでチケットのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\u003cheader class=\"app\">\n  \u003cnav class=\"tabs\" aria-label=\"ビュー\">\n    \u003cbutton type=\"button\" data-tab=\"稼働日\">ホーム\u003c/button>\u003cbutton type=\"button\" class=\"on\" data-tab=\"ガント\">タスク\u003c/button>\u003cbutton type=\"button\" data-tab=\"工数管理\">活動\u003c/button>\u003cbutton type=\"button\" data-tab=\"通知\" class=\"v59-notify\">通知\u003c/button>\n  \u003c/nav>\n  \u003cdiv style=\"margin-left:auto;display:flex;align-items:center;gap:10px\">\n    \u003cdiv class=\"avatar\">山田\u003c/div>\n  \u003c/div>\n\u003c/header>\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\">\u003crect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/>\u003cpath d=\"M9 4v16M15 4v16\"/>\u003c/svg>列\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったチケット\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">バージョン\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\">\u003cdiv class=\"im-panel\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"imTitle\">\u003c/div>\u003c/div>\n\u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 
   const Hub = window.parent.MockHub;
@@ -5124,7 +5897,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
         h += `<tr class="project ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span>${x.p.name}<span class="meta num">${n}件</span></td></tr>`;
       } else if (x.kind === 'version') {
         const budgetButton=budgetVersions.has(x.v.id)?` <button class="btn sm ghost" type="button" data-budget-rollup-version="${x.v.id}" aria-label="${escHtml(x.v.name)}の予算集計">予算</button>`:'';
-        h += `<tr class="version ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth} * var(--lab-indent,20px))"></span>${tw(x.key)}<span class="vlabel"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</span><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}</td></tr>`;
+        h += `<tr class="version ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth} * var(--lab-indent,20px))"></span>${tw(x.key)}<button type="button" class="vlabel mg-version-link" data-gantt-version="${x.v.id}"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</button><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}</td></tr>`;
       } else if (x.kind === 'person') {
         const ov = overlapDays(x.list).length;
         h += `<tr class="person ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}">${tw(x.key)}${x.n ? `<span class="who"><i style="background:${people[x.n]}">${x.n[0]}</i>${x.n}</span>` : '<span class="who none">未割当</span>'}<span class="meta num">${x.list.length}件${ov ? `・重なり ${ov}日` : ''}</span></td></tr>`;
@@ -5157,7 +5930,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     const rowY = {};
     vr.forEach((x, i) => {
       let inner = '';
-      if (x.kind === 'version' && vdue(x.v.id)) inner = `<span class="ms" style="left:${idx(vdue(x.v.id)) * DW + DW / 2 - 7}px" title="${escHtml(x.v.name)} 期日 ${fdt(vdue(x.v.id))}"></span>`;
+      if (x.kind === 'version' && vdue(x.v.id)) inner = `<button type="button" class="ms" data-gantt-version="${x.v.id}" style="left:${idx(vdue(x.v.id)) * DW + DW / 2 - 7}px" title="${escHtml(x.v.name)} 期日 ${fdt(vdue(x.v.id))}" aria-label="${escHtml(x.v.name)}のバージョン単票を開く"></button>`;
       if (x.kind === 'person') {
         // 続いている重なりは1本の帯にまとめる（週末をはさんでも続きとみなす）。帯には最大の件数を出す
         const bands = [];
@@ -5172,8 +5945,9 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
         if (!s || !d) { t += `<div class="tlrow issue" data-key="${x.key}"></div>`; return; }
         const pad = DW >= 10 ? 2 : 0, left = idx(s) * DW + pad, w = Math.max(3, (idx(d) - idx(s) + 1) * DW - pad * 2);
         const ch = changed.has(r.id + ':start_date') || changed.has(r.id + ':due_date');
-        inner = parent ? `<div class="gbar parent" data-bar="${r.id}" style="left:${left}px;width:${w}px" title="ドラッグで子をまとめて動かす"></div>`
-          : `<div class="gbar ${r.status === '完了' ? 'done' : isLate(r) ? 'late' : ''} ${ch ? 'changed' : ''} ${r.isNew ? 'newbar' : ''} ${checked.has(r.id) ? 'picked' : ''}" data-bar="${r.id}" style="left:${left}px;width:${w}px" ${w < 40 ? 'data-nolbl' : ''}><span class="lab-bar-title">${escHtml(r.subject)}</span><span class="rem" style="width:${100 - r.done}%"></span><span class="lbl">${r.done}%</span></div>`;
+        const link = `data-bar="${r.id}" data-gantt-issue="${r.id}" role="button" tabindex="0" aria-label="${escHtml(r.subject)}のチケットを開く"`;
+        inner = parent ? `<div class="gbar parent" ${link} style="left:${left}px;width:${w}px"></div>`
+          : `<div class="gbar ${r.status === '完了' ? 'done' : isLate(r) ? 'late' : ''} ${ch ? 'changed' : ''} ${r.isNew ? 'newbar' : ''} ${checked.has(r.id) ? 'picked' : ''}" ${link} style="left:${left}px;width:${w}px" ${w < 40 ? 'data-nolbl' : ''}><span class="lab-bar-title">${escHtml(r.subject)}</span><span class="rem" style="width:${100 - r.done}%"></span><span class="lbl">${r.done}%</span></div>`;
         const o = oth.get(r.id);
         if (o && (o[0] !== s || o[1] !== d)) {
           const n = idx(d) - idx(o[1]);
@@ -5828,6 +6602,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
       else mgSetModalOnly(false);
     }
     imNotifyCancelled(pending);
+    if(typeof mgReturnFromVersionIssue==='function')mgReturnFromVersionIssue();
   }
 
   function addMockAttachment(issueId, fileObj, insertToDesc = false) {
@@ -6946,6 +7721,7 @@ function mgRebuildSnapshots(){
   for(const [type,records] of [['draft',st.drafts||[]],['history',st.histories||[]]]){
     for(const rec of records){
       if(type==='draft' && rec.by && rec.by!==Hub.who())continue;
+      if(rec.budgetRevision && !Hub.canViewProject(rec.budgetRevision.projectId))continue;
       const key=(type==='draft'?'d_':'h_')+String(rec.id);
       const rs=(rec.rows||[]).filter(mgPermitted).map(mgClean);
       const savedVersions=(rec.versions||[]).filter(v=>Hub.canViewProject(v.p));
@@ -6972,8 +7748,12 @@ function mgFreshWorkingPlan(){
   const {versions,budgetCards}=Hub.budgets.capture({type:'live'});
   return {
     rows:liveRows.map(mgClean),baseRows:liveRows.map(mgClean),versions,baseVersions:mgDeep(versions),
+    projects:mgCapturedProjects(), payments:Hub.payments.capture(),
     budgetCards,baseBudgetCards:mgDeep(budgetCards),activityCosts:Hub.costs.capture({type:'live'}),name:'',baseAt:mgNow()
   };
+}
+function mgCapturedProjects(){
+  return mgState().projects.filter(project=>Hub.canViewProject(project.id)).map(({id,name,parent})=>({id,name,parent}));
 }
 function mgEnsureWorking(){
   if(mgWorkingRows)return true;
@@ -7216,7 +7996,9 @@ function mgDialog(title,body,submitText,callback,options={}){
   if(mgDialogEl.open)mgDialogEl.close();
   mgDialogEl.style.width=options.wide?'min(1000px,94vw)':'min(720px,94vw)';
   mgDialogEl.innerHTML=`<form><header class="mg-dhead"><h2>${escHtml(title)}</h2><button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}<p class="mg-field-error" id="mgDialogError" hidden></p></div><footer class="mg-dfoot"><button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
-  mgDialogEl.querySelectorAll('[data-mg-close]').forEach(b=>b.onclick=()=>mgDialogEl.close());
+  const dismiss=()=>{mgDialogEl.close();options.onDismiss?.();};
+  mgDialogEl.querySelectorAll('[data-mg-close]').forEach(b=>b.onclick=dismiss);
+  mgDialogEl.oncancel=options.onDismiss?event=>{event.preventDefault();dismiss();}:null;
   mgDialogEl.querySelector('form').onsubmit=e=>{e.preventDefault();const result=callback?.(new FormData(e.currentTarget));if(result!==false&&mgDialogEl.open)mgDialogEl.close();};
   mgDialogEl.showModal();
   setTimeout(()=>mgDialogEl.querySelector('input:not([type=hidden]),textarea,select,button[type=submit]')?.focus(),30);
@@ -7276,12 +8058,21 @@ function mgSaveSnapshot(type){
     Hub.checkpoint(isDraft?'ドラフトを保存':'履歴を保存');const st=mgState(),target=isDraft?'drafts':'histories';st[target]=st[target]||[];
     const record={id:target+'_'+Date.now(),type,name,savedAt:mgNow(),by:Hub.who(),rows:rs.map(mgClean),baseRows:mgDeep(isDraft?mgBaseRows:rs),availableFields:[...MG_FIELDS,...MG_READONLY_FIELDS,'relations'],relations:mgDeep(LIVE_RELS.filter(([a,b])=>rs.some(r=>r.id===a)&&rs.some(r=>r.id===b))),versions:vs,baseVersions:mgDeep(isDraft?mgBaseVersions:vs),budgetCards,activityCosts:Hub.costs.capture({type:isDraft?'working':'live'})};
     const plan=st.workingPlans[Hub.who()];
-    if(isDraft)record.baseBudgetCards=mgDeep((plan?.baseBudgetCards??[]).filter(card=>Hub.canViewProject(card.projectId)));
+    if(isDraft){
+      record.baseBudgetCards=mgDeep((plan?.baseBudgetCards??[]).filter(card=>Hub.canViewProject(card.projectId)));
+      record.baseAt=plan?.baseAt;
+      record.projects=plan?.projects?.filter(project=>Hub.canViewProject(project.id));
+      record.payments=Hub.payments.readCapture(plan?.payments);
+    }else{
+      record.projects=mgCapturedProjects();
+      record.payments=Hub.payments.capture();
+    }
     record.blockRelations=mgDeep(mgBlockRelations().filter(edge=>rs.some(row=>row.id===edge.from)&&rs.some(row=>row.id===edge.to)));
     if(isDraft)record.baseBlockRelations=mgDeep((plan?.baseBlockRelations??mgBlockRelations()).filter(edge=>rs.some(row=>row.id===edge.from)&&rs.some(row=>row.id===edge.to)));
     const previous=st[target];
     const limit=isDraft?previous.length+1:Math.max(1,Number(st.settings?.historyLimit)||30);
-    st[target]=[record,...previous].slice(0,limit);
+    let ordinary=0;
+    st[target]=[record,...previous].filter(item=>item.budgetRevision||ordinary++<limit);
     if(Hub.notify('snapshot')===false){
       st[target]=previous;
       return mgDialogError('このブラウザに保存できませんでした。空き容量を確認してください');
@@ -7301,8 +8092,10 @@ function mgLoadSnapshot(key=world){
       baseVersions:mgDeep(snap.baseVersions||versions.filter(v=>v.id>0&&!v.isNew)).filter(v=>Hub.canViewProject(v.p)),
       blockRelations:snap.type==='draft'?snap.blockRelations:undefined,baseBlockRelations:snap.baseBlockRelations,
       budgetCards,baseBudgetCards:mgDeep(snap.baseBudgetCards?.filter(card=>Hub.canViewProject(card.projectId))??budgetCards),
+      projects:snap.projects?.filter(project=>Hub.canViewProject(project.id)),
+      payments:Hub.payments.readCapture(snap.payments),
       activityCosts:Hub.costs.capture({type:snap.type,id:snap.id}),
-      name:snap.name,baseAt:snap.savedAt
+      name:snap.name,baseAt:snap.baseAt??snap.savedAt
     };
     Hub.checkpoint('保存内容を仮登録へ読み込み');
     if(!mgSaveWorkingPlan(plan))return mgDialogError(MG_DRAFT_SAVE_ERROR);
@@ -7698,6 +8491,8 @@ Hub.subscribe(mgReceive);mgReceive('init');if(typeof ResizeObserver!=='undefined
   'use strict';
   let active = null;
   let suppressClickUntil = 0;
+  let activation = null;
+  const opener = '[data-gantt-issue],[data-gantt-version]';
   const tip = document.getElementById('dragtip');
   const grabIcon = '<svg viewBox="0 0 10 16" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="8" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="3" cy="13" r="1.2"/><circle cx="7" cy="13" r="1.2"/></g></svg>';
   const writable = r => !!r && !isSnap(world) && (r.isNew ? Hub.canViewProject(r.p) : Hub.canViewIssue(r.id));
@@ -7759,7 +8554,7 @@ Hub.subscribe(mgReceive);mgReceive('init');if(typeof ResizeObserver!=='undefined
     stop(false);
   }
 
-  function onCancel() { stop(true); }
+  function onCancel() { invalidateActivation();stop(true); }
 
   function startSession(session, e) {
     stop(true);
@@ -7776,10 +8571,7 @@ Hub.subscribe(mgReceive);mgReceive('init');if(typeof ResizeObserver!=='undefined
   function beginSchedule(bar, edge, e) {
     const r = byId[+bar.dataset.bar];
     if (!r) return;
-    if (isSnap(world)) return roToast();
-    if (kids(r.id).length) return toast('親チケットの期間は子チケットから集計します。子のバーを変更してください');
-    if (!writable(r)) return toast('このチケットの日程を変更する権限がありません');
-    if (!r.s || !r.d) return toast('開始日と期日を入力するとバーを変更できます');
+    if (!writable(r) || kids(r.id).length || !r.s || !r.d) return;
     if (e.shiftKey && !edge) {
       checked.has(r.id) ? checked.delete(r.id) : checked.add(r.id);
       render();
@@ -8090,27 +8882,78 @@ Hub.subscribe(mgReceive);mgReceive('init');if(typeof ResizeObserver!=='undefined
   }
 
   const previousRender=render;
-  render=function(){stop(true);previousRender();decorate();};
+  render=function(){invalidateActivation();stop(true);previousRender();decorate();};
+
+  function invalidateActivation(event) {
+    if (!activation || (event?.pointerId != null && activation.id !== event.pointerId)) return;
+    activation.valid=false;
+  }
+
+  function markMotion(event) {
+    if (!activation || event.pointerId !== activation.id) return;
+    if (Math.hypot(event.clientX-activation.x,event.clientY-activation.y)>4) invalidateActivation(event);
+  }
+
+  function activate(node) {
+    if (node.closest('[data-version-summary]')) return mgVersionSummaryActivate(node);
+    if (node.dataset.ganttVersion != null) return mgOpenVersionSummary(Number(node.dataset.ganttVersion));
+    const id=Number(node.dataset.ganttIssue);
+    if (!byId[id] || !mgPermitted(byId[id])) return;
+    pickedBar=id;
+    drawDeps();
+    return openIssue(id);
+  }
 
   document.addEventListener('pointerdown',e=>{
-    if(e.button!==0)return;
+    activation=null;
+    if(e.button!==0||e.isPrimary===false)return;
     const grip=e.target.closest('[data-mg-row-drag]');
     const bar=e.target.closest('#tl [data-bar]');
+    const target=e.target.closest(opener);
+    if(target&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target.closest('[data-mg-resize]')){
+      activation={target,id:e.pointerId,x:e.clientX,y:e.clientY,started:performance.now(),valid:true,up:false};
+    }
     if(!grip&&!bar)return;
-    e.preventDefault();e.stopImmediatePropagation();
-    if(grip)beginRow(grip,e);
-    else beginSchedule(bar,e.target.closest('[data-mg-resize]')?.dataset.mgResize,e);
+    e.stopImmediatePropagation();
+    if(grip){e.preventDefault();beginRow(grip,e);return;}
+    const edge=e.target.closest('[data-mg-resize]')?.dataset.mgResize;
+    if(bar.hasAttribute('data-mg-schedule'))e.preventDefault();
+    beginSchedule(bar,edge,e);
   },true);
+  document.addEventListener('pointermove',markMotion,true);
+  document.addEventListener('pointerup',e=>{
+    if(!activation||activation.id!==e.pointerId)return;
+    markMotion(e);
+    activation.up=performance.now()-activation.started<600;
+  },true);
+  document.addEventListener('pointercancel',invalidateActivation,true);
+  document.addEventListener('contextmenu',()=>{if(activation)activation.valid=false;},true);
+  window.addEventListener('scroll',event=>{
+    if(activation&&(event.target===window||event.target.contains?.(activation.target)))invalidateActivation();
+  },true);
+  window.addEventListener('blur',invalidateActivation);
   document.addEventListener('click',e=>{
-    if(performance.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}
-    else if(e.target.closest('[data-mg-row-drag]')){e.preventDefault();e.stopImmediatePropagation();}
+    const node=e.target.closest(opener);
+    if(performance.now()<suppressClickUntil||e.target.closest('[data-mg-row-drag]')){
+      e.preventDefault();e.stopImmediatePropagation();activation=null;return;
+    }
+    if(!node)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    const eligible=e.detail===0||activation?.target===node&&activation.valid&&activation.up;
+    activation=null;
+    if(eligible&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target.closest('[data-mg-resize]'))activate(node);
+  },true);
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&activation)activation.valid=false;
+    if(e.key==='Escape'&&active){e.preventDefault();e.stopImmediatePropagation();stop(true);return;}
   },true);
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&active){e.preventDefault();e.stopImmediatePropagation();stop(true);return;}
+    const link=e.target.closest('[role=button][data-gantt-issue]');
+    if(link&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)activate(link);return;}
     const grip=e.target.closest('[data-mg-row-drag]');
     if(grip&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopImmediatePropagation();openMovePicker(+grip.dataset.mgRowDrag);}
   },true);
-  window.addEventListener('pagehide',()=>stop(true));
+  window.addEventListener('pagehide',onCancel);
   decorate();
 })();
 
@@ -8130,7 +8973,7 @@ function mgValidateVersionFields(value,excludeId=null,catalog=versions){
   return budgetModel.parentError({...value,id:excludeId},catalog);
 }
 
-function mgOpenVersionForm({projectId,versionId,parentVersionId}={}){
+function mgOpenVersionForm({projectId,versionId,parentVersionId,onReturn}={}){
   if(isSnap(world)){roToast();return false;}
   const openedWorld=world,openedActor=Hub.who(),editing=versionId!=null;
   const original=editing?versions.find(v=>v.id===Number(versionId)):null;
@@ -8170,8 +9013,10 @@ function mgOpenVersionForm({projectId,versionId,parentVersionId}={}){
       }
       if(!editing){if(!fst.p.includes(value.p))fst.p.push(value.p);let project=projects.find(p=>p.id===value.p);const seen=new Set();while(project&&!seen.has(project.id)){seen.add(project.id);collapsed.delete('p'+project.id);project=projects.find(p=>p.id===project.parent);}}
       for(let parent=value.parentVersionId;parent!=null;parent=versions.find(v=>v.id===parent)?.parentVersionId)collapsed.delete('v'+parent);
-      render();renderFP();toast(world==='draft'?'バージョンを仮登録へ保存しました':'バージョンを保存しました');return true;
-    });
+      render();renderFP();toast(world==='draft'?'バージョンを仮登録へ保存しました':'バージョンを保存しました');
+      if(onReturn){onReturn();return false;}
+      return true;
+    },{onDismiss:onReturn});
   return true;
 }
 
@@ -8433,7 +9278,7 @@ function mgMountBudgetMaterials(card,writable){
   return {files,loading:()=>loading};
 }
 
-function mgOpenBudgetCard(versionId,cardId,onBack){
+function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false}={}){
   const openedWorld=world,openedActor=Hub.who(),source=mgBudgetSource();
   const {versions:catalog,cards}=Hub.budgets.read(source);
   const current=catalog.find(v=>v.id===versionId);
@@ -8443,19 +9288,22 @@ function mgOpenBudgetCard(versionId,cardId,onBack){
   if(!writable&&!original)return false;
   const value=original??{versionId,fiscalYear:Number(TODAY.slice(0,4))};
   const disabled=writable?'':'disabled';
+  const recurring=writable&&original&&(Hub.state.recurringBudgets??[]).some(entry=>entry.cardIds.includes(original.id));
   const options=catalog.filter(v=>v.p===current.p).map(v=>
     `<option value="${v.id}" ${value.versionId===v.id?'selected':''}>${escHtml(v.name)}</option>`).join('');
   mgDialog(original?'予算カード':'予算カードを追加',
-    `${onBack?'<button class="btn sm" type="button" data-budget-back>集計へ戻る</button>':''}
+    `${onBack?`<button class="btn sm" type="button" data-budget-back>${returnToSummary?'バージョン単票へ戻る':'集計へ戻る'}</button>`:''}
     <label class="mg-field">カード名<input name="name" required maxlength="200" ${disabled} value="${escHtml(value.name??'')}"></label>
     <div class="mg-two">
-      <label class="mg-field">帰属先<select name="versionId" ${disabled}>${options}</select></label>
+      <label class="mg-field">帰属先<select name="versionId" ${recurring?'disabled':disabled}>${options}</select></label>
+      ${recurring?`<input type="hidden" name="versionId" value="${versionId}">`:''}
       <label class="mg-field">科目<input name="account" ${disabled} value="${escHtml(value.account??'')}"></label>
-      <label class="mg-field">対象年度<input name="fiscalYear" type="number" min="1" max="9999" ${disabled} required value="${value.fiscalYear}"></label>
-      <label class="mg-field">対象月（任意）<input name="month" type="number" min="1" max="12" ${disabled} value="${value.month??''}"></label>
+      <label class="mg-field">対象年度<input name="fiscalYear" type="number" min="1" max="9999" ${recurring?'readonly':disabled} required value="${value.fiscalYear}"></label>
+      <label class="mg-field">対象月（任意）<input name="month" type="number" min="1" max="12" ${recurring?'readonly':disabled} value="${value.month??''}"></label>
       <label class="mg-field">直接見込額（円）<input name="amount" inputmode="numeric" pattern="[0-9]+" ${disabled} value="${value.amount??''}"></label>
       <label class="mg-field">管理対象（任意）<input name="managementTarget" ${disabled} value="${escHtml(value.managementTarget??'')}"></label>
     </div>
+    ${value.templateUnitRate!=null?`<p class="mg-hint">テンプレート適用時の概算単価 ${mgBudgetAmount(value.templateUnitRate)}／時間</p>`:''}
     <label class="mg-field">根拠<textarea name="basis" ${disabled} rows="3">${escHtml(value.basis??'')}</textarea></label>
     ${mgBudgetMaterials(value,writable)}
     ${mgPaymentCardAction(original)}`,
@@ -8469,16 +9317,18 @@ function mgOpenBudgetCard(versionId,cardId,onBack){
       fd.delete('budgetFiles');
       if(!Hub.budgets.saveCard(source.type,{...Object.fromEntries(fd),files:materials.files},cardId))return mgDialogError('入力内容と操作権限を確認してください');
       toast('予算カードを保存しました');
+      if(returnToSummary&&onBack){onBack();return false;}
       return true;
-    });
+    },{onDismiss:returnToSummary?onBack:undefined});
   const materials=mgMountBudgetMaterials(value,writable);
   if(onBack)mgDialogEl.querySelector('[data-budget-back]').onclick=onBack;
   const paymentAction=mgDialogEl.querySelector('[data-payment-card]');
   if(paymentAction)paymentAction.onclick=()=>{
     if(world!==openedWorld||Hub.who()!==openedActor)return mgDialogError('操作する状態が変わりました');
     const payment=Hub.payments.forCard(cardId);
-    if(payment)mgOpenPayment(payment.issueId);
-    else mgNewPayment(original,()=>mgOpenBudgetCard(versionId,cardId,onBack));
+    const reopen=()=>mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary});
+    if(payment)mgOpenPayment(payment.issueId,returnToSummary?reopen:undefined);
+    else mgNewPayment(original,reopen,returnToSummary?reopen:undefined);
   };
   return true;
 }
@@ -8520,7 +9370,8 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
     <fieldset class="mg-two"><legend>集計期間</legend>
       <label class="mg-field">対象年度（空欄で全年度）<input name="budgetYear" type="number" min="1" max="9999" value="${fiscalYear??''}"></label>
       <label class="mg-field">対象月（空欄で全月）<input name="budgetMonth" type="number" min="1" max="12" value="${monthNumber??''}"></label>
-    </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
+    </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button> <button class="btn sm" type="button" data-budget-revisions>予算版を比較</button>':''}
+    ${sheet&&world==='live'?'<button class="btn sm" type="button" data-budget-templates>案件テンプレート</button> <button class="btn sm" type="button" data-recurring-budgets>月次保守</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
   const body=mgDialogEl.querySelector('[data-budget-rollup]');
   const year=mgDialogEl.querySelector('[name="budgetYear"]');
   const month=mgDialogEl.querySelector('[name="budgetMonth"]');
@@ -8537,6 +9388,20 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
   };
   year.addEventListener('change',update);month.addEventListener('change',update);
   select?.addEventListener('change',update);
+  const revisions=mgDialogEl.querySelector('[data-budget-revisions]');
+  if(revisions)revisions.onclick=()=>{
+    if(sameContext()&&year.reportValidity()&&month.reportValidity())mgOpenBudgetRevisions(period());
+  };
+  const templates=mgDialogEl.querySelector('[data-budget-templates]');
+  if(templates)templates.onclick=()=>{
+    if(!sameContext())return;
+    const projectId=catalog.find(version=>version.id===period().versionId)?.p;
+    mgOpenBudgetTemplates(projectId);
+  };
+  const recurring=mgDialogEl.querySelector('[data-recurring-budgets]');
+  if(recurring)recurring.onclick=()=>{
+    if(sameContext()&&year.reportValidity()&&month.reportValidity())mgOpenRecurringBudgets(period());
+  };
   const costs = mgDialogEl.querySelector('[data-budget-activity-cost]');
   if(costs) costs.onclick=()=>{
     if(!sameContext()||!year.reportValidity()||!month.reportValidity())return;
@@ -8575,9 +9440,545 @@ document.addEventListener('click',event=>{
 });
 
 ;
-function mgOpenPayment(issueId) {
+function mgBudgetRevisionSide(side){
+  const {rollup, versions, rows, relations, blockRelations, costs, payments}=side;
+  const showList=(entries, display)=>entries==null?'記録なし':entries.length
+    ? '<ul>'+entries.map(entry=>'<li>'+display(entry)+'</li>').join('')+'</ul>':'なし';
+  const nameByIssue=new Map(side.issueNames);
+  const nameByVersion=new Map(versions.map(version=>[version.id,version.name]));
+  const issue=id=>escHtml(nameByIssue.get(String(id))??'')+' #'+escHtml(String(id));
+  const taskValue=(field,value,empty='未設定')=>side.available&&!side.available.includes(field)?'記録なし':value||empty;
+  const materials=card=>[['外部資料',card.referenceUrl],['決裁資料',card.decisionUrl]].flatMap(([label,raw])=>{
+    const href=budgetModel.documentUrl(raw);
+    return href?[`<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`]:[];
+  }).concat((card.files??[]).map(file=>escHtml(file.name))).join('、');
+  return `<section>
+    <h3>${escHtml(side.name)}</h3>
+    <p>${[budgetRevisions.stages[side.stage],side.by,side.savedAt&&mgDateLabel(side.savedAt)].filter(Boolean).map(escHtml).join(' · ')}</p>
+    <p>プロジェクト ${escHtml(side.projectName??'記録なし')} ／ 変更理由 ${escHtml(side.reason|| (side.stage?'未入力':'記録なし'))}</p>
+    ${rollup?`<p>${escHtml(rollup.version.name)} #${rollup.version.id} ／ 親 ${escHtml(side.parentName??'なし')} ／ 期日 ${escHtml(rollup.version.due||'未設定')}</p>`:'<p>この版に対象バージョンの記録はありません</p>'}
+    ${rollup?.recorded?`<p>直接額 <strong>${mgBudgetAmount(rollup.directAmount)}</strong>　配下合計 <strong>${mgBudgetAmount(rollup.totalAmount)}</strong></p>`:'<p>予算カードは記録なし</p>'}
+    <details open><summary>予算カード・資料</summary>${showList(rollup?.recorded?rollup.details:undefined,({card,versionName})=>
+      `${escHtml(card.name)} · ${escHtml(versionName)} · ${escHtml(card.account??'')} · ${card.fiscalYear}年度${card.month?' '+card.month+'月':''} · ${mgBudgetAmount(card.amount)}<br>${escHtml(card.basis??'')} ${materials(card)}`)}</details>
+    <details><summary>工程・所属・依存関係</summary>
+      ${showList(versions,version=>`${escHtml(version.name)} #${version.id} ／ 親 ${escHtml(nameByVersion.get(version.parentVersionId)??(version.id===rollup?.version.id?side.parentName:undefined)??'なし')} ／ 期日 ${escHtml(version.due||'未設定')}`)}
+      ${showList(rows,row=>`${issue(row.id)} ／ ${escHtml(taskValue('v',nameByVersion.get(row.v),'なし'))} ／ 親チケット ${taskValue('parent',row.parent?issue(row.parent):null,'なし')} ／ ${escHtml(taskValue('s',row.s))} 〜 ${escHtml(taskValue('d',row.d))}`)}
+      <p>先行後続</p>${showList(relations,([from,to])=>issue(from)+' → '+issue(to))}
+      <p>ブロック</p>${showList(blockRelations,edge=>issue(edge.from)+' → '+issue(edge.to))}
+    </details>
+    <details><summary>単価・工数・計算結果</summary>${showList(costs,row=>
+      `${escHtml(row.date)} · ${row.kind==='act'?'実績':'予定'} · ${issue(row.issueId??'なし')} · ${row.hours}時間 × ${row.rate?mgBudgetAmount(row.rate.yenPerHour):'単価なし'} ＝ ${row.yen==null?'未算定':mgBudgetAmount(row.yen)}`)}</details>
+    <details><summary>支払・配分</summary>${showList(payments,payment=>`${issue(payment.issueId)} · ${escHtml(payment.name)} · ${mgBudgetAmount(payment.amount)}
+      ${payment.actual?` ／ 確定 ${mgBudgetAmount(payment.actual.amount)}`:''}
+      ${payment.allocations?showList(payment.allocations,stage=>{
+        const {active,amounts}=paymentAllocation.balance(stage);
+        return `${escHtml(stage.name)} · ${escHtml(stage.serviceMonth)} · 支払予定 ${escHtml(stage.paidOn)}${showList(stage.lines,(line)=>
+          `${escHtml(line.name)} · 予定 ${mgBudgetAmount(line.amount)}${active?' ／ 確定 '+mgBudgetAmount(amounts[stage.lines.indexOf(line)]):''}`)}`;
+      }):''}
+      ${Object.values(payment.references).map(issue).join('、')}`)}</details>
+  </section>`;
+}
+
+function mgOpenBudgetRevisions(period,initialLeft){
+  const store=Hub.budgets.revisions;
+  const actor=Hub.who(), openedWorld=world;
+  const catalog=store.versions();
+  const versionOptions=catalog.map(version=>
+    `<option value="${version.id}" ${version.id===period.versionId?'selected':''}>${escHtml(projects.find(p=>p.id===version.p)?.name??'')} · ${escHtml(version.name)}</option>`).join('');
+  mgDialog('予算版の比較',`
+    <button class="btn sm" type="button" data-revision-back>予実表へ戻る</button>
+    <label class="mg-field">対象バージョン<select name="revisionVersion">${versionOptions}</select></label>
+    <div class="mg-two">
+      <label class="mg-field">比較元<select name="revisionLeft"></select></label>
+      <label class="mg-field">比較先<select name="revisionRight"></select></label>
+    </div>
+    <button class="btn sm" type="button" data-revision-save>現在を予算版として保存</button>
+    <div data-revision-result></div>`,null,null,{wide:true});
+  const query=selector=>mgDialogEl.querySelector(selector);
+  const target=query('[name=revisionVersion]'), left=query('[name=revisionLeft]'), right=query('[name=revisionRight]');
+  const save=query('[data-revision-save]'), result=query('[data-revision-result]');
+  const selected=()=>({...period,versionId:Number(target.value)});
+  const project=()=>catalog.find(version=>version.id===Number(target.value))?.p;
+  const sameContext=()=>Hub.who()===actor&&world===openedWorld;
+  function draw(){
+    if(!sameContext()){mgDialogEl.close();return;}
+    const comparison=store.compare(left.value,right.value,selected());
+    if(!comparison){result.textContent='比較できる版はありません';return;}
+    const {delta}=comparison;
+    const deltaText=amount=>amount==null?'比較不可':(BigInt(amount)>0?'＋':'')+mgBudgetAmount(amount);
+    const number=count=>count==null?'比較不可':count+'件';
+    result.innerHTML=`<p>比較先 − 比較元　直接額 ${deltaText(delta.directAmount)}　配下合計 ${deltaText(delta.totalAmount)}</p>
+      <p>変更件数　カードの期間・科目・帰属 ${number(delta.cardPeriods)} ／ タスクの日程 ${number(delta.taskDates)} ／ タスクの構成 ${number(delta.taskStructure)} ／ バージョン ${number(delta.versionStructure)} ／ 先行後続 ${number(delta.relations)} ／ ブロック ${number(delta.blocks)}</p>
+      <div class="mg-two">${mgBudgetRevisionSide(comparison.left)}${mgBudgetRevisionSide(comparison.right)}</div>`;
+  }
+  function populate(){
+    const records=store.list(project());
+    const picked=left.value||initialLeft;
+    const rightId=right.value;
+    const options='<option value="live">現在</option>'+records.map(({id,name,stage})=>
+      `<option value="${escHtml(id)}">${escHtml(stage?budgetRevisions.stages[stage]+' · '+name:name)}</option>`).join('');
+    left.innerHTML=options;right.innerHTML=options;
+    left.value=picked==='live'||records.some(record=>record.id===picked)?picked:records[0]?.id??'live';
+    right.value=records.some(record=>record.id===rightId)?rightId:'live';
+    save.hidden=world!=='live'||!Hub.canManageVersions(project());
+    draw();
+  }
+  target.onchange=populate;left.onchange=draw;right.onchange=draw;
+  query('[data-revision-back]').onclick=()=>{
+    const {versionId,fiscalYear,month}=selected();
+    mgOpenBudgetRollup(versionId,{sheet:true,fiscalYear,monthNumber:month});
+  };
+  save.onclick=()=>{
+    const projectId=project(), scope=selected();
+    mgDialog('現在を予算版として保存',`
+      <p>${escHtml(projects.find(item=>item.id===projectId)?.name??'')} 全体を保存します。</p>
+      <label class="mg-field">段階<select name="stage">${Object.entries(budgetRevisions.stages).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label>
+      <label class="mg-field">版の名前<input name="name" maxlength="100" required></label>
+      <label class="mg-field">変更理由<textarea name="reason" rows="3" maxlength="500"></textarea></label>`,'保存',fields=>{
+      if(!sameContext()||world!=='live')return mgDialogError('操作する状態が変わりました。画面を開き直してください');
+      const saved=store.save({projectId,...Object.fromEntries(fields)});
+      if(!saved)return mgDialogError('予算版を保存できませんでした。入力・権限・ブラウザの空き容量を確認してください');
+      mgOpenBudgetRevisions(scope,saved.id);
+      return false;
+    });
+  };
+  populate();
+}
+
+;
+function mgOpenBudgetTemplates(initialProject){
+  const store=Hub.budgets.templates;
+  const actor=Hub.who();
+  const visible=projects.filter(project=>Hub.canViewProject(project.id));
+  const canWrite=visible.filter(project=>Hub.canManageVersions(project.id));
+  const valid=()=>Hub.who()===actor&&world==='live';
+  const projectOptions=(catalog,selected)=>catalog.map(project=>
+    `<option value="${project.id}" ${project.id===selected?'selected':''}>${escHtml(project.name)}</option>`).join('');
+  const templates=store.list();
+  mgDialog('案件テンプレート',`
+    <button class="btn sm" type="button" data-template-back>予実表へ戻る</button>
+    <div class="mg-two">
+      <label class="mg-field">元のプロジェクト<select name="sourceProject">${projectOptions(visible,initialProject)}</select></label>
+      <label class="mg-field">範囲<select name="scope">
+        <option value="project">プロジェクト全体</option><option value="version">バージョン配下</option>
+        <option value="tree">親子のチケット</option><option value="issue">チケット1件</option>
+      </select></label>
+    </div>
+    <label class="mg-field" data-template-target-field>元の対象<select name="sourceTarget"></select></label>
+    <div data-template-summary></div>
+    <label class="mg-field">テンプレート名<input name="templateName" maxlength="100"></label>
+    <button class="btn sm" type="button" data-template-save>編集用コピーを保存</button>
+    <hr>
+    ${templates.length&&canWrite.length?`<label class="mg-field">保存済みテンプレート<select name="savedTemplate">
+      ${templates.map(record=>`<option value="${escHtml(record.id)}">${escHtml(record.name)}</option>`).join('')}</select></label>
+      <button class="btn sm" type="button" data-template-apply>適用内容を確認</button>`:
+      `<p class="mg-empty">${templates.length?'管理できる作成先がありません':'保存済みの案件テンプレートはありません'}</p>`}`,
+  null,null,{wide:true});
+  const query=selector=>mgDialogEl.querySelector(selector);
+  const project=query('[name=sourceProject]'), kind=query('[name=scope]'), target=query('[name=sourceTarget]');
+  const summary=query('[data-template-summary]'), save=query('[data-template-save]');
+  function drawScope(){
+    const scope=store.scope(project.value,kind.value,target.value);
+    save.disabled=!scope?.rowCount&&!scope?.versionCount;
+    summary.innerHTML=scope?`<p>チケット ${scope.rowCount}件 ／ バージョン ${scope.versionCount}件</p>
+      ${scope.cards.length?`<fieldset><legend>引き継ぐ概算と共通資料</legend>
+        ${scope.cards.map(card=>`<div>
+          <label><input type="checkbox" name="templateCard" value="${escHtml(card.id)}"> ${escHtml(card.name)} · ${mgBudgetAmount(card.amount)}</label>
+          ${card.hasReference?`<label><input type="checkbox" name="templateMaterial" data-card="${escHtml(card.id)}" value="${escHtml(card.id)}" disabled> 共通の根拠・外部リンクを引き継ぐ</label>`:''}
+          ${card.files.map((file,index)=>`<label><input type="checkbox" name="templateFile" data-card="${escHtml(card.id)}" value="${escHtml(card.id)}:${index}" disabled> 共通添付 ${escHtml(file)} を引き継ぐ</label>`).join('')}
+        </div>`).join('')}</fieldset>`:''}`:'<p class="mg-empty">元の対象を選択してください</p>';
+  }
+  function drawTargets(){
+    const scope=store.targets(project.value);
+    const items=kind.value==='version'?scope.versions:scope.rows;
+    query('[data-template-target-field]').hidden=kind.value==='project';
+    target.innerHTML=kind.value==='project'?'':items.map(item=>
+      `<option value="${item.id}">${escHtml(item.name??'#'+item.id+' '+item.subject)}</option>`).join('');
+    drawScope();
+  }
+  project.onchange=drawTargets;kind.onchange=drawTargets;target.onchange=drawScope;
+  summary.onchange=event=>{
+    const card=event.target;
+    if(card.name!=='templateCard')return;
+    for(const material of summary.querySelectorAll('[data-card]')){
+      if(material.dataset.card!==card.value)continue;
+      material.disabled=!card.checked;
+      if(!card.checked)material.checked=false;
+    }
+  };
+  query('[data-template-back]').onclick=()=>mgOpenBudgetRollup(null,{sheet:true});
+  save.onclick=()=>{
+    if(!valid())return mgDialogError('操作する状態が変わりました');
+    const data=new FormData(query('form'));
+    const stored=store.save({ projectId:project.value, kind:kind.value, targetId:target.value,
+      name:data.get('templateName'), cardIds:data.getAll('templateCard'), materialIds:data.getAll('templateMaterial'),
+      fileIds:data.getAll('templateFile') });
+    if(!stored)return mgDialogError('コピーを保存できませんでした。範囲、名前、ブラウザの空き容量を確認してください');
+    mgOpenBudgetTemplateApply(stored.id, Number(project.value));
+  };
+  const apply=query('[data-template-apply]');
+  if(apply)apply.onclick=()=>valid()&&mgOpenBudgetTemplateApply(query('[name=savedTemplate]').value,Number(project.value));
+  drawTargets();
+}
+
+function mgOpenBudgetTemplateApply(id,initialProject){
+  const store=Hub.budgets.templates, template=store.read(id), actor=Hub.who();
+  const targets=projects.filter(project=>Hub.canManageVersions(project.id));
+  if(!template||!targets.length){mgOpenBudgetTemplates(initialProject);return;}
+  const defaults=template.defaults;
+  const candidates=store.candidates();
+  const people=Hub.getState().people;
+  mgDialog('案件テンプレートの適用',`
+    <button class="btn sm" type="button" data-template-back>案件テンプレートへ戻る</button>
+    <p>${escHtml(template.name)} · チケット${template.rows.length}件、バージョン${template.versions.length}件、概算${template.cards.length}件</p>
+    <div class="mg-two">
+      <label class="mg-field">作成先プロジェクト<select name="projectId" required>${targets.map(project=>
+        `<option value="${project.id}" ${project.id===initialProject?'selected':''}>${escHtml(project.name)}</option>`).join('')}</select></label>
+      <label class="mg-field">担当<select name="assignee" required>${people.map(({name})=>
+        `<option ${name===defaults.assignee?'selected':''}>${escHtml(name)}</option>`).join('')}</select></label>
+      <label class="mg-field">基準日<input type="date" name="baseDate" value="${escHtml(defaults.baseDate)}" required></label>
+      <label class="mg-field">会計年度<input type="number" name="fiscalYear" min="1" max="9999" value="${defaults.fiscalYear}" required></label>
+      <label class="mg-field">概算の初期単価（円／時間）<input name="rate" type="number" min="1" step="1" value="${defaults.rate??''}"></label>
+      <label class="mg-field">バージョン名に添える文字（空欄で年度）<input name="suffix" maxlength="60"></label>
+    </div>
+    ${template.rows.length?`<details><summary>チケットの件名と日程</summary>${template.rows.map(row=>
+      `<label class="mg-field">元 #${row.id}（基準日から ${row.start??'未設定'} 〜 ${row.end??'未設定'} 日）<input name="subject-${row.id}" required maxlength="200" value="${escHtml(row.subject)}"></label>`).join('')}</details>`:''}
+    ${template.cards.length?`<details><summary>概算の金額</summary>${template.cards.map(card=>
+      `<label class="mg-field">${escHtml(card.name)}<input name="amount-${escHtml(card.id)}" inputmode="numeric" pattern="[0-9]+" value="${card.amount??''}"></label>`).join('')}</details>`:''}
+    ${template.external.length?`<fieldset><legend>範囲外の依存先</legend>${template.external.map(ref=>
+      `<label class="mg-field">元 #${ref.issueId} ${escHtml(ref.subject)}${template.relations.some(edge=>edge.type==='parent'&&edge.from===ref.issueId)?'（親・作成先内から選択）':''}
+        <select name="connect-${escHtml(ref.key)}"><option value="">接続しない</option>
+          ${candidates.map(row=>`<option value="${row.id}">#${row.id} ${escHtml(row.subject)}</option>`).join('')}
+        </select></label>`).join('')}</fieldset>`:''}`,
+  '新規作成',fields=>{
+    if(Hub.who()!==actor||world!=='live')return mgDialogError('操作する状態が変わりました');
+    const subjects=Object.fromEntries(template.rows.map(row=>[row.id,fields.get('subject-'+row.id)]));
+    const amounts=Object.fromEntries(template.cards.map(card=>[card.id,fields.get('amount-'+card.id)]));
+    const connections=Object.fromEntries(template.external.map(ref=>[ref.key,fields.get('connect-'+ref.key)]));
+    try{
+      const result=store.apply(id,{...Object.fromEntries(fields),subjects,amounts,connections});
+      if(!result)return mgDialogError('ブラウザに保存できませんでした。空き容量を確認してください');
+      mgReceive('budget-template');
+      toast(`チケット${result.issueIds.length}件・バージョン${result.versionIds.length}件・概算${result.cardIds.length}件を作成しました`);
+      return true;
+    }catch(error){return mgDialogError(error.message);}
+  },{wide:true});
+  mgDialogEl.querySelector('[data-template-back]').onclick=()=>mgOpenBudgetTemplates(initialProject);
+}
+
+;
+function mgOpenRecurringBudgets(period,selectedId){
+  const store=Hub.budgets.recurring, actor=Hub.who();
+  const version=Hub.budgets.read({type:'live'}).versions.find(item=>item.id===period.versionId);
+  if(world!=='live'||!version)return;
+  const writable=Hub.canManageVersions(version.p);
+  const records=store.list(version.id);
+  const sameContext=()=>world==='live'&&Hub.who()===actor;
+  const back=()=>mgOpenBudgetRollup(version.id,{sheet:true,fiscalYear:period.fiscalYear,monthNumber:period.month});
+  mgDialog(`月次保守 · ${version.name}`,`
+    <button class="btn sm" type="button" data-recurring-back>予実表へ戻る</button>
+    ${records.length?`<label class="mg-field">年度のテンプレート<select name="recurringId">${records.map(entry=>
+      `<option value="${escHtml(entry.id)}" ${entry.id===selectedId?'selected':''}>${entry.fiscalYear}年度 · ${escHtml(entry.name)}</option>`).join('')}</select></label>`:
+      '<p class="mg-empty">このバージョンには月次テンプレートがありません</p>'}
+    ${writable?'<button class="btn sm" type="button" data-recurring-create>月次テンプレートを作成</button>':''}
+    <div data-recurring-report></div>`,null,null,{wide:true});
+  const query=selector=>mgDialogEl.querySelector(selector);
+  const select=query('[name=recurringId]'), report=query('[data-recurring-report]');
+  const reopen=id=>mgOpenRecurringBudgets(period,id);
+  query('[data-recurring-back]').onclick=back;
+  function draw(){
+    const entry=store.read(select?.value);
+    if(!entry){report.innerHTML='';return;}
+    const format=value=>value==null?'記録なし':mgBudgetAmount(value);
+    report.innerHTML=`<p>年枠 <strong>${format(entry.annualLimit)}</strong>　月別見込計 <strong>${format(entry.forecast)}</strong>　確定実績計 <strong>${format(entry.confirmed)}</strong></p>
+      ${writable?`<button type="button" class="btn sm" data-recurring-revise>開始月を指定して改定</button>
+      <button type="button" class="btn sm" data-recurring-regenerate>再生成</button>
+      <button type="button" class="btn sm" data-recurring-next>翌年度へ展開</button>`:''}
+      <table class="mg-diff"><thead><tr><th>対象月</th><th>見込</th><th>カードに紐づく確定実績</th></tr></thead><tbody>
+      ${entry.months.map(row=>`<tr><td>${row.cardId?`<button type="button" class="btn sm ghost" data-month-card="${escHtml(row.cardId)}">${row.month}月</button>`:`${row.month}月`}</td>
+        <td>${format(row.amount)}</td><td>${format(row.actual)}</td></tr>`).join('')}
+      </tbody></table>`;
+    const revise=query('[data-recurring-revise]');
+    if(revise)revise.onclick=()=>mgEditRecurringBudget(period,entry,reopen);
+    const regenerate=query('[data-recurring-regenerate]');
+    if(regenerate)regenerate.onclick=()=>{
+      if(!sameContext())return mgDialogError('操作する状態が変わりました');
+      try{
+        if(!store.regenerate(entry.id))return mgDialogError('ブラウザに保存できませんでした。空き容量を確認してください');
+        mgDialogEl.querySelector('#mgDialogError').hidden=true;
+        draw();
+        toast('月別明細を再生成しました');
+      }catch(error){return mgDialogError(error.message);}
+    };
+    const next=query('[data-recurring-next]');
+    if(next)next.onclick=()=>mgEditRecurringBudget(period,null,reopen,{
+      ...entry, fiscalYear:entry.fiscalYear+1, amount:entry.schedule.at(-1).amount
+    });
+  }
+  const create=query('[data-recurring-create]');
+  if(create)create.onclick=()=>mgEditRecurringBudget(period,null,reopen);
+  if(select)select.onchange=draw;
+  report.onclick=event=>{
+    const button=event.target.closest('[data-month-card]');
+    if(button&&sameContext())mgOpenBudgetCard(version.id,button.dataset.monthCard,()=>reopen(select.value));
+  };
+  draw();
+}
+
+function mgEditRecurringBudget(period,existing,reopen,defaults={}){
+  const actor=Hub.who();
+  const editing=!!existing;
+  const values=editing
+    ? `<label class="mg-field">改定の開始月<select name="startMonth">${recurringBudgets.months.map(month=>`<option value="${month}">${month}月</option>`).join('')}</select></label>`
+    : `<label class="mg-field">テンプレート名<input name="name" required maxlength="190" value="${escHtml(defaults.name??'')}"></label>
+      <label class="mg-field">科目<input name="account" value="${escHtml(defaults.account??'')}"></label>
+      <label class="mg-field">年度<input name="fiscalYear" type="number" min="1" max="9998" required value="${defaults.fiscalYear??period.fiscalYear??Number(TODAY.slice(0,4))}"></label>
+      <label class="mg-field">年枠（円）<input name="annualLimit" inputmode="numeric" pattern="[0-9]+" required value="${defaults.annualLimit??''}"></label>`;
+  mgDialog(editing?'月額を改定':'月次テンプレートを作成',`
+    <button class="btn sm" type="button" data-recurring-edit-back>月次保守へ戻る</button>
+    <div class="mg-two">${values}
+      <label class="mg-field">月額（円）<input name="amount" inputmode="numeric" pattern="[0-9]+" required value="${defaults.amount??existing?.schedule.at(-1).amount??''}"></label>
+    </div>
+    ${editing?'<p>指定月以降の予算見込を改定します。確定履歴のある月の明細と発行済み支払チケットの金額を保持します。</p>':'<p>4月から翌年3月までの月別明細を作成します。</p>'}`,editing?'改定を保存':'予定を生成',fields=>{
+    if(world!=='live'||Hub.who()!==actor)return mgDialogError('操作する状態が変わりました');
+    const store=Hub.budgets.recurring;
+    const input=Object.fromEntries(fields);
+    try{
+      const result=editing?store.revise(existing.id,input):store.create({...input,versionId:period.versionId});
+      if(!result)return mgDialogError('ブラウザに保存できませんでした。空き容量を確認してください');
+      reopen(result.id);
+      return false;
+    }catch(error){return mgDialogError(error.message);}
+  });
+  mgDialogEl.querySelector('[data-recurring-edit-back]').onclick=()=>reopen(existing?.id);
+}
+
+;
+let mgVersionIssueReturn;
+let mgVersionActivation;
+
+function mgSetVersionIssueReturn(callback){
+  mgVersionIssueReturn=callback;
+}
+
+function mgReturnFromVersionIssue(){
+  const back=mgVersionIssueReturn;
+  mgVersionIssueReturn=undefined;
+  back?.();
+}
+
+function mgVersionSummaryActivate(node){
+  mgVersionActivation?.(node);
+}
+
+function mgVersionSchedule(root,catalog,issues,expanded,linkable){
+  const children=budgetModel.versionChildren(catalog);
+  const branch=new Set([root.id]);
+  for(const id of branch)for(const child of children.get(id)??[])branch.add(child.id);
+  const items=issues.filter(issue=>branch.has(issue.v)&&mgPermitted(issue));
+  const allChildren=new Map();
+  for(const issue of items){
+    if(!allChildren.has(issue.parent))allChildren.set(issue.parent,[]);
+    allChildren.get(issue.parent).push(issue);
+  }
+  const dates=[...catalog.filter(version=>branch.has(version.id)).map(version=>version.due),...items.flatMap(issue=>[issue.s,issue.d])]
+    .filter(Boolean).sort();
+  const first=dates[0]??TODAY,last=dates.at(-1)??first;
+  const days=Math.max(1,Math.round((Date.parse(last)-Date.parse(first))/86400000)+1);
+  const dayOffset=date=>Math.round((Date.parse(date)-Date.parse(first))/86400000);
+  const preferred=(day,width)=>`--start:${dayOffset(day)*100/days}%;--width:${Math.max(width*100/days,0.6)}%`;
+  function range(issue){
+    const scheduled=[];
+    const visited=new Set([issue]);
+    for(const row of visited){
+      const descendants=allChildren.get(row.id)??[];
+      if(descendants.length)descendants.forEach(child=>visited.add(child));
+      else scheduled.push(row);
+    }
+    const starts=scheduled.map(row=>row.s).filter(Boolean).sort();
+    const ends=scheduled.map(row=>row.d).filter(Boolean).sort();
+    return [starts[0],ends.at(-1)];
+  }
+  function issueRows(version,depth){
+    const local=items.filter(issue=>issue.v===version.id);
+    const localIds=new Set(local.map(issue=>issue.id));
+    const byParent=new Map();
+    for(const issue of local){
+      const key=localIds.has(issue.parent)?issue.parent:null;
+      if(!byParent.has(key))byParent.set(key,[]);
+      byParent.get(key).push(issue);
+    }
+    const seen=new Set();
+    function draw(issue,level){
+      if(seen.has(issue.id))return '';
+      seen.add(issue.id);
+      const [start,end]=range(issue);
+      const label=escHtml(issue.subject);
+      const bar=start&&end?`<button class="mg-summary-task-bar" type="button" data-gantt-issue="${issue.id}"
+        aria-label="${label}のバーからチケットを開く" style="${preferred(start,dayOffset(end)-dayOffset(start)+1)}"></button>`:'';
+      return `<tr><td><div class="mg-summary-indent" style="--depth:${level}">
+        <button class="btn sm ghost" type="button" data-gantt-issue="${issue.id}">#${issue.id} ${label}</button>
+        ${linkable?`<button class="btn sm ghost" type="button" data-summary-link="${issue.id}">予算カードを支払いとして紐づける</button>`:''}
+        </div></td><td>${escHtml(issue.status??'記録なし')}</td><td>${escHtml(end||'未設定')}</td>
+        <td><div class="mg-summary-rail">${bar}</div></td></tr>`+
+        (byParent.get(issue.id)??[]).map(child=>draw(child,level+1)).join('');
+    }
+    return (byParent.get(null)??[]).map(issue=>draw(issue,depth)).join('')+
+      local.filter(issue=>!seen.has(issue.id)).map(issue=>draw(issue,depth)).join('');
+  }
+  function walk(version,depth){
+    const childRows=(children.get(version.id)??[]).map(child=>{
+      const open=expanded.has(child.id);
+      const label=escHtml(child.name);
+      const marker=child.due?`<button class="mg-summary-milestone" type="button" style="--start:${(dayOffset(child.due)+0.5)*100/days}%"
+        data-gantt-version="${child.id}" aria-label="${label}の菱形からバージョン単票を開く"></button>`:'';
+      return `<tr><td><div class="mg-summary-indent" style="--depth:${depth}">
+        <button class="btn sm" type="button" data-summary-expand="${child.id}" aria-expanded="${open}" aria-label="${label}を${open?'折り畳む':'展開'}">${open?'▾':'▸'}</button>
+        <button class="btn sm ghost" type="button" data-gantt-version="${child.id}">${label}</button>
+        </div></td><td>${child.closed?'終了':'オープン'}</td><td>${escHtml(child.due||'未設定')}</td>
+        <td><div class="mg-summary-rail">${marker}</div></td></tr>${open?walk(child,depth+1):''}`;
+    });
+    return issueRows(version,depth)+childRows.join('');
+  }
+  const body=walk(root,0);
+  return body?`<div class="mg-summary-scroll"><table class="mg-diff mg-summary-gantt">
+    <thead><tr><th>バージョン・チケット</th><th>状態</th><th>期日</th>
+    <th><span class="mg-summary-range"><span>${escHtml(first)}</span><span>${escHtml(last)}</span></span></th></tr></thead>
+    <tbody>${body}</tbody></table></div>`:'<p class="mg-empty">配下にチケットと子バージョンはありません</p>';
+}
+
+function mgVersionBudgetContent(summary){
+  const format=value=>value==null?'記録なし':mgBudgetAmount(value);
+  const numbers=metrics=>`<td>${format(metrics.approved)}</td>
+    <td>${metrics.recorded?mgBudgetAmount(metrics.forecast):'記録なし'}</td><td>${format(metrics.actual)}</td>
+    <td>${metrics.recorded&&metrics.actual!=null?mgBudgetAmount(metrics.remaining):'記録なし'}</td>`;
+  return `<table class="mg-diff"><thead><tr><th>対象</th><th>承認予算</th><th>現在見込</th><th>確定実績</th><th>残見込</th></tr></thead>
+    <tbody><tr><th scope="row">配下合計</th>${numbers(summary.total)}</tr>
+    <tr><th scope="row">直下</th>${numbers(summary.direct)}</tr>${summary.children.map(child=>
+      `<tr><th scope="row">${child.historicalChild?`${escHtml(child.version.name)}（承認時の子）`:
+        `<button class="btn sm ghost" type="button" data-gantt-version="${child.version.id}">${escHtml(child.version.name)}</button>`}</th>${numbers(child)}</tr>`).join('')}</tbody></table>`;
+}
+
+function mgOpenVersionSummary(versionId,{back,expanded=new Set(),openedWorld=world,openedActor=Hub.who()}={}){
+  if(world!==openedWorld||Hub.who()!==openedActor)return false;
+  const source=mgBudgetSource();
+  const catalog=Hub.budgets.read(source).versions;
+  const summary=Hub.budgets.summarize(source,{versionId});
+  if(!summary)return false;
+  const version=summary.total.version,parent=catalog.find(item=>item.id===version.parentVersionId);
+  const writable=!isSnap(world)&&Hub.canManageVersions(version.p);
+  const linkable=world==='live'&&writable;
+  const reopen=()=>mgOpenVersionSummary(versionId,{back,expanded,openedWorld,openedActor});
+  const sameContext=()=>world===openedWorld&&Hub.who()===openedActor;
+  mgDialog(`バージョン単票 · ${version.name}`,`<div data-version-summary>
+    ${back?'<button class="btn sm" type="button" data-summary-back>元のバージョン単票へ戻る</button>':''}
+    <p class="mg-flow-note">${escHtml(WORLD[world].name)}</p>
+    <p>${escHtml(summary.projectName??'プロジェクト名は記録なし')} ／ 親 ${escHtml(parent?.name??'なし')}
+      ／ ${version.closed?'終了':'オープン'} ／ 期日 ${escHtml(version.due||'未設定')}</p>
+    ${version.description?`<p class="mg-summary-description">${escHtml(version.description)}</p>`:''}
+    ${writable?'<button class="btn sm" type="button" data-summary-edit>バージョンを編集</button>':''}
+    <section aria-label="配下のガント"><h3>配下のガント</h3><div data-summary-gantt></div></section>
+    <section aria-label="予算"><h3>予算</h3>
+      ${writable?'<button class="btn sm" type="button" data-summary-add-card>予算カードを追加</button>':''}
+      <div data-summary-payment-editor></div>
+      ${mgVersionBudgetContent(summary)}
+      <div data-summary-cards>${mgBudgetTable(Hub.budgets.rollup(source,{versionId}))}</div>
+    </section></div>`,null,null,{wide:true,onDismiss:back});
+  const root=mgDialogEl.querySelector('[data-version-summary]');
+  const gantt=root.querySelector('[data-summary-gantt]');
+  const draw=()=>{gantt.innerHTML=mgVersionSchedule(version,catalog,rows,expanded,linkable);};
+  mgVersionActivation=node=>{
+    if(!root.isConnected||!sameContext())return;
+    if(node.dataset.ganttVersion!=null){
+      mgOpenVersionSummary(Number(node.dataset.ganttVersion),{back:reopen,openedWorld,openedActor});
+      return;
+    }
+    const id=Number(node.dataset.ganttIssue);
+    if(!byId[id]||!mgPermitted(byId[id]))return;
+    mgSetVersionIssueReturn(reopen);
+    mgDialogEl.close();
+    openIssue(id);
+  };
+  root.addEventListener('click',event=>{
+    if(!sameContext())return;
+    const button=event.target.closest('button');
+    if(!button)return;
+    if(button.hasAttribute('data-summary-back'))return back?.();
+    if(button.dataset.summaryExpand!=null){
+      const id=Number(button.dataset.summaryExpand);
+      expanded.has(id)?expanded.delete(id):expanded.add(id);
+      draw();
+      gantt.querySelector(`[data-summary-expand="${id}"]`)?.focus();
+      return;
+    }
+    if(button.hasAttribute('data-summary-edit'))return mgOpenVersionForm({versionId,onReturn:reopen});
+    if(button.hasAttribute('data-summary-add-card'))return mgOpenBudgetCard(versionId,null,reopen,{returnToSummary:true});
+    if(button.dataset.budgetCard!=null)return mgOpenBudgetCard(Number(button.dataset.budgetVersion),button.dataset.budgetCard,reopen,{returnToSummary:true});
+    if(button.dataset.summaryLink!=null&&linkable){
+      const issue=byId[Number(button.dataset.summaryLink)];
+      if(!issue||!mgPermitted(issue))return;
+      if(Hub.payments.read(issue.id))return mgOpenPayment(issue.id,reopen);
+      mgVersionPaymentEditor(root,issue,summary.details.map(({card})=>card),sameContext,reopen);
+    }
+  });
+  draw();
+  return true;
+}
+
+function mgVersionPaymentEditor(root,issue,cards,sameContext,reopen){
+  const target=root.querySelector('[data-summary-payment-editor]');
+  const available=cards.filter(card=>Hub.payments.canCreate(card.id));
+  if(!available.length){
+    target.textContent='紐づけできる予算カードがありません';
+    return;
+  }
+  const date=issue.d||TODAY;
+  target.innerHTML=`<fieldset><legend>#${issue.id} ${escHtml(issue.subject)} の支払予定</legend>
+    <div class="mg-two">
+      <label class="mg-field">役務月<input name="summaryService" type="month" value="${escHtml(date.slice(0,7))}"></label>
+      <label class="mg-field">支払予定日<input name="summaryDue" type="date" value="${escHtml(date)}"></label>
+    </div>
+    ${available.map(card=>`<div class="mg-summary-allocation" data-summary-allocation="${escHtml(card.id)}">
+      <label><input type="checkbox"> ${escHtml(card.name)} · ${mgBudgetAmount(card.amount)}</label>
+      <label>今回の予定額（円）<input inputmode="numeric" pattern="[0-9]+" value="${card.amount}" disabled></label>
+    </div>`).join('')}
+    <button type="button" class="btn" data-summary-cancel-link>キャンセル</button>
+    <button type="button" class="btn solid" data-summary-save-link>紐づけを保存</button></fieldset>`;
+  const approvals=Object.fromEntries(available.map(card=>[card.id,JSON.stringify(card)]));
+  const expectedIssue={p:issue.p,v:issue.v,d:issue.d};
+  const lines=[...target.querySelectorAll('[data-summary-allocation]')];
+  for(const line of lines){
+    const [check,amount]=line.querySelectorAll('input');
+    check.onchange=()=>{amount.disabled=!check.checked;};
+  }
+  target.querySelector('[data-summary-cancel-link]').onclick=()=>{
+    target.replaceChildren();
+    mgDialogEl.querySelector('#mgDialogError').hidden=true;
+  };
+  target.querySelector('[data-summary-save-link]').onclick=()=>{
+    if(!sameContext())return mgDialogError('操作する状態が変わりました');
+    const selected=lines.flatMap(line=>{
+      const [check,amount]=line.querySelectorAll('input');
+      return check.checked?[{cardId:line.dataset.summaryAllocation,amount:amount.value}]:[];
+    });
+    try{
+      const saved=Hub.payments.linkExisting(issue.id,{
+        serviceMonth:target.querySelector('[name=summaryService]').value,
+        paidOn:target.querySelector('[name=summaryDue]').value,lines:selected
+      },approvals,expectedIssue);
+      if(!saved)return mgDialogError('ブラウザに保存できませんでした。空き容量を確認してください');
+      reopen();
+      toast('既存チケットに支払予定を紐づけました');
+    }catch(error){return mgDialogError(error.message);}
+  };
+  target.querySelector('input')?.focus();
+}
+
+;
+function mgOpenPayment(issueId,onReturn) {
   mgDialogEl.close();
   mgReceive('支払チケット');
+  if(onReturn)mgSetVersionIssueReturn(onReturn);
   openIssue(issueId, 'related');
 }
 
@@ -8589,7 +9990,7 @@ function mgPaymentCardAction(card) {
     ? '<button class="btn sm" type="button" data-payment-card>支払チケットを作成</button>' : '';
 }
 
-function mgNewPayment(card, back) {
+function mgNewPayment(card, back, onReturn) {
   const actor = Hub.who();
   const assignees = Hub.state.people.map(({ name }) =>
     `<option ${name === actor ? 'selected' : ''}>${escHtml(name)}</option>`).join('');
@@ -8613,12 +10014,12 @@ function mgNewPayment(card, back) {
     try {
       const issue = Hub.payments.create(card.id, card.versionId, Object.fromEntries(fields));
       if (!issue) return mgDialogError('ブラウザに保存できませんでした');
-      mgOpenPayment(issue.id);
+      mgOpenPayment(issue.id,onReturn);
       return true;
     } catch (error) {
       return mgDialogError(error.message);
     }
-  });
+  },{onDismiss:onReturn?back:undefined});
   mgDialogEl.querySelector('[data-payment-back]').onclick = back;
 }
 
@@ -8900,11 +10301,9 @@ document.addEventListener('change',event=>{
     }
     if (row.kind === 'version') {
       return [
-        {id:'add-version-issue', label:'このバージョンにチケットを追加', reason:writableReason(row.v.p), run:() => mgOpenNewIssue({fields:{p:row.v.p,v:row.v.id},contextLabel:'このバージョンにチケットを追加'})},
         {id:'edit-version', label:'バージョンを編集', reason:versionReason(row.v.p), run:() => mgOpenVersionForm({projectId:row.v.p,versionId:row.v.id})},
-        {id:'add-child-version', label:'子バージョンを追加', reason:versionReason(row.v.p), run:() => mgOpenVersionForm({projectId:row.v.p,parentVersionId:row.v.id})},
-        {id:'show-budget', label:'予算カード・集計を開く', run:() => mgOpenBudgetRollup(row.v.id)},
-        {id:'add-budget', label:'予算カードを追加', reason:versionReason(row.v.p), run:() => mgOpenBudgetCard(row.v.id)}
+        {id:'add-version-issue', label:'このバージョンにチケットを追加', reason:writableReason(row.v.p), run:() => mgOpenNewIssue({fields:{p:row.v.p,v:row.v.id},contextLabel:'このバージョンにチケットを追加'})},
+        {id:'add-child-version', label:'子バージョンを追加', reason:versionReason(row.v.p), run:() => mgOpenVersionForm({projectId:row.v.p,parentVersionId:row.v.id})}
       ];
     }
     if (row.kind === 'issue') {

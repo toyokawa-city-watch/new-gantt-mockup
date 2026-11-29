@@ -97,6 +97,40 @@ const paymentModel = (() => {
       });
     }
 
+    function linkExisting(id, fields, expectedCards, expectedIssue) {
+      const issue = row(id);
+      if (!visible(issue) || !canManage(issue.p)) throw new Error('支払タスクの権限を確認してください');
+      if (expectedIssue && (issue.p !== expectedIssue.p || issue.v !== expectedIssue.v || issue.d !== expectedIssue.d)) {
+        throw new Error('支払タスクが更新されました。画面を開き直してください');
+      }
+      if (records().some(item => item.issueId === issue.id)) throw new Error('このチケットには支払が登録済みです');
+      if (!Array.isArray(fields.lines) || !fields.lines.length) throw new Error('予算カードを選択してください');
+      const origin = card(fields.lines?.[0]?.cardId);
+      if (!origin || !canManage(origin.projectId)) throw new Error('予算カードを選択してください');
+      const amount = fields.lines.reduce((sum, line) => {
+        const source = card(line.cardId);
+        if (!source || !canManage(source.projectId) || forCard(line.cardId)) throw new Error('予算カードの帰属・権限・既存支払を確認してください');
+        if (expectedCards && JSON.stringify(source) !== expectedCards[line.cardId]) throw new Error('予算カードが更新されました');
+        const yen = Number(line.amount);
+        if (!/^\d+$/.test(String(line.amount)) || !Number.isSafeInteger(yen) || yen <= 0 || !Number.isSafeInteger(sum + yen)) {
+          throw new Error('今回の支払予定額を正の円整数で入力してください');
+        }
+        return sum + yen;
+      }, 0);
+      const stageName = fields.name || String(issue.subject || '支払予定').slice(0, 100);
+      const plan = paymentAllocation.preparePlan([{ id: 'existing-' + issue.id, name: stageName, amount,
+        serviceMonth: fields.serviceMonth, paidOn: fields.paidOn, lines: fields.lines }], [], state().budgetCards, origin.id,
+      item => canManage(item.projectId) && !forCard(item.id));
+      const payment = {
+        issueId: issue.id, projectId: issue.p, versionId: origin.versionId, cardId: origin.id, name: origin.name,
+        amount, decisionUrl: origin.decisionUrl ?? '', references: {}, actual: null, allocations: plan
+      };
+      return transact('既存チケットに支払配分を登録', () => {
+        state().payments = [...records(), payment];
+        return true;
+      });
+    }
+
     function allocationEvent(id, stageId, input, expected) {
       const payment = get(id);
       if (!allocationWritable(payment)) throw new Error('配分実績を編集する権限がありません');
@@ -122,6 +156,30 @@ const paymentModel = (() => {
       result.references = Object.fromEntries(Object.entries(payment.references).filter(([, target]) => visible(row(target))));
       if (payment.allocations && !allocationAllowed(payment, canView)) result.allocations = null;
       return result;
+    }
+
+    function capture() {
+      return records().flatMap(payment => {
+        const result = read(payment.issueId);
+        if (!result || result.allocations === null || !canView(card(payment.cardId)?.projectId)) return [];
+        const requiredProjects = new Set([payment.projectId, card(payment.cardId).projectId]);
+        for (const stage of payment.allocations ?? []) for (const line of stage.lines) {
+          requiredProjects.add(line.projectId);
+          requiredProjects.add(card(line.cardId).projectId);
+        }
+        return [{ ...result, requiredProjects: [...requiredProjects] }];
+      });
+    }
+
+    function readCapture(entries) {
+      return entries?.filter(payment => gateCaptured(payment)).map(payment => ({
+        ...structuredClone(payment), references: Object.fromEntries(Object.entries(payment.references ?? {})
+          .filter(([, target]) => visible(row(target))))
+      }));
+    }
+
+    function gateCaptured(payment) {
+      return visible(row(payment.issueId)) && (payment.requiredProjects ?? [payment.projectId]).every(canView);
     }
 
     function costSources(id) {
@@ -162,7 +220,7 @@ const paymentModel = (() => {
     }
 
     return {
-      create, confirm, read, writable, allocationCards, saveAllocations, allocationEvent,
+      create, confirm, read, capture, readCapture, linkExisting, writable, allocationCards, saveAllocations, allocationEvent,
       costSources, linkActivity,
       linkedActivity: (id, sourceId) => {
         const payment = get(id), link = payment?.activityLinks?.find(item => item.sourceId === sourceId);
