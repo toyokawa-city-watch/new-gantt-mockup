@@ -101,6 +101,10 @@
   const budgets = budgetModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast
   });
+  const payments = paymentModel.createStore({
+    state: () => state, canView: canViewProject, canManage: canManageVersions,
+    transact: transactPayment, insertIssue
+  });
   function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
   function save(){
     if(designOriginal){
@@ -123,6 +127,18 @@
     undo.push({json,label});if(undo.length>25)undo.shift();
   }
   function batch(label,fn){if(!batchDepth)checkpoint(label);batchDepth++;try{return fn();}finally{batchDepth--;}}
+  function transactPayment(label,change){
+    const before=clone(state), previousUndo=undo.slice();
+    checkpoint(label);
+    let saved=false;
+    try{
+      const result=change();
+      saved=!!result&&notify(label)!==false;
+      return saved?result:false;
+    }finally{
+      if(!saved){state=before;undo=previousUndo;}
+    }
+  }
   function toast(message){
     const t=document.getElementById('hub-toast');if(!t)return;
     t.textContent=message;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),4200);
@@ -198,15 +214,20 @@
     if(before)blockReleaseNotices(before);
     journal(id,text);notify(label);return r;
   }
-  function addIssue(fields){
+  function insertIssue(fields, beforeInsert=()=>{}){
     const p=+fields.p||state.settings.indirectProject;if(!canViewProject(p)){toast('登録先プロジェクトを選択してください');return false;}
     if(fields.v&&!state.versions.some(v=>+v.id===+fields.v&&+v.p===p)){toast('登録先プロジェクトのバージョンを選択してください');return false;}
-    checkpoint('チケットの作成');
+    beforeInsert();
     const id=Math.max(9000,...state.rows.map(r=>+r.id))+1;
     const r={id,p,v:null,subject:'新しい仕事',status:'新規',who:state.actor,requester:state.actor,s:null,d:null,est:null,done:0,parent:null,desc:'',tracker:'検討・問合せ',category:'庁舎全体・共通',priority:'通常',...fields,id,p};
     r.created_on=new Date().toISOString();r.status_updated_on=r.created_on;
     if(!r.requester)r.requester=state.actor;
-    state.rows.push(r);journal(id,'チケットを作成しました','作成');notify('チケットの作成');return r;
+    state.rows.push(r);journal(id,'チケットを作成しました','作成');return r;
+  }
+  function addIssue(fields){
+    const row=insertIssue(fields,()=>checkpoint('チケットの作成'));
+    if(row)notify('チケットの作成');
+    return row;
   }
   function normalizeVersion(fields){
     return {p:Number(fields.p),name:String(fields.name||'').trim(),due:String(fields.due||'').trim()||null,closed:fields.closed===true,description:String(fields.description||''),parentVersionId:fields.parentVersionId == null || fields.parentVersionId === '' ? null : Number(fields.parentVersionId)};
@@ -479,7 +500,7 @@
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     lastFocus=document.activeElement;

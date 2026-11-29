@@ -102,7 +102,8 @@ function mgOpenBudgetCard(versionId,cardId,onBack){
       <label class="mg-field">管理対象（任意）<input name="managementTarget" ${disabled} value="${escHtml(value.managementTarget??'')}"></label>
     </div>
     <label class="mg-field">根拠<textarea name="basis" ${disabled} rows="3">${escHtml(value.basis??'')}</textarea></label>
-    ${mgBudgetMaterials(value,writable)}`,
+    ${mgBudgetMaterials(value,writable)}
+    ${mgPaymentCardAction(original)}`,
     writable?'保存':null,fd=>{
       if(world!==openedWorld||Hub.who()!==openedActor)return mgDialogError('操作する状態が変わりました。画面を開き直してください');
       if(materials.loading())return mgDialogError('ファイルの読込み後に保存してください');
@@ -117,6 +118,13 @@ function mgOpenBudgetCard(versionId,cardId,onBack){
     });
   const materials=mgMountBudgetMaterials(value,writable);
   if(onBack)mgDialogEl.querySelector('[data-budget-back]').onclick=onBack;
+  const paymentAction=mgDialogEl.querySelector('[data-payment-card]');
+  if(paymentAction)paymentAction.onclick=()=>{
+    if(world!==openedWorld||Hub.who()!==openedActor)return mgDialogError('操作する状態が変わりました');
+    const payment=Hub.payments.forCard(cardId);
+    if(payment)mgOpenPayment(payment.issueId);
+    else mgNewPayment(original,()=>mgOpenBudgetCard(versionId,cardId,onBack));
+  };
   return true;
 }
 
