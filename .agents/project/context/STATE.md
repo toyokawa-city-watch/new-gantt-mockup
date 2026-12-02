@@ -57,16 +57,16 @@
         "instruction": ".agents/project/plans/2026-12-02_2/008_inbox-home-integration-and-quick-review.md",
         "revision": "d4ba04448e99f82e6a2e6621ebd6fde27b8d5042",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体91件。Chromium/Edge各2件で既読後の要アクション、保存失敗、検収・差し戻しと再提出、3画面連携・再読込、3種の執行額確認キャンセルと明示確認の成功。Chromiumでポータル2件・ブロック5件も回帰確認。執行額入力と確定規約はTask 014。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "f77af924ede44a12dea9be399da985f50dcfbc4e",
+        "review": "/root/review005 がadb72fcからf77af92の全差分を独立確認。処理済み表示、単票コメント、旧未読設定との互換を修正。Chromiumで権限外・保存失敗・再読込を確認し阻害なし。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "008",
+    "nextTask": null,
     "stop": null
   }
 }
