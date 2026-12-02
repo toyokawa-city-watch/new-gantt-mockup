@@ -14,6 +14,7 @@
 <style>@@FILE:src/shell/styles/style-01.css@@</style>
 <style>@@FILE:src/shell/styles/home-portal.css@@</style>
 <style>@@FILE:src/shell/styles/user-directory.css@@</style>
+<style>@@FILE:src/shell/styles/sheet-frame.css@@</style>
 <style>@@ADJUSTABLE_CSS:src/shell/styles/budget-calendar.css@@</style>
 <style>@@ADJUSTABLE_CSS:src/inbox/style.css@@</style>
 <style>@@FILE:src/ui/appearance.css@@</style>
@@ -63,6 +64,7 @@
   @@FILE:src/inbox/view.html@@
   <section id="f-users" data-mock-view aria-label="ユーザー" aria-hidden="true" inert>
     <div class="home-portal user-directory" data-user-directory></div>
+    <dialog class="sheet-frame directory-sheet" data-directory-sheet aria-labelledby="directory-sheet-title"></dialog>
   </section>
   <section id="app-settings" aria-labelledby="app-settings-title" hidden></section>
 </main>
@@ -94,7 +96,9 @@
 <script>@@FILE:src/shell/scripts/home-portal-model.js@@</script>
 <script>@@FILE:src/shell/scripts/user-directory-model.js@@</script>
 <script>@@FILE:src/shell/scripts/inbox-model.js@@</script>
+<script>@@FILE:src/shell/scripts/issue-sheet-model.js@@</script>
 <script>@@FILE:src/shell/scripts/hub.js@@</script>
+<script>@@FILE:src/shell/scripts/sheet-frame.js@@</script>
 <script>@@FILE:src/shell/scripts/budget-calendar-view.js@@</script>
 <script>@@FILE:src/shell/scripts/screen-runtime.js@@</script>
 @@VIEW:src/gantt/page.html@@

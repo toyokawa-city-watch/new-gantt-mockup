@@ -327,7 +327,7 @@ test('opens the same budget and materials from Gantt, the budget sheet, and the 
   await expect(dialog.getByLabel('根拠')).toHaveValue('更新した架空の見積根拠');
   await close();
   await page.locator(`#tbl .idlink[href*="issue=${issueId}"]`).click();
-  await page.getByRole('button', { name: '予実', exact: true }).click();
+  await page.locator('#issueModal').getByRole('button', { name: '予算', exact: true }).click();
   await cardButton('元の工事概算', page.locator('.mg-budget-issue')).click();
   await expect(dialog.getByRole('link', { name: '外部資料', exact: true })).toHaveAttribute('href', 'https://example.invalid/estimate');
   await expect(dialog.getByRole('link', { name: '架空の決裁資料', exact: true })).toHaveAttribute('href', /example.invalid\/decision/);

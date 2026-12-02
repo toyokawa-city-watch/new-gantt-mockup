@@ -1,0 +1,53 @@
+html {
+  --sheet-width: min(1475px, 94vw);
+  --sheet-height: min(880px, calc(100dvh - 40px));
+}
+
+.sheet-frame {
+  box-sizing: border-box;
+  width: var(--sheet-width);
+  max-width: var(--sheet-width);
+  height: var(--sheet-height);
+  max-height: var(--sheet-height);
+  min-width: 0;
+}
+
+.sheet-frame:modal {
+  padding: 0;
+  margin: auto;
+  overflow: hidden;
+}
+
+.sheet-back, .sheet-link {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--ui-accent, #205d9a);
+  padding: 3px 5px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sheet-back { border-color: var(--ui-control-border, #b7c0cc); white-space: nowrap; }
+.sheet-back:hover, .sheet-link:hover { text-decoration: underline; }
+.sheet-link:focus-visible, .sheet-back:focus-visible { outline: 2px solid currentColor; }
+.sheet-crumbs { display: inline-flex; align-items: center; flex-wrap: wrap; column-gap: 3px; }
+.sheet-kind { white-space: nowrap; }
+
+.directory-sheet {
+  color: var(--ng-text-primary, #1c2430);
+  background: var(--ng-surface-panel, #fff);
+  border: 1px solid var(--ng-control-border, #b7c0cc);
+  border-radius: 12px;
+}
+.directory-sheet::backdrop { background: rgb(15 23 42 / .35); }
+.directory-sheet[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.directory-sheet-nav {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ng-divider, #d8dee7);
+}
+.directory-sheet-nav [data-directory-close] { margin-inline-start: auto; }
+.directory-sheet .directory-sheet-body { overflow: auto; }

@@ -368,10 +368,11 @@
   body.readonly .ro { background: #5a6478; color: #fff; border-color: transparent; }
   /* ===== タスクのポップアップ（New Gantt の単票。今のコードの issue modal の並び：左にフォーム・子タスク、右にコメント・履歴） ===== */
   .idlink { cursor: pointer; } .idlink:hover { text-decoration: underline; }
-  .im-backdrop { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; background: rgba(15,20,32,.35); backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity .18s var(--ease); }
-  .im-backdrop.open { opacity: 1; pointer-events: auto; }
+  .im-backdrop { position: fixed; inset: 0; display: none; place-items: center; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: rgba(15,20,32,.35); backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity .18s var(--ease); }
+  .im-backdrop.open[open] { display: grid; opacity: 1; pointer-events: auto; }
+  .im-backdrop::backdrop { background: transparent; }
   .im-panel { width: min(1080px, 92vw); max-height: calc(100vh - 48px); overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-pop); transform: translateY(8px) scale(.985); transition: transform .24s var(--spring); }
-  .im-backdrop.open .im-panel { transform: none; }
+  .im-backdrop.open .im-panel { transform: none; transition: none; }
   .im-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 16px; background: #fff; border-bottom: 1px solid var(--line); }
   .im-head .im-num { color: var(--accent); font-weight: 600; } .im-head h2 { flex: 1; margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .im-close { border: 0; background: transparent; color: var(--faint); font-size: 15px; width: 30px; height: 30px; border-radius: var(--r-md); cursor: pointer; }
@@ -1108,11 +1109,15 @@
   }
 
   /* ===== 案C タスク単票モーダル（上段コンパクト属性バー＋左下ドキュメント＆添付＋右下コメント常時表示） ===== */
-  .im-panel, .mg-dialog.mg-version-sheet {
-    width: min(1475px, 94vw);
-    height: min(880px, calc(100vh - 40px));
-    max-height: calc(100vh - 40px);
+  .im-panel.sheet-frame, .mg-dialog.sheet-frame {
+    width: var(--sheet-width);
+    height: var(--sheet-height);
+    max-height: var(--sheet-height);
+    max-width: var(--sheet-width);
   }
+  .im-task-tabs { display: flex; gap: 6px; }
+  .im-jchanges { white-space: pre-line; }
+  #imSaveError { color: var(--error-text, #9e2626); margin: 0; }
   .im-top {
     flex: none;
     padding: 14px 20px 12px;

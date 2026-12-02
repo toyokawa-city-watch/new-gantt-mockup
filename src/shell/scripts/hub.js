@@ -113,6 +113,7 @@
   function currentPerson(){return state.people.find(p=>p.name===state.actor)||state.people[0];}
   function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.managers?.includes(me.name) || p.public===true || (p.public!==false && Boolean(me.dept) && p.dept===me.dept));}
   function canViewIssue(id){const row=state.rows.find(r=>+r.id===+id);return !!row&&canViewProject(row.p);}
+  function canEditIssue(id){return canViewIssue(id);}
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
   state.budgetCards ??= [];
@@ -206,6 +207,16 @@
     const list=state.journals[id]||(state.journals[id]=[]);
     list.push({uid:'j-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),by:state.actor,at:stamp(),text,action,private:false});
   }
+  function visibleIssueJournal(entry){
+    if(entry.by===state.actor)return entry;
+    if(entry.private)return null;
+    if(entry.commentPrivate)return {...entry,text:entry.changes,comment:false};
+    return entry;
+  }
+  function issueHistory(id){
+    if(!canViewIssue(id))return [];
+    return (state.journals[id]??[]).map(visibleIssueJournal).filter(Boolean);
+  }
   function addComment(id,text,options={}){
     const issueId=Number(id),body=String(text||'').trim();
     if(!canViewIssue(issueId)){toast('このタスクへコメントする権限がありません');return false;}
@@ -246,12 +257,80 @@
       Object.assign(state.journals[row.id].at(-1),{recipient:row.who,blockRelease:true});
     }
   }
+  function issueExecutionCheck(id){
+    const linked=state.payments.some(payment=>Number(payment.issueId)===Number(id));
+    const payment=linked?payments.read(id):null;
+    const amounts=payment?.allocations?.map(stage=>{
+      const {movements}=paymentAllocation.balance(stage);
+      return movements.length?movements.reduce((sum,entry)=>sum+entry.amount,0):null;
+    })??[payment?.actual?.amount??null];
+    const missing=linked?amounts.filter(amount=>!Number.isSafeInteger(amount)||amount<0).length:0;
+    const total=amounts.reduce((sum,amount)=>sum+amount,0);
+    const amount=linked&&payment&&missing===0&&Number.isSafeInteger(total)?total:null;
+    return {linked,missing,amount};
+  }
+  function issueExecutionLocked(row){
+    const closedUntil=state.closedUntil??state.settings.closedUntil;
+    return row?.status==='完了'&&!!closedUntil&&state.payments.some(payment=>{
+      if(Number(payment.issueId)!==Number(row.id))return false;
+      const movements=(payment.allocations??[]).flatMap(stage=>paymentAllocation.balance(stage).movements);
+      return [payment.actual,...movements].some(execution=>{
+        const month=execution?.serviceMonth;
+        return month&&month.slice(0,7)<=String(closedUntil).slice(0,7);
+      });
+    });
+  }
+  function saveIssueSheet(id,patch,{expected,actor,comment='',privateComment=false,files=[],confirmedAmount}={}){
+    const row=state.rows.find(item=>Number(item.id)===Number(id));
+    const error=issueSheetChangeError(row,patch,expected,actor===state.actor,canEditIssue(id));
+    if(error)return error;
+    const fields=Object.keys(patch);
+    const note=String(comment).trim();
+    const status=patch.status??row.status;
+    const statusChanged=status!==row.status;
+    if(statusChanged&&status==='差し戻し'){
+      if(!note)return '差し戻し理由を入力してください';
+      if(privateComment)return '差し戻し理由は担当者が確認できる公開コメントで保存してください';
+    }
+    if(statusChanged&&issueExecutionLocked(row))return '月次締済みの執行があるため完了状態を変更できません';
+    if(statusChanged&&status==='完了'){
+      const execution=issueExecutionCheck(id);
+      if(execution.linked&&(execution.amount==null||execution.amount!==confirmedAmount))return '執行額を確認してください';
+    }
+    if(!fields.length&&!note&&!files.length)return true;
+    const action=statusChanged?({'承認待ち':'復命','完了':'検収','差し戻し':'差し戻し'}[status]??'変更'):fields.length?'変更':'コメント';
+    const label='タスク単票を保存';
+    let accepted=false;
+    const saved=transact(label,()=>{
+      const result=updateIssue(id,patch,label,{deferPersistence:true,journal:false});
+      if(!result)return false;
+      const changes=fields.map(key=>issueFieldChange(key,expected[key],row[key])).join('\n');
+      const body=[note,files.length?'添付：'+files.map(file=>file.name).join('、'):''].filter(Boolean).join('\n');
+      journal(id,body||changes,action);
+      const privateNote=!!privateComment&&!!body;
+      Object.assign(state.journals[id].at(-1),{changes,comment:!!body,private:privateNote&&!changes,commentPrivate:privateNote&&!!changes});
+      if(files.length)(state.issueAttachments??={})[id]=[...(state.issueAttachments[id]??[]),...files.map(file=>({...file,privateTo:privateComment?state.actor:null}))];
+      accepted=true;
+      return true;
+    });
+    return saved?true:accepted?'このブラウザに保存できませんでした':'状態または操作権限を確認してください';
+  }
+  function removeIssueAttachment(id,attachmentId){
+    if(!canEditIssue(id)||!state.issueAttachments?.[id]?.some(file=>file.id===attachmentId&&(!file.privateTo||file.privateTo===state.actor)))return false;
+    return transact('添付を削除',()=>{
+      state.issueAttachments[id]=state.issueAttachments[id].filter(file=>file.id!==attachmentId);
+      return true;
+    });
+  }
+  const issueFieldNames={subject:'題名',who:'担当者',requester:'依頼者',status:'状態',s:'開始日',d:'期日',done:'作業進捗',est:'予定工数',desc:'説明',tracker:'トラッカー',category:'カテゴリ',v:'ユニット'};
+  const issueFieldChange=(key,from,to)=>`${issueFieldNames[key]||key}：${String(from??'未設定')} → ${String(to??'未設定')}`;
   function updateIssue(id,patch,label='タスクを更新',options={}){
     const r=state.rows.find(x=>+x.id===+id);if(!r||!canViewIssue(id)){toast('このタスクの詳細を更新する権限がありません');return false;}
     const next={...patch};
     delete next.created_on;delete next.status_updated_on;
     if(next.requester && next.requester!==r.requester && (r.status==='承認待ち'||r.requester!==state.actor)){toast('依頼者の変更は現在の依頼者が、承認待ち以外で行います');return false;}
     if(next.status && next.status!==r.status){
+      if(issueExecutionLocked(r)){toast('月次締済みの執行があるため完了状態を変更できません');return false;}
       const error=todoIsClosed(next.status)&&blockingRelations.completionError(state.rows,state.blockRelations,Number(id),canViewIssue);
       if(error){toast(error);return false;}
       if(todoIsClosed(next.status)&&issueTodos.hasOpen(id)){toast('未完了のTODOがあるため、タスクを完了できません');return false;}
@@ -265,13 +344,13 @@
     if(nextVersion && !state.versions.some(v=>+v.id===+nextVersion&&+v.p===+nextProject)){toast('登録先プロジェクトのユニットを選択してください');return false;}
     const diff=Object.keys(next).filter(k=>JSON.stringify(next[k])!==JSON.stringify(r[k]));
     if(!diff.length)return r;
-    checkpoint(label);const names={subject:'題名',who:'担当者',requester:'依頼者',status:'状態',s:'開始日',d:'期日',done:'作業進捗',est:'予定工数',desc:'説明',tracker:'トラッカー',category:'カテゴリ'};
-    const text=diff.map(k=>`${names[k]||k}：${String(r[k]??'未設定')} → ${String(next[k]??'未設定')}`).join('\n');
+    checkpoint(label);
+    const text=options.journal===false?'':diff.map(key=>issueFieldChange(key,r[key],next[key])).join('\n');
     const statusChanged=diff.includes('status');
     const before=next.status==='完了'&&statusChanged&&!options.deferBlockNotices?state.rows.map(row=>row===r?{...r}:row):null;
     Object.assign(r,next);if(statusChanged)r.status_updated_on=new Date().toISOString();if(next.status==='完了')r.done=100;
     if(before)blockReleaseNotices(before);
-    journal(id,text);
+    if(options.journal!==false)journal(id,text);
     if (!options.deferPersistence) notify(label);
     return r;
   }
@@ -518,12 +597,12 @@
     }
     openIssue(id);
   }
-  function openIssue(id,{tab,paymentSourceId}={}){
+  function openIssue(id,{tab,paymentSourceId,back}={}){
     if(!canViewIssue(id)){toast('プロジェクト名と工数まで表示できます。タスク詳細は閲覧対象外です');return false;}
     const gantt=getGantt();if(!gantt?.openIssue){toast('タスク画面を読み込み中です');return false;}
     const fromCalendar=prepareTicketSurface();
     try{
-      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar,tab,paymentSourceId});
+      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar,tab,paymentSourceId,back});
       if(opened===false&&fromCalendar)switchTab(state.activeTab||'稼働日');
       return opened!==false;
     }
@@ -603,8 +682,9 @@
     const rows=new Map(state.rows.map(r=>[+r.id,r])),items=[];
     for(const [issueId,journals] of Object.entries(state.journals||{})){
       const row=rows.get(+issueId);if(!row||!canViewProject(row.p))continue;
-      (Array.isArray(journals)?journals:[]).forEach((j,index)=>{
-        if((j.by===state.actor&&!j.blockRelease)||j.private)return;
+      (Array.isArray(journals)?journals:[]).forEach((entry,index)=>{
+        const j=visibleIssueJournal(entry);
+        if(!j||(j.by===state.actor&&!j.blockRelease)||j.private)return;
         const reasons=inboxReasons(row,j);if(!reasons.length)return;
         const type=isInboxUpdate(j)?'updates':'comments';
         items.push({key:String(j.uid||`${issueId}_${index}`),row,j,type,kind:inboxEventKind(j),reasons,time:inboxTime(j.at),index});
@@ -783,7 +863,7 @@
       return false;
     },
   };
-  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);
@@ -874,7 +954,7 @@
       const from=opts.workload?(opts.from||'2026-11-01'):document.getElementById('ex-from').value,to=opts.workload?(opts.to||'2026-11-30'):document.getElementById('ex-to').value;
       const exportedRows=rows.map(r=>({id:r.id,project_id:r.p,project:projectName(r.p),subject:r.subject,requester:r.requester,assignee:r.who,official_start:r.s,official_due:r.d,estimate_hours:r.est,status:r.status,tracker:r.tracker,issue_category:r.category,parent_id:r.parent,description:r.desc}));
       const history=[];
-      if(!savedSource)for(const id of ids){for(const j of state.journals[id]||[]){const isChange=j.action==='変更';if(isChange?!document.getElementById('ex-journal').checked:!document.getElementById('ex-notes').checked)continue;if(j.private&&j.by!==state.actor)continue;const jd=String(j.at||'').replace(/\//g,'-').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(jd)&&(jd<from||jd>to))continue;history.push({issue_id:id,...j});}}
+      if(!savedSource)for(const id of ids){for(const j of issueHistory(id)){const isChange=j.action==='変更';if(isChange?!document.getElementById('ex-journal').checked:!document.getElementById('ex-notes').checked)continue;if(j.private&&j.by!==state.actor)continue;const jd=String(j.at||'').replace(/\//g,'-').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(jd)&&(jd<from||jd>to))continue;history.push({issue_id:id,...j});}}
       const data={source:{kind:opts.workload?'actuals':current.type,name:opts.workload?'登録工数の内訳':current.name,exported_by:state.actor,exported_at:stamp(),demo_date:state.today,available_fields:current.availableFields?.filter(field=>!['done','done_ratio'].includes(field))||'このモックで保持する属性',missing_policy:'未保存・非公開・対象外は、ゼロや存在なしとは扱わない'},scope:{items_before_limit:allCount,items_exported:rows.length,limit,truncated:allCount>limit,from,to},issues:exportedRows};
       if(!opts.workload)data.relations=savedSource&&!current.availableFields?.includes?.('relations')?{availability:'not_recorded',value:null}:(current.relations||state.relations).filter(pair=>pair.every(id=>ids.has(+id)));
       if(!opts.workload){

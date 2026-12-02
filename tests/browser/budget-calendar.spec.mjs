@@ -46,7 +46,7 @@ test('drills from forecast month and payment day into the source without losing 
   await detail.getByRole('button', { name: '予算カードを開く' }).click();
   const gantt = page.locator('#mgDialog');
   await expect(gantt.getByLabel('直接見込額（円）')).toHaveValue('120000');
-  await gantt.getByRole('button', { name: '予算カレンダーへ戻る' }).click();
+  await gantt.getByRole('button', { name: '← 戻る' }).click();
   await expect(october).toContainText('120,000円');
   expect(await scrollLeft()).toBe(position);
   await october.getByRole('button', { name: /120,000円/ }).click();

@@ -1,8 +1,7 @@
 function mgOpenPayment(issueId,onReturn) {
   mgDialogEl.close();
   mgReceive('支払タスク');
-  if(onReturn)mgSetVersionIssueReturn(onReturn);
-  openIssue(issueId, 'related');
+  openIssue(issueId, 'related', undefined, onReturn);
 }
 
 function mgPaymentCardAction(card) {

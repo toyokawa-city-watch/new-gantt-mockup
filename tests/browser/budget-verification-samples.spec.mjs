@@ -43,7 +43,7 @@ test('sample comparison opens current, saved draft, approval and legacy from the
   await expect(metric(dialog, 1)).toHaveText('5,000,000円');
   await dialog.getByRole('button', { name: '内装の概算', exact: true }).click();
   await expect(dialog.getByRole('link', { name: '外部資料' })).toHaveAttribute('href', 'https://example.invalid/verification-budget/interior-approval');
-  await dialog.getByRole('button', { name: 'ユニット単票へ戻る' }).click();
+  await dialog.getByRole('button', { name: '← 戻る' }).click();
   await expect(dialog.getByRole('heading', { name: /当初予算比較/ })).toBeVisible();
   await closeDialog(page);
   await world(/履歴「旧履歴・庁舎改修/);
@@ -62,7 +62,7 @@ test('sample copy uses the next-year destination and strips the source approval,
   test.setTimeout(110_000);
   await page.goto('/?issue=8855');
   await expect(page.locator('#imTitle')).toHaveValue('【翌年度コピー】改修案の確定');
-  await expect(page.locator('select[data-im-f="status"]')).toHaveValue('完了');
+  await expect(page.locator('[data-issue-state]')).toHaveText('完了');
   await expect(page.getByText(/架空の旧決裁番号 OLD-GANTT-005/)).toBeVisible();
   await page.locator('#imCloseFoot').click();
   await taskTab(page);
@@ -70,7 +70,7 @@ test('sample copy uses the next-year destination and strips the source approval,
   await dialog.getByRole('button', { name: '翌年度コピー用の概算', exact: true }).click();
   await expect(dialog.getByRole('link', { name: '架空の決裁資料' })).toHaveAttribute('href', /OLD-GANTT-005/);
   await expect(dialog.getByRole('button', { name: '案件固有の証憑-OLD-GANTT-005.txt', exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: '集計へ戻る' }).click();
+  await dialog.getByRole('button', { name: '← 戻る' }).click();
   await dialog.getByRole('button', { name: '案件テンプレート' }).click();
   await dialog.getByLabel('範囲').selectOption('version');
   await dialog.getByLabel('元の対象').selectOption({ label: '翌年度コピー元' });
@@ -168,7 +168,7 @@ test('sample payment is linked to the existing ticket and the empty child accept
   await dialog.getByLabel('直接見込額（円）').fill('0');
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
   await expect(metric(dialog, 1)).toHaveText('0円');
-  await dialog.getByRole('button', { name: '元のユニット単票へ戻る' }).click();
+  await dialog.getByRole('button', { name: '← 戻る' }).click();
   await closeDialog(page);
   const child = page.locator('#tl [data-bar="8871"]');
   await child.scrollIntoViewIfNeeded();
