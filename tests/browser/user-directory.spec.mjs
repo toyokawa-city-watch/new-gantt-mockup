@@ -15,7 +15,11 @@ test('グループ・ユーザー登録と所属・管理者の変更を保存�
   await form.getByLabel('グループ名').fill('架空の検算班');
   await form.getByRole('button', { name: '登録', exact: true }).click();
   await expect(users.getByRole('button', { name: '架空の検算班', exact: true })).toBeVisible();
-  const memberEditor = () => users.getByRole('button', { name: /ユーザー登録・組合せ/ }).click();
+  const memberEditor = async () => {
+    const sheet=users.locator('[data-directory-sheet][open]');
+    const container=await sheet.count()?sheet:users.locator('[data-user-directory]');
+    await container.getByRole('button', { name: /ユーザー登録・組合せ/ }).click();
+  };
   await memberEditor();
   form = users.locator('[data-directory-form="member"]');
   await form.getByRole('combobox', { name: 'ユーザー', exact: true }).selectOption('佐藤 花子');
@@ -30,7 +34,7 @@ test('グループ・ユーザー登録と所属・管理者の変更を保存�
   await page.reload();
   await top(page, 'ユーザー').click();
   await users.getByRole('button', { name: '架空の検算班', exact: true }).click();
-  const person = users.getByRole('row', { name: /佐藤 花子/ });
+  const person = users.locator('[data-directory-sheet]').getByRole('row', { name: /佐藤 花子/ });
   await expect(person).toContainText('管理者');
   await expect(users.getByRole('button', { name: '検証担当 花', exact: true })).toBeVisible();
   await users.getByRole('button',{name:'閉じる',exact:true}).click();
@@ -108,7 +112,7 @@ test('ホームからグループ・他者の単票を開き、予算総額と�
   const group = portal.getByRole('row', { name: /管財課/ }).first();
   const budget = await group.locator('strong').innerText();
   await group.getByRole('button', { name: '管財課', exact: true }).click();
-  const users = screen(page);
+  const users = screen(page).locator('[data-directory-sheet]');
   await expect(users.getByRole('heading', { name: 'グループ単票 · 管財課', exact: true })).toBeVisible();
   await expect(users).toContainText(budget);
   const subject = users.getByRole('row', { name: /佐藤 花子/ });
