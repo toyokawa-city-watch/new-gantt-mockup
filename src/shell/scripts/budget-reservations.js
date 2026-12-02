@@ -48,15 +48,77 @@ const budgetReservations = (() => {
 
   const approval = (frame, landing) => frame == null ? frame : add(frame, -(landing ?? 0));
   const validMonth = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value ?? '');
+  const completed = status => status === '完了' || status === '検収済';
 
   function execution(row, task, year) {
     const linked = row.taskId == null ? null : task(row.taskId);
-    const status = linked?.status;
-    const confirmed = status === '完了' || status === '検収済';
+    const confirmed = completed(linked?.status) || ['red','black','obic'].includes(row.adjustment);
     const linkedMonth = linked?.d?.slice(0, 7);
     const inYear = validMonth(linkedMonth) && (year == null || months(year).includes(linkedMonth));
-    const am = row.am || (inYear ? linkedMonth : '');
+    const storedMonth = (confirmed || row.amExplicit !== false) && row.am;
+    const am = storedMonth || (!row.frozenMonth && inYear ? linkedMonth : '');
     return { ...row, confirmed, am, month: confirmed ? am : row.pm || '', amount: confirmed ? row.aa ?? null : row.aa ?? row.pa ?? null };
+  }
+
+  function taskExecutions(data, issue) {
+    if (!issue) return [];
+    return data.executions.filter(row => row.taskId != null && Number(row.taskId) === Number(issue.id) && !row.excluded)
+      .map(row => {
+        const line = data.lines.find(line => line.id === row.lineId);
+        const year = data.cards.find(card => card.id === line.cardId).year;
+        return { ...execution(row, () => issue, year), year, lineName:line.name,
+          storedMonth:row.amExplicit === false ? '' : row.am };
+      });
+  }
+
+  const isLocked = (data, row) => row.confirmed && !!row.am && row.am <= data.closedUntil;
+
+  function checkOpenMonth(data, month, year) {
+    if (!validMonth(month) || !months(year).includes(month)) throw new Error('執行年月を会計年度内で指定してください');
+    if (month <= data.closedUntil) throw new Error(data.closedUntil + '以前は月次締済のため計上できません。未締め月を指定してください');
+  }
+
+  function executionTransition(data, issue, patch, inputs) {
+    const rows = taskExecutions(data, issue);
+    if (!rows.length) return [];
+    const before = completed(issue.status);
+    const after = completed(Object.hasOwn(patch,'status') ? patch.status : issue.status);
+    if (before && !after) {
+      if (rows.some(row => isLocked(data, row))) throw new Error('月次締済みの執行が含まれるため完了を解除できません（赤黒訂正を使用してください）');
+      return rows.map(row => ({ id:row.id, field:'status', before:issue.status, after:patch.status }));
+    }
+    if (!before && after) {
+      budgetExecutionInput.enforceGroup(rows);
+      if (inputs && Object.keys(inputs).length !== rows.length) throw new Error('執行明細が変わりました。開き直してください');
+      return rows.map(row => {
+        if (inputs && !Object.hasOwn(inputs, row.id)) throw new Error('執行明細が変わりました。開き直してください');
+        const input = inputs?.[row.id] ?? row;
+        const aa = money(input.aa, { signed:true });
+        if (aa == null) throw new Error('執行額を入力してください');
+        const dueMonth = (Object.hasOwn(patch,'d') ? patch.d : issue.d)?.slice(0,7);
+        const am = inputs ? input.am : row.storedMonth || dueMonth;
+        checkOpenMonth(data, am, row.year);
+        return { id:row.id, values:{ am, aa, amExplicit:Boolean(row.storedMonth) || am !== dueMonth, frozenMonth:false },
+          field:'status', before:issue.status, after:patch.status };
+      });
+    }
+    if (before && Object.hasOwn(patch,'d') && patch.d !== issue.d) {
+      return rows.filter(row => !data.executions.find(entry => entry.id === row.id).am)
+        .map(row => ({ id:row.id, values:{ am:row.am, frozenMonth:true } }));
+    }
+    return [];
+  }
+
+  function recordHistory(data, actor, { id, field, before, after }) {
+    if (before === after) return;
+    (data.history ??= []).push({ id, field, before, after, actor, at:new Date().toISOString() });
+  }
+
+  function applyExecutionTransition(data, changes, actor) {
+    for (const change of changes) {
+      if (change.values) Object.assign(data.executions.find(row => row.id === change.id),change.values);
+      if (change.field) recordHistory(data, actor, change);
+    }
   }
 
   function budgetMonths(line, year) {
@@ -101,29 +163,33 @@ const budgetReservations = (() => {
       executions: rows, totals: summarize([], rows) }));
   }
 
-  function report(data, { year, department, category, task = () => null } = {}) {
+  function report(data, { year, department, category, taskIds, task = () => null } = {}) {
     const cards = data.cards.filter(card => (year == null || card.year === year) &&
       (!department || card.dept === department) && (!category || card.cat === category));
     const byCard = new Map(cards.map(card => [card.id, card]));
     const byItem = new Map(data.items.map(item => [item.id, item]));
+    const selectedExecutionIds = taskIds && new Set(data.executions.filter(row => taskIds.has(Number(row.taskId))).map(row => row.id));
     const lines = data.lines.filter(line => byCard.has(line.cardId)).map(line => {
       const card = byCard.get(line.cardId);
       const item = byItem.get(line.itemId);
-      const period = budgetMonths(line, card.year);
-      const rows = data.executions.filter(row => row.lineId === line.id).map(row => execution(row, task, card.year));
-      if (line.mode === 'C') {
+      const period = taskIds ? {} : budgetMonths(line, card.year);
+      const rows = data.executions.filter(row => row.lineId === line.id && (!selectedExecutionIds ||
+        selectedExecutionIds.has(row.id) || selectedExecutionIds.has(row.correctionOf))).map(row => execution(row, task, card.year));
+      if (!taskIds && line.mode === 'C') {
         for (const month of months(card.year)) {
           const planned = period[month].revised;
-          if (month <= data.closedUntil || planned == null || rows.some(row => (row.routineMonth || row.pm || row.month) === month && !row.excluded)) continue;
+          if (month <= data.closedUntil || planned == null || rows.some(row =>
+            !row.adjustment && !row.excluded && (row.routineMonth || row.pm || row.month) === month)) continue;
           rows.push(execution({ id: line.id + ':' + month, lineId: line.id, name: line.name, vendor: line.vendor,
             pm: month, pa: planned, inferred: true }, task));
         }
       }
       return { ...line, card, item, period, executions: rows };
-    });
+    }).filter(line => !taskIds || line.executions.length);
     const group = (groupLines, frameBasis) => {
       const entries = groupLines.flatMap(line => line.executions);
       const totals = summarize(groupLines, entries);
+      if (taskIds) return { lines:groupLines, executions:entries, totals };
       const groups = new Map();
       for (const line of groupLines) {
         const key = frameBasis === 'item' && line.item ? line.item.id : line.id;
@@ -147,6 +213,7 @@ const budgetReservations = (() => {
     const itemScopes = data.items.filter(item => (year == null || item.year === year) &&
       (!department || item.dept === department) && (!category || item.cat === category));
     function withEmptyApprovals(result, items) {
+      if (taskIds) return result;
       for (const item of items) {
         if (result.lines.some(line => line.itemId === item.id)) continue;
         result.totals.hard = add(result.totals.hard, item.apprAmount);
@@ -157,9 +224,11 @@ const budgetReservations = (() => {
     const total = withEmptyApprovals(group(lines, 'item'), itemScopes).totals;
     const executions = lines.flatMap(line => line.executions);
     return {
-      cards: cards.map(card => ({ ...card, ...group(lines.filter(line => line.cardId === card.id), 'card') })),
+      cards: cards.filter(card => !taskIds || lines.some(line => line.cardId === card.id))
+        .map(card => ({ ...card, ...group(lines.filter(line => line.cardId === card.id), 'card') })),
       items: [
-        ...itemScopes.map(item => ({ ...item, ...withEmptyApprovals(group(lines.filter(line => line.itemId === item.id), 'item'), [item]) })),
+        ...itemScopes.filter(item => !taskIds || lines.some(line => line.itemId === item.id))
+          .map(item => ({ ...item, ...withEmptyApprovals(group(lines.filter(line => line.itemId === item.id), 'item'), [item]) })),
         { id: '', name: '定常維持（件名なし）', ...group(lines.filter(line => !line.item), 'item') },
       ],
       vendors: vendorGroups(executions),
@@ -257,5 +326,6 @@ const budgetReservations = (() => {
     return value;
   }
 
-  return { migrate, months, format, add, money, execution, report, vendorGroups, obicActual, updateRecurring, put };
+  return { migrate, months, format, add, money, execution, completed, taskExecutions, isLocked, checkOpenMonth,
+    executionTransition, applyExecutionTransition, recordHistory, report, vendorGroups, obicActual, updateRecurring, put };
 })();

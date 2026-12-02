@@ -793,7 +793,15 @@
     const [id, col] = td.dataset.cell.split(':'), r = byId[id];
     if (isSnap(world)) return roToast();
     if (kids(r.id).length && (col === 'start_date' || col === 'due_date')) return toast('親の日付は子から決まります');
-    if (col === 'status') openPop(td, Object.keys(statuses).map(s => `<button class="opt" data-set="${id}:status:${s}"><span class="status ${statuses[s]}"><i></i>${s}</span>${r.status === s ? '<span class="chk">✓</span>' : ''}</button>`).join(''));
+    if (col === 'status') {
+      const execution = Hub.issueExecutionCheck(id);
+      const restricted = execution.rows && (world!=='live' || Hub.reservationBudget.mode==='trial');
+      openPop(td, Object.keys(statuses).map(s => {
+        const disabled = s!==r.status && ((Hub.issueExecutionLocked(r) && s!=='完了') ||
+          (restricted && (execution.completed || ['完了','差し戻し'].includes(s))));
+        return `<button class="opt" data-set="${id}:status:${s}" ${disabled?'disabled':''}><span class="status ${statuses[s]}"><i></i>${s}</span>${r.status === s ? '<span class="chk">✓</span>' : ''}</button>`;
+      }).join(''));
+    }
     else if (col === 'description') {
       openPop(td, `<h5>説明（#${r.id} ${r.subject}）</h5><textarea class="descedit" id="descEdit">${r.desc}</textarea><div class="popfoot"><button class="btn sm ghost" type="button" id="descCancel">キャンセル</button><button class="btn sm solid" type="button" id="descSave">保存</button></div>`);
       const ta = document.getElementById('descEdit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
@@ -1294,6 +1302,7 @@
           <span class="im-trpill">${escHtml(imDraft.tracker)}</span>
           ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canEditProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<nav class="im-crumb" aria-label="所属">${mgSheetCrumbs(projectId,r.v)}</nav>`}
           <span class="mg-context ${ro ? 'saved' : world === 'draft' ? 'working' : ''}">${escHtml(WORLD[world]?.name || '現在')}${ro ? '・読むだけ' : ''}</span>
+          ${isNew ? '' : mgExecutionSheetActions(r)}
           ${isNew ? '' : '<a href="#" class="im-open-redmine" id="imOpenRedmine">Redmine で開く ↗</a>'}
         </div>
         <div class="im-ticket-scroll" data-issue="${r.id}">
@@ -1343,7 +1352,7 @@
           <div class="im-lhead">
             <div class="seg im-lseg" role="group" aria-label="タスク詳細切替">
               ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) =>
-                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}</button>`).join('')}
+                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}${key==='budget' && !isNew && world==='live' ? mgExecutionMissingBadge(r.id) : ''}</button>`).join('')}
             </div>
           </div>
           <div class="im-main">
@@ -1605,6 +1614,14 @@
       const att = issueAttachments(modalId).find(a => a.id === attPrev.dataset.attPreview);
       return openLightbox(att);
     }
+    const execution = e.target.closest('[data-issue-set-execution]');
+    if (execution && modalId) {
+      const previous = imStatusChoice;
+      imStatusChoice = execution.dataset.issueSetExecution;
+      saveIssueModal();
+      if (imStatusChoice) imStatusChoice = previous;
+      return;
+    }
     const ltab = e.target.closest('[data-ltab]');
     if (ltab) {
       imLeftTab = ltab.dataset.ltab;
@@ -1641,7 +1658,7 @@
   });
   document.addEventListener('keydown', e => {
     if (lb.classList.contains('open')) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && mdl.classList.contains('open') && !document.querySelector('#mgDialog[open]')) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && mdl.classList.contains('open') && !document.querySelector('#mgDialog[open], .budget-confirm-dialog[open]')) {
       e.preventDefault(); saveIssueModal();
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && e.target.id === 'imCmtTa') {
