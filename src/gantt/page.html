@@ -24,16 +24,8 @@
 <style id="gantt-context-menu-style">@@FILE:src/gantt/styles/gantt-context-menu-style.css@@</style>
 <style id="v67-stable-gantt">@@FILE:src/gantt/styles/v67-stable-gantt.css@@</style></head>
 <body>
-<div class="mockbar"><b>ガント・表 一体化モック v3</b><span class="hint">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでチケットのポップアップ（作業の記録）</span><span style="flex:1"></span><button class="mockbtn" type="button" id="extBtn">（モック用）他の人が Redmine で変更する</button></div>
+<div class="mockbar"><b>ガント・表 一体化モック v3</b><span class="hint">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでタスクのポップアップ（作業の記録）</span><span style="flex:1"></span><button class="mockbtn" type="button" id="extBtn">（モック用）他の人が Redmine で変更する</button></div>
 
-<header class="app">
-  <nav class="tabs" aria-label="ビュー">
-    <button type="button" data-tab="稼働日">ホーム</button><button type="button" class="on" data-tab="ガント">タスク</button><button type="button" data-tab="工数管理">活動</button><button type="button" data-tab="予算">予算</button><button type="button" data-tab="通知" class="v59-notify">通知</button>
-  </nav>
-  <div style="margin-left:auto;display:flex;align-items:center;gap:10px">
-    <div class="avatar">山田</div>
-  </div>
-</header>
 
 <main>
   <aside class="fpane" id="fpane" aria-labelledby="fpTitle">
@@ -64,7 +56,7 @@
       <button class="wchip" type="button" id="worldBtn" aria-haspopup="menu"><i class="wdot" id="worldDot"></i><b id="worldName">現在（Redmine）</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
       <span class="ro" id="roTag" hidden>読むだけ</span>
       <span class="prov" id="prov"></span>
-      <span class="dgroup" id="dgroup" hidden><span id="draftcount">変更はまだありません</span><button class="stalemark" type="button" id="staleBtn" hidden title="仮登録の作成後に Redmine で変わったチケット"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>作成後の変更 <b id="staleN" class="num">0</b></button><button class="btn sm ghost" type="button" id="discard">破棄</button><button class="btn sm draft" type="button" id="review">差分を確認して反映</button></span>
+      <span class="dgroup" id="dgroup" hidden><span id="draftcount">変更はまだありません</span><button class="stalemark" type="button" id="staleBtn" hidden title="仮登録の作成後に Redmine で変わったタスク"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>作成後の変更 <b id="staleN" class="num">0</b></button><button class="btn sm ghost" type="button" id="discard">破棄</button><button class="btn sm draft" type="button" id="review">差分を確認して反映</button></span>
       <span class="sp"></span>
       <button class="wchip" type="button" id="ovBtn" aria-haspopup="menu" title="相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）">重ねて比べる：<b id="ovName">なし</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
     </div>
@@ -109,7 +101,7 @@
 撤去後の点検, 1</textarea></label>
         <div class="frow">
           <label class="f">プロジェクト<select id="impProj"><option value="1">庁舎改修プロジェクト</option><option value="2">上下水道 更新</option></select></label>
-          <label class="f">バージョン<select id="impVer"><option value="12">第2期 施工</option><option value="11">第1期 設計</option><option value="">なし</option></select></label>
+          <label class="f">ユニット<select id="impVer"><option value="12">第2期 施工</option><option value="11">第1期 設計</option><option value="">なし</option></select></label>
         </div>
         <div class="frow">
           <label class="f">親<select id="impParent"><option value="">なし（最上位）</option><option value="201">#201 施工</option><option value="101">#101 設計</option></select></label>
@@ -156,5 +148,5 @@
 <style>@@FILE:src/gantt/styles/style-11.css@@</style>
 <script>@@FILE:src/gantt/scripts/today.js@@</script>
 <style>@@FILE:src/gantt/styles/style-12.css@@</style>
-<script>@@FILE:src/gantt/scripts/notification-count.js@@</script><style id="v61-style">@@FILE:src/gantt/styles/v61-style.css@@</style></body>
+<style id="v61-style">@@FILE:src/gantt/styles/v61-style.css@@</style></body>
 </html>

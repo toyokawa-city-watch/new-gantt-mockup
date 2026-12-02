@@ -12,9 +12,9 @@ test('creates a single payment directly from its card without an allocation form
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
   await page.locator('#mgBudgetSheet').click();
   const dialog = page.locator('#mgDialog');
-  await dialog.getByLabel('対象バージョン').selectOption(String(version));
+  await dialog.getByLabel('対象ユニット').selectOption(String(version));
   await dialog.getByRole('button', { name: '一社一括', exact: true }).click();
-  await dialog.getByRole('button', { name: '支払チケットを作成' }).click();
+  await dialog.getByRole('button', { name: '支払タスクを作成' }).click();
   await dialog.getByLabel('期日').fill('2026-11-30');
   await dialog.getByRole('button', { name: '作成', exact: true }).click();
   const panel = page.getByRole('region', { name: '支払', exact: true });
@@ -34,7 +34,7 @@ test('creates a single payment and confirms it only after cross-version inspecti
   const ids = await page.evaluate(() => {
     const hub = window.MockHub;
     const version = hub.addVersion({ p: 1, name: '架空外注' });
-    const other = hub.addVersion({ p: 1, name: '別の検収バージョン' });
+    const other = hub.addVersion({ p: 1, name: '別の検収ユニット' });
     const inspection = hub.addIssue({ p: 1, v: other.id, subject: '外注の検収' });
     hub.budgets.saveCard('live', {
       versionId: version.id, name: '一社外注', amount: 3000000, fiscalYear: 2026,
@@ -45,9 +45,9 @@ test('creates a single payment and confirms it only after cross-version inspecti
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
   await page.locator('#mgBudgetSheet').click();
   const dialog = page.locator('#mgDialog');
-  await dialog.getByLabel('対象バージョン').selectOption(String(ids.version));
+  await dialog.getByLabel('対象ユニット').selectOption(String(ids.version));
   await dialog.getByRole('button', { name: '一社外注', exact: true }).click();
-  await dialog.getByRole('button', { name: '支払チケットを作成' }).click();
+  await dialog.getByRole('button', { name: '支払タスクを作成' }).click();
   await dialog.getByLabel('期日').fill('2026-11-30');
   await dialog.getByText('関連タスクを指定', { exact: true }).click();
   await dialog.getByRole('combobox', { name: '検収', exact: true }).selectOption(String(ids.inspection));

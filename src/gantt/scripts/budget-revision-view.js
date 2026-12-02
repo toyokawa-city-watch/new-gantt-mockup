@@ -14,13 +14,13 @@ function mgBudgetRevisionSide(side){
     <h3>${escHtml(side.name)}</h3>
     <p>${[budgetRevisions.stages[side.stage],side.by,side.savedAt&&mgDateLabel(side.savedAt)].filter(Boolean).map(escHtml).join(' · ')}</p>
     <p>プロジェクト ${escHtml(side.projectName??'記録なし')} ／ 変更理由 ${escHtml(side.reason|| (side.stage?'未入力':'記録なし'))}</p>
-    ${rollup?`<p>${escHtml(rollup.version.name)} #${rollup.version.id} ／ 親 ${escHtml(side.parentName??'なし')} ／ 期日 ${escHtml(rollup.version.due||'未設定')}</p>`:'<p>この版に対象バージョンの記録はありません</p>'}
+    ${rollup?`<p>${escHtml(rollup.version.name)} #${rollup.version.id} ／ 親 ${escHtml(side.parentName??'なし')} ／ 期日 ${escHtml(rollup.version.due||'未設定')}</p>`:'<p>この版に対象ユニットの記録はありません</p>'}
     ${rollup?.recorded?`<p>直接額 <strong>${mgBudgetAmount(rollup.directAmount)}</strong>　配下合計 <strong>${mgBudgetAmount(rollup.totalAmount)}</strong></p>`:'<p>予算カードは記録なし</p>'}
     <details open><summary>予算カード・資料</summary>${showList(rollup?.recorded?rollup.details:undefined,({card,versionName})=>
       `${escHtml(card.name)} · ${escHtml(versionName)} · ${escHtml(card.account??'')} · ${card.fiscalYear}年度${card.month?' '+card.month+'月':''} · ${mgBudgetAmount(card.amount)}<br>${escHtml(card.basis??'')} ${materials(card)}`)}</details>
     <details><summary>工程・所属・依存関係</summary>
       ${showList(versions,version=>`${escHtml(version.name)} #${version.id} ／ 親 ${escHtml(nameByVersion.get(version.parentVersionId)??(version.id===rollup?.version.id?side.parentName:undefined)??'なし')} ／ 期日 ${escHtml(version.due||'未設定')}`)}
-      ${showList(rows,row=>`${issue(row.id)} ／ ${escHtml(taskValue('v',nameByVersion.get(row.v),'なし'))} ／ 親チケット ${taskValue('parent',row.parent?issue(row.parent):null,'なし')} ／ ${escHtml(taskValue('s',row.s))} 〜 ${escHtml(taskValue('d',row.d))}`)}
+      ${showList(rows,row=>`${issue(row.id)} ／ ${escHtml(taskValue('v',nameByVersion.get(row.v),'なし'))} ／ 親タスク ${taskValue('parent',row.parent?issue(row.parent):null,'なし')} ／ ${escHtml(taskValue('s',row.s))} 〜 ${escHtml(taskValue('d',row.d))}`)}
       <p>先行後続</p>${showList(relations,([from,to])=>issue(from)+' → '+issue(to))}
       <p>ブロック</p>${showList(blockRelations,edge=>issue(edge.from)+' → '+issue(edge.to))}
     </details>
@@ -45,7 +45,7 @@ function mgOpenBudgetRevisions(period,initialLeft){
     `<option value="${version.id}" ${version.id===period.versionId?'selected':''}>${escHtml(projects.find(p=>p.id===version.p)?.name??'')} · ${escHtml(version.name)}</option>`).join('');
   mgDialog('予算版の比較',`
     <button class="btn sm" type="button" data-revision-back>予実表へ戻る</button>
-    <label class="mg-field">対象バージョン<select name="revisionVersion">${versionOptions}</select></label>
+    <label class="mg-field">対象ユニット<select name="revisionVersion">${versionOptions}</select></label>
     <div class="mg-two">
       <label class="mg-field">比較元<select name="revisionLeft"></select></label>
       <label class="mg-field">比較先<select name="revisionRight"></select></label>
@@ -66,7 +66,7 @@ function mgOpenBudgetRevisions(period,initialLeft){
     const deltaText=amount=>amount==null?'比較不可':(BigInt(amount)>0?'＋':'')+mgBudgetAmount(amount);
     const number=count=>count==null?'比較不可':count+'件';
     result.innerHTML=`<p>比較先 − 比較元　直接額 ${deltaText(delta.directAmount)}　配下合計 ${deltaText(delta.totalAmount)}</p>
-      <p>変更件数　カードの期間・科目・帰属 ${number(delta.cardPeriods)} ／ タスクの日程 ${number(delta.taskDates)} ／ タスクの構成 ${number(delta.taskStructure)} ／ バージョン ${number(delta.versionStructure)} ／ 先行後続 ${number(delta.relations)} ／ ブロック ${number(delta.blocks)}</p>
+      <p>変更件数　カードの期間・科目・帰属 ${number(delta.cardPeriods)} ／ タスクの日程 ${number(delta.taskDates)} ／ タスクの構成 ${number(delta.taskStructure)} ／ ユニット ${number(delta.versionStructure)} ／ 先行後続 ${number(delta.relations)} ／ ブロック ${number(delta.blocks)}</p>
       <div class="mg-two">${mgBudgetRevisionSide(comparison.left)}${mgBudgetRevisionSide(comparison.right)}</div>`;
   }
   function populate(){

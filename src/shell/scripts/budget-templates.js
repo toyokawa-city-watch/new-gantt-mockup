@@ -146,7 +146,7 @@ const budgetTemplates = (() => {
       });
       const rows = template.rows.map(row => {
         const subject = String(options.subjects?.[row.id] ?? row.subject).trim();
-        if (!subject || subject.length > 200) throw new Error('チケットの件名を入力してください');
+        if (!subject || subject.length > 200) throw new Error('タスクの件名を入力してください');
         return { id: ids.get(row.id), p: projectId, subject, v: versionIds.get(row.versionId) ?? null,
           parent: ids.get(row.parent) ?? null, s: shift(row.start), d: shift(row.end), who: options.assignee,
           requester: current.actor, status: '新規', done: 0, desc: '', tracker: row.tracker,
@@ -163,7 +163,7 @@ const budgetTemplates = (() => {
         const selected = options.connections?.[external.key];
         if (!selected) continue;
         const original = visibleRows.get(external.issueId);
-        if (!original || !canView(external.projectId) || !visibleRows.has(Number(selected))) throw new Error('接続先のチケットを確認してください');
+        if (!original || !canView(external.projectId) || !visibleRows.has(Number(selected))) throw new Error('接続先のタスクを確認してください');
         choices.set(external.issueId, Number(selected));
       }
       const relationRows = [...current.rows, ...rows];
@@ -177,7 +177,7 @@ const budgetTemplates = (() => {
         const to = ids.get(edge.to) ?? choices.get(edge.to);
         if (from == null || to == null) continue;
         if (edge.type === 'parent') {
-          if (Number(visibleRows.get(from)?.p) !== projectId) throw new Error('親チケットは作成先のプロジェクトから選んでください');
+          if (Number(visibleRows.get(from)?.p) !== projectId) throw new Error('親タスクは作成先のプロジェクトから選んでください');
           newRows.get(to).parent = from;
           continue;
         }

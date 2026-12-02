@@ -52,7 +52,7 @@
     return {est,spentAll:sp,rem:est==null?null:Math.max(est-sp,0),over:est!=null&&sp>est+0.001,overdue:!!row.d&&row.d<R.today&&!CLOSED.includes(row.status)};
   }
 
-  // 担当者の行の下を、チケット→工数カテゴリ／工数カテゴリ→チケット のどちらかで組み立てる
+  // 担当者の行の下を、タスク→工数カテゴリ／工数カテゴリ→タスク のどちらかで組み立てる
   function personTree(person,scope,R,spent){
     const s=st();
     const all=s.entries.filter(e=>e.kind==='act'&&e.user===person.name&&e.date>=R.start&&e.date<=R.end);
@@ -71,7 +71,7 @@
       const g=top.get(k1); addTo(g.days,e.date,h); g.entries.push(e);
       if(!g.kids.has(k2)) g.kids.set(k2,{id:k2,key:g.key+'|'+k2,p:e.p,entry:k2[0]==='E'?e:null,row:k2[0]==='T'?row:null,cat:k2[0]==='C'?cat:null,days:{},entries:[]}); const kd=g.kids.get(k2); if(k2[0]==='D') kd.date=e.date; addTo(kd.days,e.date,h); kd.entries.push(e);
     });
-    // この週に記録のない担当チケット：期日がこの週以降か期日超過で、この週の終わりまでに始まっているもの
+    // この週に記録のない担当タスク：期日がこの週以降か期日超過で、この週の終わりまでに始まっているもの
     const workedIds=new Set(shown.filter(e=>e.id).map(e=>+e.id));
     const idle=s.rows.filter(r=>r.who===person.name && !CLOSED.includes(r.status) && !workedIds.has(+r.id) && Hub.canViewIssue(r.id)
       && (scope.type!=='proj'||+r.p===scope.pid)
@@ -105,7 +105,6 @@
   function render(){
     if(!Hub){ document.querySelector('main').innerHTML='<p class="empty">一体化モックの中で開いてください。</p>'; return; }
     const s=st(), m=me();
-    const av=$('avatar'); av.textContent=m.name.split(' ')[0]; av.title=m.name;
     const opts=scopeOptions();
     if(ui.actor!==s.actor){ ui.actor=s.actor; ui.scope=null; ui.open=new Set(); ui.init=false; }
     if(!opts.some(o=>o.key===ui.scope)) ui.scope=opts[0].key;
@@ -128,7 +127,7 @@
       + (scope.type==='proj'?`<span>このプロジェクトの参加者と、このプロジェクトに記録された時間だけ</span>`:'')
       + (scope.type==='self'&&!m.manager?`<span>部署の管理者・プロジェクト管理者でないため、自分の分だけ表示</span>`:'');
 
-    let h=`<colgroup><col style="width:600px">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(6)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","チケット"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'チケット':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="6">行の合計とチケットの値</th></tr><tr class="days">`;
+    let h=`<colgroup><col style="width:600px">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(6)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","タスク別"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'タスク':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="6">行の合計とタスクの値</th></tr><tr class="days">`;
     R.days.forEach(d=>{ const we=dow(d)===0||dow(d)===6; h+=`<th class="day ${d===R.today?'today':''} ${we||HOLIDAYS[d]?'we':''}">${md(d)}<br>${d===R.today?'今日':WD[dow(d)]+(HOLIDAYS[d]?'祝':'')}</th>`; });
     h+=`<th class="tot">期間の<br>実績</th><th class="tot pct">比率</th><th class="tot">予定工数</th><th class="tot">実績の<br>累計</th><th class="tot">見積残</th><th class="tot">期日</th></tr></thead>`;
 
@@ -156,21 +155,21 @@
       return `<span class="tkname"><span class="subj"><button type="button" class="idlink" data-issue="${r.id}">#${r.id}</button>${esc(r.subject)}</span><span class="meta1"><span class="pjn">${esc(pname(r.p))}</span>${tags.join('')}</span></span>`;
     };
     const label=(g,person)=> g.id[0]==='T' ? ticketLabel(g,person)
-      : g.id[0]==='N' ? `<span class="tkname">チケットなし<small>間接作業・雑務</small></span>`
+      : g.id[0]==='N' ? `<span class="tkname">定常活動<small>間接作業・雑務</small></span>`
       : g.id[0]==='C' ? `<span class="tkname" style="display:flex;align-items:center;gap:7px"><span class="catdot"></span>${esc(g.cat)}</span>`
       : g.id[0]==='D' ? `<span class="tkname" style="font-variant-numeric:tabular-nums">${md(g.date)}（${WD[dow(g.date)]}）<small>${g.entries.length}件の記録</small></span>`
-      : g.id[0]==='Z' ? `<span class="tkname">この週に記録のない担当チケット<small>予定工数と見積残を確認するために並べています</small></span>`
+      : g.id[0]==='Z' ? `<span class="tkname">この週に記録のない担当タスク<small>予定工数と見積残を確認するために並べています</small></span>`
       : `<span class="tkname">${esc(pname(g.p))}<small>閲覧対象外のプロジェクト：題名と内容は表示しません</small></span>`;
 
     trees.forEach((t,ti)=>{
       h+=(ti?'</tbody>':'')+'<tbody class="pgroup">';
       const p=t.person, open=ui.open.has(p.name);
       let badges='';
-      if(wide&&t.avgInd/DAY_H>=0.5) badges+=`<span class="badge ind">チケットなし${Math.round(t.avgInd/DAY_H*100)}%</span>`;
+      if(wide&&t.avgInd/DAY_H>=0.5) badges+=`<span class="badge ind">定常活動${Math.round(t.avgInd/DAY_H*100)}%</span>`;
       if(wide&&t.missing) badges+=`<span class="badge warn">未入力${t.missing}日</span>`;
       const role=[p.dept, p.manager?'管理者':'', (scope.type==='proj'&&p.dept!==project(scope.pid)?.dept)?'他課から参加':''].filter(Boolean).join('・');
       const {nT,sEst,sSpent,sRem}=t;
-      h+=`<tr class="lv0 ${ui.cal===p.name?'calsel':''}"><th class="name" scope="row"><div class="lv0wrap"><button type="button" class="rowbtn" data-open="${esc(p.name)}" aria-expanded="${open}"><span class="caret">▶</span><span class="face" style="background:${esc(p.color||'#7a8fa8')}">${esc(p.name[0])}</span><span class="who"><b>${esc(p.name)}</b>${badges}<small>${esc(role)}・チケット ${nT}件</small></span></button><button type="button" class="calbtn" data-calpane="${esc(p.name)}" title="${esc(p.name)}の1週間カレンダー" aria-label="${esc(p.name)}の1週間カレンダーを開く" aria-pressed="${ui.cal===p.name}"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="2.5" y="4" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 8h15M6.5 2.5v3M13.5 2.5v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div></th>`;
+      h+=`<tr class="lv0 ${ui.cal===p.name?'calsel':''}"><th class="name" scope="row"><div class="lv0wrap"><button type="button" class="rowbtn" data-open="${esc(p.name)}" aria-expanded="${open}"><span class="caret">▶</span><span class="face" style="background:${esc(p.color||'#7a8fa8')}">${esc(p.name[0])}</span><span class="who"><b>${esc(p.name)}</b>${badges}<small>${esc(role)}・タスク ${nT}件</small></span></button><button type="button" class="calbtn" data-calpane="${esc(p.name)}" title="${esc(p.name)}の1週間カレンダー" aria-label="${esc(p.name)}の1週間カレンダーを開く" aria-pressed="${ui.cal===p.name}"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="2.5" y="4" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 8h15M6.5 2.5v3M13.5 2.5v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div></th>`;
       h+=dayCells(t.days,0,t.dayInfo)+`<td class="div"></td><td class="tot sum">${fmt(t.total)}h</td>${pct(t.total,t.total)}<td class="tot sum">${nT?fmt(sEst)+'h':blank}</td><td class="tot sum">${nT?fmt(sSpent)+'h':blank}</td><td class="tot sum">${nT?fmt(sRem)+'h':blank}</td><td class="tot">${blank}</td></tr>`;
       if(!open) return;
       if(!t.groups.length) h+=`<tr class="lv1"><th class="name"><span class="rowbtn nocaret"><span class="tkname" style="color:var(--sub)">この週の記録はありません</span></span></th><td colspan="14"></td></tr>`;
@@ -203,7 +202,7 @@
             const ttl=canSee?(title(e.t)||'作業記録'):'内容は表示しません';
             const tm=e.s!=null&&e.e!=null?clock(+e.s)+'–'+clock(+e.e):'時刻なし'; const when= ui.order==='dc' ? tm : `${md(e.date)}（${WD[dow(e.date)]}） ${tm}`;
             const row=e.id&&canSee?st().rows.find(r=>+r.id===+e.id):null;
-            const sub= ui.order==='tc' ? (!canSee?'':row?'':'チケットなし') : true ? (!canSee?pname(e.p)+'（閲覧対象外）':row?`#${row.id} ${row.subject}`:'チケットなし') : (row?`#${row.id}`:(e.id?'':'チケットなし'));
+            const sub= ui.order==='tc' ? (!canSee?'':row?'':'定常活動') : true ? (!canSee?pname(e.p)+'（閲覧対象外）':row?`#${row.id} ${row.subject}`:'定常活動') : (row?`#${row.id}`:(e.id?'':'定常活動'));
             h+=`<tr class="${cls}"><th class="name" scope="row"><div class="rowbtn nocaret"><span class="entry2"><span class="entry"><span class="catbadge">${esc(e.cat||'未分類')}</span><button type="button" class="entrylink" data-entry="${esc(e.uid)}" title="作業時間の記録を開く">${when}</button><span class="ttl">${esc(ttl)}</span></span>${sub?`<span class="sub2">${esc(e.scopeType==='group'?e.scopeId+' · '+sub:pname(e.p)+' · '+sub)}</span>`:''}</span></div></th>${dayCells(map,3)}<td class="div"></td><td class="tot">${fmt(hv)}h</td>${pct(hv,t.total)}<td class="tot"></td><td class="tot"></td><td class="tot"></td><td class="tot"></td></tr>`;
       }
       return h;
@@ -260,9 +259,6 @@
       : {people:Hub.managedPeople().filter(person=>person.dept===scope?.dept).map(person=>person.name)};
     Hub.openPanel('activity-cost',{scope:{from,to,...filter}});
   });
-  document.querySelectorAll('header.app .tabs button').forEach(b=>b.addEventListener('click',()=>{
-    const t=b.dataset.tab; if(t!=='工数管理') parent.postMessage({ngTab:t},'*');
-  }));
 
   window.addEventListener('resize',()=>{ if(ui.cal) render(); });
   function pickCalendarPerson(name) { ui.cal=name; render(); }

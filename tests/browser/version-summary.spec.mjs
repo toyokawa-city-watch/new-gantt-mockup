@@ -14,10 +14,10 @@ async function scheduleFixture(page) {
   return page.evaluate(() => {
     const hub = window.MockHub;
     const root = hub.addVersion({ p: 1, name: '庁舎改修の単票', due: '2026-11-30' });
-    const nested = hub.addVersion({ p: 1, name: '設計の子バージョン', parentVersionId: root.id, due: '2026-12-02' });
-    const empty = hub.addVersion({ p: 1, name: '期日なしの空バージョン' });
-    const parent = hub.addIssue({ p: 1, v: root.id, subject: '改修の親チケット' });
-    const child = hub.addIssue({ p: 1, v: root.id, subject: '改修の子チケット',
+    const nested = hub.addVersion({ p: 1, name: '設計の子ユニット', parentVersionId: root.id, due: '2026-12-02' });
+    const empty = hub.addVersion({ p: 1, name: '期日なしの空ユニット' });
+    const parent = hub.addIssue({ p: 1, v: root.id, subject: '改修の親タスク' });
+    const child = hub.addIssue({ p: 1, v: root.id, subject: '改修の子タスク',
       parent: parent.id, s: '2026-11-19', d: '2026-11-26' });
     const nestedTask = hub.addIssue({ p: 1, v: nested.id, subject: '設計の下のタスク', s: '2026-11-25', d: '2026-12-01' });
     return { root: root.id, nested: nested.id, empty: empty.id, parent: parent.id, child: child.id, nestedTask: nestedTask.id };
@@ -30,7 +30,7 @@ test('opens the correct single-click target, preserves navigation and scheduling
   await taskTab(page);
   const dialog = dialogFor(page);
   await marker(page, ids.root).click();
-  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 庁舎改修の単票' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
   await expect(dialog.getByRole('region', { name: '配下のガント' })).toBeVisible();
   await expect(dialog.getByRole('region', { name: '予算', exact: true })).toBeVisible();
   await dialog.locator(`[data-summary-expand="${ids.nested}"]`).click();
@@ -41,17 +41,17 @@ test('opens the correct single-click target, preserves navigation and scheduling
   });
   expect(fits).toBe(true);
   await nestedMarker.click();
-  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 設計の子バージョン' })).toBeVisible();
-  await dialog.getByRole('button', { name: '元のバージョン単票へ戻る' }).click();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 設計の子ユニット' })).toBeVisible();
+  await dialog.getByRole('button', { name: '元のユニット単票へ戻る' }).click();
   await expect(dialog.locator(`.mg-summary-task-bar[data-gantt-issue="${ids.nestedTask}"]`)).toBeVisible();
-  for (const [id, name] of [[ids.parent, '改修の親チケット'], [ids.child, '改修の子チケット']]) {
+  for (const [id, name] of [[ids.parent, '改修の親タスク'], [ids.child, '改修の子タスク']]) {
     await dialog.locator(`.mg-summary-task-bar[data-gantt-issue="${id}"]`).click({ position: { x: 6, y: 6 } });
     await expect(issue(page)).toHaveValue(name);
     await closeIssue(page);
-    await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 庁舎改修の単票' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
   }
   await closeDialog(page);
-  for (const [id, name] of [[ids.parent, '改修の親チケット'], [ids.child, '改修の子チケット']]) {
+  for (const [id, name] of [[ids.parent, '改修の親タスク'], [ids.child, '改修の子タスク']]) {
     await bar(page, id).click();
     await expect(issue(page)).toHaveValue(name);
     await closeIssue(page);
@@ -85,7 +85,7 @@ test('opens the correct single-click target, preserves navigation and scheduling
   await marker(page, ids.root).click({ button: 'right' });
   await expect(dialog).toBeHidden();
   const controls = page.getByRole('menuitem');
-  await expect(controls).toHaveText(['バージョンを編集', 'このバージョンにチケットを追加', '子バージョンを追加']);
+  await expect(controls).toHaveText(['ユニットを編集', 'このユニットにタスクを追加', '子ユニットを追加']);
   await page.keyboard.press('Escape');
 });
 
@@ -109,7 +109,7 @@ test('keeps current, draft and fixed budgets aligned and creates the first card 
     await expect(summary.locator('td').nth(1)).toHaveText(expected);
     await closeDialog(page);
     await page.locator('#mgBudgetSheet').click();
-    await dialog.getByLabel('対象バージョン').selectOption(String(ids.root));
+    await dialog.getByLabel('対象ユニット').selectOption(String(ids.root));
     await expect(dialog.locator('[data-budget-rollup]')).toContainText(expected);
     await closeDialog(page);
   };
@@ -125,12 +125,12 @@ test('keeps current, draft and fixed budgets aligned and creates the first card 
   await page.getByRole('button', { name: /履歴「単票用の固定承認」/ }).click();
   await assertPoint('5,000,000円');
   await versionName(page, ids.root).click();
-  await expect(dialog.getByRole('button', { name: 'バージョンを編集' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'ユニットを編集' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: '予算カードを追加' })).toHaveCount(0);
   await dialog.getByRole('button', { name: '庁舎見積' }).click();
   await expect(dialog.getByLabel('直接見込額（円）')).toBeDisabled();
   await expect(dialog.getByRole('link', { name: '外部資料' })).toHaveAttribute('href', 'https://example.invalid/budget');
-  await dialog.getByRole('button', { name: 'バージョン単票へ戻る' }).click();
+  await dialog.getByRole('button', { name: 'ユニット単票へ戻る' }).click();
   await closeDialog(page);
   await page.locator('#actor').selectOption('田中 直樹');
   await expect(versionName(page, ids.root)).toHaveCount(0);
@@ -139,14 +139,14 @@ test('keeps current, draft and fixed budgets aligned and creates the first card 
   await versionName(page, ids.empty).click();
   await dialog.getByRole('button', { name: '予算カードを追加' }).click();
   await expect(dialog.getByLabel('帰属先')).toHaveValue(String(ids.empty));
-  await dialog.getByLabel('カード名').fill('空バージョンの最初のカード');
+  await dialog.getByLabel('カード名').fill('空ユニットの最初のカード');
   await dialog.getByLabel('直接見込額（円）').fill('0');
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
   await expect(dialog.getByRole('row', { name: /^配下合計/ }).locator('td').nth(1)).toHaveText('0円');
   await page.reload();
   await taskTab(page);
   await versionName(page, ids.empty).click();
-  await expect(dialog.getByRole('button', { name: '空バージョンの最初のカード' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '空ユニットの最初のカード' })).toBeVisible();
 });
 
 test('links two selected cards to the existing task without partial or confirmed records', async ({ page }) => {
@@ -178,16 +178,16 @@ test('links two selected cards to the existing task without partial or confirmed
   await expect(dialog.getByRole('row', { name: /^配下合計/ }).locator('td').nth(2)).toHaveText('0円');
   for (const [card, amount] of [['カードA', '2,000,000円'], ['カードB', '1,000,000円']]) {
     await dialog.getByRole('button', { name: card, exact: true }).click();
-    await dialog.getByRole('button', { name: '支払チケットを開く' }).click();
-    await expect(issue(page)).toHaveValue('改修の子チケット');
+    await dialog.getByRole('button', { name: '支払タスクを開く' }).click();
+    await expect(issue(page)).toHaveValue('改修の子タスク');
     const payment = page.getByRole('region', { name: '支払', exact: true });
     await expect(payment).toContainText('総額 3,000,000円');
     await expect(payment).toContainText(`${card}　配分 ${amount}`);
     await closeIssue(page);
-    await dialog.getByRole('button', { name: 'バージョン単票へ戻る' }).click();
+    await dialog.getByRole('button', { name: 'ユニット単票へ戻る' }).click();
   }
   await dialog.getByRole('button', { name: '一社一括のカード', exact: true }).click();
-  await dialog.getByRole('button', { name: '支払チケットを作成' }).click();
+  await dialog.getByRole('button', { name: '支払タスクを作成' }).click();
   await dialog.getByLabel('期日').fill('2026-11-30');
   await dialog.getByRole('button', { name: '作成', exact: true }).click();
   await expect(issue(page)).toHaveValue('支払：一社一括のカード');
@@ -210,7 +210,7 @@ test.describe('touch input', () => {
     await taskTab(page);
     const target = marker(page, ids.root);
     await target.tap();
-    await expect(dialogFor(page).getByRole('heading', { name: 'バージョン単票 · 庁舎改修の単票' })).toBeVisible();
+    await expect(dialogFor(page).getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
     await closeDialog(page);
     const child = bar(page, ids.child);
     await child.scrollIntoViewIfNeeded();
@@ -233,12 +233,12 @@ test.describe('touch input', () => {
     await page.setViewportSize({ width: 820, height: 1180 });
     await versionName(page, ids.root).tap();
     const dialog = dialogFor(page);
-    await dialog.getByRole('button', { name: 'バージョンを編集' }).tap();
+    await dialog.getByRole('button', { name: 'ユニットを編集' }).tap();
     await dialog.getByLabel('名前', { exact: true }).fill('枠外タップで破棄');
     await page.touchscreen.tap(2, 2);
     await expect(dialog).toBeHidden();
     await versionName(page, ids.root).tap();
-    await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 庁舎改修の単票' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
   });
 });
 
@@ -263,39 +263,39 @@ test('edits and creates versions in the same size sheet and discards outside cli
     await page.mouse.move(2, 2, { steps: 4 });
     await page.mouse.up();
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: 'バージョンを編集' }).click();
+    await dialog.getByRole('button', { name: 'ユニットを編集' }).click();
     await expect(dialog.getByRole('region', { name: '配下のガント' })).toBeVisible();
     await dialog.getByLabel('名前', { exact: true }).fill('保存しない名前');
     await page.mouse.click(2, 2);
     await expect(dialog).toBeHidden();
   }
   await versionName(page, ids.root).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'バージョンを編集' }).click();
+  await page.getByRole('menuitem', { name: 'ユニットを編集' }).click();
   await expect(dialog.getByLabel('名前', { exact: true })).toHaveValue('庁舎改修の単票');
   await dialog.getByLabel('名前', { exact: true }).fill('キャンセルする名称');
   await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 庁舎改修の単票' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'バージョンを編集' }).click();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'ユニットを編集' }).click();
   await dialog.getByLabel('名前', { exact: true }).fill('名称変更後の単票');
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 名称変更後の単票' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 名称変更後の単票' })).toBeVisible();
   await closeDialog(page);
   await expect(versionName(page, ids.root)).toHaveText('名称変更後の単票');
   await versionName(page, ids.root).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: '子バージョンを追加' }).click();
-  await expect(dialog.getByLabel('親バージョン')).toHaveValue(String(ids.root));
-  await dialog.getByLabel('名前', { exact: true }).fill('新しい子バージョン');
-  expect(await page.evaluate(() => window.MockHub.state.versions.some(v => v.name === '新しい子バージョン'))).toBe(false);
+  await page.getByRole('menuitem', { name: '子ユニットを追加' }).click();
+  await expect(dialog.getByLabel('親ユニット')).toHaveValue(String(ids.root));
+  await dialog.getByLabel('名前', { exact: true }).fill('新しい子ユニット');
+  expect(await page.evaluate(() => window.MockHub.state.versions.some(v => v.name === '新しい子ユニット'))).toBe(false);
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 新しい子バージョン' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 新しい子ユニット' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 名称変更後の単票' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 名称変更後の単票' })).toBeVisible();
   await closeDialog(page);
   await page.locator('#addBtn').click();
   await page.locator('[data-add="version"]').click();
-  await dialog.getByLabel('名前', { exact: true }).fill('新しいルートバージョン');
+  await dialog.getByLabel('名前', { exact: true }).fill('新しいルートユニット');
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 新しいルートバージョン' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 新しいルートユニット' })).toBeVisible();
 });
 
 test('rejects stale attributes and saves a new version only into the working plan', async ({ page }) => {
@@ -304,7 +304,7 @@ test('rejects stale attributes and saves a new version only into the working pla
   await taskTab(page);
   const dialog = dialogFor(page);
   await versionName(page, ids.root).click();
-  await dialog.getByRole('button', { name: 'バージョンを編集' }).click();
+  await dialog.getByRole('button', { name: 'ユニットを編集' }).click();
   await dialog.getByLabel('名前', { exact: true }).fill('古い名前からの変更');
   await page.evaluate(id => window.MockHub.updateVersion(id, { description: '別の操作による更新' }), ids.root);
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
@@ -314,13 +314,13 @@ test('rejects stale attributes and saves a new version only into the working pla
   await expect(dialog).toBeHidden();
   await page.locator('[data-mode="draft"]').click();
   await versionName(page, ids.root).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: '子バージョンを追加' }).click();
-  await dialog.getByLabel('名前', { exact: true }).fill('仮登録用の子バージョン');
+  await page.getByRole('menuitem', { name: '子ユニットを追加' }).click();
+  await dialog.getByLabel('名前', { exact: true }).fill('仮登録用の子ユニット');
   await dialog.getByRole('button', { name: '仮登録へ追加' }).click();
-  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 仮登録用の子バージョン' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 仮登録用の子ユニット' })).toBeVisible();
   const saved = await page.evaluate(() => {
     const hub = window.MockHub;
-    const name = '仮登録用の子バージョン';
+    const name = '仮登録用の子ユニット';
     return [hub.state.versions.some(v => v.name === name),
       hub.budgets.read({ type: 'working' }).versions.find(v => v.name === name)?.parentVersionId];
   });

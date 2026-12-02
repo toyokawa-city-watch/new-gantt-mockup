@@ -6,7 +6,7 @@ test('adds a blocker in the issue and preserves its direction after reloading', 
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?issue=1214');
   await page.getByRole('button', { name: '関連タスク', exact: true }).click();
-  const incoming = page.getByRole('combobox', { name: 'このチケットの完了を妨げているチケット', exact: true });
+  const incoming = page.getByRole('combobox', { name: 'このタスクの完了を妨げているタスク', exact: true });
   const blocker = '2108';
   await incoming.selectOption(blocker);
   await page.locator('[data-block-add="in"]').click();

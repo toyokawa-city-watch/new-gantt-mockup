@@ -1,1 +1,0 @@
-(function(){const H=parent.MockHub;if(!H)return;function count(){const n=H.inbox.query({unreadOnly:true}).unreadTotal;document.querySelectorAll('.v59-notify').forEach(b=>b.textContent='通知'+(n?' ('+n+')':''));}H.inbox.subscribe(count);count();})();

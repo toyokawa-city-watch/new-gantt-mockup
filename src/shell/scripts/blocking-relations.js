@@ -11,8 +11,8 @@ const blockingRelations = (() => {
   }
 
   function addError(rows, relations, from, to) {
-    if (!rows.some(row => row.id === from) || !rows.some(row => row.id === to)) return 'チケットが見つかりません';
-    if (from === to) return '同じチケットには関係を追加できません';
+    if (!rows.some(row => row.id === from) || !rows.some(row => row.id === to)) return 'タスクが見つかりません';
+    if (from === to) return '同じタスクには関係を追加できません';
     const edges = relations.filter(edge => edge.type === 'blocks');
     if (edges.some(edge => edge.from === from && edge.to === to)) return 'このブロック関係はすでにあります';
     const visited = new Set();

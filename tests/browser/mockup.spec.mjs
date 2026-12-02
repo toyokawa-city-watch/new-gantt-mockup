@@ -4,10 +4,10 @@ import { readFile } from 'node:fs/promises';
 // Each case gets a fresh browser storage context and uses the built-in fictional seed.
 const ticket = 1214;
 const todoParent = 8010;
-const titleField = page => page.getByPlaceholder('チケットの題名');
+const titleField = page => page.getByPlaceholder('タスクの題名');
 const nav = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 
-test('B01 @smoke starts and switches between the four main screens', async ({ page, baseURL }) => {
+test('B01 @smoke starts and switches between shared tabs and the home Inbox', async ({ page, baseURL }) => {
   const errors = [];
   const external = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -23,9 +23,10 @@ test('B01 @smoke starts and switches between the four main screens', async ({ pa
   await expect(page.locator('#f-gantt #tbl tbody tr').first()).toBeVisible();
   await nav(page, '活動').click();
   await expect(page.getByRole('heading', { name: '活動', exact: true })).toBeVisible();
-  await nav(page, /^通知/).click();
+  await nav(page, 'ホーム').click();
+  await nav(page, /^Inbox/).click();
   await expect(page.getByRole('heading', { name: '通知一覧', exact: true })).toBeVisible();
-  await expect(page.locator('#f-inbox header')).toHaveCSS('background-color','rgb(255, 255, 255)');
+  await expect(page.locator('#app-header')).toHaveCSS('background-color','rgb(255, 255, 255)');
   await nav(page, 'ホーム').click();
   await expect(page.getByRole('heading', { name: '未了担当タスク' })).toBeVisible();
   expect(errors).toEqual([]);
@@ -33,7 +34,7 @@ test('B01 @smoke starts and switches between the four main screens', async ({ pa
 });
 
 test('B02 @smoke saves a directly linked ticket and reflects the same ID in the Gantt and after reload', async ({ page }) => {
-  const changedTitle = 'ブラウザ検証用の架空チケット名';
+  const changedTitle = 'ブラウザ検証用の架空タスク名';
   await page.goto(`/?issue=${ticket}`);
   await expect(page.locator('.im-head .im-num')).toHaveText(`#${ticket}`);
   await expect(titleField(page)).toHaveValue('庁内説明会の質問への回答（庁内掲示板）');
@@ -75,7 +76,7 @@ test('B03 saves an editable TODO and refuses to complete its parent while TODOs 
   await dialog.getByRole('button', { name: '承認依頼', exact: true }).click();
   await nav(page, '成果を承認').click();
   await dialog.getByRole('button', { name: '成果を承認', exact: true }).click();
-  await expect(page.getByText('未完了のTODOがあるため、チケットを完了できません', { exact: true })).toBeVisible();
+  await expect(page.getByText('未完了のTODOがあるため、タスクを完了できません', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator('select[data-im-f="status"]')).toHaveValue('承認待ち');
   await expect(todoMemo).toHaveValue(memo);

@@ -58,7 +58,7 @@
   const fdur = mins => { const hh = Math.floor(mins / 60), mm = mins % 60; return (hh ? hh + '時間' : '') + (mm ? mm + '分' : '') + `（${fh(mins / 60)}）`; };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  // ---- チケット（属性の正本。ボックスにはタイトルだけ出す） ----
+  // ---- タスク（属性の正本。ボックスにはタイトルだけ出す） ----
   const STATUSES = ['新規', '進行中', '確認待ち', '承認待ち', '完了'];
   const issues = {
     1212: { proj: '庁舎改修プロジェクト', ver: '改修工事 請負（B建設）', t: '来庁者への周知（市HP・広報紙・館内掲示）', g: 'overdue', due: '11/13', mine: '11/12', pl: 3, ac: 5.5, est: 4, status: '進行中', done: 80 },
@@ -72,7 +72,7 @@
     1234: { proj: '部署月次業務（常設）', ver: null, t: '11月分の出張旅費精算の取りまとめ', g: 'week', due: '11/20', mine: '11/20', pl: 0, ac: 0, est: 1, status: '新規', done: 0 },
     1007: { proj: '庁舎改修プロジェクト', ver: null, t: '第3期（5・6階）の進め方の検討メモ', g: 'nodue', due: '—', mine: '—', pl: 0, ac: 0, est: 4, status: '新規', done: 0 },
   };
-  // バージョン（ガントと同じく期日の早い順）
+  // ユニット（ガントと同じく期日の早い順）
   const versionDefs = {
     '改修工事 請負（B建設）': { due: '2027/3/26' }, '令和9年度 当初予算（第2期 1・2階）': { due: '2027/3/24' },
   };
@@ -88,7 +88,7 @@
   const dueKey = id => parseAnyDate(issues[id]?.dueIso || issues[id]?.due);
   const h1 = v => fh(v);
   const projColor = name => { const walk = list => { for (const p of list) { if (p.name === name) return p.color; const r = walk(p.children || []); if (r) return r; } }; return walk(projects) || '#8b95a7'; };
-  const issueRows = (id, includeWorkSummary = true) => { const k = issues[id]; return [['ステータス / 進捗', `${k.status || '進行中'} / ${k.done ?? 0}%`], ['バージョン', k.ver || 'なし'], ['期日', k.due], ['自分の締め切り', k.mine], ...(includeWorkSummary ? [['予定 / 実績 / 工数', `${h1(k.pl)} / ${h1(k.ac)} / ${h1(k.est)}`]] : [])]; };
+  const issueRows = (id, includeWorkSummary = true) => { const k = issues[id]; return [['ステータス / 進捗', `${k.status || '進行中'} / ${k.done ?? 0}%`], ['ユニット', k.ver || 'なし'], ['期日', k.due], ['自分の締め切り', k.mine], ...(includeWorkSummary ? [['予定 / 実績 / 工数', `${h1(k.pl)} / ${h1(k.ac)} / ${h1(k.est)}`]] : [])]; };
   const issueFlags = (id) => { const k = issues[id],reason=calendarBlockReason(id); return [...(reason?[['red',reason]]:[]),...(k.late ? [['red', '期日超過']] : []), ...(k.flags || [])]; };
   // ティップの中身：{t: タイトル, sub: 補足行, rows: [[項目, 値]], flags: [[色, 文言]], late}
   const tip = (o) => `tabindex="0" data-tip="${esc(JSON.stringify(o))}" aria-label="${esc([o.t, o.sub, ...(o.rows || []).map(r => r.join(' ')), ...(o.flags || []).map(f => f[1])].filter(Boolean).join(' '))}"`;
@@ -99,9 +99,9 @@
   const TODAY_KEY = Date.parse(FIXED_TODAY), WEEK_END_KEY = Date.parse(isoAdd(currentWeekStart,6));
   const dueSection = id => { const k = dueKey(id); return !Number.isFinite(k) ? 'nodue' : k < TODAY_KEY ? 'overdue' : k === TODAY_KEY ? 'today' : k <= WEEK_END_KEY ? 'week' : 'later'; };
   for (const id in issues) issues[id].late = dueSection(id) === 'overdue';
-  // ---- 「やる」タブの状態（チケットのみ：今日やる / 今週やる / ☆ お気に入り） ----
+  // ---- 「やる」タブの状態（タスクのみ：今日やる / 今週やる / ☆ お気に入り） ----
   const doLists = { today: [1214, 1227], week: [1212, 1003] };
-  let favList = [1213, 1007]; // 長期対応でちょくちょく工数入力する常駐チケット
+  let favList = [1213, 1007]; // 長期対応でちょくちょく工数入力する常駐タスク
   const isFav = id => favList.includes(+id);
   const doBucketOf = id => { const n = +id; return doLists.today.includes(n) ? 'today' : doLists.week.includes(n) ? 'week' : null; };
   let lastArrived = null; // { id: number, section: 'today' | 'week' | 'dueweek' | 'fav' }
@@ -222,7 +222,7 @@
     const arrivedCls = (lastArrived && lastArrived.id === +id && lastArrived.section === secName) ? (window.__placedDrop ? 'placed' : 'arriving') : '';
     return `<div class="task ${k.late ? 'late' : ''} ${inDo || inFav || inDueWeek ? 'in-do' : ''} ${arrivedCls}" data-issue="${id}" draggable="true" ${tip({ t: k.t, sub: `${k.proj} #${id}`, rows, flags: issueFlags(id), late: k.late })}>
       ${actsHtml}<span class="grip" aria-hidden="true">⠿</span><div class="ttl" data-lab-title>${calendarBlockBadge(id)}${esc(k.t)}</div>
-      <div class="tmeta"><b class="ticket-number num">#${id}</b>${dueLabel}${badge}<span class="lab-card-meta" data-lab-detail="card-project">${esc(k.proj)}</span><span class="lab-card-meta" data-lab-detail="card-status">${esc(k.status||'')}</span>${k.parent?'<span class="lab-card-meta" data-lab-detail="card-parent">親チケットあり</span>':''}</div></div>`;
+      <div class="tmeta"><b class="ticket-number num">#${id}</b>${dueLabel}${badge}<span class="lab-card-meta" data-lab-detail="card-project">${esc(k.proj)}</span><span class="lab-card-meta" data-lab-detail="card-status">${esc(k.status||'')}</span>${k.parent?'<span class="lab-card-meta" data-lab-detail="card-parent">親タスクあり</span>':''}</div></div>`;
   };
 
   const isoToShortDue = iso => {
@@ -242,7 +242,7 @@
   };
 
   const shelf = document.getElementById('shelf');
-  const palette = `<section class="group palette"><h3>チケット外</h3>
+  const palette = `<section class="group palette"><h3>タスク外</h3>
       <div class="pal"><i style="background:var(--plan-line)"></i><span>電話・来客の対応</span></div>
       <div class="pal"><i style="background:var(--ind-line)"></i><span>課内の定例会議</span></div></section>`;
   const byDue = () => groups.map(([g, l]) => {
@@ -269,10 +269,10 @@
         `<button type="button" class="qadd ${quickForm?.bucket === 'week' ? 'open' : ''}" data-qopen="week">＋ 追加</button>`,
         `${quickFormHtml('week')}${weekIds.length ? weekIds.map(id => taskHtml(id, { inDo: true, showProj: true })).join('') : '<p class="empty">なし（ここにドロップ、または ＋ で作成）</p>'}`),
       doSec('dueweek', 'dueweek', '', '今週締め切り', dueIds.length,
-        `<span class="autolbl" title="今日やる・今週やるに入っていない今週期日／超過チケットを自動表示">自動</span>`,
+        `<span class="autolbl" title="今日やる・今週やるに入っていない今週期日／超過タスクを自動表示">自動</span>`,
         `${dueIds.length ? dueIds.map(id => taskHtml(id, { inDueWeek: true, showProj: true })).join('') : '<p class="empty">未振り分けの今週締め切りはありません</p>'}`),
       doSec('fav', 'fav do-zone', 'data-do-drop="fav"', '☆ お気に入り', favIds.length, '',
-        `${favIds.length ? favIds.map(id => taskHtml(id, { inFav: true, showProj: true })).join('') : '<p class="empty">なし（長期対応のチケットを ☆ またはドロップで常駐）</p>'}`),
+        `${favIds.length ? favIds.map(id => taskHtml(id, { inFav: true, showProj: true })).join('') : '<p class="empty">なし（長期対応のタスクを ☆ またはドロップで常駐）</p>'}`),
       `<p class="do-hint">見出しクリックで開閉可。「今週締め切り」は未振り分けの今週期日・超過を自動表示します。</p>`,
     ].join('');
   };
@@ -283,17 +283,17 @@
   function projectHtml(p, depth) {
     const own = openIssueIds().filter(id => issues[id].proj === p.name);
     const all = openIssueIds().filter(id => descNames(p).includes(issues[id].proj));
-    if (!all.length) return ''; // チケットのないプロジェクト（サブプロジェクトを含めて0件）は出さない
+    if (!all.length) return ''; // タスクのないプロジェクト（サブプロジェクトを含めて0件）は出さない
     const lateN = all.filter(id => issues[id].late).length;
     const pk = 'p:' + p.name;
     const vers = [...new Set(own.map(id => issues[id].ver))].sort((a, b) => a === null ? 1 : b === null ? -1 : verKey(a) - verKey(b));
     const versionHtml = vers.map(v => {
       const vid = own.filter(id => issues[id].ver === v).sort((a, b) => dueKey(a) - dueKey(b));
       const vk = pk + '/v:' + v, def = v ? versionDefs[v] : null;
-      const rows = def ? [['バージョンの期日', def.due], ['状態', def.closed ? '終了' : '進行中'], ['自分のタスク', vid.length + '件']] : [['自分のタスク', vid.length + '件']];
+      const rows = def ? [['ユニットの期日', def.due], ['状態', def.closed ? '終了' : '進行中'], ['自分のタスク', vid.length + '件']] : [['自分のタスク', vid.length + '件']];
       return `<div class="vgroup ${collapsed.has(vk) ? 'closed' : ''}" data-key="${vk}">
-        <button type="button" class="vhead ${v ? '' : 'none'} ${def?.closed ? 'done' : ''}" aria-expanded="${!collapsed.has(vk)}" ${tip({ t: v || 'バージョンなし', sub: p.name, rows })}>
-          ${chev}${tagic}<span class="nm">${v || 'バージョンなし'}</span>${def?.closed ? '<span class="pill gray mini">終了</span>' : ''}<span class="cnt num">${vid.length}</span></button>
+        <button type="button" class="vhead ${v ? '' : 'none'} ${def?.closed ? 'done' : ''}" aria-expanded="${!collapsed.has(vk)}" ${tip({ t: v || 'ユニットなし', sub: p.name, rows })}>
+          ${chev}${tagic}<span class="nm">${v || 'ユニットなし'}</span>${def?.closed ? '<span class="pill gray mini">終了</span>' : ''}<span class="cnt num">${vid.length}</span></button>
         <div class="pbody"><div class="pinner">${vid.map(id => taskHtml(id, { showProj: false })).join('')}</div></div></div>`;
     }).join('');
     const childHtml = p.children.map(c => projectHtml(c, depth + 1)).join('');
@@ -495,7 +495,7 @@
   // ---- カレンダー ----
   // ---- カレンダー ----
   // v9：予定・実績の1件ずつに「カテゴリ（Redmine の作業分類）」と「タイトル」を付けられる。
-  //     枠にはタイトルを出し、チケットの題名は小さく添える（利用者 2026-11-20 決定）。タイトルは公開。
+  //     枠にはタイトルを出し、タスクの題名は小さく添える（利用者 2026-11-20 決定）。タイトルは公開。
   const CATS = ['資料作成', '打合せ・会議', '調整・連絡', '事務手続き', '現地確認', '電話・来客対応'];
   const days = [
     { d: 16, w: '月' }, { d: 17, w: '火', today: true }, { d: 18, w: '水', future: true },
@@ -518,7 +518,7 @@
   const dayPlan = d => sumH(plans[d.d])+v59Unscheduled('day',d.date,'plan').reduce((n,f)=>n+(+f.duration||0),0);
   const dayAct = d => sumH(acts[d.d])+v59Unscheduled('day',d.date,'act').reduce((n,f)=>n+(+f.duration||0),0);
   const dayName = dd => dateLabel(dateForDay(dd));
-  // 枠に出す文字：タイトルがあればタイトル、無ければチケットの題名（今までどおり）
+  // 枠に出す文字：タイトルがあればタイトル、無ければタスクの題名（今までどおり）
   const boxTitle = f => !canReadEntry(f) ? '詳細の閲覧権限なし' : splitWorkComment(f.t).title || (f.id ? issues[f.id]?.t || `#${f.id}` : '（タイトルなし）');
   const issueLine = f => f.id && canReadEntry(f) ? `#${f.id} ${issues[f.id]?.t || ''}` : '';
 
@@ -549,7 +549,7 @@
     if (f.cat) rows.push(['カテゴリ', f.cat]);
     if (f.scopeType==='group') rows.push(['帰属', f.scopeId]);
     if (splitWorkComment(f.t).body) rows.push(['内容', '対応メモあり・開いて確認']);
-    if (!f.outlook) rows.push(['チケット', k ? `#${f.id} ${k.t}` : 'なし（チケット外）']);
+    if (!f.outlook) rows.push(['タスク', k ? `#${f.id} ${k.t}` : 'なし（タスク外）']);
     if (kind === 'plan' && f.linked != null) rows.push(['紐づく実績', h1(f.linked)]);
     if (k) rows.push(...issueRows(f.id));
     return { t: boxTitle(f), sub: k ? k.proj : f.p != null ? projectName(f.p) : f.outlook ? 'Outlook' : '登録先未指定', rows, flags: k ? issueFlags(f.id) : [], late: k?.late };
@@ -1026,7 +1026,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     const selId = +selectedId || 0;
     const favOpts = favList.filter(id => issues[id]).map(id => `<option value="${id}" ${+id === selId ? 'selected' : ''}>★ #${id} ${esc(issues[id].t)}</option>`).join('');
     const otherOpts = Object.keys(issues).filter(id => !isFav(id)).map(id => `<option value="${id}" ${+id === selId ? 'selected' : ''}>#${id} ${esc(issues[id].t)}</option>`).join('');
-    return `<option value="">なし（チケット外）</option>${favOpts ? `<optgroup label="★ お気に入り">${favOpts}</optgroup>` : ''}<optgroup label="その他のチケット">${otherOpts}</optgroup>`;
+    return `<option value="">なし（タスク外）</option>${favOpts ? `<optgroup label="★ お気に入り">${favOpts}</optgroup>` : ''}<optgroup label="その他のタスク">${otherOpts}</optgroup>`;
   }
 
   // All ticket entry points use the Gantt single-ticket modal through the Hub.
@@ -1042,7 +1042,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       parent.postMessage({ngOpenIssueModal:{id:+id,title:k.t,proj:k.proj,status:k.status,done:k.done}}, '*');
       return;
     }
-    toast('統合画面からチケット単票を開いてください');
+    toast('統合画面からタスク単票を開いてください');
   }
 
   function captureEntryForTicket() {
@@ -1078,7 +1078,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   function openNewTicketModal(init = {}) {
     if (!editableViewer()) return toast('他の人の実績からの起票は本人の表示で行います');
     if (ticketCreationContext) return;
-    if (typeof HUB?.openNewIssue !== 'function') return toast('統合画面からチケット単票を開いてください');
+    if (typeof HUB?.openNewIssue !== 'function') return toast('統合画面からタスク単票を開いてください');
     const fromEntry = !!init.fromEntry;
     if (!fromEntry && quickForm) {
       quickForm = {...quickForm,
@@ -1108,7 +1108,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
           est:null, done:0, status:'新規', parent:null, tracker:'タスク',
           category:'', priority:'通常', desc:init.desc || ''},
         bucket:init.bucket || '', forceLive:true,
-        contextLabel:fromEntry ? '予定・実績からチケットを作成' : 'ホームの「やる」からチケットを作成',
+        contextLabel:fromEntry ? '予定・実績からタスクを作成' : 'ホームの「やる」からタスクを作成',
         onCreated:(row) => {
           if (!isCurrent()) return;
           ticketCreationContext = null;
@@ -1120,7 +1120,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
             if (all.some(f=>f.uid===ctx.source.originalUid)) {
               // Change only the original UID's ticket/project; preserve time and all other periods.
               const next = all.map(f=>f.uid===ctx.source.originalUid ? {...f,id:+row.id,p:row.p} : f);
-              linked = withHubWrite(()=>HUB.setEntries(ctx.user,next,'予定・実績に作成したチケットを紐づけ')) !== false;
+              linked = withHubWrite(()=>HUB.setEntries(ctx.user,next,'予定・実績に作成したタスクを紐づけ')) !== false;
             }
           }
           // The common modal owns the selected today/week/favorite bucket, so it is not added again here.
@@ -1140,7 +1140,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       if (opened===false && isCurrent()) { ticketCreationContext=null; restore(); }
     } catch (error) {
       if (isCurrent()) { ticketCreationContext=null; restore(); }
-      toast('チケット単票を開けませんでした。入力内容は保持しています');
+      toast('タスク単票を開けませんでした。入力内容は保持しています');
       console.error(error);
     }
   }
@@ -1156,9 +1156,9 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     btn.disabled = !!entry && (!canReadEntry(entry) || (!editableViewer() && !hasIssue));
     btn.classList.toggle('is-new', !hasIssue);
     btn.classList.toggle('icon-only', hasIssue);
-    btn.textContent = hasIssue ? '↗' : '＋ 新規チケット';
-    btn.setAttribute('aria-label', hasIssue ? `#${id} のチケット単票を開く` : '新規チケットを作成');
-    btn.title = hasIssue ? `#${id} のチケット単票モーダルを開く` : 'チケット単票モーダルで新規チケットを作成して紐づける';
+    btn.textContent = hasIssue ? '↗' : '＋ 新規タスク';
+    btn.setAttribute('aria-label', hasIssue ? `#${id} のタスク単票を開く` : '新規タスクを作成');
+    btn.title = hasIssue ? `#${id} のタスク単票モーダルを開く` : 'タスク単票モーダルで新規タスクを作成して紐づける';
   }
 
   function renderProgressBox(resetSelection = false) {
@@ -1176,8 +1176,8 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     for (let p = 0; p <= 100; p += 10) opts.push(`<option value="${p}" ${prevVal === String(p) ? 'selected' : ''}>${p}%${p === 100 ? '（作業完了・承認は別）' : ''}</option>`);
     const row=hubState().rows?.find(r=>+r.id===id)||issues[id]; const actor=HUB?.who?.()||activeUser();const statusPrev=(!resetSelection&&document.getElementById('eStatus')?.dataset.issue===String(id))?document.getElementById('eStatus').value:'';const choices=['新規','進行中','確認待ち','承認待ち','差し戻し','完了'].filter(s=>s===row.status||(s==='承認待ち'?row.who===actor:s==='完了'?row.requester===actor&&(row.status==='承認待ち'||row.who===actor):s==='差し戻し'?row.status==='承認待ち'&&row.requester===actor:true));
     box.innerHTML = `<div class="prog-head"><span>作業進捗の更新（復命・承認とは別）</span><b class="num">現在 ${cur}%</b></div>
-      <div class="prog-row"><select id="eP" data-issue="${id}" aria-label="チケット進捗率">${opts.join('')}</select>
-      <button type="button" class="prog-done ${prevVal === '100' ? 'on' : ''}" id="eP100">作業100%</button></div><label class="ef">状態<select id="eStatus" data-issue="${id}" ${!editableViewer()?'disabled':''}><option value="">変更しない（${esc(row.status)}）</option>${choices.map(s=>`<option ${s===statusPrev?'selected':''}>${esc(s)}</option>`).join('')}</select></label><p class="source-note">復命先：${esc(row.requester||'未設定')}</p><label class="ef">チケットへのコメント（任意）<textarea id="eIssueComment" rows="3" ${!editableViewer()?'readonly':''}></textarea></label>`;
+      <div class="prog-row"><select id="eP" data-issue="${id}" aria-label="タスク進捗率">${opts.join('')}</select>
+      <button type="button" class="prog-done ${prevVal === '100' ? 'on' : ''}" id="eP100">作業100%</button></div><label class="ef">状態<select id="eStatus" data-issue="${id}" ${!editableViewer()?'disabled':''}><option value="">変更しない（${esc(row.status)}）</option>${choices.map(s=>`<option ${s===statusPrev?'selected':''}>${esc(s)}</option>`).join('')}</select></label><p class="source-note">復命先：${esc(row.requester||'未設定')}</p><label class="ef">タスクへのコメント（任意）<textarea id="eIssueComment" rows="3" ${!editableViewer()?'readonly':''}></textarea></label>`;
   }
 
   function openEntry(o) {
@@ -1209,7 +1209,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       <option value="group" ${!o.id&&(o.scopeType==='group'||!o.scopeType&&(!o.p||+o.p===+defaultProject()))?'selected':''}>グループ（${esc(o.scopeType==='group'?o.scopeId:HUB.activity.dept())}）</option>
       <option value="project" ${o.id||o.scopeType==='project'||!o.scopeType&&o.p&&+o.p!==+defaultProject()?'selected':''}>プロジェクト</option>
       </select></label><label class="ef">プロジェクト<select id="eProj" ${o.id||readOnly?'disabled':''}>${projectOptionsById(pi,readOnly)}</select><span class="e-project-note" id="eProjNote"></span></label>
-      <label class="ef">チケット<div class="issue-row"><select id="eI" ${readOnly?'disabled':''}>${readOnly&&!canReadEntry(entry)?'<option>詳細の閲覧権限なし</option>':issueSelectOptionsHtml(o.id)}</select><button type="button" class="open-issue icon-only" id="eOpenIssue" ${!canReadEntry(entry)?'disabled':''}>↗</button></div></label>
+      <label class="ef">タスク<div class="issue-row"><select id="eI" ${readOnly?'disabled':''}>${readOnly&&!canReadEntry(entry)?'<option>詳細の閲覧権限なし</option>':issueSelectOptionsHtml(o.id)}</select><button type="button" class="open-issue icon-only" id="eOpenIssue" ${!canReadEntry(entry)?'disabled':''}>↗</button></div></label>
       
       <label class="ef">カテゴリ（作業分類）<select id="eC" ${readOnly?'disabled':''}></select></label>
       </section><section class="v59-form-section v59-content"><h3>業務内容・実績</h3><label class="ef" id="eQtyWrap">処理件数（任意）<input type="number" id="eQty" min="0" step="1" value="${o.quantity??''}" ${readOnly?'disabled':''}></label><div class="entry-worktext">
@@ -1218,7 +1218,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
         <p class="e-content-help" id="eContentHelp">${!canReadEntry(entry)?'この記録の内容を閲覧する権限がありません。':readOnly?'内容は閲覧のみです。':'経緯・対応・結果・未確認事項を、改行して記録できます。'}</p>
       </div>
       ${!readOnly?`<div class="entry-tools"><select id="eTemplate" aria-label="入力定型を適用"><option value="">入力定型を使う…</option>${templates.map(t=>`<option value="${esc(t.uid)}">${esc(t.name)}</option>`).join('')}</select><button type="button" class="btn sm" id="eSaveTemplate">定型に保存</button></div>`:''}
-      </section><section class="v59-form-section v59-task"><h3>タスクの履行</h3><div class="prog-box" id="eProgBox" hidden></div><p class="v59-task-note">チケットに紐づく実績のみ変更できます。</p></section></div><p class="ehint">${readOnly?'他の人の記録は閲覧のみです。プロジェクトへの参加権限がない場合、名称と時間のみ確認できます。':'作業100%と依頼者の承認は別です。状態を選択すると工数と一緒に更新します。'}</p>
+      </section><section class="v59-form-section v59-task"><h3>タスクの履行</h3><div class="prog-box" id="eProgBox" hidden></div><p class="v59-task-note">タスクに紐づく実績のみ変更できます。</p></section></div><p class="ehint">${readOnly?'他の人の記録は閲覧のみです。プロジェクトへの参加権限がない場合、名称と時間のみ確認できます。':'作業100%と依頼者の承認は別です。状態を選択すると工数と一緒に更新します。'}</p>
       <div class="ef2">${edit&&!readOnly?'<button type="button" class="btn sm ghost danger" id="eDel">削除</button><button type="button" class="btn sm" id="eCopy">コピー</button>':''}${costButton}<span class="sp"></span>${!readOnly?'<span class="e-save-key">Ctrl＋Enter</span>':''}<button type="button" class="btn sm" data-close>${readOnly?'閉じる':'キャンセル'}</button>${!readOnly?`<button type="button" class="btn sm solid" id="eSave">${edit||o.fromPlan?'保存':'登録'}</button>`:''}</div>`;
     document.getElementById('eContent').value=safeText.body;
     setEntryLayerVisible(true);dlg.scrollTop=0;showTip(null);syncSegThumb(dlg.querySelector('.ekind'));syncOpenIssueBtn();syncEntryProject();syncActivityCategory(o.cat);renderProgressBox(true);syncContentCount();v59Gran();v59Qty();
@@ -1596,7 +1596,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     openEntry({ ...f, kind, day: +dd, edit: { kind, day: +dd, i: +i, uid:f.uid } });
   });
 
-  // ---- チケットをドラッグ：上部ドロップ帯で「今日/今週やる」、予定枠でひもづけ、空きで登録 ----
+  // ---- タスクをドラッグ：上部ドロップ帯で「今日/今週やる」、予定枠でひもづけ、空きで登録 ----
   const dragSrc = () => document.querySelectorAll('#shelf .task[data-issue]').forEach(el => el.setAttribute('draggable', 'true'));
   dragSrc(); new MutationObserver(dragSrc).observe(document.getElementById('shelf'), { childList: true, subtree: true });
   let dragId = null, issueDragFloat = null;
@@ -1731,7 +1731,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if (t.box) {
       const [kind, dd, i] = t.box.dataset.ev.split(':'), f = listOf(kind, +dd)[+i];
       if(kind !== 'plan' || f.outlook) return;
-      pushUndo('予定のチケット変更'); const before = f.id; f.id = id; f.p=issues[id].p; persistEntries('予定のチケット変更'); renderCal(); renderShelf();
+      pushUndo('予定のタスク変更'); const before = f.id; f.id = id; f.p=issues[id].p; persistEntries('予定のタスク変更'); renderCal(); renderShelf();
       return toast(before && before !== id ? `予定「${boxTitle(f)}」のひもづけを #${before} から #${id} に変えました` : `予定「${boxTitle(f)}」を #${id} ${issues[id].t} にひもづけました`);
     }
     const dd = +t.track.dataset.day, kind = t.track.dataset.kind;
@@ -1959,7 +1959,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if(id)scope.value='project';
     sel.disabled=!!id||scopeType==='group'||readOnly;
     if(id&&issues[id])sel.value=String(issues[id].p);
-    note.textContent=id?'チケットの所属プロジェクトを使用します。':'';
+    note.textContent=id?'タスクの所属プロジェクトを使用します。':'';
   }
   function syncActivityCategory(preferred){
     const select=document.getElementById('eC');
@@ -1999,7 +1999,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if(f.kind==='act'&&(f.date>FIXED_TODAY||(gran==='time'&&f.date===FIXED_TODAY&&f.e>NOW)))return toast(`実績は${FIXED_TODAY} ${fm(NOW)}までの時刻に登録してください`);
     if(f.p==null||f.p===''){document.getElementById('eProj')?.focus();return toast('工数の登録先プロジェクトを選択してください');}
     if(f.scopeType==='project'&&!canReadProject(f.p))return toast('このプロジェクトへの登録権限がありません');
-    if(!f.id&&!splitWorkComment(f.t).title.trim()){document.getElementById('eT')?.focus();return toast('チケットなしの作業にはタイトルを入力してください');}
+    if(!f.id&&!splitWorkComment(f.t).title.trim()){document.getElementById('eT')?.focus();return toast('定常活動にはタイトルを入力してください');}
     const old=findEditedEntry();
     if(entry.edit&&!old)return toast('この記録は変更されています。閉じて開き直してください');
     f.uid=old?.uid||entry.uid||uid();
@@ -2022,7 +2022,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       const all=(hubState().entries||[]).filter(x=>x.user===activeUser()&&x.uid!==f.uid);all.push(f);
       const saved=withHubWrite(()=>{
         if(HUB.setEntries(activeUser(),all,label)===false)return false;
-        if(f.kind==='act'&&f.id){const prev=issues[f.id]?.done||0,oldStatus=issues[f.id]?.status;const patch={};if(pVal!==''&&pVal!=null)patch.done=+pVal;if(stVal)patch.status=stVal;const updated=Object.keys(patch).length?HUB.updateIssue(f.id,patch,'実績登録時のチケット更新'):null;if(comment?.trim())HUB.addComment(f.id,comment);if(undoStack.length)undoStack[undoStack.length-1].issueProgress={id:f.id,before:prev,after:updated?.done??prev,statusBefore:oldStatus,statusAfter:updated?.status??oldStatus};}
+        if(f.kind==='act'&&f.id){const prev=issues[f.id]?.done||0,oldStatus=issues[f.id]?.status;const patch={};if(pVal!==''&&pVal!=null)patch.done=+pVal;if(stVal)patch.status=stVal;const updated=Object.keys(patch).length?HUB.updateIssue(f.id,patch,'実績登録時のタスク更新'):null;if(comment?.trim())HUB.addComment(f.id,comment);if(undoStack.length)undoStack[undoStack.length-1].issueProgress={id:f.id,before:prev,after:updated?.done??prev,statusBefore:oldStatus,statusAfter:updated?.status??oldStatus};}
         return true;
       });
       if(saved===false){undoStack.pop();return;}
@@ -2052,7 +2052,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     return [{uid:'phone-default',name:'電話・来客の対応',p:defaultProject(),cat:'電話・来客対応',t:'電話・来客の対応',minutes:15},{uid:'meeting-default',name:'課内の定例会議',p:defaultProject(),cat:'打合せ・会議',t:'課内の定例会議',minutes:30}];
   }
   function renderPalette(){
-    return `<section class="group palette"><h3>チケット外・入力定型<button type="button" class="qadd" data-open-templates>管理</button></h3>${getEntryTemplates().slice(0,6).map(t=>`<button type="button" class="pal" data-entry-template="${esc(t.uid)}"><i style="background:var(--act-line)"></i><span>${esc(t.name)}</span><small>${t.minutes}分</small></button>`).join('')}</section>`;
+    return `<section class="group palette"><h3>タスク外・入力定型<button type="button" class="qadd" data-open-templates>管理</button></h3>${getEntryTemplates().slice(0,6).map(t=>`<button type="button" class="pal" data-entry-template="${esc(t.uid)}"><i style="background:var(--act-line)"></i><span>${esc(t.name)}</span><small>${t.minutes}分</small></button>`).join('')}</section>`;
   }
   function applyEntryTemplate(id){
     const t=getEntryTemplates().find(t=>t.uid===id);if(!t||!entry)return;

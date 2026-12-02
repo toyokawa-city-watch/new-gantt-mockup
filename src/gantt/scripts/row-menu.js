@@ -13,36 +13,36 @@
 
   function writableReason(projectId) {
     if (isSnap(world)) return '保存済みのドラフト・履歴は閲覧用です。仮登録へ読み込むと変更できます。';
-    return Hub.canViewProject(projectId) ? '' : 'このプロジェクトにチケットを追加する権限がありません。';
+    return Hub.canViewProject(projectId) ? '' : 'このプロジェクトにタスクを追加する権限がありません。';
   }
 
   function versionReason(projectId) {
     const reason = writableReason(projectId);
     if (reason) return reason;
-    return Hub.canManageVersions?.(projectId) ? '' : 'このプロジェクトのバージョンを管理する権限がありません。';
+    return Hub.canManageVersions?.(projectId) ? '' : 'このプロジェクトのユニットを管理する権限がありません。';
   }
 
   function actionsForRow(row) {
     if (!row) return [];
     if (row.kind === 'project') {
       return [
-        {id:'add-issue', label:'チケットを追加', reason:writableReason(row.p.id), run:() => mgOpenNewIssue({fields:{p:row.p.id},contextLabel:'チケットを追加'})},
-        {id:'add-version', label:'バージョンを追加', reason:versionReason(row.p.id), run:() => mgOpenVersionForm({projectId:row.p.id})}
+        {id:'add-issue', label:'タスクを追加', reason:writableReason(row.p.id), run:() => mgOpenNewIssue({fields:{p:row.p.id},contextLabel:'タスクを追加'})},
+        {id:'add-version', label:'ユニットを追加', reason:versionReason(row.p.id), run:() => mgOpenVersionForm({projectId:row.p.id})}
       ];
     }
     if (row.kind === 'version') {
       return [
-        {id:'edit-version', label:'バージョンを編集', reason:versionReason(row.v.p), run:() => mgOpenVersionForm({projectId:row.v.p,versionId:row.v.id})},
-        {id:'add-version-issue', label:'このバージョンにチケットを追加', reason:writableReason(row.v.p), run:() => mgOpenNewIssue({fields:{p:row.v.p,v:row.v.id},contextLabel:'このバージョンにチケットを追加'})},
-        {id:'add-child-version', label:'子バージョンを追加', reason:versionReason(row.v.p), run:() => mgOpenVersionForm({projectId:row.v.p,parentVersionId:row.v.id})}
+        {id:'edit-version', label:'ユニットを編集', reason:versionReason(row.v.p), run:() => mgOpenVersionForm({projectId:row.v.p,versionId:row.v.id})},
+        {id:'add-version-issue', label:'このユニットにタスクを追加', reason:writableReason(row.v.p), run:() => mgOpenNewIssue({fields:{p:row.v.p,v:row.v.id},contextLabel:'このユニットにタスクを追加'})},
+        {id:'add-child-version', label:'子ユニットを追加', reason:versionReason(row.v.p), run:() => mgOpenVersionForm({projectId:row.v.p,parentVersionId:row.v.id})}
       ];
     }
     if (row.kind === 'issue') {
       const issue = row.r;
       const readable = issue.isNew ? Hub.canViewProject(issue.p) : Hub.canViewIssue(issue.id);
       return [
-        {id:'open-issue', label:'チケットを開く', reason:readable?'':'このチケットの詳細を閲覧する権限がありません。', run:() => openIssue(issue.id)},
-        {id:'add-child', label:'子チケットを追加', reason:writableReason(issue.p) || (readable?'':'親チケットの詳細を閲覧する権限がありません。'), run:() => mgNewIssue(issue.id)}
+        {id:'open-issue', label:'タスクを開く', reason:readable?'':'このタスクの詳細を閲覧する権限がありません。', run:() => openIssue(issue.id)},
+        {id:'add-child', label:'子タスクを追加', reason:writableReason(issue.p) || (readable?'':'親タスクの詳細を閲覧する権限がありません。'), run:() => mgNewIssue(issue.id)}
       ];
     }
     return [];

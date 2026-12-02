@@ -2,11 +2,7 @@
 #f-inbox {margin:0;background:#eef1f6;color:#202a3a;font:13px Inter,'IBM Plex Sans JP','Yu Gothic UI',sans-serif}
 #f-inbox button, #f-inbox input, #f-inbox textarea, #f-inbox select { font:inherit }
 #f-inbox button { cursor:pointer;background:white;border:1px solid #d1dae5;border-radius:6px;padding:7px 11px;color:#334761 }
-#f-inbox header { height:48px;display:flex;align-items:center;gap:8px;background:white;border-bottom:1px solid #dce2ec;padding:0 16px }
-#f-inbox header button { border:none;background:none;border-radius:0;height:48px }
-#f-inbox header button.on { border-bottom:3px solid #246fc4;color:#246fc4;font-weight:700 }
-#f-inbox header .person { margin-left:auto;color:#62758d }
-#f-inbox main { height:calc(100% - 48px);display:grid;grid-template-columns:200px 365px minmax(0,1fr);gap:12px;padding:12px }
+#f-inbox main { height:100%;display:grid;grid-template-columns:200px 365px minmax(0,1fr);gap:12px;padding:12px }
 #f-inbox aside, #f-inbox section, #f-inbox article { background:white;border:1px solid #c5cedd;border-radius:8px;overflow:hidden;display:flex;flex-direction:column;min-width:0 }
 #f-inbox h2 { font-size:15px;margin:0;padding:14px;border-bottom:1px solid #e3e7ed;background:#f8fafd }
 #f-inbox aside button { text-align:left;border:0;border-radius:4px;margin:4px 9px }

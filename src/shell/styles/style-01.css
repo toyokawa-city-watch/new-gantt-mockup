@@ -1,10 +1,10 @@
 
-  :root{color-scheme:light;--ink:#202a3a;--muted:#68768c;--line:#e3e7ed;--blue:#246fc4;--pale:#f4f7fb;--radius:7px;--shell-bar-height:38px}
+  :root{color-scheme:light;--ink:#202a3a;--muted:#68768c;--line:#e3e7ed;--blue:#246fc4;--pale:#f4f7fb;--radius:7px;--mock-bar-height:38px;--app-header-height:54px;--home-nav-height:0px}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
-  body{font-family:"Inter","IBM Plex Sans JP",-apple-system,BlinkMacSystemFont,"Hiragino Sans","BIZ UDPGothic","Yu Gothic UI",sans-serif;background:#eef1f6;min-width:1280px;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased}
+  body{--shell-bar-height:calc(var(--mock-bar-height) + var(--app-header-height) + var(--home-nav-height));font-family:"Inter","IBM Plex Sans JP",-apple-system,BlinkMacSystemFont,"Hiragino Sans","BIZ UDPGothic","Yu Gothic UI",sans-serif;background:#eef1f6;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased}
   button,input,select,textarea{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #397ee8;outline-offset:2px}
-  .mockbar{height:var(--shell-bar-height);display:flex;align-items:center;gap:9px;padding:0 14px;background:#1a2132;color:#e8edf7;font-size:11px;border-bottom:1px solid #30394c;white-space:nowrap}
+  .mockbar{height:var(--mock-bar-height);overflow:auto;display:flex;align-items:center;gap:9px;padding:0 14px;background:#1a2132;color:#e8edf7;font-size:11px;border-bottom:1px solid #30394c;white-space:nowrap}
   .mockbar strong{font-size:12px;font-weight:600;letter-spacing:-.02em}.mockbar .tag{color:#c9ddfc;border:1px solid #50617f;border-radius:4px;font-size:9px;padding:2px 5px}
   .mockbar .hint{color:#a6b2c7;font-size:10px}.mockbar .spacer{flex:1}.mockbar label{display:flex;align-items:center;gap:7px;color:#c5cee0}
   .mockbar select{max-width:258px;border:1px solid #46536f;background:#28334b;color:white;border-radius:4px;height:25px;padding:1px 6px;font-size:11px}
@@ -16,7 +16,7 @@
   .frames > [data-mock-view].modal-overlay{opacity:1!important;visibility:visible!important;pointer-events:auto!important;z-index:10!important;background:transparent!important;transition:none!important}
   .frames.reduce-motion > [data-mock-view], .frames.reduce-motion > [data-mock-view] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   .frames:has(#f-cal.modal-overlay)::after,.frames:has(#f-gantt.modal-overlay)::after{content:"";position:absolute;inset:0;z-index:9;background:rgba(16,24,40,.32);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);pointer-events:none}
-  #hub-mask{position:fixed;inset:38px 0 0;z-index:100;background:#15223c66;backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:28px}
+  #hub-mask{position:fixed;inset:var(--shell-bar-height) 0 0;z-index:100;background:#15223c66;backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:28px}
   #hub-mask[hidden]{display:none}
   .hub-dialog{width:min(1180px,calc(100vw - 70px));max-height:calc(100vh - 94px);background:white;border:1px solid #dbe1e9;border-radius:12px;box-shadow:0 22px 65px #101c3440;display:flex;flex-direction:column;overflow:hidden;animation:dialog-in .14s ease-out}
   .hub-dialog.small{width:700px}.hub-dialog>header{flex:none;display:flex;align-items:center;justify-content:space-between;padding:17px 24px;border-bottom:1px solid var(--line);background:#fbfcfe}
@@ -43,7 +43,7 @@
   @keyframes dialog-in{from{opacity:.1;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
   @media(max-width:1400px){#save-label{display:none}.mockbar{gap:7px}.mockbar select{max-width:230px}}
   @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
-  @media print{.mockbar,.frames,#hub-toast{display:none}#hub-mask{position:static;background:none;padding:0;display:block}.hub-dialog{box-shadow:none;border:0;max-height:none;width:auto}.hub-body{overflow:visible}.hub-dialog>footer,.hub-dialog header button{display:none}}
+  @media print{.mockbar,#app-header,#app-guide,#home-navigation,.frames,#hub-toast{display:none}#hub-mask{position:static;background:none;padding:0;display:block}.hub-dialog{box-shadow:none;border:0;max-height:none;width:auto}.hub-body{overflow:visible}.hub-dialog>footer,.hub-dialog header button{display:none}}
 
 .frames > [data-ui], .cp-frame[data-ui] {
   container-type: size;
@@ -53,6 +53,9 @@
 .ng-view-body { position: relative; min-height: 100%; }
 
 @media (max-width: 1279px) {
+  .frames > :is(#f-gantt, #f-cal, #f-kousu) {
+    overflow-x: auto;
+  }
   /* Center record sheets on the viewport while the task board keeps its fixed width. */
   .frames > #f-gantt:has(#issueModal.open, .mg-version-sheet[open]) {
     container-type: normal;
@@ -66,3 +69,65 @@
 .activity-setting-controls, .activity-setting-row, [data-activity-form] { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px }
 .activity-setting-controls input, .activity-setting-controls select, .activity-setting-row input, .activity-setting-row select, [data-activity-form] input, [data-activity-form] select { max-width:220px; padding:4px; border:1px solid #cdd5e0; border-radius:5px; background:white }
 .activity-setting-tree, .activity-setting-tree ul { list-style:none; margin:8px 0; padding-inline-start:12px; border-inline-start:1px solid #e3e7ed }
+
+body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
+#app-header, #home-navigation {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 14px;
+  background: var(--ng-surface-panel, #fff);
+  border-block-end: 1px solid var(--ng-divider, var(--line));
+}
+#app-header { height: var(--app-header-height); }
+#app-header nav { display: flex; align-self: stretch; }
+.app-brand { font-size: 17px; padding-inline-end: 18px; white-space: nowrap; }
+.app-operator { margin-inline-start: auto; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+#app-today { color: var(--ng-text-secondary, var(--muted)); margin-inline-end: 8px; }
+#app-avatar { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--ng-selected, #eaf2fc); }
+#app-header button, #home-navigation button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-block-end: 3px solid transparent;
+  background: none;
+  color: inherit;
+}
+#app-header button[aria-current], #home-navigation button[aria-current] {
+  border-block-end-color: var(--ng-accent, var(--blue));
+  color: var(--ng-accent, var(--blue));
+  font-weight: 600;
+}
+#app-header button:is(:hover, [aria-expanded="true"]), #home-navigation button:hover { background: var(--ng-selected, #eaf2fc); }
+#app-header :is(#hub-settings, #hub-help) { display: grid; place-items: center; width: 40px; padding: 0; font-size: 19px; border-radius: 5px; border: 0; }
+#app-header #hub-settings .ng-fluent-icon { display: inline-flex; margin: 0; }
+#app-header #hub-settings svg { width: 20px; height: 20px; fill: currentColor; }
+#home-navigation { height: var(--home-nav-height); padding-inline-start: 18px; }
+#home-navigation[hidden], #app-header button[hidden], #app-settings[hidden], #app-guide[hidden] { display: none; }
+#home-unread:not(:empty) { font-weight: 600; }
+#f-users, #app-settings { padding: 18px 24px; }
+#app-settings { position: absolute; inset: 0; z-index: 20; overflow: auto; background: var(--ng-surface-panel, #fff); }
+#app-settings > header, #app-guide > footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#app-settings h1 { margin-block: 0 12px; }
+#app-settings .hsettings-main { min-width: 0; }
+#app-guide {
+  position: fixed;
+  z-index: 30;
+  inset: calc(var(--mock-bar-height) + var(--app-header-height)) 10px auto auto;
+  width: min(460px, calc(100vw - 20px));
+  max-height: calc(100dvh - var(--mock-bar-height) - var(--app-header-height) - 12px);
+  overflow: auto;
+  padding: 16px;
+  background: var(--ng-surface-panel, #fff);
+  border: 1px solid var(--ng-divider, var(--line));
+  border-radius: 8px;
+  box-shadow: 0 8px 28px #15223c33;
+}
+#app-guide h2 { margin: 0; font-size: 16px; }
+#app-guide summary { cursor: pointer; }
+#app-guide footer { margin-block-start: 16px; }
+@media (max-width: 900px) {
+  #app-header { padding-inline: 8px; }
+  .app-brand { padding-inline-end: 6px; }
+  #app-header nav button { padding-inline: 8px; }
+}

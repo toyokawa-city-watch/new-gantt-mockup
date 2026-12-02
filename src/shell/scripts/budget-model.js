@@ -139,9 +139,9 @@ const budgetModel = (() => {
     const seen = new Set([version.id]);
     let parentId = version.parentVersionId;
     while (parentId != null) {
-      if (seen.has(parentId)) return 'バージョンの親子関係が循環しています';
+      if (seen.has(parentId)) return 'ユニットの親子関係が循環しています';
       const parent = byId.get(parentId);
-      if (parent?.p !== version.p) return '同じプロジェクトの親バージョンを選択してください';
+      if (parent?.p !== version.p) return '同じプロジェクトの親ユニットを選択してください';
       seen.add(parentId);
       parentId = parent.parentVersionId;
     }
@@ -156,7 +156,7 @@ const budgetModel = (() => {
     const rawAmount = String(fields.amount ?? '').trim();
     const amount = rawAmount === '' ? null : Number(rawAmount);
     if (!name || name.length > 200) throw new Error('カード名を1〜200文字で入力してください');
-    if (!version) throw new Error('帰属先のバージョンを選択してください');
+    if (!version) throw new Error('帰属先のユニットを選択してください');
     if (!Number.isInteger(fiscalYear) || fiscalYear < 1 || fiscalYear > 9999) throw new Error('年度を入力してください');
     if (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)) throw new Error('月を1〜12で入力してください');
     if (amount !== null && (!/^\d+$/.test(rawAmount) || !Number.isSafeInteger(amount))) throw new Error('概算額を0以上の円整数で入力してください');
