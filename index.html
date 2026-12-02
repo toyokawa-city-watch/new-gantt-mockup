@@ -155,6 +155,32 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
   #app-header nav button { padding-inline: 8px; }
 }
 </style>
+<style>.frames > #f-portal { overflow: auto; background: var(--ng-surface-workspace, #eef1f6); }
+.home-portal { width: min(1360px, 100%); margin-inline: auto; padding: 20px 24px; }
+.home-portal [hidden] { display: none; }
+.home-portal h1 { font-size: 24px; margin: 0; }
+.home-portal h2 { font-size: 17px; margin: 0 0 12px; }
+.home-portal h3 { font-size: 14px; margin: 18px 0 8px; }
+.home-portal small { color: var(--ng-text-secondary, var(--muted)); font-size: 12px; font-weight: 400; }
+.portal-heading, .portal-actions { display: flex; align-items: center; gap: 10px; }
+.portal-heading { justify-content: space-between; margin-block-end: 14px; }
+.portal-heading [aria-pressed="true"] { background: var(--ng-selected, #eaf2fc); color: var(--ng-accent-text, var(--blue)); }
+.portal-section { margin-block-end: 14px; padding: 18px; background: var(--ng-surface-panel, white); border: 1px solid var(--ng-divider, var(--line)); border-radius: 8px; }
+.portal-metrics { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 14px; }
+.portal-metrics div { min-width: 126px; padding: 10px 12px; background: var(--ng-surface-subtle, var(--pale)); border-radius: 6px; }
+.portal-metrics dt { color: var(--ng-text-secondary, var(--muted)); }
+.portal-metrics dd { font-size: 18px; font-weight: 600; margin: 3px 0 0; }
+.portal-table { overflow: auto; }
+.portal-table table { border-collapse: collapse; width: 100%; white-space: nowrap; }
+.portal-table th, .portal-table td { text-align: start; padding: 8px 12px; border-block-end: 1px solid var(--ng-divider, var(--line)); }
+.portal-table thead { background: var(--ng-surface-subtle, var(--pale)); }
+.portal-table td { font-variant-numeric: tabular-nums; }
+.portal-table small { display: block; }
+.portal-link { color: var(--ng-accent-text, var(--blue)); border: 0; background: none; padding: 5px 0; text-align: start; }
+.portal-link:hover { text-decoration: underline; }
+.portal-status { display: inline-block; padding: 3px 7px; border: 1px solid var(--ng-divider, var(--line)); border-radius: 4px; }
+.portal-empty { color: var(--ng-text-secondary, var(--muted)); }
+</style>
 <style>.frames > .budget-calendar {
   display: flex;
   flex-direction: column;
@@ -687,7 +713,7 @@ SOFTWARE.
 <header id="app-header">
   <strong class="app-brand">New Gantt</strong>
   <nav aria-label="アプリ">
-    <button type="button" data-app-tab="稼働日">ホーム</button>
+    <button type="button" data-app-tab="ホーム">ホーム</button>
     <button type="button" data-app-tab="ガント">タスク</button>
     <button type="button" data-app-tab="工数管理">活動</button>
     <button type="button" data-app-tab="予算">予算</button>
@@ -719,15 +745,30 @@ SOFTWARE.
 </template>
 
 <nav id="home-navigation" aria-label="ホームの表示">
+  <button type="button" data-home-tab="ポータル">ポータル</button>
   <button type="button" data-home-tab="稼働日">カレンダー</button>
   <button type="button" data-home-tab="通知">Inbox <span id="home-unread"></span></button>
 </nav>
 <main class="frames">
+  <section id="f-portal" data-mock-view aria-label="ポータル" aria-hidden="true" inert>
+  <div class="home-portal">
+    <header class="portal-heading">
+      <h1>ポータル</h1>
+      <div class="portal-actions" aria-label="ポータルの表示">
+        <button type="button" class="hbtn" data-portal-mode="own" aria-pressed="true">自分</button>
+        <button type="button" class="hbtn" data-portal-mode="managed" aria-pressed="false" hidden>管理対象</button>
+      </div>
+    </header>
+    <div data-portal-content></div>
+  </div>
+</section>
+
   <div data-mock-view data-ui="calendar" id="f-cal" class="on" role="region" aria-label="ホーム"></div>
   <div data-mock-view data-ui="gantt" id="f-gantt" role="region" aria-label="タスク" inert aria-hidden="true"></div>
   <div data-mock-view data-ui="kousu" id="f-kousu" role="region" aria-label="活動" inert aria-hidden="true"></div>
   <section id="f-budget" class="budget-calendar" data-mock-view role="region" aria-label="予算カレンダー" inert aria-hidden="true">
   <div class="budget-calendar-tools">
+    <p data-budget-departments hidden></p>
     <h1>予算カレンダー</h1>
     <div class="budget-calendar-filters">
       <label>年度 <input name="budgetCalendarYear" type="number" min="1" max="9999" step="1"></label>
@@ -770,6 +811,7 @@ SOFTWARE.
       <h2>通知一覧</h2>
       <div class="toolbar">
         <span id="mock-inbox-range"></span>
+        <button type="button" id="mock-inbox-read-all">全て既読</button>
         <select id="mock-inbox-pageSize" aria-label="表示件数">
           <option value="20">20件</option>
           <option value="50">50件</option>
@@ -3533,6 +3575,128 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   render();
 }
 </script>
+<script>
+const PORTAL_DEPARTMENT_BUDGET = '部署予算（科目総額・非公開分含む）';
+const portalNumber = new Intl.NumberFormat('ja-JP');
+const portalYen = amount => portalNumber.format(amount) + '円';
+
+function portalTaskMetrics(rows, today) {
+  const unfinished = rows.filter(row => row.status !== '完了');
+  return {
+    unfinished: unfinished.length,
+    late: unfinished.filter(row => row.d && row.d < today).length,
+    waiting: unfinished.filter(row => row.status === '承認待ち').length,
+  };
+}
+
+function portalOwnTasks(rows, actor, today, period) {
+  const own = rows.filter(row => row.who === actor && row.status !== '完了');
+  const late = own.filter(row => row.d && row.d < today);
+  const week = own.filter(row => row.d && row.d >= period.start && row.d <= period.end);
+  const returned = own.filter(row => row.status === '差し戻し');
+  const inspection = rows.filter(row => row.requester === actor && row.who !== actor && row.status === '承認待ち');
+  const priority = [...new Set([...returned, ...late, ...week])];
+  return { counts: { late: late.length, week: week.length, returned: returned.length, inspection: inspection.length }, priority, inspection };
+}
+
+function portalVisibleActivity(entry, canViewProject, canViewIssue) {
+  if (entry.id && !canViewIssue(entry.id)) return false;
+  return entry.scopeType === 'group' || canViewProject(entry.p);
+}
+
+function portalActivity(entries, { start, end }) {
+  const actuals = entries.filter(entry => entry.kind === 'act' && entry.date >= start && entry.date <= end);
+  return {
+    total: actuals.reduce((sum, entry) => sum + activityHours(entry), 0),
+    routine: actuals.filter(entry => !entry.id).reduce((sum, entry) => sum + activityHours(entry), 0),
+  };
+}
+
+function portalDepartmentBudget(state, department, year) {
+  const projects = new Set(state.projects.filter(project => project.dept === department).map(project => project.id));
+  const versions = new Map(state.versions.map(version => [version.id, version.p]));
+  const cards = state.budgetCards.filter(card => projects.has(card.projectId) && card.fiscalYear === year &&
+    versions.get(card.versionId) === card.projectId);
+  const known = cards.filter(card => card.amount != null);
+  if (!known.length) return cards.length ? '金額未定' : '—';
+  const sum = known.reduce((total, card) => total + BigInt(card.amount), 0n);
+  return portalYen(sum) + (known.length === cards.length ? '' : ' ＋ 未定');
+}
+
+function portalPaymentTotals(payments, taskIds) {
+  let actual = 0n;
+  let forecast = 0n;
+  let recorded = false;
+  for (const payment of payments) {
+    if (!taskIds.has(payment.issueId) || payment.allocations === null) continue;
+    recorded = true;
+    if (payment.allocations === undefined) {
+      const amount = payment.actual?.amount;
+      if (amount != null) actual += BigInt(amount);
+      forecast += BigInt(amount ?? payment.amount);
+      continue;
+    }
+    for (const stage of payment.allocations ?? []) {
+      const { active, amounts } = paymentAllocation.balance(stage);
+      if (active) {
+        const paid = amounts.reduce((sum, amount) => sum + BigInt(amount), BigInt(stage.unallocated ?? 0));
+        actual += paid;
+        forecast += paid;
+      } else {
+        forecast += BigInt(stage.amount);
+      }
+    }
+  }
+  return recorded ? { actual: portalYen(actual), forecast: portalYen(forecast) } : { actual: '—', forecast: '—' };
+}
+
+function portalManagedRows(state, { canViewProject, isProjectManager, payments }, period, year) {
+  const person = state.people.find(item => item.name === state.actor);
+  const visibleRows = state.rows.filter(row => canViewProject(row.p));
+  const byTask = new Map(visibleRows.map(task => [task.id, task]));
+  const visibleEntries = state.entries.filter(entry => portalVisibleActivity(entry, canViewProject, id => byTask.has(id)));
+  const managedProjects = state.projects.filter(project => project.parent && isProjectManager(project.id));
+  function row(kind, id, label, matchesTask, matchesActivity, department) {
+    const tasks = visibleRows.filter(matchesTask);
+    return {
+      kind, id, label,
+      tasks: portalTaskMetrics(tasks, state.today),
+      activity: portalActivity(visibleEntries.filter(matchesActivity), period),
+      payment: portalPaymentTotals(payments, new Set(tasks.map(task => task.id))),
+      budget: department == null ? null : portalDepartmentBudget(state, department, year),
+    };
+  }
+  const byProject = new Map(state.projects.map(project => [project.id, project]));
+  const departmentRows = (person?.managedDepts ?? []).map(department => row(
+    'department', department, department,
+    task => byProject.get(task.p)?.dept === department,
+    entry => entry.scopeType === 'group' ? entry.scopeId === department : byProject.get(entry.p)?.dept === department,
+    department,
+  ));
+  const projectRows = managedProjects.flatMap(project => {
+    const unitRows = state.versions.filter(version => version.p === project.id).map(version => {
+      const covered = portalUnitVersions(state.versions, version);
+      const matchesTask = task => task?.p === project.id && covered.has(task.v);
+      return row('unit', version.id, version.name, matchesTask, entry => matchesTask(byTask.get(entry.id)));
+    });
+    return [row('project', project.id, project.name, task => task.p === project.id,
+      entry => entry.p === project.id && entry.scopeType !== 'group'), ...unitRows];
+  });
+  return [...departmentRows, ...projectRows];
+}
+
+function portalUnitVersions(versions, version) {
+  const children = budgetModel.versionChildren(versions);
+  const covered = new Set();
+  function include(id) {
+    if (covered.has(id)) return;
+    covered.add(id);
+    for (const child of children.get(id) ?? []) if (child.p === version.p) include(child.id);
+  }
+  include(version.id);
+  return covered;
+}
+</script>
 <script>(function () {
   'use strict';
   const KEY = 'new-gantt-municipal-complete-v1';
@@ -3636,7 +3800,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   let undo=[], designOriginal=null, designScenario='normal';
   let notifyTimer=null,lastReason='',toastTimer=null,lastFocus=null,currentPanel=null,batchDepth=0;
   function currentPerson(){return state.people.find(p=>p.name===state.actor)||state.people[0];}
-  function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.dept===me.dept || p.public===true);}
+  function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.managers?.includes(me.name) || p.public===true || (p.public!==false && p.dept===me.dept));}
   function canViewIssue(id){const row=state.rows.find(r=>+r.id===+id);return !!row&&canViewProject(row.p);}
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
@@ -3874,9 +4038,9 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   function getGantt(){return screenApis.get('f-gantt');}
   function getCalendar(){return screenApis.get('f-cal');}
   // 表示名（タスク管理・工数管理・ホーム）と内部のキー（ガント・工数管理・稼働日）の対応。保存済みの activeTab はそのまま使える。
-  const TAB_DEFAULT='稼働日';
-  const TAB_KEYS={'通知':'通知','ガント':'ガント','タスク管理':'ガント','工数管理':'工数管理','時間管理':'工数管理','活動':'工数管理','タスク':'ガント','稼働日':'稼働日','ホーム':'稼働日','予算':'予算','ユーザー':'ユーザー'};
-  const homeTabs=new Set(['稼働日','通知']);
+  const TAB_DEFAULT='ポータル';
+  const TAB_KEYS={'通知':'通知','ガント':'ガント','タスク管理':'ガント','工数管理':'工数管理','時間管理':'工数管理','活動':'工数管理','タスク':'ガント','稼働日':'稼働日','ホーム':'ポータル','ポータル':'ポータル','予算':'予算','ユーザー':'ユーザー'};
+  const homeTabs=new Set(['ポータル','稼働日','通知']);
   const appHeader=document.getElementById('app-header');
   const homeNavigation=document.getElementById('home-navigation');
   const settingsView=document.getElementById('app-settings');
@@ -3889,7 +4053,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     homeNavigation.hidden=!home || !settingsView.hidden;
     for(const tab of document.querySelectorAll('[data-app-tab], [data-home-tab]')){
       const key=tab.dataset.appTab || tab.dataset.homeTab;
-      const selected=key===(tab.dataset.appTab && home ? TAB_DEFAULT : name);
+      const selected=tab.dataset.appTab && home ? key==='ホーム' : key===name;
       if(selected)tab.setAttribute('aria-current','page');
       else tab.removeAttribute('aria-current');
     }
@@ -3917,7 +4081,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     name=TAB_KEYS[name]||TAB_DEFAULT;
     if(name==='ユーザー'&&!canOpenUsers())name=TAB_DEFAULT;
     entryOverlay=false;
-    const selected={'稼働日':'f-cal','工数管理':'f-kousu','通知':'f-inbox','予算':'f-budget','ガント':'f-gantt','ユーザー':'f-users'}[name];
+    const selected={'ポータル':'f-portal','稼働日':'f-cal','工数管理':'f-kousu','通知':'f-inbox','予算':'f-budget','ガント':'f-gantt','ユーザー':'f-users'}[name];
     screens().forEach(f=>{f.classList.toggle('on',f.id===selected);f.classList.remove('modal-overlay');f.inert=f.id!==selected;f.setAttribute('aria-hidden',f.id===selected?'false':'true');});
     getGantt()?.setModalOnly?.(false);
     getCalendar()?.setTicketCovered?.(false);
@@ -3926,13 +4090,36 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     save();
     screenApis.get(selected)?.activate?.();
   }
-  function openBudgetRecord(record) {
+  function openBudgetRecord(record, returnTab='予算', backLabel='予算カレンダーへ戻る') {
     switchTab('ガント');
-    const back = () => switchTab('予算');
-    if (getGantt()?.openBudgetRecord?.(record, back)) return true;
+    const back = () => switchTab(returnTab);
+    if (getGantt()?.openBudgetRecord?.(record, back, backLabel)) return true;
     back();
     toast('予算明細を開けませんでした');
     return false;
+  }
+  function managedDepartments(){
+    return [...(currentPerson()?.managedDepts ?? [])];
+  }
+  function portalManaged(period, year){
+    return portalManagedRows(state,{canViewProject,isProjectManager,payments:payments.capture()},period,year);
+  }
+  function hasPortalManaged(){
+    return managedDepartments().length > 0 || state.projects.some(project=>project.parent&&isProjectManager(project.id));
+  }
+  function departmentBudget(department, year){
+    if(!managedDepartments().includes(department))return null;
+    return portalDepartmentBudget(state,department,year);
+  }
+  function unitPaymentTotals(versionId){
+    const version=state.versions.find(item=>item.id===versionId);
+    if(!version||!canViewProject(version.p))return null;
+    const versions=portalUnitVersions(state.versions,version);
+    const taskIds=new Set(state.rows.filter(row=>row.p===version.p&&versions.has(row.v)).map(row=>row.id));
+    return portalPaymentTotals(payments.capture(),taskIds);
+  }
+  function openPortalUnit(versionId){
+    return openBudgetRecord({versionId},'ポータル','管理対象へ戻る');
   }
   function prepareTicketSurface(){
     if(entryOverlay){const g=document.getElementById('f-gantt');getGantt()?.setModalOnly?.(true);getCalendar()?.setTicketCovered?.(true);g.classList.add('modal-overlay');g.inert=false;g.setAttribute('aria-hidden','false');document.getElementById('f-cal').inert=true;return true;}
@@ -4103,7 +4290,14 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     save();emitInbox();return true;
   }
   function readInbox(key){const item=inboxIndex().find(x=>x.key===String(key));if(!item||!canViewIssue(item.row.id))return false;state.notificationReads??={};const reads=state.notificationReads[state.actor]??=[];if(!reads.includes(item.key))reads.push(item.key);save();emitInbox();return true;}
-  const inbox={timestamp:inboxTime,isUpdate:isInboxUpdate,read:readInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
+  function readAllInbox(){
+    const keys=inboxIndex().map(item=>item.key);
+    state.notificationReads??={};
+    state.notificationReads[state.actor]=[...new Set([...(state.notificationReads[state.actor]??[]),...keys])];
+    save();
+    emitInbox();
+  }
+  const inbox={timestamp:inboxTime,isUpdate:isInboxUpdate,read:readInbox,readAll:readAllInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
   let entryOverlay=false;
   function openWorkEntry(uid){
     const cal=getCalendar();if(!cal?.openEntryByUid){toast('ホームを読み込み中です。もう一度開いてください');return false;}
@@ -4142,7 +4336,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
   window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
@@ -4358,6 +4552,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     const sampleActor=state.people.find(p=>p.dept===currentPerson().dept&&p.name!==state.actor)?.name||state.actor;
     if(!guideView.hidden){closeGuide();return;}
     const contexts={
+      'ポータル':['ポータル','今週のタスクと活動、管理している対象を確認できます。'],
       '稼働日':['カレンダー','予定を時間帯へ配置し、作業後に実績を登録できます。'],
       '通知':['Inbox','未読やコメントで絞り込み、対象のタスクを開けます。'],
       'ガント':['タスク','表とガントを使って、担当・期日・依存関係を確認できます。'],
@@ -4385,7 +4580,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     document.getElementById('guide-reset').onclick=()=>batch('サンプルの初期化',()=>{
       state=clone(freshState);
       state.preferences={};
-      state.activeTab='稼働日';
+      state.activeTab=TAB_DEFAULT;
       closeGuide(false);
       closeSettings(false);
       closePanel();
@@ -4441,7 +4636,7 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     if(m.ngExt)otherPersonChange();
     if(m.ngEntryClosed){switchTab(state.activeTab||'稼働日');requestAnimationFrame(()=>getCalendar()?.clearEntryOnly?.());}
   }
-  state.activeTab='稼働日';
+  state.activeTab=TAB_DEFAULT;
   renderBar();save();
   applyAppearance();
 })();
@@ -4484,6 +4679,12 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
     if (!projects.some(project => project.id === projectId)) projectId = null;
     projectInput.value = projectId ?? '';
     yearInput.value = year;
+    const departmentSummary = get('[data-budget-departments]');
+    const departments = hub.managedDepartments();
+    departmentSummary.hidden = !departments.length;
+    departmentSummary.textContent = departments.length
+      ? PORTAL_DEPARTMENT_BUDGET + '　' + departments.map(department => department + ' ' + hub.departmentBudget(department, year)).join(' ／ ')
+      : '';
     const metric = metricInput.value;
     const report = budgetCalendar.matrix(input, { year, month, projectId, metric });
     const columns = budgetCalendar.periods(year, month);
@@ -9263,7 +9464,7 @@ window.MockGantt={
     mgReceive('open');openIssue(Number(id),options.tab,options.paymentSourceId);return true;
   },
   openNewIssue:mgOpenNewIssue,
-  openBudgetRecord:({versionId,cardId,issueId,paymentSourceId},onReturn)=>{
+  openBudgetRecord:({versionId,cardId,issueId,paymentSourceId},onReturn,backLabel)=>{
     const previousWorld=world,previousOverlay=overlay,actor=Hub.who();
     if(world!=='live'&&!setWorld('live'))return false;
     function restore(){
@@ -9278,7 +9479,6 @@ window.MockGantt={
       openIssue(issueId,'related',paymentSourceId);
       return true;
     }
-    const backLabel='予算カレンダーへ戻る';
     const opened=cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
       mgOpenBudgetCard(versionId,cardId,back,{returnToSummary:true,backLabel});
     if(!opened)restore();
@@ -10918,6 +11118,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   if(edit&&!editor)return false;
   const linkable=world==='live'&&writable;
   const context={back,backLabel,expanded,openedWorld,openedActor};
+  const execution=world==='live'?Hub.unitPaymentTotals(versionId):null;
   let viewScroll=returnScroll;
   const reopen=()=>mgOpenVersionSummary(versionId,{...context,scrollTop:viewScroll});
   const sameContext=()=>world===openedWorld&&Hub.who()===openedActor;
@@ -10929,6 +11130,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
     ${version.description?`<p class="mg-summary-description">${escHtml(version.description)}</p>`:''}
     ${writable?'<button class="btn sm" type="button" data-summary-edit>ユニットを編集</button>':''}`}
     <section aria-label="配下のガント"><h3>配下のガント</h3><div data-summary-gantt></div></section>
+    ${execution?`<section aria-label="配下タスクの執行"><h3>配下タスクの執行</h3><p>実績 ${execution.actual} ／ 着地見込 ${execution.forecast}</p></section>`:''}
     <section aria-label="予算"><h3>予算</h3>
       ${writable?'<button class="btn sm" type="button" data-summary-add-card>予算カードを追加</button>':''}
       <div data-summary-payment-editor></div>
@@ -16172,6 +16374,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
         button.textContent = labels[type] + ' (' + (type === 'unread' ? result.unreadTotal : result.counts[type]) + ')';
       });
       get('range').textContent = `${result.rangeStart}–${result.rangeEnd} / ${result.total}件`;
+      get('read-all').disabled = result.unreadTotal === 0;
       get('prev').disabled = result.page <= 1;
       get('next').disabled = result.page >= result.pages;
       get('pageSize').value = result.pageSize;
@@ -16233,6 +16436,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
       const item = row && items.find(entry => entry.key === row.dataset.key);
       if (item) show(item);
     });
+    get('read-all').onclick = () => inbox.readAll();
     get('prev').onclick = () => { view.page--; render(); };
     get('next').onclick = () => { view.page++; render(); };
     get('pageSize').onchange = () => {
@@ -16265,7 +16469,126 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
   }));
 })();
 </script>
+<script>function mountHomePortal(root, hub) {
+  const content = root.querySelector('[data-portal-content]');
+  const managedButton = root.querySelector('[data-portal-mode="managed"]');
+  const ownButton = root.querySelector('[data-portal-mode="own"]');
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+  const hours = value => new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 }).format(value) + '時間';
+  let mode = 'own';
+  let selected = null;
+  let actor = hub.who();
+  let managed = [];
+
+  function tasksTable(rows, empty) {
+    if (!rows.length) return '<p class="portal-empty">' + empty + '</p>';
+    return `<div class="portal-table"><table><thead><tr><th>タスク</th><th>担当</th><th>期日</th><th>状態</th></tr></thead><tbody>
+      ${rows.map(row => `<tr><th scope="row"><button type="button" class="portal-link" data-portal-task="${row.id}">#${row.id} ${escape(row.subject)}</button></th>
+        <td>${escape(row.who || '未割当')}</td><td>${escape(row.d || '未設定')}</td><td><span class="portal-status">${escape(row.status)}</span></td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
+
+  function showOwn(period) {
+    const state = hub.state;
+    const tasks = portalOwnTasks(state.rows.filter(row => hub.canViewIssue(row.id)), actor, state.today, period);
+    const entries = state.entries.filter(entry => entry.user === actor &&
+      portalVisibleActivity(entry, hub.canViewProject, hub.canViewIssue));
+    const activity = portalActivity(entries, period);
+    const metrics = [
+      ['late', '期日超過'], ['week', '今週が期日'], ['returned', '差し戻し'], ['inspection', '検収待ち']
+    ];
+    return `<section class="portal-section" aria-labelledby="portal-task-title">
+      <h2 id="portal-task-title" tabindex="-1">タスク</h2>
+      <dl class="portal-metrics">${metrics.map(([key, label]) => `<div><dt>${label}</dt><dd data-portal-count="${key}">${tasks.counts[key]}件</dd></div>`).join('')}</dl>
+      <h3>優先対応タスク</h3>
+      ${tasksTable(tasks.priority, '優先対応のタスクはありません。')}
+      <h3>検収待ち</h3>
+      <div data-portal-inspections>${tasksTable(tasks.inspection, '検収待ちのタスクはありません。')}</div>
+      </section>
+      <section class="portal-section" aria-labelledby="portal-activity-title">
+        <h2 id="portal-activity-title">活動 <small>${period.start}〜${period.end}</small></h2>
+        <dl class="portal-metrics"><div><dt>今週実績</dt><dd>${hours(activity.total)}</dd></div><div><dt>内・定常活動</dt><dd>${hours(activity.routine)}</dd></div></dl>
+        <div class="portal-actions"><button type="button" class="hbtn" data-portal-route="稼働日">カレンダーを開く</button>
+        <button type="button" class="hbtn" data-portal-route="活動">活動を開く</button></div>
+      </section>`;
+  }
+
+  function paymentLines(row) {
+    return `実績 ${row.payment.actual}<br>着地見込 ${row.payment.forecast}`;
+  }
+
+  function showManaged(year) {
+    const kinds = { department: 'グループ', project: 'プロジェクト', unit: 'ユニット' };
+    const subject = managed.find(row => row.kind === selected?.kind && row.id === selected?.id);
+    if (subject) return `<section class="portal-section" aria-labelledby="portal-managed-detail">
+      <button type="button" class="hbtn" data-portal-back>管理対象へ戻る</button>
+      <h2 id="portal-managed-detail" tabindex="-1">${kinds[subject.kind]}単票 · ${escape(subject.label)}</h2>
+      <dl class="portal-metrics"><div><dt>未完了 / 超過 / 承認待</dt><dd>${subject.tasks.unfinished} / ${subject.tasks.late} / ${subject.tasks.waiting}</dd></div>
+      <div><dt>活動（今週）</dt><dd>${hours(subject.activity.total)}</dd></div>
+      <div><dt>配下タスクの執行</dt><dd>${paymentLines(subject)}</dd></div>
+      <div><dt>${subject.budget === null ? '予算枠' : PORTAL_DEPARTMENT_BUDGET + ' · ' + year + '年度'}</dt><dd>${subject.budget ?? '—'}</dd></div></dl>
+      </section>`;
+    return `<section class="portal-section" aria-labelledby="portal-managed-title">
+      <h2 id="portal-managed-title" tabindex="-1">管理対象</h2>
+      <div class="portal-table"><table><thead><tr><th>管理対象</th><th>タスク（未完了 / 超過 / 承認待）</th>
+        <th>活動（今週）</th><th>予算</th></tr></thead>
+        <tbody>${managed.map((row, index) => `<tr>
+          <th scope="row"><small>${kinds[row.kind]}</small><button type="button" class="portal-link" data-portal-managed="${index}">${escape(row.label)}</button></th>
+          <td>${row.tasks.unfinished} / ${row.tasks.late} / ${row.tasks.waiting}</td><td>${hours(row.activity.total)}</td>
+          <td>${paymentLines(row)}<br>${row.budget === null ? '予算枠 —' : `<small>${PORTAL_DEPARTMENT_BUDGET} · ${year}年度</small><strong>${row.budget}</strong>`}</td>
+        </tr>`).join('')}</tbody></table></div>
+    </section>`;
+  }
+
+  function render() {
+    if (!root.classList.contains('on')) return;
+    if (actor !== hub.who()) {
+      actor = hub.who();
+      mode = 'own';
+      selected = null;
+    }
+    const today = hub.state.today;
+    const period = activityPeriod(today, 'week');
+    const year = budgetCalendar.fiscalYearOf(today);
+    managedButton.hidden = !hub.hasPortalManaged();
+    if (managedButton.hidden) mode = 'own';
+    ownButton.setAttribute('aria-pressed', String(mode === 'own'));
+    managedButton.setAttribute('aria-pressed', String(mode === 'managed'));
+    managed = mode === 'managed' ? hub.portalManaged(period, year) : [];
+    content.innerHTML = mode === 'own' ? showOwn(period) : showManaged(year);
+  }
+
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.portalTask) return hub.openIssue(Number(button.dataset.portalTask));
+    if (button.dataset.portalRoute) return hub.switchTab(button.dataset.portalRoute);
+    if (button.dataset.portalManaged != null) {
+      const row = managed[Number(button.dataset.portalManaged)];
+      if (row.kind === 'unit') return hub.openPortalUnit(row.id);
+      selected = { kind: row.kind, id: row.id };
+    } else if (button.hasAttribute('data-portal-back')) {
+      selected = null;
+    } else if (button.dataset.portalMode) {
+      mode = button.dataset.portalMode;
+      selected = null;
+    } else return;
+    render();
+    content.querySelector('h2')?.focus();
+  });
+
+  function reset() {
+    selected = null;
+    mode = 'own';
+    hub.subscribe(render);
+  }
+  reset();
+  return { activate: render, reset };
+}
+</script>
 <script>let mountedMockScreens = [];
+window.MockHub.registerScreen('f-portal', mountHomePortal(document.getElementById('f-portal'), window.MockHub));
 mountBudgetCalendar(document.getElementById('f-budget'), window.MockHub, window.MOCK_SEED.today);
 function remountMockScreens() {
   const hub = window.MockHub;

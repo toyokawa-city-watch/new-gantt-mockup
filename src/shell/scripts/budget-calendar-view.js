@@ -36,6 +36,12 @@ function mountBudgetCalendar(root, hub, today) {
     if (!projects.some(project => project.id === projectId)) projectId = null;
     projectInput.value = projectId ?? '';
     yearInput.value = year;
+    const departmentSummary = get('[data-budget-departments]');
+    const departments = hub.managedDepartments();
+    departmentSummary.hidden = !departments.length;
+    departmentSummary.textContent = departments.length
+      ? PORTAL_DEPARTMENT_BUDGET + '　' + departments.map(department => department + ' ' + hub.departmentBudget(department, year)).join(' ／ ')
+      : '';
     const metric = metricInput.value;
     const report = budgetCalendar.matrix(input, { year, month, projectId, metric });
     const columns = budgetCalendar.periods(year, month);

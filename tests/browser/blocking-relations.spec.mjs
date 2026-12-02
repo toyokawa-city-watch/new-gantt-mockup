@@ -22,6 +22,7 @@ test('adds a blocker in the issue and preserves its direction after reloading', 
 test('shows the block on Home and opens its reason from the Gantt row', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/');
+  await page.getByRole('button', { name: 'カレンダー', exact: true }).click();
   await page.evaluate(() => window.MockHub.editBlockRelation(2108, 1214));
   await expect(page.locator('[data-v59-entry][title*="ブロック中"][title*="#2108"]').first()).toBeVisible();
   await page.getByRole('button', { name: 'タスク', exact: true }).click();

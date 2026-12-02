@@ -668,7 +668,7 @@ window.MockGantt={
     mgReceive('open');openIssue(Number(id),options.tab,options.paymentSourceId);return true;
   },
   openNewIssue:mgOpenNewIssue,
-  openBudgetRecord:({versionId,cardId,issueId,paymentSourceId},onReturn)=>{
+  openBudgetRecord:({versionId,cardId,issueId,paymentSourceId},onReturn,backLabel)=>{
     const previousWorld=world,previousOverlay=overlay,actor=Hub.who();
     if(world!=='live'&&!setWorld('live'))return false;
     function restore(){
@@ -683,7 +683,6 @@ window.MockGantt={
       openIssue(issueId,'related',paymentSourceId);
       return true;
     }
-    const backLabel='予算カレンダーへ戻る';
     const opened=cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
       mgOpenBudgetCard(versionId,cardId,back,{returnToSummary:true,backLabel});
     if(!opened)restore();

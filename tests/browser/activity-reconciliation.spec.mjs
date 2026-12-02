@@ -5,6 +5,7 @@ test('traces the same activity from home and the project sheet to the adopted in
   page.setDefaultTimeout(10_000);
   const plan = 'activity-demo-outsourcing-plan';
   await page.goto('/');
+  await page.getByRole('button', { name: 'カレンダー', exact: true }).click();
   const calendar = page.locator('#f-cal');
   const panel = page.locator('#hub-mask');
   const closeCost = () => panel.locator('[data-hub-close]').click();

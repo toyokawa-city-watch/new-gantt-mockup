@@ -44,6 +44,7 @@
         button.textContent = labels[type] + ' (' + (type === 'unread' ? result.unreadTotal : result.counts[type]) + ')';
       });
       get('range').textContent = `${result.rangeStart}–${result.rangeEnd} / ${result.total}件`;
+      get('read-all').disabled = result.unreadTotal === 0;
       get('prev').disabled = result.page <= 1;
       get('next').disabled = result.page >= result.pages;
       get('pageSize').value = result.pageSize;
@@ -105,6 +106,7 @@
       const item = row && items.find(entry => entry.key === row.dataset.key);
       if (item) show(item);
     });
+    get('read-all').onclick = () => inbox.readAll();
     get('prev').onclick = () => { view.page--; render(); };
     get('next').onclick = () => { view.page++; render(); };
     get('pageSize').onchange = () => {

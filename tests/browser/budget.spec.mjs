@@ -446,7 +446,7 @@ test('a storage quota failure preserves the current view and the existing workin
   });
   expect(opened).toBe(false);
   await expect(page.locator('#f-gantt')).not.toHaveClass(/modal-overlay/);
-  await expect(page.locator('#f-cal')).not.toHaveAttribute('inert', '');
+  await expect(page.locator('#f-portal')).not.toHaveAttribute('inert', '');
   await page.reload();
   expect(await read()).toBe(4900000);
 });
