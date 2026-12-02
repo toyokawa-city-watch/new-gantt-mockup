@@ -15,7 +15,7 @@ test('週5日が1列ずつ収まり、＋の即実績・別週・選択日・Und
   const cal = screen(page);
   const add = cal.locator('[data-routine-add]').first();
   await add.click();
-  await expect.poll(async () => (await routine(page))[0]?.date).toBe('2026-11-17');
+  await expect.poll(async () => (await routine(page))[0]?.date).toBe('2027-11-16');
   await cal.locator('#toastUndo').click();
   await button(page, '週').click();
   const tracks = cal.locator('.unified-track');
@@ -34,10 +34,10 @@ test('週5日が1列ずつ収まり、＋の即実績・別週・選択日・Und
   await add.click();
   await expect.poll(async () => (await routine(page)).length).toBe(1);
   const [today] = await routine(page);
-  expect(today).toMatchObject({ date: '2026-11-17', kind: 'act', id: null });
+  expect(today).toMatchObject({ date: '2027-11-16', kind: 'act', id: null });
   expect(today.s).toBeGreaterThanOrEqual(645);
   expect(today.s % 15).toBe(0);
-  await expect(cal.locator('#toast')).toContainText(/11\/17.*定常活動を登録しました/);
+  await expect(cal.locator('#toast')).toContainText(/11\/16.*定常活動を登録しました/);
   await expect(cal.locator('.routine-highlight')).toHaveAttribute('data-entry-uid', today.uid);
   expect(await page.evaluate(() => window.MockHub.directoryPerson(window.MockHub.who()).visibleActivity.routine)).toBeGreaterThan(1.25);
   await cal.locator('#toastUndo').click();
@@ -45,12 +45,12 @@ test('週5日が1列ずつ収まり、＋の即実績・別週・選択日・Und
 
   await button(page, '前の週').click();
   await add.click();
-  await expect.poll(async () => (await routine(page))[0]?.date).toBe('2026-11-09');
+  await expect.poll(async () => (await routine(page))[0]?.date).toBe('2027-11-08');
   await cal.locator('#toastUndo').click();
-  await cal.locator('[data-timeline-day="2026-11-12"]').click();
+  await cal.locator('[data-timeline-day="2027-11-11"]').click();
   await expect(tracks).toHaveCount(5);
   await add.click();
-  await expect.poll(async () => (await routine(page))[0]?.date).toBe('2026-11-12');
+  await expect.poll(async () => (await routine(page))[0]?.date).toBe('2027-11-11');
   const [kept] = await routine(page);
   await button(page, '実績のみ').click();
   await expect(cal.locator('.ev[data-timeline-entry="plan"], .ev[data-timeline-entry="outlook"]')).toHaveCount(0);
@@ -61,9 +61,9 @@ test('週5日が1列ずつ収まり、＋の即実績・別週・選択日・Und
   await openCalendar(page);
   await button(page,'週').click();
   await cal.locator('#calendar-weekends').check();
-  await cal.locator('[data-timeline-day="2026-11-21"]').click();
+  await cal.locator('[data-timeline-day="2027-11-20"]').click();
   await cal.locator('#calendar-weekends').uncheck();
-  await expect(cal.locator('[data-timeline-day="2026-11-17"]')).toHaveAttribute('aria-pressed','true');
+  await expect(cal.locator('[data-timeline-day="2027-11-16"]')).toHaveAttribute('aria-pressed','true');
   expect(errors).toEqual([]);
 });
 
@@ -78,7 +78,7 @@ test('自分の作業予定を昇格し、Outlookは元の予定を保って別�
     const card = hub.activity.cards('project', 1)[0];
     const common = { user, kind: 'plan', date: hub.state.today, p: 1, granularity: 'time', scopeType: 'project',
       scopeId: '1', activityId: card.activityId, cat: card.cat };
-    const plan = { ...common, uid: 'calendar-own-plan-test', id: 2103, s: 480, e: 510, t: '自分の作業予定の試験' };
+    const plan = { ...common, uid: 'calendar-own-plan-test', id: 7102, s: 480, e: 510, t: '自分の作業予定の試験' };
     const outlook = { ...common, uid: 'calendar-outlook-test', id: null, outlook: true, s: 525, e: 555, t: 'Outlook参照予定の試験' };
     return hub.setEntries(user, [...entries, plan, outlook]);
   });
@@ -141,9 +141,9 @@ test('日常活動とタスクを同じ時間軸へドラッグし、実績と�
   await expect(cal.locator('#entryDlg')).toBeHidden();
 
   await cal.locator('.routine-task-list > summary').click();
-  const shelfCard = cal.locator('#shelf .task[data-issue="1212"]').first();
+  const shelfCard = cal.locator('#shelf .task[data-issue="7101"]').first();
   await dropAt(shelfCard, 420);
-  const planned = cal.locator('.ev[data-timeline-entry="plan"][data-issue="1212"]');
+  const planned = cal.locator('.ev[data-timeline-entry="plan"][data-issue="7101"]');
   await expect(planned).toHaveCount(1);
   await expect(cal.locator('#entryDlg')).toBeHidden();
   const uid = await planned.getAttribute('data-entry-uid');

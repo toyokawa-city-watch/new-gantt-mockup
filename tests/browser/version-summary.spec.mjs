@@ -13,13 +13,13 @@ async function scheduleFixture(page) {
   await page.goto('/');
   return page.evaluate(() => {
     const hub = window.MockHub;
-    const root = hub.addVersion({ p: 1, name: '庁舎改修の単票', due: '2026-11-30' });
-    const nested = hub.addVersion({ p: 1, name: '設計の子ユニット', parentVersionId: root.id, due: '2026-12-02' });
+    const root = hub.addVersion({ p: 1, name: '光回線設備の更新の単票', due: '2027-11-30' });
+    const nested = hub.addVersion({ p: 1, name: '設計の子ユニット', parentVersionId: root.id, due: '2027-12-02' });
     const empty = hub.addVersion({ p: 1, name: '期日なしの空ユニット' });
     const parent = hub.addIssue({ p: 1, v: root.id, subject: '改修の親タスク' });
     const child = hub.addIssue({ p: 1, v: root.id, subject: '改修の子タスク',
-      parent: parent.id, s: '2026-11-19', d: '2026-11-26' });
-    const nestedTask = hub.addIssue({ p: 1, v: nested.id, subject: '設計の下のタスク', s: '2026-11-25', d: '2026-12-01' });
+      parent: parent.id, s: '2027-11-19', d: '2027-11-26' });
+    const nestedTask = hub.addIssue({ p: 1, v: nested.id, subject: '設計の下のタスク', s: '2027-11-25', d: '2027-12-01' });
     return { root: root.id, nested: nested.id, empty: empty.id, parent: parent.id, child: child.id, nestedTask: nestedTask.id };
   });
 }
@@ -30,7 +30,7 @@ test('opens the correct single-click target, preserves navigation and scheduling
   await taskTab(page);
   const dialog = dialogFor(page);
   await marker(page, ids.root).click();
-  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 光回線設備の更新の単票' })).toBeVisible();
   await expect(dialog.getByRole('region', { name: '配下のガント' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: '予算', exact: true })).toHaveAttribute('aria-pressed','false');
   await dialog.locator(`[data-summary-expand="${ids.nested}"]`).click();
@@ -48,7 +48,7 @@ test('opens the correct single-click target, preserves navigation and scheduling
     await dialog.locator(`.mg-summary-task-bar[data-gantt-issue="${id}"]`).click({ position: { x: 6, y: 6 } });
     await expect(issue(page)).toHaveValue(name);
     await page.locator('#issueModal').getByRole('button',{name:'← 戻る'}).click();
-    await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 光回線設備の更新の単票' })).toBeVisible();
   }
   await closeDialog(page);
   for (const [id, name] of [[ids.parent, '改修の親タスク'], [ids.child, '改修の子タスク']]) {
@@ -94,7 +94,7 @@ test('keeps current, draft and fixed budgets aligned and creates the first card 
   const ids = await scheduleFixture(page);
   const cardId = await page.evaluate(id => {
     const hub = window.MockHub;
-    const card = hub.budgets.saveCard('live', { versionId: id, name: '庁舎見積', fiscalYear: 2026,
+    const card = hub.budgets.saveCard('live', { versionId: id, name: '光回線設備の見積', fiscalYear: 2027,
       amount: 5000000, referenceUrl: 'https://example.invalid/budget' });
     hub.budgets.revisions.save({ projectId: 1, name: '単票用の固定承認', stage: 'approval' });
     hub.budgets.saveCard('live', { ...card, amount: 4800000 }, card.id);
@@ -129,12 +129,12 @@ test('keeps current, draft and fixed budgets aligned and creates the first card 
   await expect(dialog.getByRole('button', { name: 'ユニットを編集' })).toHaveCount(0);
   await dialog.getByRole('button',{name:'予算カード・集計'}).click();
   await expect(dialog.getByRole('button', { name: '予算カードを追加' })).toHaveCount(0);
-  await dialog.getByRole('button', { name: '庁舎見積' }).click();
+  await dialog.getByRole('button', { name: '光回線設備の見積' }).click();
   await expect(dialog.getByLabel('直接見込額（円）')).toBeDisabled();
   await expect(dialog.getByRole('link', { name: '外部資料' })).toHaveAttribute('href', 'https://example.invalid/budget');
   await dialog.getByRole('button', { name: '← 戻る' }).click();
   await closeDialog(page);
-  await page.locator('#actor').selectOption('田中 直樹');
+  await page.locator('#actor').selectOption('渡辺 彩');
   await expect(versionName(page, ids.root)).toHaveCount(0);
   await page.locator('#actor').selectOption('山田 太郎');
   await page.locator('[data-mode="immediate"]').click();
@@ -159,7 +159,7 @@ test('links two selected cards to the existing task without partial or confirmed
   await page.evaluate(({ root }) => {
     const hub = window.MockHub;
     for (const [name, amount] of [['カードA', 2000000], ['カードB', 1000000], ['一社一括のカード', 500000]]) {
-      hub.budgets.saveCard('live', { versionId: root, name, fiscalYear: 2026, amount });
+      hub.budgets.saveCard('live', { versionId: root, name, fiscalYear: 2027, amount });
     }
   }, ids);
   await taskTab(page);
@@ -193,7 +193,7 @@ test('links two selected cards to the existing task without partial or confirmed
   }
   await dialog.getByRole('button', { name: '一社一括のカード', exact: true }).click();
   await dialog.getByRole('button', { name: '支払タスクを作成' }).click();
-  await dialog.getByLabel('期日').fill('2026-11-30');
+  await dialog.getByLabel('期日').fill('2027-11-30');
   await dialog.getByRole('button', { name: '作成', exact: true }).click();
   await expect(issue(page)).toHaveValue('支払：一社一括のカード');
   await page.reload();
@@ -215,7 +215,7 @@ test.describe('touch input', () => {
     await taskTab(page);
     const target = marker(page, ids.root);
     await target.tap();
-    await expect(dialogFor(page).getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
+    await expect(dialogFor(page).getByRole('heading', { name: 'ユニット単票 · 光回線設備の更新の単票' })).toBeVisible();
     await closeDialog(page);
     const child = bar(page, ids.child);
     await child.scrollIntoViewIfNeeded();
@@ -243,7 +243,7 @@ test.describe('touch input', () => {
     await page.touchscreen.tap(2, 2);
     await expect(dialog).toBeHidden();
     await versionName(page, ids.root).tap();
-    await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 光回線設備の更新の単票' })).toBeVisible();
   });
 });
 
@@ -276,10 +276,10 @@ test('edits and creates versions in the same size sheet and discards outside cli
   }
   await versionName(page, ids.root).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'ユニットを編集' }).click();
-  await expect(dialog.getByLabel('名前', { exact: true })).toHaveValue('庁舎改修の単票');
+  await expect(dialog.getByLabel('名前', { exact: true })).toHaveValue('光回線設備の更新の単票');
   await dialog.getByLabel('名前', { exact: true }).fill('キャンセルする名称');
   await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 光回線設備の更新の単票' })).toBeVisible();
   await dialog.getByRole('button', { name: 'ユニットを編集' }).click();
   await dialog.getByLabel('名前', { exact: true }).fill('名称変更後の単票');
   await dialog.getByRole('button', { name: '保存', exact: true }).click();

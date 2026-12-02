@@ -1,11 +1,10 @@
 
   const Hub = window.parent.MockHub;
-  const TODAY = Hub.getState().today || '2026-11-17', YEAR = '2026', START = '2026-04-01', DAYS = 548;
-  let RH = 36;   // 令和8年4月〜令和9年9月（決算の認定まで）
+  const TODAY = Hub.state.today, YEAR = String(Hub.state.fiscalYear), START = YEAR+'-04-01', DAYS = 548;
+  let RH = 36;
   const SCALES = { '日': 28, '週': 10, '月': 3 }; let scale = '週', DW = SCALES[scale];
   const CK = '<span class="box"><svg viewBox="0 0 12 12"><path class="tick" d="M2 6.3 4.8 9 10 3.2"/><path class="dash" d="M3 6h6"/></svg></span>';
-  // 管財課（山田・佐藤）、営繕課（鈴木・高橋）、契約検査課（伊藤＝契約、渡辺＝検査員）
-  const people = { '山田 太郎': '#5b8def', '佐藤 花子': '#e07a9b', '鈴木 一郎': '#3fae8a', '高橋 次郎': '#d99a3a', '伊藤 美咲': '#8e6bd8', '渡辺 健': '#6b7a8f' };
+  const people = {};
   const statuses = { '新規': 's-new', '進行中': 's-doing', '承認待ち': 's-review', '差し戻し': 's-return', '完了': 's-done' };
   const COLS = { id: ['番号', 78], subject: ['題名', 272], description: ['説明', 300], status: ['状態', 96], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 104], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 80],
     estimated_hours: ['予定工数', 86], project: ['プロジェクト名', 200], fixed_version: ['ユニット', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
@@ -16,180 +15,9 @@
   const GANTT_DEFAULT = ['subject', 'status', 'due_date', 'assigned_to'];
   const colSets = { gantt: new Set(GANTT_DEFAULT), table: new Set(ORDER) };
   const cur = () => colSets[tlOn ? 'gantt' : 'table'];
-  // ===== 庁舎改修プロジェクト（架空データ。市役所の実際の流れに沿って作った） =====
-  // 本庁舎 3・4階の照明LED化と会議室の内装改修（令和8年度・第1期）。第2期（1・2階）は令和9年度の予算要求中。
-  // 外注はユニットごと：実施設計の委託 → 工事の請負 → 工事監理の委託。予算要求と決算もユニットにして期日順に並べる。
-  // ユニットの期日は「支払まで終わる日」（工期末 2/26 のあとに完成検査・引渡し・支払が続くため）。
-  // 会社名は架空（A設計事務所など）。金額・期限は一般的な市の例で、特定の市の規則ではない。
-  const projects = [{ id: 1, name: '庁舎改修プロジェクト', color: '#246fc4' }, { id: 2, name: '上下水道 更新', color: '#2b9eb3' }, { id: 3, name: '公園 再整備', color: '#5f9e4f' }];
-  const versions = [
-    { id: 11, p: 1, name: '実施設計 業務委託（A設計事務所）', due: '2026-10-23', closed: true },
-    { id: 12, p: 1, name: '改修工事 請負（B建設）', due: '2027-03-26' },
-    { id: 13, p: 1, name: '工事監理 業務委託（C設計）', due: '2027-03-19' },
-    { id: 10, p: 1, name: '令和9年度 当初予算（第2期 1・2階）', due: '2027-03-24' },
-    { id: 15, p: 1, name: '令和8年度 決算', due: '2027-09-30' },
-  ];
-  const R = (id, p, v, subject, status, who, s, d, est, done, parent) => ({ id, p, v, subject, status, who, s, d, est, done, parent, tracker: '作業', priority: '通常' });
-  const Y = '山田 太郎', S = '佐藤 花子', K = '鈴木 一郎', T = '高橋 次郎', I = '伊藤 美咲', W = '渡辺 健';
-  const liveRows = [
-    // 実施設計の委託（終了したユニット）
-    R(1100, 1, 11, '実施設計 業務委託', '完了', K, null, null, null, 100, null),
-    R(1101, 1, 11, '仕様書の作成・設計委託料の積算', '完了', K, '2026-04-06', '2026-04-24', 16, 100, 1100),
-    R(1102, 1, 11, '指名業者の選定（指名審査会）', '完了', I, '2026-05-07', '2026-05-15', 6, 100, 1100),
-    R(1103, 1, 11, '指名競争入札・委託契約の締結', '完了', I, '2026-05-25', '2026-06-03', 8, 100, 1100),
-    R(1104, 1, 11, '各課ヒアリング・現地調査', '完了', K, '2026-06-08', '2026-07-03', 24, 100, 1100),
-    R(1105, 1, 11, '実施設計図書の確認（中間・最終）', '完了', K, '2026-07-06', '2026-09-11', 32, 100, 1100),
-    R(1106, 1, 11, '完了検査（検査員）', '完了', W, '2026-09-24', '2026-09-30', 4, 100, 1100),
-    R(1107, 1, 11, '設計委託料の支払', '完了', S, '2026-10-01', '2026-10-23', 3, 100, 1100),
-    // 工事の請負
-    R(1200, 1, 12, '工事の発注手続き', '進行中', I, null, null, null, 90, null),
-    R(1201, 1, 12, '工事費の積算・設計書の作成', '完了', K, '2026-08-24', '2026-09-11', 40, 100, 1200),
-    R(1202, 1, 12, '予定価格の決定・一般競争入札の公告', '完了', I, '2026-09-14', '2026-09-28', 6, 100, 1200),
-    R(1203, 1, 12, '設計図書の閲覧・質疑への回答', '完了', K, '2026-09-28', '2026-10-09', 10, 100, 1200),
-    R(1204, 1, 12, '開札・落札者の決定', '完了', I, '2026-10-20', '2026-10-20', 3, 100, 1200),
-    R(1205, 1, 12, '工事請負契約の締結', '完了', I, '2026-10-21', '2026-10-30', 4, 100, 1200),
-    R(1206, 1, 12, '前払金の支払（契約額の4割）', '進行中', S, '2026-11-02', '2026-11-20', 3, 50, 1200),
-    R(1210, 1, 12, '説明・周知', '進行中', Y, null, null, null, 60, null),
-    R(1211, 1, 12, '庁内説明会（3・4階の各課）', '完了', Y, '2026-11-04', '2026-11-06', 6, 100, 1210),
-    R(1212, 1, 12, '来庁者への周知（市HP・広報紙・館内掲示）', '進行中', Y, '2026-11-04', '2026-11-13', 4, 60, 1210),
-    R(1213, 1, 12, '総務委員会への工事の報告（12月定例会）', '新規', Y, '2026-12-08', '2026-12-08', 3, 0, 1210),
-    R(1214, 1, 12, '庁内説明会の質問への回答（庁内掲示板）', '進行中', Y, '2026-11-09', '2026-11-17', 3, 60, 1210),
-    R(1220, 1, 12, '施工（3階）', '進行中', T, null, null, null, 20, null),
-    R(1221, 1, 12, '施工計画書・工程表の確認', '完了', T, '2026-11-02', '2026-11-10', 6, 100, 1220),
-    R(1222, 1, 12, '3階 各課の仮移転（書類・備品の移動）', '進行中', S, '2026-11-12', '2026-11-19', 12, 70, 1220),
-    R(1227, 1, 12, '3階 会議室の代わりの部屋の確保（別館・市民館）', '進行中', Y, '2026-11-16', '2026-11-20', 4, 30, 1220),
-    R(1223, 1, 12, '3階 既存照明・天井材の撤去（閉庁日）', '新規', T, '2026-11-21', '2026-11-23', 4, 0, 1220),
-    R(1224, 1, 12, '3階 LED照明・調光設備の設置', '新規', T, '2026-11-24', '2026-12-11', 8, 0, 1220),
-    R(1225, 1, 12, '3階 内装（天井・床・壁）の改修', '新規', K, '2026-12-07', '2026-12-24', 8, 0, 1220),
-    R(1226, 1, 12, '3階 中間検査・各課の戻り', '新規', W, '2026-12-25', '2026-12-28', 4, 0, 1220),
-    R(1230, 1, 12, '施工（4階）・完成', '新規', T, null, null, null, 0, null),
-    R(1231, 1, 12, '4階 各課の仮移転・既存照明の撤去', '新規', S, '2027-01-05', '2027-01-11', 10, 0, 1230),
-    R(1232, 1, 12, '4階 照明・内装の改修', '新規', T, '2027-01-12', '2027-02-19', 16, 0, 1230),
-    R(1233, 1, 12, '完成検査（工事検査員）', '新規', W, '2027-02-26', '2027-03-05', 6, 0, 1230),
-    R(1234, 1, 12, '引渡し・完成図書の受領', '新規', K, '2027-03-08', '2027-03-10', 3, 0, 1230),
-    R(1235, 1, 12, '工事代金の支払（前払金を差し引いた残額）', '新規', S, '2027-03-10', '2027-03-26', 3, 0, 1230),
-    R(1236, 1, 12, '繰越明許費の要否の確認（2月補正予算）', '新規', Y, '2027-01-12', '2027-01-22', 4, 0, null),
-    R(1007, 1, null, '第3期（5・6階）の進め方の検討メモ', '新規', Y, null, null, 4, 0, null),
-    // 工事監理の委託
-    R(1300, 1, 13, '工事監理 業務委託', '進行中', K, null, null, null, 30, null),
-    R(1301, 1, 13, '指名競争入札・監理委託契約の締結', '完了', I, '2026-10-05', '2026-10-23', 4, 100, 1300),
-    R(1302, 1, 13, '定例の工程会議（毎週木曜・議事録の確認）', '進行中', K, '2026-11-05', '2027-02-25', 30, 15, 1300),
-    R(1303, 1, 13, '監理報告書の確認・完了検査', '新規', W, '2027-03-01', '2027-03-05', 4, 0, 1300),
-    R(1304, 1, 13, '監理委託料の支払', '新規', S, '2027-03-08', '2027-03-19', 2, 0, 1300),
-    // 令和9年度の予算要求（第2期）
-    R(1000, 1, 10, '令和9年度 予算要求（第2期 1・2階の改修）', '進行中', Y, null, null, null, 40, null),
-    R(1001, 1, 10, '第2期の概算工事費の算出', '完了', K, '2026-10-01', '2026-10-16', 16, 100, 1000),
-    R(1002, 1, 10, '予算要求書・事業説明資料の作成', '完了', Y, '2026-10-19', '2026-11-06', 20, 100, 1000),
-    R(1003, 1, 10, '財政課ヒアリング', '新規', Y, '2026-11-25', '2026-11-25', 3, 0, 1000),
-    R(1004, 1, 10, '追加資料の提出（見積の比較・国の補助金の活用）', '新規', S, '2026-11-26', '2026-12-11', 8, 0, 1000),
-    R(1005, 1, 10, '市長査定・予算の内示', '新規', Y, '2027-01-18', '2027-01-29', 4, 0, 1000),
-    R(1006, 1, 10, '3月定例会 予算審議への答弁の準備', '新規', Y, '2027-02-22', '2027-03-19', 12, 0, 1000),
-    // 令和8年度の決算
-    R(1500, 1, 15, '令和8年度 決算（庁舎改修事業）', '新規', Y, null, null, null, 0, null),
-    R(1501, 1, 15, '出納整理期間の支払の確認（5/31 出納閉鎖）', '新規', S, '2027-04-01', '2027-05-31', 8, 0, 1500),
-    R(1502, 1, 15, '主要な施策の成果説明書の作成', '新規', Y, '2027-06-01', '2027-06-25', 16, 0, 1500),
-    R(1503, 1, 15, '事務事業評価シートの作成', '新規', S, '2027-06-14', '2027-07-02', 10, 0, 1500),
-    R(1504, 1, 15, '決算審査（監査委員）への説明', '新規', Y, '2027-07-12', '2027-07-30', 8, 0, 1500),
-    R(1505, 1, 15, '9月定例会 決算認定への答弁の準備', '新規', Y, '2027-08-30', '2027-09-24', 10, 0, 1500),
-    // 別のプロジェクト
-    R(301, 2, null, '配水管更新工事の積算資料の作成', '進行中', T, '2026-11-12', '2026-11-16', 8, 20, null),
-    R(302, 2, null, '住民説明会の案内（自治会への回覧）', '新規', null, '2026-11-19', '2026-11-27', 2, 0, null),
-    R(303, 2, null, '住民説明会の開催（地区市民館）', '新規', null, '2026-12-05', '2026-12-05', 4, 0, null),
-  ];
-  // 説明（Redmine のタスクの説明。表では1行目だけを出し、全文はマウスを乗せると出る）
-  const DESC = {
-    1100: '本庁舎3・4階の照明LED化と会議室の内装改修の実施設計。委託料 1,320万円（税込）。\n成果品：設計図・設計書（数量計算書）・工事費の概算・工程の案。',
-    1101: '基本設計（令和7年度）をもとに、実施設計の仕様書を作る。設計委託料は国の技術者単価で積算する。',
-    1102: '業者の格付けと実績から5者を選ぶ案を作り、指名審査会に諮る。',
-    1103: '5者で入札。A設計事務所が落札（予定価格の92%）。契約書・契約保証の確認まで。',
-    1104: '3・4階の各課から、会議室の使い方・コンセントの位置・照明の明るさの要望を聞く。\n天井裏の配線とアスベスト含有の有無を現地で確かめる（調査結果：含有なし）。',
-    1105: '中間（7月末）と最終（9月上旬）の2回、図面と設計書を確認する。\n指摘：4階の非常照明の位置、会議室の調光の段数。',
-    1106: '契約検査課の検査員が成果品を検査する。完了の届から10日以内に行う。',
-    1107: '請求書を受け取ってから30日以内に支払う（政府契約の支払遅延防止等に関する法律を準用）。',
-    1200: '工事費 9,680万円（税込）。一般競争入札。\n議会の議決が要る額（条例の基準額）に満たないため、議決は不要。',
-    1201: '設計書の数量に、県の単価と物価資料の単価を当てて工事費を積算する。',
-    1202: '予定価格と最低制限価格を決め、市のHPで公告する。入札参加資格：建築一式の格付けA、市内または近隣に営業所。',
-    1203: '入札参加者からの質問に回答書で答え、全参加者に公開する。図面の誤記1件を訂正。',
-    1204: '電子入札で開札。4者が参加し、B建設が落札。',
-    1205: '契約書の取り交わし、契約保証（契約額の1割）・工程表・現場代理人の届を確認する。',
-    1206: '前払金保証事業会社の保証証書を受け取り、契約額の4割（3,872万円）を支払う。\n請求から支払まで14日を目安にする。',
-    1210: '工事中の騒音・会議室の使用中止・窓口の一時移転を、職員と来庁者に知らせる。',
-    1211: '3・4階の各課（8課）の職員向け。仮移転の日程・荷物の梱包・電話の転送を説明。資料は庁内の掲示板へ。',
-    1212: '市HPに工事のお知らせを掲載し、広報紙12月号にも載せる（原稿の締切 11/13。広報課から修正の依頼が来て遅れている）。\n1階の案内と各フロアのエレベーター前に掲示する。',
-    1214: '説明会のあとに届いた質問（電話の転送・会議室の予約・鍵の受け渡し）に答え、庁内掲示板のQ&Aに載せる。',
-    1227: '工事中に使えなくなる3階の会議室（週12コマ）の代わりに、別館の会議室と市民館を押さえる。',
-    1007: '第2期のあとの5・6階をどう進めるか、課内で話すためのメモ。期日はまだ決めていない。',
-    1213: '12月定例会の総務委員会で、工事の進み具合と仮移転の状況を報告する（所管事務の報告）。',
-    1220: '3階から先に施工し、中間検査のあと4階へ移る。騒音の出る作業は閉庁日に行う。',
-    1221: 'B建設から出た施工計画書・工程表・使う資材の一覧を確かめる。監理者（C設計）の意見をつける。',
-    1222: '3階の会議室・倉庫の書類と備品を、別館2階の仮の会議室へ移す。\n個人情報を含む書類は施錠できる箱で運ぶ。',
-    1223: '土日と祝日（11/23）の閉庁日に撤去する。産業廃棄物の管理票（マニフェスト）を受け取る。',
-    1224: '調光つきLED照明 146台。非常照明・誘導灯も同時に更新する。',
-    1225: '天井（岩綿吸音板）・床（タイルカーペット）・壁の塗装を改修する。',
-    1226: '3階の工事が終わった段階で、市の検査員が出来形を確かめる。そのあと各課が3階へ戻る。',
-    1230: '4階の改修と工事全体の完成・引渡し・支払まで。',
-    1231: '4階の各課を3階の空いた会議室へ一時移す。撤去は閉庁日に行う。',
-    1232: '照明LED化（112台）と内装改修。3階で見つかった不具合（調光の段数）を反映する。',
-    1233: '工事完了の届を受けてから14日以内に、工事検査員が完成検査を行う。',
-    1234: '完成図・保守の説明書・保証書を受け取り、財産台帳（建物の付属設備）に載せる。',
-    1235: '請求を受けてから40日以内に支払う。前払金 3,872万円を差し引いた残額 5,808万円。',
-    1236: '工期が3月末を越える見込みなら、2月補正で繰越明許費を設定する必要がある。\n4階の工程の遅れが2週間を超えたら財政課に相談する。',
-    1300: '工事監理（施工が設計図どおりかの確認）の委託。委託料 495万円（税込）。',
-    1301: '指名競争入札（3者）。C設計が落札。',
-    1302: '毎週木曜の10時から、B建設・C設計・管財課・営繕課で工程と安全を確かめる。議事録はC設計が作る。',
-    1303: '監理報告書（写真・検査記録）を受け取り、検査員が完了検査を行う。',
-    1304: '請求を受けてから30日以内に支払う。',
-    1000: '第2期（1・2階）の改修工事費を令和9年度当初予算に要求する。概算 1億2,400万円。\n国の補助金（省エネ設備の導入）を使えるかも検討する。',
-    1001: '第1期の落札額と設計単価から、1・2階の工事費を見積もる。',
-    1002: '要求書・事業の目的・効果（電気代の削減額）の説明資料を作り、財政課へ出す（締切 11/6）。',
-    1003: '財政課の担当と、要求額の根拠・工事を分けて行う理由・補助金の見込みを話し合う。',
-    1004: 'ヒアリングで求められた資料：3者の参考見積の比較、補助金の要件と申請の時期。',
-    1005: '市長査定の結果を受けて、内示の額と事業の内容を確かめる。',
-    1006: '総務委員会と本会議で予想される質問への答弁を作る。課長・部長の確認を受ける。',
-    1500: '令和8年度の庁舎改修事業の決算をまとめ、9月定例会の決算認定まで対応する。',
-    1501: '3月末までに終わった仕事の支払を、出納閉鎖（5/31）までに済ませたか確かめる。',
-    1502: '決算書と一緒に議会へ出す書類。事業費・財源・成果（電気使用量の削減の見込み）を書く。',
-    1503: '行政評価の事務事業評価シート。目標と実績、改善点を書く。',
-    1504: '監査委員の決算審査で、事業の内容と支出の根拠を説明する。指摘があれば記録する。',
-    1505: '決算特別委員会での質問を想定して答弁を作る。',
-    301: '令和8年度の配水管更新工事の積算資料。単価は最新の物価資料による。',
-    302: '地区の自治会長を通じて、説明会の案内を回覧してもらう。',
-    303: '工事の内容・期間・通行止めの時間帯を説明する。質問と回答は議事録にまとめて市HPに載せる。',
-  };
-  const TRACKERS = ['発注・契約', '庁内調整・周知', '施工・検査', '予算・決算', '検討・問合せ'];
-  const CATEGORIES = ['3階（照明・内装）', '4階（照明・内装）', '1・2階（第2期）', '5・6階（第3期）', '庁舎全体・共通', '上下水道設備'];
-  function inferTracker(r) {
-    const s = r.subject || '';
-    if (/入札|契約|積算|設計|支払|発注|見積|落札|公告|委託/.test(s)) return '発注・契約';
-    if (/施工|撤去|設置|内装|改修|検査|引渡し|工程/.test(s)) return '施工・検査';
-    if (/予算|査定|決算|答弁|出納|評価|ヒアリング/.test(s)) return '予算・決算';
-    if (/検討|要否|確認/.test(s)) return '検討・問合せ';
-    return '庁内調整・周知';
-  }
-  function inferCategory(r) {
-    if (r.p === 2) return '上下水道設備';
-    const s = r.subject || '';
-    if (/3階|別館|会議室/.test(s) || r.parent === 1220 || r.id === 1220) return '3階（照明・内装）';
-    if (/4階/.test(s) || r.parent === 1230 || r.id === 1230) return '4階（照明・内装）';
-    if (/第2期|1・2階/.test(s) || r.v === 10) return '1・2階（第2期）';
-    if (/第3期|5・6階/.test(s)) return '5・6階（第3期）';
-    return '庁舎全体・共通';
-  }
-  liveRows.forEach(r => {
-    r.desc = DESC[r.id] || '';
-    r.tracker = inferTracker(r);
-    r.category = inferCategory(r);
-  });
-  // 依存関係（先行 → 後続）
-  const LIVE_RELS = [
-    [1101, 1102], [1102, 1103], [1103, 1104], [1104, 1105], [1105, 1106], [1106, 1107], [1105, 1201],
-    [1201, 1202], [1202, 1203], [1203, 1204], [1204, 1205], [1205, 1206], [1205, 1221], [1205, 1301], [1301, 1302],
-    [1211, 1222], [1221, 1222], [1211, 1214], [1222, 1223], [1223, 1224], [1224, 1226], [1225, 1226], [1226, 1231], [1231, 1232], [1232, 1233], [1233, 1234], [1234, 1235],
-    [1233, 1303], [1303, 1304], [1001, 1002], [1002, 1003], [1003, 1004], [1004, 1005], [1005, 1006],
-    [1235, 1501], [1304, 1501], [1501, 1502], [1502, 1504], [1504, 1505], [302, 303],
-  ];
-
-
+  const projects = [],versions = [],liveRows = [],LIVE_RELS = [];
+  const TRACKERS = ['発注・契約','部署間調整','施工・検査','予算・決算','検討・問合せ'];
+  const CATEGORIES = ['システム改修','回線・放送設備'];
   // The parent owns the registered data. The frame edits clones, never aliases.
   let projectCatalog = ganttProjectCatalog(Hub.getState().projects || [], Hub.canViewProject);
 
@@ -200,75 +28,28 @@
   liveRows.splice(0,liveRows.length,...(Hub.getState().rows || []).filter(r=>Hub.canViewIssue(r.id)).map(r=>({...r,est:r.est==null?null:Number(r.est),done:Number(r.done||0),requester:r.requester || Hub.who()})));
   LIVE_RELS.splice(0,LIVE_RELS.length,...(Hub.getState().relations || []).map(r=>Array.isArray(r)?[...r]:[r.from,r.to]));
 
-  // ===== v3：見ている計画（世界） =====
-  // live＝現在の Redmine（即時反映）／draft＝現在＋自分の仮登録／s1・s2＝保存した記録（読むだけ）
-  // 記録は Snapshot の 13 項目だけ（説明・トラッカー・優先度・依存関係は残っていない）。範囲は記録したプロジェクトだけ。
-  // 記録は保存した日の計画（13 項目だけ）。モックでは今の計画から作る：
-  //   10/1「基準計画」…開札を 10/13 に予定していた（今より 1 週早い）。工期末 2/19。総務委員会の報告・繰越明許の確認はまだ無い
-  //   11/2「工事契約時」…契約は予定どおり。3階の仮移転を 11/5 から始める予定だった（今は庁内説明会のあと 11/12 から）
-  function mkSnap(date, shift, extra) {
-    const items = {}, add = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-    for (const r of liveRows) {
-      if (r.p !== 1 || [1213, 1214, 1227, 1236, 1007].includes(r.id)) continue;
-      const o = {}; const leaf = !liveRows.some(x => x.parent === r.id);
-      if (leaf) { const n = shift(r); o.s = r.s && add(r.s, n); o.d = r.d && add(r.d, n); if (extra[r.id]) [o.s, o.d] = extra[r.id]; }
-      o.status = leaf && o.d < date && r.status === '完了' ? '完了' : leaf && o.s < date ? '進行中' : '新規';
-      o.done = o.status === '完了' ? 100 : o.status === '進行中' ? 50 : 0;
-      items[r.id] = o;
-    }
-    return items;
-  }
-  const SNAPS = {
-    s1: { name: '基準計画', date: '2026-10-01', by: '山田 太郎', p: [1], vdue: { 10: '2027-03-24', 11: '2026-10-23', 12: '2027-03-19', 13: '2027-03-12', 15: '2027-09-30' },
-      items: mkSnap('2026-10-01', r => (r.v === 12 || r.v === 13) && r.s >= '2026-10-20' ? -7 : 0, { 1203: ['2026-09-28', '2026-10-02'] }) },
-    s2: { name: '工事契約時', date: '2026-11-02', by: '山田 太郎', p: [1], vdue: { 10: '2027-03-24', 11: '2026-10-23', 12: '2027-03-26', 13: '2027-03-19', 15: '2027-09-30' },
-      items: mkSnap('2026-11-02', r => r.v === 12 && r.s >= '2026-11-12' && r.s < '2027-01-01' ? -7 : 0, {}) },
-  };
-  const cloneRows = list => list.map(r => ({ ...r }));
-  function buildScenarioRows(shiftFn) {
-    return liveRows.filter(r => !r.isNew).map(r => {
-      const o = { ...r };
-      const leaf = !liveRows.some(x => x.parent === r.id);
-      if (leaf && o.s && o.d) {
-        const d = shiftFn(o);
-        if (d) { o.s = add(o.s, d); o.d = add(o.d, d); }
-      }
-      return o;
-    });
-  }
-  const SCENARIOS = {
-    sc1: { name: '工期短縮（休日施工あり）', sub: '編集可・3階施工を1週前倒し試算', rows: null },
-    sc2: { name: '第2期 予算前倒し案', sub: '編集可・令和9年度予算要求を2週前倒し', rows: null },
-  };
-  let nextScId = 3;
+  const SNAPS = {}, SCENARIOS = {};
+  const cloneRows = list => list.map(row=>({...row}));
+  let nextScId = 1;
   function ensureScenarioRows(key) {
-    const sc = SCENARIOS[key];
-    if (!sc) return liveRows;
-    if (!sc.rows) {
-      if (key === 'sc1') sc.rows = buildScenarioRows(r => r.v === 12 && r.s >= '2026-11-21' ? -7 : 0);
-      else if (key === 'sc2') sc.rows = buildScenarioRows(r => r.v === 10 && r.s >= '2026-11-20' ? -14 : 0);
-      else sc.rows = cloneRows(liveRows.filter(r => !r.isNew));
-    }
-    return sc.rows;
+    const scenario = SCENARIOS[key];
+    if (!scenario) return liveRows;
+    scenario.rows ??= cloneRows(liveRows.filter(row=>!row.isNew));
+    return scenario.rows;
   }
   const WORLD = {
-    live: { name: '現在（Redmine）', dot: '', sub: '編集はすぐ Redmine に反映' },
-    draft: { name: '仮登録', dot: 'draft', sub: '現在＋自分の変更。反映するまで Redmine は変わらない' },
-    sc1: { name: '計画案「工期短縮（休日施工あり）」', dot: 'sc', sub: '編集可・3階施工を1週前倒し試算' },
-    sc2: { name: '計画案「第2期 予算前倒し案」', dot: 'sc', sub: '編集可・令和9年度予算要求を2週前倒し' },
-    s1: { name: '10/1「基準計画」', dot: 'snap', sub: '読むだけ・山田 太郎 が保存' },
-    s2: { name: '11/2「工事契約時」', dot: 'snap', sub: '読むだけ・山田 太郎 が保存' },
+    live:{name:'現在（本登録）',dot:'',sub:'編集は本登録に反映'},
+    draft:{name:'仮登録',dot:'draft',sub:'現在と自分の変更を表示'},
   };
   const isSnap = w => Object.prototype.hasOwnProperty.call(SNAPS, w);
   const isScenario = w => Object.prototype.hasOwnProperty.call(SCENARIOS, w);
-  let world = 'live', overlay = 'none', order = 'tree', liveAt = '11/17 10:24', draftAt = null;
+  let world = 'live', overlay = 'none', order = 'tree', liveAt = TODAY.slice(5).replace('-','/') + ' 10:24', draftAt = null;
   let rows = liveRows, rels = LIVE_RELS;
   const snapRows = sid => { const S = SNAPS[sid]; return S.rows ? S.rows.filter(r => Hub.canViewIssue(r.id) || r.isNew).map(r => ({...r,snap:true})) : liveRows.filter(r => !r.isNew && S.items[r.id]).map(r => ({...r,...S.items[r.id],desc:null,tracker:null,priority:null,snap:true})); };
   // 他の人が Redmine で変えたこと（モック用）。仮登録でも変えた項目は、仮登録の値を残して「反映の時に競合」として扱う
   const EXT_PLAN = [
-    { id: 1224, f: 'd', to: '2026-12-15', who: '高橋 次郎', at: '11/17 11:02' },   // B建設から照明器具の納期が遅れると連絡
-    { id: 1213, f: 'who', to: '佐藤 花子', who: '山田 太郎', at: '11/17 11:15' },
-    { id: 1225, f: 's', to: '2026-12-09', who: '鈴木 一郎', at: '11/17 11:40' },
+    {id:7006,f:'d',to:'2028-04-21',who:'伊藤 美咲',at:'11/16 11:02'},
+    {id:7103,f:'who',to:'岡田 航',who:'山田 太郎',at:'11/16 11:15'},
   ];
   const ext = [];
   let byId = Object.fromEntries(rows.map(r => [r.id, r]));
@@ -322,9 +103,9 @@
   // 重ねて比べられる相手（決定 2026-11-20：記録 vs 現在、仮登録 vs 現在 だけ）
   function overlayOptions() {
     const scKeys = Object.keys(SCENARIOS);
-    if (world === 'live') return [['none', 'なし'], ...scKeys.map(k => [k, WORLD[k].name]), ['s1', 'スナップショット ' + WORLD.s1.name], ['s2', 'スナップショット ' + WORLD.s2.name]];
+    if (world === 'live') return [['none', 'なし'], ...scKeys.map(k => [k, WORLD[k].name]), ...Object.keys(SNAPS).map(k => [k, WORLD[k].name])];
     if (world === 'draft') return [['none', 'なし'], ['live', '現在（反映前）']];
-    if (isScenario(world)) return [['none', 'なし'], ['live', '現在（Redmine）'], ...scKeys.filter(k => k !== world).map(k => [k, WORLD[k].name]), ['s1', 'スナップショット ' + WORLD.s1.name]];
+    if (isScenario(world)) return [['none', 'なし'], ['live', '現在（Redmine）'], ...scKeys.filter(k => k !== world).map(k => [k, WORLD[k].name]), ...Object.keys(SNAPS).map(k => [k, WORLD[k].name])];
     return [['none', 'なし'], ['live', '現在（Redmine）']];
   }
   const ovLabel = k => k === 'live' ? (world === 'draft' ? '現在（反映前）' : '現在') : k === 'none' ? 'なし' : WORLD[k].name;
@@ -547,7 +328,7 @@
     if (world === 'live') p = `Redmine から ${liveAt} に取得 ・ 範囲：表示中の 2 プロジェクト`;
     else if (world === 'draft') p = `現在（${liveAt} 取得）＋ 自分の変更 ・ 基準は ${draftAt || liveAt} のまま`;
     else if (isScenario(world)) p = `独立した計画案（編集可・Redmine本番は変更されません） <button type="button" class="btn sm sc-adopt" id="adoptScBtn" style="margin-left:8px">仮登録へ取り込む</button>`;
-    else { const S = SNAPS[world]; p = `${fdt(S.date)} に ${S.by} が保存 ・ 範囲：庁舎改修プロジェクト ・ <span class="miss">説明・トラッカー・優先度・依存関係は記録なし</span>`; }
+    else { const S = SNAPS[world]; p = `${fdt(S.date)} に ${S.by} が保存`; }
     document.getElementById('prov').innerHTML = p;
     const on = overlay !== 'none';
     document.getElementById('ovName').textContent = ovLabel(overlay);
@@ -940,7 +721,7 @@
       it('live') + it('draft') +
       '<hr><h5>計画案（シナリオ・編集可）</h5>' + scList +
       '<button type="button" class="opt add-sc" id="newScBtn">＋ 新しい計画案を作る…</button>' +
-      '<hr><h5>スナップショット</h5>' + it('s1') + it('s2')
+      '<hr><h5>スナップショット</h5>' + Object.keys(SNAPS).map(it).join('')
     );
   };
   document.getElementById('ovBtn').onclick = e => {
@@ -1042,53 +823,11 @@
   // ===== タスクのポップアップ（New Gantt の単票）：作業の記録（予定・実績）を子タスクのように並べる =====
   // 利用者 2026-11-20 決定：作業の記録を出すのは New Gantt のタスクのポップアップだけ。1件ずつのタイトルは作業時間のコメントに持ち、公開（タスクを見られる人に見える）。
   // データは稼働日 v9 の予定・実績と同じ（山田 太郎の分）。佐藤 花子の分は #1222 などに架空で足した。
-  const WORK = {
-    1212: [
-      ['11/4', '水', '10:00', '11:30', 'act', '資料作成', 'お知らせ文の案の作成', 1.5, Y],
-      ['11/5', '木', '14:00', '14:30', 'act', '調整・連絡', '広報課へ掲載の相談', 0.5, Y],
-      ['11/9', '月', null, null, 'act', '資料作成', '館内掲示のレイアウト作成', 1.0, S],
-      ['11/12', '木', '13:00', '14:00', 'act', '事務手続き', '市HPへの掲載の申請', 1.0, Y],
-      ['11/16', '月', '9:00', '10:30', 'act', '調整・連絡', '広報課の修正依頼への対応', 1.5, Y],
-      ['11/16', '月', '9:00', '11:00', 'plan', '調整・連絡', '原稿の修正版を広報課へ送付', 2.0, Y],
-      ['11/19', '木', null, null, 'plan', '現地確認', '各フロアの掲示の張り替え', 1.0, S],
-    ],
-    1214: [
-      ['11/9', '月', '15:00', '16:30', 'act', '資料作成', 'Q&Aの案の作成', 1.5, Y],
-      ['11/16', '月', null, null, 'act', '資料作成', '質問の取りまとめ', 2.0, Y],
-      ['11/16', '月', '10:00', '11:30', 'plan', '資料作成', '掲示板のQ&Aを追記', 1.5, Y],
-      ['11/17', '火', '10:00', '10:30', 'act', '電話・来客対応', '電話の転送についての質問に回答', 0.5, Y],
-    ],
-    1227: [
-      ['11/17', '火', null, null, 'plan', '調整・連絡', '市民館の空き状況の確認', 1.0, Y],
-      ['11/17', '火', '13:00', '13:30', 'plan', '調整・連絡', '別館の会議室の予約', 0.5, Y],
-    ],
-    1003: [['11/18', '水', '9:30', '14:00', 'plan', '資料作成', 'ヒアリング資料（電気代の削減効果）', 4.5, Y]],
-    1222: [
-      ['11/12', '木', '13:00', '17:00', 'act', '現地確認', '3階倉庫の書類の箱詰め', 4.0, S],
-      ['11/13', '金', '9:00', '12:00', 'act', '現地確認', '会議室の備品の運び出し', 3.0, S],
-      ['11/16', '月', '13:30', '15:00', 'act', '調整・連絡', '別館2階の鍵の受け渡し', 1.5, S],
-      ['11/19', '木', '9:00', '12:00', 'plan', '現地確認', '残りの書類の移動', 3.0, S],
-    ],
-  };
-  const JOURNALS = {
-    1212: [['佐藤 花子', '11日 前', '担当者 を 佐藤 花子 から 山田 太郎 に変更', '広報課との調整があるので係長にお願いします。掲示のレイアウトは作っておきました。'],
-           ['山田 太郎', '1日 前', '状態 を 新規 から 進行中 に変更', '広報課から原稿の修正依頼（写真の差し替え・問い合わせ先の表記）。11/18 に修正版を送ります。']],
-  };
+  const WORK = {}, JOURNALS = {};
   const wkey = d => { const [m, dd] = d.split('/').map(Number); return m * 100 + dd; };
   // サンプル添付ファイル（サムネイル付き画像・PDF・Excel）
-  const SAMPLE_IMG_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#eef4fc"/><rect x="28" y="24" width="584" height="312" rx="12" fill="#fff" stroke="#cfdbee" stroke-width="2"/><rect x="48" y="48" width="210" height="22" rx="6" fill="#246fc4" opacity=".18"/><text x="58" y="64" font-family="sans-serif" font-size="13" font-weight="700" fill="#1e5fa8">3階 仮移転レイアウト案（第2版）</text><rect x="48" y="88" width="165" height="95" rx="8" fill="#e8f6ee" stroke="#9ad4b2"/><text x="68" y="138" font-family="sans-serif" font-size="13" font-weight="700" fill="#1f6b3d">仮設会議室 A</text><rect x="232" y="88" width="175" height="95" rx="8" fill="#eaf2fd" stroke="#a6c7ef"/><text x="258" y="138" font-family="sans-serif" font-size="13" font-weight="700" fill="#1e5fa8">総務課 執務エリア</text><rect x="426" y="88" width="165" height="95" rx="8" fill="#fff3df" stroke="#f0cf95"/><text x="454" y="138" font-family="sans-serif" font-size="13" font-weight="700" fill="#8a4c0d">来庁者 仮設通路</text><rect x="48" y="204" width="543" height="106" rx="8" fill="#f7f9fc" stroke="#dce3ee" stroke-dasharray="6 4"/><text x="220" y="262" font-family="sans-serif" font-size="13" fill="#5a6478">LED照明・天井材 撤去エリア（閉庁日施工）</text></svg>`);
-  const SCREENSHOT_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="560" height="300" viewBox="0 0 560 300"><rect width="560" height="300" fill="#f4f6fb"/><rect x="24" y="20" width="512" height="260" rx="10" fill="#fff" stroke="#d5dce8"/><rect x="42" y="42" width="180" height="16" rx="4" fill="#246fc4" opacity=".25"/><rect x="42" y="74" width="476" height="44" rx="6" fill="#fdecec" stroke="#f3c6c6"/><text x="58" y="101" font-family="sans-serif" font-size="13" font-weight="700" fill="#b73232">広報課からの修正指摘：問い合わせ先表記を統一</text><rect x="42" y="134" width="476" height="118" rx="6" fill="#f8fafd" stroke="#e2e7f0"/><text x="58" y="168" font-family="sans-serif" font-size="12" fill="#525d73">・市HPお知らせ欄の電話番号を「内線 2310」へ修正</text><text x="58" y="196" font-family="sans-serif" font-size="12" fill="#525d73">・館内掲示ポスターの工事期間を「11/21〜12/28」へ更新</text></svg>`);
-  const ATTACHMENTS = {
-    1212: [
-      { id: 'a1', name: '3階_仮移転レイアウト案_v2.png', kind: 'image', size: '428 KB', date: '11/15', url: SAMPLE_IMG_SVG },
-      { id: 'a2', name: '広報紙_掲載原稿_修正依頼.pdf', kind: 'pdf', size: '1.2 MB', date: '11/16', text: '【広報紙 12月号 原稿確認メモ】\n1. タイトル：本庁舎3・4階 改修工事のお知らせ\n2. 工事期間：令和8年11月21日〜令和9年3月10日\n3. 窓口移転：期間中は別館2階へ一時移転します。' },
-      { id: 'a3', name: '掲示箇所チェックリスト.xlsx', kind: 'xls', size: '64 KB', date: '11/14', text: '1階 正面玄関：掲示済\n3階 エレベーター前：11/18 掲示予定\n市HP トップページ：修正版待ち' },
-    ],
-    1200: [
-      { id: 'a4', name: '3階_仮移転レイアウト案_v2.png', kind: 'image', size: '428 KB', date: '10/20', url: SAMPLE_IMG_SVG },
-      { id: 'a5', name: '工事請負契約書_写し.pdf', kind: 'pdf', size: '2.4 MB', date: '10/30', text: '工事名：本庁舎3・4階照明LED化及び内装改修工事\n請負金額：96,800,000円（税込）\n受注者：B建設株式会社' },
-    ],
-  };
+  const SCREENSHOT_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="160"><rect width="400" height="160" fill="#eef4fc"/><text x="24" y="84" fill="#246fc4" font-size="20">凪浜ケーブルネット 添付画像</text></svg>');
+  const ATTACHMENTS = {};
   let nextAttId = 10;
   const escHtml = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function renderMarkdownHtml(text, issueId) {
@@ -1709,12 +1448,12 @@
     views: [
       { id: 1, name: '自部署のプロジェクト', st: { projectScope: 'mine', p: [], f: {}, anc: true } },
       { id: 2, name: '自分の未完了', st: { p: [1, 2], f: { status_id: { op: 'o', v: [] }, assigned_to_id: { op: '=', v: ['me'] } }, anc: true } },
-      { id: 3, name: '契約・検査・支払（伊藤・渡辺・佐藤）', st: { p: [1], f: { assigned_to_id: { op: '=', v: [I, W, S] } }, anc: true } },
+      { id: 3, name: '東浜の工事調整', st: { p: [29], f: { assigned_to_id: { op: '=', v: ['伊藤 美咲','朝倉 麻衣','佐藤 花子'] } }, anc: true } },
       { id: 4, name:'自分の依頼', st:{projectScope:'all', p:[], f:{requester_id:{op:'=',v:['me']},status_id:{op:'o',v:[]}}, anc:true} },
       { id: 5, name:'自分の検収待ち', st:{projectScope:'all', p:[], f:{requester_id:{op:'=',v:['me']},status_id:{op:'=',v:['承認待ち']}}, anc:true} },
       { id: 6, name:'未割当のバックログ', st:{projectScope:'all', p:[], f:{assigned_to_id:{op:'=',v:['']},status_id:{op:'o',v:[]}}, anc:true} },
     ],
-    queries: [{ id: 41, name: '工事中のタスク', st: { p: [1], f: { status_id: { op: 'o', v: [] }, fixed_version_id: { op: '=', v: ['12'] } }, anc: true },
+    queries: [{ id: 41, name: '光切替の未完了', st: { p: [29], f: { status_id: { op: 'o', v: [] }, fixed_version_id: { op: '=', v: ['1029'] } }, anc: true },
       warnings: ['並び順（優先度）は反映されません', '表示する列は反映されません'] }],
     def: 'v:1',
   };
@@ -2161,22 +1900,7 @@
   });
 
   // ===== v6：右コメント・通知ペイン（notification_pane.js 相当・Tactile Minimalism 統一） =====
-  const NOTIFS = [
-    { id: 'n1', tab: 'comments', issueId: 1212, projId: 1, user: '佐藤 花子', action: 'コメント', time: '11/17 09:42', unread: true,
-      excerpt: '広報課から原稿の修正依頼が来ています（写真の差し替え・問い合わせ先の表記統一）。11/18 午前までに修正版を送付予定です。', changes: [] },
-    { id: 'n2', tab: 'comments', issueId: 1222, projId: 1, user: '高橋 次郎', action: 'コメント + 更新', time: '11/17 08:55', unread: true,
-      excerpt: '別館2階の鍵の受け渡しが完了しました。残りの書庫移動は 11/19 午前に実施します。', changes: ['状態: 進行中 → 承認待ち'] },
-    { id: 'n3', tab: 'comments', issueId: 1214, projId: 1, user: '山田 太郎', action: 'コメント', time: '11/16 17:15', unread: false,
-      excerpt: '庁内掲示板へ Q&A を追記しました。追加質問があれば 11/17 中に回答します。', changes: [] },
-    { id: 'n4', tab: 'comments', issueId: 301, projId: 2, user: '高橋 次郎', action: 'コメント', time: '11/16 15:20', unread: true,
-      excerpt: '積算単価の最新改定表を反映中です。確認をお願いします。', changes: [] },
-    { id: 'n5', tab: 'updates', issueId: 1212, projId: 1, user: '山田 太郎', action: '更新', time: '11/16 16:40', unread: false,
-      excerpt: '', changes: ['期日: 11/13（超過）'] },
-    { id: 'n6', tab: 'updates', issueId: 1206, projId: 1, user: '佐藤 花子', action: '更新', time: '11/16 14:10', unread: false,
-      excerpt: '', changes: ['ステータス: 新規 → 進行中'] },
-    { id: 'n7', tab: 'updates', issueId: 1227, projId: 1, user: '山田 太郎', action: '更新', time: '11/15 18:05', unread: false,
-      excerpt: '', changes: ['担当者: 未割当 → 山田 太郎', '開始日: 11/16'] },
-  ];
+  const NOTIFS = [];
   let npTab = 'comments', npScope = 'selected';
 
   function pushNotifComment(issueId, txt) {

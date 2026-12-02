@@ -4,18 +4,18 @@ test('adds a blocker in the issue and preserves its direction after reloading', 
   test.setTimeout(60_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/?issue=1214');
+  await page.goto('/?issue=7102');
   await page.getByRole('button', { name: '関連タスク', exact: true }).click();
   const incoming = page.getByRole('combobox', { name: 'このタスクの完了を妨げているタスク', exact: true });
-  const blocker = '2108';
+  const blocker = '7101';
   await incoming.selectOption(blocker);
   await page.locator('[data-block-add="in"]').click();
-  await expect(page.locator(`[data-block-remove="${blocker}:1214"]`)).toBeVisible();
-  await expect(page.locator('.im-panel').getByRole('button', { name: /ブロック中.*#2108/ })).toBeVisible();
+  await expect(page.locator(`[data-block-remove="${blocker}:7102"]`)).toBeVisible();
+  await expect(page.locator('.im-panel').getByRole('button', { name: /ブロック中.*#7101/ })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: '関連タスク', exact: true }).click();
-  await page.locator(`[data-block-remove="${blocker}:1214"]`).click();
-  await expect(page.locator(`[data-block-remove="${blocker}:1214"]`)).toHaveCount(0);
+  await page.locator(`[data-block-remove="${blocker}:7102"]`).click();
+  await expect(page.locator(`[data-block-remove="${blocker}:7102"]`)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -23,10 +23,10 @@ test('shows the block on Home and opens its reason from the Gantt row', async ({
   test.setTimeout(60_000);
   await page.goto('/');
   await page.getByRole('button', { name: 'カレンダー', exact: true }).click();
-  await page.evaluate(() => window.MockHub.editBlockRelation(2108, 1214));
-  await expect(page.locator('[data-v59-entry][title*="ブロック中"][title*="#2108"]').first()).toBeVisible();
+  await page.evaluate(() => window.MockHub.editBlockRelation(7101, 7102));
+  await expect(page.locator('[data-v59-entry][title*="ブロック中"][title*="#7101"]').first()).toBeVisible();
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
-  const lock = page.locator('[data-block-details="1214"]');
+  const lock = page.locator('[data-block-details="7102"]');
   await page.locator('#fpCollapse').click();
   await page.locator('#blockFilter').selectOption('blocked');
   await expect(lock).toBeVisible();

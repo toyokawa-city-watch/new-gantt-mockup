@@ -1,4 +1,12 @@
-const ACTIVITY_SEED_GROUPS = [['共通業務','打合せ・会議','資料作成','調整・連絡','事務手続き','電話・来客対応','現地確認'],['施設・財産管理','備品台帳確認','施設利用受付','鍵貸出・返却確認','公用車運行記録確認','庁舎点検','貸出簿照合'],['契約・検査','契約書類確認','入札受付','検査依頼受付','請求書照合','保証資料確認'],['財政','予算要求受付','支出記録照合','決算資料確認'],['上下水道','水道工事問い合わせ対応','給水台帳確認','漏水受付'],['公園管理','遊具点検','園路巡回','利用相談対応'],['情報政策','システム入力チェック','庁内申請確認','アカウント登録','端末問い合わせ対応'],['広報','原稿校正','掲載依頼受付','市民問い合わせ対応']];
+const ACTIVITY_SEED_GROUPS = [
+  ['共通業務','打合せ・会議','資料作成','調整・連絡','事務手続き','電話・来客応対','質問回答・照会','定例確認'],
+  ['システムG','システム入力','機器登録','アカウント登録','障害監視'],
+  ['設備部','宅内工事','現地確認','施設利用受付','機器点検'],
+  ['営業部','訪問営業','法人提案','集合住宅調査','加入案内'],
+  ['顧客サービス部','契約受付','工事受付','請求照会','訪問日調整'],
+  ['放送制作部','取材','中継','番組編成','素材編集'],
+  ['経営企画部','外注検収','請求書照合','決算資料確認','機材調達'],
+];
 const COMPANY_ACTIVITY = '全社';
 const ACTIVITY_DEMO_NOW = 640; // 10:40
 const activityHours = entry => entry.duration != null ? +entry.duration : (+entry.e - +entry.s) / 60;
@@ -38,7 +46,6 @@ function activityModel(state) {
   const catalog = [...known].map((name,i)=>({id:'activity-'+(i+1),name}));
   const byName = new Map(catalog.map(category=>[category.name,category.id]));
   const groups = [...new Set(state.people.map(person=>person.dept).filter(Boolean))];
-  const groupTemplate = {'管財課':'施設・財産管理','営繕課':'施設・財産管理','契約検査課':'契約・検査','財政課':'財政','上下水道課':'上下水道','公園課':'公園管理','情報政策課':'情報政策','広報課':'広報'};
   function tree(sections) {
     return sections.flatMap(([name,...categories],i)=> {
       const id = 'folder-'+i;
@@ -47,20 +54,14 @@ function activityModel(state) {
   }
   const trees = {};
   for (const group of [...groups,COMPANY_ACTIVITY]) {
-    const sections = group === COMPANY_ACTIVITY ? ACTIVITY_SEED_GROUPS : ACTIVITY_SEED_GROUPS.filter(([name])=>name==='共通業務'||name===groupTemplate[group]);
+    const sections = group === COMPANY_ACTIVITY ? ACTIVITY_SEED_GROUPS : ACTIVITY_SEED_GROUPS.filter(([name])=>name==='共通業務'||name===group);
     const categorized = new Set(sections.flatMap(([, ...names])=>names));
     const used = group===COMPANY_ACTIVITY ? known : new Set([
-      ...state.entries.filter(e=>!e.id&&state.people.find(person=>person.name===e.user)?.dept===group&&
-        (+e.p===+state.settings.indirectProject || /月次・庁内運営/.test(state.projects.find(p=>+p.id===+e.p)?.name||''))).map(e=>e.cat),
+      ...state.entries.filter(e=>!e.id&&state.people.find(person=>person.name===e.user)?.dept===group&&(e.scopeType==='group'||+e.p===+state.settings.indirectProject)).map(e=>e.cat),
       ...state.inputTemplates.map(t=>t.cat)
     ]);
     const extra=[...used].filter(name=>byName.has(name)&&!categorized.has(name));
     trees[activityKey('group',group)] = tree(extra.length?[...sections,['その他の活動',...extra]]:sections);
-  }
-  const facilities = trees[activityKey('group','管財課')];
-  if (facilities) {
-    facilities.push({id:'facility-operations',parent:'folder-1',name:'施設運用'},{id:'facility-reception',parent:'facility-operations',name:'受付・貸出'});
-    for (const node of facilities) if (['施設利用受付','鍵貸出・返却確認'].some(name=>byName.get(name)===node.category)) node.parent='facility-reception';
   }
   for (const project of state.projects) {
     const used = new Set(state.entries.filter(entry=>!entry.id && +entry.p===+project.id).map(entry=>entry.cat));
@@ -68,11 +69,6 @@ function activityModel(state) {
     trees[activityKey('project',project.id)] = tree([['プロジェクト業務', ...[...used].filter(name=>byName.has(name))]]);
   }
   state.activityModel = {catalog,trees,favorites:{},views:{}};
-  const examples = [
-    {uid:'activity-demo-oct-group',date:'2026-10-26',kind:'act',user:'山田 太郎',scopeType:'group',scopeId:'管財課',cat:'資料作成',t:'部署内の業務手順を整理',s:540,e:600},
-    {uid:'activity-demo-oct-project',date:'2026-10-26',kind:'act',user:'山田 太郎',scopeType:'project',scopeId:'1',cat:'資料作成',t:'庁舎改修の資料を整理',s:600,e:690}
-  ];
-  if(state.projects.some(project=>+project.id===1))state.entries.push(...examples.filter(example=>!state.entries.some(e=>e.uid===example.uid)));
   state.entries = state.entries.map(entry=>normalizeActivityEntry(state,entry));
   return state.activityModel;
 }
@@ -82,8 +78,7 @@ function normalizeActivityEntry(state, entry) {
   const issue = entry.id && state.rows.find(row=>+row.id===+entry.id);
   const compatibilityProject = +entry.p || +state.settings.indirectProject;
   const explicit = ['group','project'].includes(entry.scopeType) && entry.scopeId != null;
-  const legacyProject = state.projects.find(project=>+project.id===compatibilityProject);
-  const indirect = compatibilityProject===+state.settings.indirectProject || /月次・庁内運営/.test(legacyProject?.name || '');
+  const indirect = compatibilityProject===+state.settings.indirectProject;
   const scopeType = issue || entry.id ? 'project' : explicit ? entry.scopeType : indirect ? 'group' : 'project';
   const scopeId = scopeType==='group'
     ? String(explicit ? entry.scopeId : state.people.find(person=>person.name===entry.user)?.dept || '')

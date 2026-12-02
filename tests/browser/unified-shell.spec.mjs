@@ -38,13 +38,13 @@ test('共通ヘッダー、ホーム内Inbox、設定とガイドの復帰', asy
   await control('設定').click();
   await expect(page.locator('#st-ai-limit')).toHaveValue('500');
   await control('ユーザー').click();
-  await page.locator('#actor').selectOption({ label: '管財課　佐藤 花子' });
+  await page.locator('#actor').selectOption({ label: 'システムG　佐藤 花子' });
   await expect(control('ユーザー')).toBeHidden();
   await expect(page.locator('#f-portal')).toBeVisible();
   await page.evaluate(() => window.MockHub.switchTab('ユーザー'));
   await expect(page.locator('#f-portal')).toBeVisible();
   await expect(page.locator('#f-users')).toBeHidden();
-  await page.evaluate(() => window.MockHub.setDesignScenario('normal', '2026-11-20', '山田 太郎'));
+  await page.evaluate(() => window.MockHub.setDesignScenario('normal', '2027-11-19', '山田 太郎'));
   await expect(control('ユーザー')).toBeVisible();
   await page.getByRole('button', { name: '画面設定', exact: true }).click();
   await page.locator('[data-lab-control="theme"]').selectOption('current');

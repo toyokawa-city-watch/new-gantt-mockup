@@ -6,15 +6,15 @@ test('shows routine concentration, hides zero rows, and keeps the operator first
   await page.evaluate(() => {
     const hub = window.MockHub;
     const state = hub.state;
-    const entry = {kind:'act', date:'2026-11-17', cat:'未分類', t:'架空の検証記録'};
+    const entry = {kind:'act', date:'2027-11-16', cat:'未分類', t:'架空の検証記録'};
     state.entries = state.entries.filter(item => item.kind !== 'act' || item.date !== entry.date);
     state.entries.push(
-      {...entry, uid:'routine-load', scopeType:'group', scopeId:'管財課', user:'山田 太郎', s:510, e:1005, duration:8.25},
-      {...entry, uid:'case-load', scopeType:'project', scopeId:1, p:1, id:1206, user:'佐藤 花子', s:600, e:720, duration:2},
+      {...entry, uid:'routine-load', scopeType:'group', scopeId:'システムG', user:'山田 太郎', s:510, e:1005, duration:8.25},
+      {...entry, uid:'case-load', scopeType:'project', scopeId:1, p:1, id:7101, user:'佐藤 花子', s:600, e:720, duration:2},
     );
     state.projects.push({id:999, name:'閲覧できない架空案件', public:false, members:[], dept:'別部署'});
     state.rows.push({id:9990, p:999, subject:'閲覧できない作業題名', status:'進行中', who:'佐藤 花子'});
-    state.entries.push({...entry, date:'2026-11-16', uid:'hidden-load', scopeType:'project', scopeId:999, p:999,
+    state.entries.push({...entry, date:'2027-11-15', uid:'hidden-load', scopeType:'project', scopeId:999, p:999,
       id:9990, user:'佐藤 花子', s:540, e:600, duration:1, t:'閲覧できない作業内容'});
     hub.notify('fixture-activity-routine');
   });
@@ -51,7 +51,7 @@ test('shows routine concentration, hides zero rows, and keeps the operator first
   await expect(activity.getByRole('columnheader', {name:'内・定常'})).toBeVisible();
   await expect(activity.locator('#activityAlerts')).toContainText('超過稼働 山田 太郎 1日');
   await expect(activity.locator('#activityAlerts')).toContainText('定常活動60%以上');
-  await activity.locator('button[data-open="山田 太郎|dc|D2026-11-17"]').click();
+  await activity.locator('button[data-open="山田 太郎|dc|D2027-11-16"]').click();
   await activity.locator('[data-entry="routine-load"]').click();
   const record = page.locator('#entryDlg.show');
   await expect(record).toBeVisible();
@@ -67,7 +67,7 @@ test('shows routine concentration, hides zero rows, and keeps the operator first
   await expect(activity.locator('#activityAlerts')).toContainText('表示週');
   await activity.getByRole('button', {name:'今週', exact:true}).click();
   const actor = page.getByLabel('操作する人');
-  await actor.selectOption(await actor.locator('option').filter({hasText:'管財課 佐藤 花子'}).getAttribute('value'));
+  await actor.selectOption(await actor.locator('option').filter({hasText:'システムG 佐藤 花子'}).getAttribute('value'));
   await expect(first).toContainText('佐藤 花子');
   await expect(first).toContainText('自分');
 

@@ -2,35 +2,44 @@ import { expect, test } from '@playwright/test';
 
 const key = 'new-gantt-municipal-complete-v1';
 
-test('the hub migrates the previous budget once and leaves task and activity data in place', async ({ page }) => {
-  await page.goto('/');
-  const initial = await page.evaluate(storageKey => {
-    const state = JSON.parse(localStorage.getItem(storageKey));
-    delete state.budgetSchemaVersion;
-    delete state.reservationBudget;
-    state.budgetCards = [{ id: 'old-budget' }];
-    state.payments = [{ issueId: 1100 }];
-    state.rows.find(row => row.id === 1100).subject = '移行前の利用者編集';
-    localStorage.setItem(storageKey, JSON.stringify(state));
-    return { ids: state.rows.map(row => row.id), entries: state.entries, journals: state.journals };
-  }, key);
-  await page.reload();
-  const read = () => page.evaluate(storageKey => JSON.parse(localStorage.getItem(storageKey)), key);
-  const state = await read();
-  expect(state.budgetSchemaVersion).toBe(2);
-  expect(state.budgetCards ?? []).toEqual([]);
-  expect(state.payments).toBeUndefined();
-  expect(state.rows.map(row => row.id)).toEqual(initial.ids);
-  expect(state.entries).toEqual(initial.entries);
-  expect(state.journals).toEqual(initial.journals);
-  expect(state.rows.find(row => row.id === 1100).subject).toBe('移行前の利用者編集');
-  await page.evaluate(() => MockHub.reservationBudget.put('lines', { id: 'L-141', adj: 12345 }));
-  await page.reload();
-  expect((await read()).reservationBudget.lines.find(row => row.id === 'L-141').adj).toBe(12345);
-  const balance = await page.evaluate(() => MockHub.reservationBudget.report().cards.find(row => row.id === 'B-202').totals);
-  expect(balance.frameLeft).toBe(0);
-  expect(balance.budgetLeft).toBe(-150000);
-});
+for (const previousBudgetSchema of [undefined,2]) {
+  test('a previous business seed is replaced once (budget schema '+previousBudgetSchema+')', async ({page})=>{
+    await page.addInitScript(({storageKey,previousSchema})=>{
+      if(localStorage.getItem('cable-migration-tested'))return;
+      localStorage.setItem('cable-migration-tested','true');
+      localStorage.setItem('new-gantt-mockup-design-lab-v2',JSON.stringify({version:2,config:{theme:'current'}}));
+      localStorage.setItem(storageKey,JSON.stringify({schema:'municipal240-v1',budgetSchemaVersion:previousSchema,
+        reservationRevision:'old-budget-revision',projectRosterRevision:'old-roster-revision',
+        rows:[{id:1206,subject:'旧シード上の編集'}],entries:[{uid:'old-work'}],payments:[{issueId:1206}]}));
+    },{storageKey:key,previousSchema:previousBudgetSchema});
+    await page.goto('/');
+    const read=()=>page.evaluate(storageKey=>JSON.parse(localStorage.getItem(storageKey)),key);
+    const state=await read();
+    expect(state.seedVersion).toBe('2026-12-02_1');
+    expect(state.budgetSchemaVersion).toBe(2);
+    expect(state.company).toBe('凪浜ケーブルネット');
+    expect(state.rows.some(row=>row.id===1206)).toBe(false);
+    expect(state.entries.some(row=>row.uid==='old-work')).toBe(false);
+    expect(state.payments).toBeUndefined();
+    expect(state.reservationRevision).not.toBe('old-budget-revision');
+    expect(state.projectRosterRevision).not.toBe('old-roster-revision');
+    await expect(page.locator('html')).toHaveAttribute('data-ng-theme','current');
+    const id=await page.evaluate(()=>{
+      const hub=MockHub;
+      hub.reservationBudget.put('lines',{id:'L-141',adj:12345});
+      const row=hub.addIssue({p:1,subject:'新シードの利用者編集',d:hub.state.today});
+      hub.setEntries(hub.who(), [...hub.state.entries.filter(entry=>entry.user===hub.who()),
+        {uid:'new-work',user:hub.who(),date:hub.state.today,kind:'act',p:1,id:row.id,s:960,e:990,cat:'資料作成',t:'利用者の記録'}]);
+      return row.id;
+    });
+    await page.reload();
+    const current=await read();
+    expect(current.reservationBudget.lines.find(row=>row.id==='L-141').adj).toBe(12345);
+    expect(current.rows.find(row=>row.id===id).subject).toBe('新シードの利用者編集');
+    expect(current.entries.some(row=>row.uid==='new-work')).toBe(true);
+    await expect(page.locator('html')).toHaveAttribute('data-ng-theme','current');
+  });
+}
 
 test('fresh sample confirms the closing months and separates future months from the November task', async ({ page }) => {
   await page.goto('/');
@@ -49,4 +58,20 @@ test('fresh sample confirms the closing months and separates future months from 
   expect(evidence.november).toEqual(Array(4).fill('2027-11'));
   expect(evidence.december).toBeNull();
   expect(evidence.reserve).toBe(-1000000);
+});
+
+test('a stale tab cannot overwrite a task saved after the seed replacement', async ({ page, context }) => {
+  await page.goto('/');
+  const stale = await context.newPage();
+  await stale.goto('/');
+  const id = await page.evaluate(() => MockHub.addIssue({
+    p: 1, subject: '先に保存したタスク', d: MockHub.state.today,
+  }).id);
+  const rejected = await stale.evaluate(() => MockHub.updateIssue(7101,{subject:'保存を拒否する編集'}));
+  expect(rejected).toBe(false);
+  expect(await stale.evaluate(() => MockHub.state.rows.find(row=>row.id===7101).subject)).not.toBe('保存を拒否する編集');
+  await stale.locator('#actor').selectOption('佐藤 花子');
+  await expect(stale.locator('#save-label')).toContainText('別のタブで業務データが更新されました');
+  await stale.reload();
+  expect(await stale.evaluate(id => MockHub.state.rows.find(row => row.id === id)?.subject, id)).toBe('先に保存したタスク');
 });

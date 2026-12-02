@@ -7,10 +7,10 @@ test('saves a split as one transaction and traces corrections, refunds and cance
   const data = await page.evaluate(() => {
     const hub = window.MockHub;
     const version = hub.addVersion({ p: 1, name: '架空の分割支払' });
-    const make = (name, amount) => hub.budgets.saveCard('live', { versionId: version.id, fiscalYear: 2026, name, amount });
+    const make = (name, amount) => hub.budgets.saveCard('live', { versionId: version.id, fiscalYear: 2027, name, amount });
     const a = make('A', 8000000);
     const b = make('B', 4000000);
-    const issue = hub.payments.create(a.id, version.id, { who: hub.who(), due: '2026-12-01' });
+    const issue = hub.payments.create(a.id, version.id, { who: hub.who(), due: '2027-12-01' });
     return { a: a.id, b: b.id, issue: issue.id };
   });
   const open = async () => {
@@ -26,9 +26,9 @@ test('saves a split as one transaction and traces corrections, refunds and cance
   await open();
   await edit();
   for (const [index, name, a, b, month, due] of [
-    [0, '着手', 2000000, 1000000, '2026-11', '2026-12-01'],
-    [1, '中間', 2000000, 1000000, '2026-12', '2027-01-01'],
-    [2, '残金', 4000000, 2000000, '2027-01', '2027-02-01']
+    [0, '着手', 2000000, 1000000, '2027-11', '2027-12-01'],
+    [1, '中間', 2000000, 1000000, '2027-12', '2028-01-01'],
+    [2, '残金', 4000000, 2000000, '2028-01', '2028-02-01']
   ]) {
     if (index) await dialog.getByRole('button', { name: '支払回を追加' }).click();
     const item = stage(index);
@@ -57,10 +57,10 @@ test('saves a split as one transaction and traces corrections, refunds and cance
   await expect(first).toContainText('A　配分 2,000,000円');
   await expect(first).toContainText('B　配分 1,000,000円');
   await first.getByRole('button', { name: '確定', exact: true }).click();
-  await dialog.getByLabel('検収日').fill('2026-11-28');
+  await dialog.getByLabel('検収日').fill('2027-11-28');
   await dialog.getByRole('button', { name: '確定を保存' }).click();
   await expect(totals).toContainText('実績 3,000,000円 ／ 残見込み 9,000,000円 ／ 着地 12,000,000円');
-  await panel.locator('[data-allocation-month]').fill('2026-11');
+  await panel.locator('[data-allocation-month]').fill('2027-11');
   await expect(totals).toContainText('実績 3,000,000円');
   await panel.getByRole('combobox', { name: '集計基準' }).selectOption('payment');
   await expect(totals).toContainText('実績 0円');
@@ -71,7 +71,7 @@ test('saves a split as one transaction and traces corrections, refunds and cance
   await expect(totals).toContainText('実績 2,900,000円');
   await first.getByRole('button', { name: '返金', exact: true }).click();
   await dialog.getByLabel('B（円）').fill('100000');
-  await dialog.getByLabel('支払日').fill('2027-01-04');
+  await dialog.getByLabel('支払日').fill('2028-01-04');
   await dialog.getByLabel('理由').fill('架空の一部返金');
   await dialog.getByRole('button', { name: '返金を保存' }).click();
   await expect(totals).toContainText('実績 2,800,000円');

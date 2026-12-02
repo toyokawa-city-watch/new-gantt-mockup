@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const script = name => readFileSync(new URL('../src/shell/scripts/' + name + '.js', import.meta.url), 'utf8');
-const { activityCost, paymentModel, paymentAllocation, seedActivityCostSample } = runInNewContext(
-  ['activity-model', 'activity-cost', 'activity-reconciliation', 'activity-cost-samples', 'budget-model', 'payment-allocation', 'payment-model'].map(script).join('\n') +
-  '\n({ activityCost, paymentModel, paymentAllocation, seedActivityCostSample })', { structuredClone }
+const { activityCost, paymentModel, paymentAllocation } = runInNewContext(
+  ['activity-model', 'activity-cost', 'activity-reconciliation', 'budget-model', 'payment-allocation', 'payment-model'].map(script).join('\n') +
+  '\n({ activityCost, paymentModel, paymentAllocation })', { structuredClone }
 );
 const live = { type: 'live' };
 const internal = { uid: 'internal', user: 'actor', kind: 'act', date: '2026-10-26', p: 1, scopeType: 'project', duration: 1.5 };
@@ -111,26 +111,4 @@ test('payment-backed sources use the existing installment line balance and enfor
   assert.equal(payment.activityLinks.find(link => link.sourceId === 'line').activityUid, plan.uid);
   fixture.denyEdit();
   assert.throws(() => payments.linkActivity(10, 'line', ''));
-});
-
-test('the sample installs once on an old save and does not overwrite an occupied ticket', () => {
-  const save = () => ({
-    settings: { indirectProject: 4 }, activityModel: { catalog: [] },
-    projects: [{ id: 1 }], people: [{ name: '山田 太郎' }], versions: [{ id: 16, p: 1 }],
-    rows: [], entries: []
-  });
-  const old = save();
-  seedActivityCostSample(old);
-  assert.equal(old.entries[0].id, old.payments[0].issueId);
-  assert.equal(old.payments[0].activityLinks[0].activityUid, old.entries[0].uid);
-  old.entries[0].t = '保存済みの編集';
-  seedActivityCostSample(old);
-  assert.equal(old.rows.length, 1);
-  assert.equal(old.entries[0].t, '保存済みの編集');
-  const collision = save();
-  collision.rows.push({ id: 8821, subject: '既存のチケット' });
-  seedActivityCostSample(collision);
-  assert.equal(collision.rows.length, 1);
-  assert.equal(collision.entries.length, 0);
-  assert.equal(collision.payments, undefined);
 });

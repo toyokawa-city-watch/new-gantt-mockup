@@ -25,20 +25,20 @@ test('revises canceled October onwards, keeps confirmed months and reports quota
     const { id: seriesId } = recurring.list(id)[0];
     const months = recurring.read(seriesId).months;
     for (const month of months.slice(0, 6)) {
-      const serviceMonth = '2026-' + String(month.month).padStart(2, '0');
+      const serviceMonth = '2027-' + String(month.month).padStart(2, '0');
       const paidOn = serviceMonth + '-28';
       const issue = hub.payments.create(month.cardId, id, { who: hub.who(), due: paidOn });
       if (!hub.payments.confirm(issue.id, { inspectedOn: paidOn, serviceMonth, paidOn })) throw new Error('上期の確定に失敗');
     }
-    const october = hub.addIssue({ p: 4, v: id, subject: '10月保守支払い', d: '2026-10-30' });
-    const stageDates = { serviceMonth: '2026-10', paidOn: '2026-10-30' };
+    const october = hub.addIssue({ p: 4, v: id, subject: '10月保守支払い', d: '2027-10-30' });
+    const stageDates = { serviceMonth: '2027-10', paidOn: '2027-10-30' };
     if (!hub.payments.linkExisting(october.id, { ...stageDates, lines: [{ cardId: months[6].cardId, amount: 100000 }] })) {
       throw new Error('10月の配分に失敗');
     }
     const apply = (kind, operationId) => {
       const stage = hub.payments.read(october.id).allocations[0];
       if (!hub.payments.allocationEvent(october.id, stage.id, {
-        kind, operationId, ...stageDates, inspectedOn: '2026-10-28', reason: '検算用の取消'
+        kind, operationId, ...stageDates, inspectedOn: '2027-10-28', reason: '検算用の取消'
       }, JSON.stringify(stage))) throw new Error('10月の支払操作に失敗');
     };
     apply('confirm', 'oct-confirm');
@@ -83,12 +83,12 @@ test('carries the renovation estimate through inspection, revision comparison an
   await page.goto('/');
   const fixture = await page.evaluate(() => {
     const hub = window.MockHub, projectId = 1;
-    const version = hub.addVersion({ p: projectId, name: '庁舎改修の年度受入' });
-    const inspection = hub.addIssue({ p: projectId, v: version.id, subject: '庁舎改修の検収',
-      who: hub.who(), s: '2026-11-07', d: '2026-11-25' });
-    const card = hub.budgets.saveCard('live', { versionId: version.id, name: '庁舎改修の見積',
-      amount: 5000000, fiscalYear: 2026, decisionUrl: 'https://example.invalid/renovation/approval' });
-    const fixed = hub.budgets.revisions.save({ projectId, name: '庁舎改修の当初承認', stage: 'approval' });
+    const version = hub.addVersion({ p: projectId, name: '光回線設備の更新の年度受入' });
+    const inspection = hub.addIssue({ p: projectId, v: version.id, subject: '光回線設備の更新の検収',
+      who: hub.who(), s: '2027-11-07', d: '2027-11-25' });
+    const card = hub.budgets.saveCard('live', { versionId: version.id, name: '光回線設備の更新の見積',
+      amount: 5000000, fiscalYear: 2027, decisionUrl: 'https://example.invalid/renovation/approval' });
+    const fixed = hub.budgets.revisions.save({ projectId, name: '光回線設備の更新の当初承認', stage: 'approval' });
     hub.budgets.saveCard('live', { ...card, amount: 4800000 }, card.id);
     return { versionId: version.id, issueId: inspection.id, cardId: card.id, fixedId: fixed.id };
   });
@@ -96,7 +96,7 @@ test('carries the renovation estimate through inspection, revision comparison an
   const dialog = page.locator('#mgDialog');
   const state = page.getByLabel('状態更新',{exact:true});
   await state.selectOption('承認待ち');
-  await page.getByLabel('コメントを入力').fill('架空の庁舎改修を完了しました');
+  await page.getByLabel('コメントを入力').fill('架空の光回線設備の更新を完了しました');
   await page.locator('#imSave').click();
   await expect(page.locator('[data-issue-state]')).toHaveText('承認待ち');
   await state.selectOption('完了');
@@ -105,22 +105,22 @@ test('carries the renovation estimate through inspection, revision comparison an
   await page.locator('#imCloseFoot').click();
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
   await openBudget(page, fixture.versionId);
-  await dialog.getByRole('button', { name: '庁舎改修の見積', exact: true }).click();
+  await dialog.getByRole('button', { name: '光回線設備の更新の見積', exact: true }).click();
   await dialog.getByRole('button', { name: '支払タスクを作成' }).click();
-  await dialog.getByLabel('期日').fill('2026-11-30');
+  await dialog.getByLabel('期日').fill('2027-11-30');
   await dialog.getByText('関連タスクを指定', { exact: true }).click();
   await dialog.getByRole('combobox', { name: '検収', exact: true }).selectOption(String(fixture.issueId));
   await dialog.getByRole('button', { name: '作成', exact: true }).click();
   const payment = page.getByRole('region', { name: '支払', exact: true });
   await payment.getByRole('button', { name: '支払実績を確認する' }).click();
-  await dialog.getByLabel('検収日').fill('2026-11-25');
-  await dialog.getByLabel('役務月').fill('2026-11');
-  await dialog.getByLabel('支払日').fill('2026-11-30');
+  await dialog.getByLabel('検収日').fill('2027-11-25');
+  await dialog.getByLabel('役務月').fill('2027-11');
+  await dialog.getByLabel('支払日').fill('2027-11-30');
   await dialog.getByRole('button', { name: '実績を登録', exact: true }).click();
   await expect(payment).toContainText('確定実績 4,800,000円');
   await expect(payment.getByRole('link', { name: '決裁資料' })).toHaveAttribute('href', 'https://example.invalid/renovation/approval');
-  await payment.getByRole('button', { name: /庁舎改修の検収/ }).click();
-  await expect(page.locator('#imTitle')).toHaveValue('庁舎改修の検収');
+  await payment.getByRole('button', { name: /光回線設備の更新の検収/ }).click();
+  await expect(page.locator('#imTitle')).toHaveValue('光回線設備の更新の検収');
   await page.locator('#imCloseFoot').click();
 
   await openBudget(page, fixture.versionId);
@@ -133,13 +133,13 @@ test('carries the renovation estimate through inspection, revision comparison an
   const copy = await page.evaluate(({ versionId, cardId }) => {
     const hub = window.MockHub, templates = hub.budgets.templates;
     const saved = templates.save({ projectId: 1, kind: 'version', targetId: versionId, name: '翌年度用の改修', cardIds: [cardId] });
-    const copied = templates.apply(saved.id, { projectId: 4, assignee: hub.who(), baseDate: '2027-11-07', fiscalYear: 2027, rate: '' });
+    const copied = templates.apply(saved.id, { projectId: 4, assignee: hub.who(), baseDate: '2028-11-07', fiscalYear: 2028, rate: '' });
     const card = hub.state.budgetCards.find(item => item.id === copied.cardIds[0]);
     return { fiscalYear: card.fiscalYear, decision: card.decisionUrl, amount: card.amount,
       paymentCount: hub.state.payments.filter(item => copied.issueIds.includes(item.issueId)).length,
       done: hub.state.rows.filter(row => copied.issueIds.includes(row.id)).map(row => row.done) };
   }, fixture);
-  expect(copy).toEqual({ fiscalYear: 2027, decision: '', amount: 4800000, paymentCount: 0, done: [0, 0] });
+  expect(copy).toEqual({ fiscalYear: 2028, decision: '', amount: 4800000, paymentCount: 0, done: [0, 0] });
 });
 
 test('records browser storage, save, reload and undo for four years and eight fixed revisions', async ({ page }, testInfo) => {
@@ -148,7 +148,7 @@ test('records browser storage, save, reload and undo for four years and eight fi
   const metrics = await page.evaluate(() => {
     const hub = window.MockHub, recurring = hub.budgets.recurring;
     const version = hub.addVersion({ p: 4, name: '保存計測用の保守' });
-    for (let year = 2026; year < 2030; year++) {
+    for (let year = 2027; year < 2031; year++) {
       if (!recurring.create({ versionId: version.id, fiscalYear: year, name: '計測用年間保守', annualLimit: 1200000, amount: 100000 })) {
         throw new Error('年次データを保存できませんでした');
       }

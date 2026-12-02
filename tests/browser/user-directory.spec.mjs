@@ -60,7 +60,7 @@ test('グループ・ユーザー登録と所属・管理者の変更を保存�
   await users.getByRole('button',{name:'閉じる',exact:true}).click();
   await top(page, '活動').click();
   await expect(page.locator('#scope').getByRole('option', { name: /架空の検算班/ })).toBeAttached();
-  await page.goto('/?issue=1214');
+  await page.goto('/?issue=7102');
   await expect(page.locator('[data-im-f="who"]').getByRole('option', { name: '検証担当 花', exact: true })).toBeAttached();
   await page.locator('#imCloseFoot').click();
   await page.locator('#actor').selectOption('佐藤 花子');
@@ -74,7 +74,7 @@ test('グループ・ユーザー登録と所属・管理者の変更を保存�
   });
   await top(page, 'ユーザー').click();
   await expect(users.getByRole('button', { name: /登録/ })).toHaveCount(0);
-  await expect(users.getByRole('button', { name: '管財課', exact: true })).toBeVisible();
+  await expect(users.getByRole('button', { name: 'システムG', exact: true })).toBeVisible();
   await expect(users.getByRole('button', { name: '架空の検算班', exact: true })).toHaveCount(0);
   await page.locator('#actor').selectOption('山田 太郎');
   await top(page, 'ユーザー').click();
@@ -99,7 +99,7 @@ test('ホームからグループ・他者の単票を開き、予算総額と�
   await page.goto('/');
   await page.evaluate(() => {
     const hub = window.MockHub;
-    const privateProject = { id: 903, parent: 101, name: '非公開例のPJ', dept: '管財課', public: false, members: ['佐藤 花子'], managers: [] };
+    const privateProject = { id: 903, parent: 101, name: '非公開例のPJ', dept: 'システムG', public: false, members: ['佐藤 花子'], managers: [] };
     hub.state.projects.push(privateProject);
     hub.addIssue({p:1,who:'佐藤 花子',subject:'単票を往復する架空タスク'});
     hub.state.rows.push({ ...hub.state.rows[0], id: 9103, p: 903, v: null, who: '佐藤 花子', subject: '伏せるべき作業題名', status: '進行中' });
@@ -109,11 +109,11 @@ test('ホームからグループ・他者の単票を開き、予算総額と�
   });
   const portal = page.locator('#f-portal');
   await portal.getByRole('button', { name: '管理対象', exact: true }).click();
-  const group = portal.getByRole('row', { name: /管財課/ }).first();
+  const group = portal.getByRole('row', { name: /システムG/ }).first();
   const budget = await group.locator('strong').innerText();
-  await group.getByRole('button', { name: '管財課', exact: true }).click();
+  await group.getByRole('button', { name: 'システムG', exact: true }).click();
   const users = screen(page).locator('[data-directory-sheet]');
-  await expect(users.getByRole('heading', { name: 'グループ単票 · 管財課', exact: true })).toBeVisible();
+  await expect(users.getByRole('heading', { name: 'グループ単票 · システムG', exact: true })).toBeVisible();
   await expect(users).toContainText(budget);
   const subject = users.getByRole('row', { name: /佐藤 花子/ });
   await expect(subject.getByRole('cell').first()).toHaveText(/\d+ \/ \d+/);
@@ -138,6 +138,9 @@ test('ホームからグループ・他者の単票を開き、予算総額と�
   await users.getByRole('button', { name: '← 戻る' }).click();
   await expect(group).toContainText(budget);
   await top(page, '予算').click();
-  await expect(page.locator('[data-budget-departments]')).toContainText('管財課 ' + budget);
+  const department = page.locator('#f-budget [name="department"]');
+  await department.selectOption('システムG');
+  await page.locator('#f-budget [name=unit]').selectOption('円');
+  await expect(page.locator('#f-budget [data-budget-table] tfoot td').nth(3)).toContainText(budget.replace(/円$/, ''));
   expect(errors).toEqual([]);
 });
