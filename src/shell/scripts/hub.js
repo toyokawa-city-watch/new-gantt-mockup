@@ -664,7 +664,7 @@
     const f=document.getElementById('f-cal'),current=activeScreen();
     const overlay=!!current&&current.id!=='f-cal';
     if(overlay){f.classList.add('modal-overlay');f.inert=false;f.setAttribute('aria-hidden','false');current.inert=true;}
-    const ok=cal.openEntryByUid(uid,{overlay});
+    const ok=cal.openEntryByUid(uid,{overlay,hideActivityCost:current?.id==='f-kousu'});
     if(ok&&overlay)entryOverlay=true;
     if(!ok){if(overlay)switchTab(state.activeTab||'稼働日');toast('この記録はホームで表示できる職員の範囲の外です');}
     return ok;
@@ -789,7 +789,7 @@
     dialog('AI向けに書き出し',`<div class="export-grid"><div><label class="hfield">対象<select id="ex-scope">${opts.workload?'<option value="workload">表示した工数内訳</option>':'<option value="visible">ガントの表示対象</option><option value="all">閲覧できる全タスク</option>'}</select></label><div class="hinfo">元の状態：<strong>${esc(opts.workload?'登録実績':ctx.name)}</strong><br>${esc(opts.workload?`${opts.from}〜${opts.to}`:'ドラフト／履歴は保存された情報の範囲で出力')}</div><label class="hfield">プロンプト<select id="ex-prompt">${state.prompts.map(p=>`<option value="${p.id}">${esc(p.name+' / '+p.scope)}</option>`).join('')}</select></label><label class="hfield">依頼文<textarea id="ex-prompt-text" rows="7"></textarea></label><div class="hchecks"><label><input type="checkbox" id="ex-notes" checked> コメントを含める</label><label><input type="checkbox" id="ex-journal" checked> 属性の変更履歴を含める</label><label><input type="checkbox" id="ex-work"> 閲覧できる作業記録を含める</label></div><div class="hrow">${dateInput('ex-from','履歴・作業記録の開始',opts.from||'2026-11-01')}${dateInput('ex-to','終了',opts.to||'2026-11-30')}</div>${opts.workload?'<p class="hhelp">対象期間は工数内訳で変更できます。</p>':''}<button class="hlink" id="ex-manage">プロンプトを管理</button></div><div><div class="preview-head"><strong>出力プレビュー</strong><span id="ex-count"></span></div><textarea class="export-preview" id="ex-preview" readonly aria-label="AI向け出力プレビュー"></textarea><p class="hhelp">依頼文・意味の説明・データを1つのMarkdownにまとめます。AIへの送信は行いません。</p></div></div>`,button('閉じる','ex-close')+button('コピー','ex-copy')+button('Markdownを書き出し','ex-save',true));
     const exportChecks=document.getElementById('ex-work').closest('.hchecks');
     if(opts.source==='gantt')exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-budget"> 閲覧できる予算カード・集計を含める</label>');
-    if(opts.source==='gantt'||opts.workload)exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-cost"> 閲覧できる活動原価を含める</label>');
+    if(opts.source==='gantt')exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-cost"> 閲覧できる活動原価を含める</label>');
     const includeBudget=document.getElementById('ex-budget');
     const includeCost=document.getElementById('ex-cost');
     let output='';
@@ -812,12 +812,9 @@
         if(selection)data.budget=budgets.exportBudget(selection.source,selection.versionIds);
       }
       if(includeCost?.checked){
-        if(opts.workload)data.activity_cost=costs.read({type:'live'},{from,to,people:[...new Set(opts.workload.map(row=>row.user))],kind:'act'});
-        else{
-          const source=getGantt()?.getBudgetSelection(false).source;
-          const issueIds=document.getElementById('ex-scope').value==='visible'?[...ids]:null;
-          if(source)data.activity_cost=costs.read(source,{from,to,issueIds});
-        }
+        const source=getGantt()?.getBudgetSelection(false).source;
+        const issueIds=document.getElementById('ex-scope').value==='visible'?[...ids]:null;
+        if(source)data.activity_cost=costs.read(source,{from,to,issueIds});
       }
       data.source.saved_at=opts.workload?null:(current.savedAt||null);
       if(savedSource){data.journals={availability:'not_recorded',value:null};data.work_records={availability:'not_recorded',value:null};data.source.unsaved_fields=['comments','journals','work_records'];}

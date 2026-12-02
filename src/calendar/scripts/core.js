@@ -1299,7 +1299,7 @@
     const source=o.sourceUid||o.fromPlan?.uid;
     const templates=getEntryTemplates();
     const gran=o.granularity||'time';
-    const costButton = edit && HUB.costs.detail({type:'live'},o.uid)
+    const costButton = HOME_TIMELINE && !o.hideActivityCost && edit && HUB.costs.detail({type:'live'},o.uid)
       ? '<button type="button" class="btn sm" id="eActivityCost">活動原価</button>' : '';
     const safeText=splitWorkComment(canReadEntry(entry)?(o.t||''):'');
     dlg.innerHTML=`<div class="eh"><b>${titleLabel}</b><span class="when num">${dateLabel(entry.date)}</span><button type="button" class="x" data-close aria-label="閉じる">✕</button></div>
@@ -2292,7 +2292,7 @@
     viewer=f.user;currentWeekStart=weekOf(f.date);selectedDayISO=f.date;calendarUnit='week';receiveHub();
     entryOnlyCtx=prev;document.body.classList.toggle('entry-only',!!opts.overlay);
     const dd=days.find(d=>d.date===f.date)?.d||+f.date.slice(-2);
-    openEntry({...f,day:dd,edit:{kind:f.kind,day:dd,uid:f.uid}});
+    openEntry({...f,day:dd,hideActivityCost:!!opts.hideActivityCost,edit:{kind:f.kind,day:dd,uid:f.uid}});
     return true;
   }
   function showPerson(name, week, people){

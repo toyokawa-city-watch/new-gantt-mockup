@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('uses the same authorized activity costs in the activity view, history and AI export', async ({ page }) => {
+test('uses the same authorized activity costs in live records, history and AI export', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/');
   await page.evaluate(() => {
@@ -18,15 +18,14 @@ test('uses the same authorized activity costs in the activity view, history and 
     await panel.locator('#cost-from').fill(from);
     await panel.locator('#cost-to').fill(to);
   };
-  const openActivity = async () => {
-    await page.getByRole('button', { name: '活動', exact: true }).click();
-    await page.locator('#openActivityCost').click();
+  const openLiveCosts = async () => {
+    await page.evaluate(() => window.MockHub.openPanel('activity-cost', {scope:{people:['山田 太郎','佐藤 花子','岡田 航']}}));
     await dates('2026-09-30', '2026-10-26');
   };
   const close = () => panel.locator('[data-hub-close]').click();
   const projectRows = () => panel.getByRole('row').filter({ hasText: '庁舎改修プロジェクト' });
   const actual = () => projectRows().filter({ hasText: '2026-10-26 · 実績' });
-  await openActivity();
+  await openLiveCosts();
   await expect(actual()).toContainText('1.5時間6,000円');
   await expect(projectRows().filter({ hasText: '2026-09-30 · 実績' })).toContainText('1.5時間未算定');
   await expect(projectRows().filter({ hasText: '2026-10-26 · 予定' })).toContainText('佐藤 花子');
@@ -40,7 +39,7 @@ test('uses the same authorized activity costs in the activity view, history and 
   await page.locator('#mgSavePlan').click();
   await page.locator('.mg-field input[name="name"]').fill('原価確認の固定版');
   await page.getByRole('button', { name: '保存', exact: true }).click();
-  await openActivity();
+  await openLiveCosts();
   await panel.getByRole('button', { name: '管理用単価を設定' }).click();
   await panel.getByRole('button', { name: /2026-10-01/ }).click();
   await panel.getByLabel('標準単価（円/時）').fill('5000');
