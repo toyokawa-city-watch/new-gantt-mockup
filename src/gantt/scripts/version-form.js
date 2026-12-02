@@ -26,7 +26,7 @@ function mgOpenVersionForm({projectId,versionId,parentVersionId}={}){
       const id=form.save(fd);
       if(id!=null)mgOpenVersionSummary(id,{back});
       return false;
-    },{versionSheet:true,onDismiss:back});
+    },{versionSheet:true,back,onCancelEdit:back});
   return true;
 }
 

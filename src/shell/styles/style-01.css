@@ -56,14 +56,6 @@
   .frames > :is(#f-gantt, #f-cal, #f-kousu) {
     overflow-x: auto;
   }
-  /* Center record sheets on the viewport while the task board keeps its fixed width. */
-  .frames > #f-gantt:has(#issueModal.open, .mg-version-sheet[open]) {
-    container-type: normal;
-    contain: style;
-  }
-}
-@media (min-width: 1280px) {
-  .frames > #f-gantt .mg-version-sheet[open] { inset-block-start: var(--shell-bar-height); }
 }
 
 .activity-setting-controls, .activity-setting-row, [data-activity-form] { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px }

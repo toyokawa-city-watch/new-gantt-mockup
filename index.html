@@ -79,14 +79,6 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
   .frames > :is(#f-gantt, #f-cal, #f-kousu) {
     overflow-x: auto;
   }
-  /* Center record sheets on the viewport while the task board keeps its fixed width. */
-  .frames > #f-gantt:has(#issueModal.open, .mg-version-sheet[open]) {
-    container-type: normal;
-    contain: style;
-  }
-}
-@media (min-width: 1280px) {
-  .frames > #f-gantt .mg-version-sheet[open] { inset-block-start: var(--shell-bar-height); }
 }
 
 .activity-setting-controls, .activity-setting-row, [data-activity-form] { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px }
@@ -202,6 +194,60 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 @media (max-width: 720px) {
   .directory-grid { grid-template-columns: 1fr; }
 }
+</style>
+<style>html {
+  --sheet-width: min(1475px, 94vw);
+  --sheet-height: min(880px, calc(100dvh - 40px));
+}
+
+.sheet-frame {
+  box-sizing: border-box;
+  width: var(--sheet-width);
+  max-width: var(--sheet-width);
+  height: var(--sheet-height);
+  max-height: var(--sheet-height);
+  min-width: 0;
+}
+
+.sheet-frame:modal {
+  padding: 0;
+  margin: auto;
+  overflow: hidden;
+}
+
+.sheet-back, .sheet-link {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--ui-accent, #205d9a);
+  padding: 3px 5px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sheet-back { border-color: var(--ui-control-border, #b7c0cc); white-space: nowrap; }
+.sheet-back:hover, .sheet-link:hover { text-decoration: underline; }
+.sheet-link:focus-visible, .sheet-back:focus-visible { outline: 2px solid currentColor; }
+.sheet-crumbs { display: inline-flex; align-items: center; flex-wrap: wrap; column-gap: 3px; }
+.sheet-kind { white-space: nowrap; }
+
+.directory-sheet {
+  color: var(--ng-text-primary, #1c2430);
+  background: var(--ng-surface-panel, #fff);
+  border: 1px solid var(--ng-control-border, #b7c0cc);
+  border-radius: 12px;
+}
+.directory-sheet::backdrop { background: rgb(15 23 42 / .35); }
+.directory-sheet[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.directory-sheet-nav {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ng-divider, #d8dee7);
+}
+.directory-sheet-nav [data-directory-close] { margin-inline-start: auto; }
+.directory-sheet .directory-sheet-body { overflow: auto; }
 </style>
 <style>.frames > .budget-calendar {
   display: flex;
@@ -876,6 +922,7 @@ SOFTWARE.
 
   <section id="f-users" data-mock-view aria-label="ユーザー" aria-hidden="true" inert>
     <div class="home-portal user-directory" data-user-directory></div>
+    <dialog class="sheet-frame directory-sheet" data-directory-sheet aria-labelledby="directory-sheet-title"></dialog>
   </section>
   <section id="app-settings" aria-labelledby="app-settings-title" hidden></section>
 </main>
@@ -3822,6 +3869,24 @@ function inboxReviewChange(row, actor, action, comment) {
   return {status:'完了', label:'検収完了', journal:'検収', text:text || '成果を確認し、検収しました。'};
 }
 </script>
+<script>const issueSheetFields = ['subject','tracker','category','status','who','requester','est','v','desc','s','d'];
+
+function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
+  if (!row || !actorMatches || !canEdit) return 'このタスクを保存する権限がありません';
+  const fields = Object.keys(patch);
+  if (fields.some(field => !issueSheetFields.includes(field))) return '更新する項目を確認してください';
+  if (!expected || ['status','p',...fields].some(field => (row[field] ?? null) !== (expected[field] ?? null)))
+    return 'タスクが更新されました。開き直してから保存してください';
+  if ('subject' in patch && !String(patch.subject ?? '').trim()) return '題名を入力してください';
+  if ('status' in patch && !['新規','進行中','承認待ち','差し戻し','完了'].includes(patch.status))
+    return '状態を選択してください';
+  const start = 's' in patch ? patch.s : row.s;
+  const due = 'd' in patch ? patch.d : row.d;
+  if (start && due && start > due) return '開始日が期日より後になっています';
+  if (patch.est != null && (!Number.isFinite(patch.est) || patch.est < 0)) return '予定工数は0以上で入力してください';
+  return '';
+}
+</script>
 <script>(function () {
   'use strict';
   const KEY = 'new-gantt-municipal-complete-v1';
@@ -3937,6 +4002,7 @@ function inboxReviewChange(row, actor, action, comment) {
   function currentPerson(){return state.people.find(p=>p.name===state.actor)||state.people[0];}
   function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.managers?.includes(me.name) || p.public===true || (p.public!==false && Boolean(me.dept) && p.dept===me.dept));}
   function canViewIssue(id){const row=state.rows.find(r=>+r.id===+id);return !!row&&canViewProject(row.p);}
+  function canEditIssue(id){return canViewIssue(id);}
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
   state.budgetCards ??= [];
@@ -4030,6 +4096,16 @@ function inboxReviewChange(row, actor, action, comment) {
     const list=state.journals[id]||(state.journals[id]=[]);
     list.push({uid:'j-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),by:state.actor,at:stamp(),text,action,private:false});
   }
+  function visibleIssueJournal(entry){
+    if(entry.by===state.actor)return entry;
+    if(entry.private)return null;
+    if(entry.commentPrivate)return {...entry,text:entry.changes,comment:false};
+    return entry;
+  }
+  function issueHistory(id){
+    if(!canViewIssue(id))return [];
+    return (state.journals[id]??[]).map(visibleIssueJournal).filter(Boolean);
+  }
   function addComment(id,text,options={}){
     const issueId=Number(id),body=String(text||'').trim();
     if(!canViewIssue(issueId)){toast('このタスクへコメントする権限がありません');return false;}
@@ -4070,12 +4146,77 @@ function inboxReviewChange(row, actor, action, comment) {
       Object.assign(state.journals[row.id].at(-1),{recipient:row.who,blockRelease:true});
     }
   }
+  function issueExecutionCheck(id){
+    const linked=state.payments.some(payment=>Number(payment.issueId)===Number(id));
+    const payment=linked?payments.read(id):null;
+    const amounts=payment?.allocations?.map(stage=>{
+      const {movements}=paymentAllocation.balance(stage);
+      return movements.length?movements.reduce((sum,entry)=>sum+entry.amount,0):null;
+    })??[payment?.actual?.amount??null];
+    const missing=linked?amounts.filter(amount=>!Number.isSafeInteger(amount)||amount<0).length:0;
+    const total=amounts.reduce((sum,amount)=>sum+amount,0);
+    const amount=linked&&payment&&missing===0&&Number.isSafeInteger(total)?total:null;
+    return {linked,missing,amount};
+  }
+  function issueExecutionLocked(row){
+    const closedUntil=state.closedUntil??state.settings.closedUntil;
+    return row?.status==='完了'&&!!closedUntil&&state.payments.some(payment=>{
+      if(Number(payment.issueId)!==Number(row.id))return false;
+      const movements=(payment.allocations??[]).flatMap(stage=>paymentAllocation.balance(stage).movements);
+      return [payment.actual,...movements].some(execution=>{
+        const month=execution?.serviceMonth;
+        return month&&month.slice(0,7)<=String(closedUntil).slice(0,7);
+      });
+    });
+  }
+  function saveIssueSheet(id,patch,{expected,actor,comment='',privateComment=false,files=[],confirmedAmount}={}){
+    const row=state.rows.find(item=>Number(item.id)===Number(id));
+    const error=issueSheetChangeError(row,patch,expected,actor===state.actor,canEditIssue(id));
+    if(error)return error;
+    const fields=Object.keys(patch);
+    const note=String(comment).trim();
+    const status=patch.status??row.status;
+    const statusChanged=status!==row.status;
+    if(statusChanged&&status==='差し戻し'&&!note)return '差し戻し理由を入力してください';
+    if(statusChanged&&issueExecutionLocked(row))return '月次締済みの執行があるため完了状態を変更できません';
+    if(statusChanged&&status==='完了'){
+      const execution=issueExecutionCheck(id);
+      if(execution.linked&&(execution.amount==null||execution.amount!==confirmedAmount))return '執行額を確認してください';
+    }
+    if(!fields.length&&!note&&!files.length)return true;
+    const action=statusChanged?({'承認待ち':'復命','完了':'検収','差し戻し':'差し戻し'}[status]??'変更'):fields.length?'変更':'コメント';
+    const label='タスク単票を保存';
+    let accepted=false;
+    const saved=transact(label,()=>{
+      const result=updateIssue(id,patch,label,{deferPersistence:true,journal:false});
+      if(!result)return false;
+      const changes=fields.map(key=>issueFieldChange(key,expected[key],row[key])).join('\n');
+      const body=[note,files.length?'添付：'+files.map(file=>file.name).join('、'):''].filter(Boolean).join('\n');
+      journal(id,body||changes,action);
+      const privateNote=!!privateComment&&action!=='差し戻し'&&!!body;
+      Object.assign(state.journals[id].at(-1),{changes,comment:!!body,private:privateNote&&!changes,commentPrivate:privateNote&&!!changes});
+      if(files.length)(state.issueAttachments??={})[id]=[...(state.issueAttachments[id]??[]),...files.map(file=>({...file,privateTo:privateComment&&action!=='差し戻し'?state.actor:null}))];
+      accepted=true;
+      return true;
+    });
+    return saved?true:accepted?'このブラウザに保存できませんでした':'状態または操作権限を確認してください';
+  }
+  function removeIssueAttachment(id,attachmentId){
+    if(!canEditIssue(id)||!state.issueAttachments?.[id]?.some(file=>file.id===attachmentId&&(!file.privateTo||file.privateTo===state.actor)))return false;
+    return transact('添付を削除',()=>{
+      state.issueAttachments[id]=state.issueAttachments[id].filter(file=>file.id!==attachmentId);
+      return true;
+    });
+  }
+  const issueFieldNames={subject:'題名',who:'担当者',requester:'依頼者',status:'状態',s:'開始日',d:'期日',done:'作業進捗',est:'予定工数',desc:'説明',tracker:'トラッカー',category:'カテゴリ',v:'ユニット'};
+  const issueFieldChange=(key,from,to)=>`${issueFieldNames[key]||key}：${String(from??'未設定')} → ${String(to??'未設定')}`;
   function updateIssue(id,patch,label='タスクを更新',options={}){
     const r=state.rows.find(x=>+x.id===+id);if(!r||!canViewIssue(id)){toast('このタスクの詳細を更新する権限がありません');return false;}
     const next={...patch};
     delete next.created_on;delete next.status_updated_on;
     if(next.requester && next.requester!==r.requester && (r.status==='承認待ち'||r.requester!==state.actor)){toast('依頼者の変更は現在の依頼者が、承認待ち以外で行います');return false;}
     if(next.status && next.status!==r.status){
+      if(issueExecutionLocked(r)){toast('月次締済みの執行があるため完了状態を変更できません');return false;}
       const error=todoIsClosed(next.status)&&blockingRelations.completionError(state.rows,state.blockRelations,Number(id),canViewIssue);
       if(error){toast(error);return false;}
       if(todoIsClosed(next.status)&&issueTodos.hasOpen(id)){toast('未完了のTODOがあるため、タスクを完了できません');return false;}
@@ -4089,13 +4230,13 @@ function inboxReviewChange(row, actor, action, comment) {
     if(nextVersion && !state.versions.some(v=>+v.id===+nextVersion&&+v.p===+nextProject)){toast('登録先プロジェクトのユニットを選択してください');return false;}
     const diff=Object.keys(next).filter(k=>JSON.stringify(next[k])!==JSON.stringify(r[k]));
     if(!diff.length)return r;
-    checkpoint(label);const names={subject:'題名',who:'担当者',requester:'依頼者',status:'状態',s:'開始日',d:'期日',done:'作業進捗',est:'予定工数',desc:'説明',tracker:'トラッカー',category:'カテゴリ'};
-    const text=diff.map(k=>`${names[k]||k}：${String(r[k]??'未設定')} → ${String(next[k]??'未設定')}`).join('\n');
+    checkpoint(label);
+    const text=options.journal===false?'':diff.map(key=>issueFieldChange(key,r[key],next[key])).join('\n');
     const statusChanged=diff.includes('status');
     const before=next.status==='完了'&&statusChanged&&!options.deferBlockNotices?state.rows.map(row=>row===r?{...r}:row):null;
     Object.assign(r,next);if(statusChanged)r.status_updated_on=new Date().toISOString();if(next.status==='完了')r.done=100;
     if(before)blockReleaseNotices(before);
-    journal(id,text);
+    if(options.journal!==false)journal(id,text);
     if (!options.deferPersistence) notify(label);
     return r;
   }
@@ -4342,12 +4483,12 @@ function inboxReviewChange(row, actor, action, comment) {
     }
     openIssue(id);
   }
-  function openIssue(id,{tab,paymentSourceId}={}){
+  function openIssue(id,{tab,paymentSourceId,back}={}){
     if(!canViewIssue(id)){toast('プロジェクト名と工数まで表示できます。タスク詳細は閲覧対象外です');return false;}
     const gantt=getGantt();if(!gantt?.openIssue){toast('タスク画面を読み込み中です');return false;}
     const fromCalendar=prepareTicketSurface();
     try{
-      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar,tab,paymentSourceId});
+      const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar,tab,paymentSourceId,back});
       if(opened===false&&fromCalendar)switchTab(state.activeTab||'稼働日');
       return opened!==false;
     }
@@ -4427,8 +4568,9 @@ function inboxReviewChange(row, actor, action, comment) {
     const rows=new Map(state.rows.map(r=>[+r.id,r])),items=[];
     for(const [issueId,journals] of Object.entries(state.journals||{})){
       const row=rows.get(+issueId);if(!row||!canViewProject(row.p))continue;
-      (Array.isArray(journals)?journals:[]).forEach((j,index)=>{
-        if((j.by===state.actor&&!j.blockRelease)||j.private)return;
+      (Array.isArray(journals)?journals:[]).forEach((entry,index)=>{
+        const j=visibleIssueJournal(entry);
+        if(!j||(j.by===state.actor&&!j.blockRelease)||j.private)return;
         const reasons=inboxReasons(row,j);if(!reasons.length)return;
         const type=isInboxUpdate(j)?'updates':'comments';
         items.push({key:String(j.uid||`${issueId}_${index}`),row,j,type,kind:inboxEventKind(j),reasons,time:inboxTime(j.at),index});
@@ -4607,7 +4749,7 @@ function inboxReviewChange(row, actor, action, comment) {
       return false;
     },
   };
-  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);
@@ -4698,7 +4840,7 @@ function inboxReviewChange(row, actor, action, comment) {
       const from=opts.workload?(opts.from||'2026-11-01'):document.getElementById('ex-from').value,to=opts.workload?(opts.to||'2026-11-30'):document.getElementById('ex-to').value;
       const exportedRows=rows.map(r=>({id:r.id,project_id:r.p,project:projectName(r.p),subject:r.subject,requester:r.requester,assignee:r.who,official_start:r.s,official_due:r.d,estimate_hours:r.est,status:r.status,tracker:r.tracker,issue_category:r.category,parent_id:r.parent,description:r.desc}));
       const history=[];
-      if(!savedSource)for(const id of ids){for(const j of state.journals[id]||[]){const isChange=j.action==='変更';if(isChange?!document.getElementById('ex-journal').checked:!document.getElementById('ex-notes').checked)continue;if(j.private&&j.by!==state.actor)continue;const jd=String(j.at||'').replace(/\//g,'-').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(jd)&&(jd<from||jd>to))continue;history.push({issue_id:id,...j});}}
+      if(!savedSource)for(const id of ids){for(const j of issueHistory(id)){const isChange=j.action==='変更';if(isChange?!document.getElementById('ex-journal').checked:!document.getElementById('ex-notes').checked)continue;if(j.private&&j.by!==state.actor)continue;const jd=String(j.at||'').replace(/\//g,'-').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(jd)&&(jd<from||jd>to))continue;history.push({issue_id:id,...j});}}
       const data={source:{kind:opts.workload?'actuals':current.type,name:opts.workload?'登録工数の内訳':current.name,exported_by:state.actor,exported_at:stamp(),demo_date:state.today,available_fields:current.availableFields?.filter(field=>!['done','done_ratio'].includes(field))||'このモックで保持する属性',missing_policy:'未保存・非公開・対象外は、ゼロや存在なしとは扱わない'},scope:{items_before_limit:allCount,items_exported:rows.length,limit,truncated:allCount>limit,from,to},issues:exportedRows};
       if(!opts.workload)data.relations=savedSource&&!current.availableFields?.includes?.('relations')?{availability:'not_recorded',value:null}:(current.relations||state.relations).filter(pair=>pair.every(id=>ids.has(+id)));
       if(!opts.workload){
@@ -4907,6 +5049,29 @@ function inboxReviewChange(row, actor, action, comment) {
   renderBar();save();
   applyAppearance();
 })();
+</script>
+<script>function sheetBackButton(back) {
+  return back ? '<button type="button" class="sheet-back" data-sheet-back>← 戻る</button>' : '';
+}
+
+function bindSheetDismiss(surface, outside, dismiss) {
+  let pressedOutside = false;
+  surface.onpointerdown = event => {
+    pressedOutside = event.isPrimary && event.button === 0 && outside(event);
+  };
+  surface.onpointercancel = () => { pressedOutside = false; };
+  surface.onclick = event => {
+    const shouldDismiss = pressedOutside && outside(event);
+    pressedOutside = false;
+    if (shouldDismiss) dismiss();
+  };
+}
+
+function sheetDialogOutside(dialog, event) {
+  if (event.target !== dialog) return false;
+  const { left, right, top, bottom } = dialog.getBoundingClientRect();
+  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+}
 </script>
 <script>function mountBudgetCalendar(root, hub, today) {
   const get = selector => root.querySelector(selector);
@@ -5440,7 +5605,7 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .btn.draftout { border-color: var(--draft-line); color: var(--draft-text); background: #fffaf0; }
   .pop .opt.add span { display: flex; flex-direction: column; line-height: 1.35; }
   .pop .opt.add small { color: var(--faint); font-size:calc(11px * var(--ng-style-font-scale, 1)); }
-  .backdrop { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; background: rgba(15,20,32,.35); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); }
+  .backdrop { position: fixed; inset: 0; display: none; place-items: center; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: rgba(15,20,32,.35); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); }
   .backdrop.open { opacity: 1; pointer-events: auto; }
   .dialog { width: 860px; max-width: calc(100cqw - 40px); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-pop); transform: translateY(8px) scale(.98); transition: transform .26s var(--spring); overflow: hidden; }
   .backdrop.open .dialog { transform: none; }
@@ -5580,10 +5745,11 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .ng-view-body.readonly .ro { background: #5a6478; color: #fff; border-color: transparent; }
   /* ===== タスクのポップアップ（New Gantt の単票。今のコードの issue modal の並び：左にフォーム・子タスク、右にコメント・履歴） ===== */
   .idlink { cursor: pointer; } .idlink:hover { text-decoration: underline; }
-  .im-backdrop { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; background: rgba(15,20,32,.35); backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity .18s var(--ease); }
-  .im-backdrop.open { opacity: 1; pointer-events: auto; }
+  .im-backdrop { position: fixed; inset: 0; display: none; place-items: center; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: rgba(15,20,32,.35); backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity .18s var(--ease); }
+  .im-backdrop.open[open] { display: grid; opacity: 1; pointer-events: auto; }
+  .im-backdrop::backdrop { background: transparent; }
   .im-panel { width: min(1080px, 92cqw); max-height: calc(100cqh - 48px); overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-pop); transform: translateY(8px) scale(.985); transition: transform .24s var(--spring); }
-  .im-backdrop.open .im-panel { transform: none; }
+  .im-backdrop.open .im-panel { transform: none; transition: none; }
   .im-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap:calc(10px * var(--ng-style-spacing-scale, 1)); min-height: 56px; padding: 0 16px; background: #fff; border-bottom: 1px solid var(--line); }
   .im-head .im-num { color: var(--accent); font-weight: 600; } .im-head h2 { flex: 1; margin: 0; font-size:calc(16px * var(--ng-style-font-scale, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .im-close { border: 0; background: transparent; color: var(--faint); font-size:calc(15px * var(--ng-style-font-scale, 1)); width: 30px; height: 30px; border-radius: var(--r-md); cursor: pointer; }
@@ -6320,11 +6486,15 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   }
 
   /* ===== 案C タスク単票モーダル（上段コンパクト属性バー＋左下ドキュメント＆添付＋右下コメント常時表示） ===== */
-  .im-panel, .mg-dialog.mg-version-sheet {
-    width: min(1475px, 94cqw);
-    height: min(880px, calc(100cqh - 40px));
-    max-height: calc(100cqh - 40px);
+  .im-panel.sheet-frame, .mg-dialog.sheet-frame {
+    width: var(--sheet-width);
+    height: var(--sheet-height);
+    max-height: var(--sheet-height);
+    max-width: var(--sheet-width);
   }
+  .im-task-tabs { display: flex; gap:calc(6px * var(--ng-style-spacing-scale, 1)); }
+  .im-jchanges { white-space: pre-line; }
+  :is(#imSaveError,[data-view-id="imSaveError"]) { color: var(--error-text, #9e2626); margin: 0; }
   .im-top {
     flex: none;
     padding: 14px 20px 12px;
@@ -6614,7 +6784,10 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
 .mg-dialog.mg-version-sheet form { height: 100%; max-height: none; }
 .mg-version-sheet .mg-dbody { flex: 1; min-height: 0; }
 .mg-version-sheet .mg-dhead, .mg-version-sheet .mg-dfoot { flex: none; }
+.mg-version-sheet .mg-dhead { flex-wrap: wrap; gap:calc(6px * var(--ng-style-spacing-scale, 1)) calc(12px * var(--ng-style-spacing-scale, 1)); }
 .mg-version-sheet .mg-dhead h2 { overflow-wrap: anywhere; }
+.mg-version-sheet .mg-dhead .sheet-back,
+.mg-version-sheet .mg-dhead .sheet-link { margin-left: 0; }
 .mg-version-sheet .mg-dfoot .mg-field-error { align-self: center; margin: 0 auto 0 0; }
 .mg-version-sheet .mg-dfoot button { flex: none; }
 .mg-version-attributes { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
@@ -6903,7 +7076,7 @@ tr.project .subj .dot{display:none}
 
 }</style>
 <script>
-registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでタスクのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdetails class=\"gantt-project-picker\" id=\"projectPicker\">\n        \u003csummary class=\"btn sm\" id=\"projectFilterBtn\" aria-controls=\"projectFilterPanel\">PJ\u003c/summary>\n        \u003cdiv id=\"projectFilterPanel\" class=\"gantt-project-panel\">\n          \u003cdiv id=\"projectScopes\" class=\"gantt-project-scopes\" role=\"group\" aria-label=\"プロジェクトの範囲\">\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"all\">全社\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"mine\">自部署\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"member\">自分が参加\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"managed\">自分が管理\u003c/button>\n          \u003c/div>\n          \u003clabel>検索 \u003cinput type=\"search\" class=\"fp-in\" id=\"fpPq\" placeholder=\"フォルダ名・プロジェクト名\">\u003c/label>\n          \u003clabel>\u003cinput type=\"checkbox\" id=\"projectSelectedOnly\"> 選択済みのみ\u003c/label>\n          \u003cdiv id=\"fpPres\">\u003c/div>\n        \u003c/div>\n      \u003c/details>\n      \u003cdiv class=\"gantt-quick\" role=\"group\" aria-label=\"クイックフィルタ\">\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"overdue\" aria-pressed=\"false\">超過\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"review\" aria-pressed=\"false\">承認待\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"unassigned\" aria-pressed=\"false\">未割当\u003c/button>\n      \u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\" aria-haspopup=\"true\">列 (4)\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったタスク\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">ユニット\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\">\u003cdiv class=\"im-panel\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"imTitle\">\u003c/div>\u003c/div>\n\u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
+registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでタスクのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdetails class=\"gantt-project-picker\" id=\"projectPicker\">\n        \u003csummary class=\"btn sm\" id=\"projectFilterBtn\" aria-controls=\"projectFilterPanel\">PJ\u003c/summary>\n        \u003cdiv id=\"projectFilterPanel\" class=\"gantt-project-panel\">\n          \u003cdiv id=\"projectScopes\" class=\"gantt-project-scopes\" role=\"group\" aria-label=\"プロジェクトの範囲\">\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"all\">全社\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"mine\">自部署\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"member\">自分が参加\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"managed\">自分が管理\u003c/button>\n          \u003c/div>\n          \u003clabel>検索 \u003cinput type=\"search\" class=\"fp-in\" id=\"fpPq\" placeholder=\"フォルダ名・プロジェクト名\">\u003c/label>\n          \u003clabel>\u003cinput type=\"checkbox\" id=\"projectSelectedOnly\"> 選択済みのみ\u003c/label>\n          \u003cdiv id=\"fpPres\">\u003c/div>\n        \u003c/div>\n      \u003c/details>\n      \u003cdiv class=\"gantt-quick\" role=\"group\" aria-label=\"クイックフィルタ\">\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"overdue\" aria-pressed=\"false\">超過\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"review\" aria-pressed=\"false\">承認待\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"unassigned\" aria-pressed=\"false\">未割当\u003c/button>\n      \u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\" aria-haspopup=\"true\">列 (4)\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったタスク\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">ユニット\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdialog class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\" aria-labelledby=\"imTitle\">\n  \u003cdiv class=\"im-panel sheet-frame\">\u003c/div>\n  \u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003c/dialog>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 function ganttProjectCatalog(projects, canViewProject) {
   const permitted = new Map(projects.filter(project => canViewProject(project.id))
@@ -8033,7 +8206,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
   const escHtml = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function renderMarkdownHtml(text, issueId) {
     if (!text || !text.trim()) return '<p style="color:var(--faint)">説明はまだありません。クリックして入力（Markdown・スクショ Ctrl+V 貼付対応）</p>';
-    const atts = ATTACHMENTS[issueId] || [];
+    const atts = issueAttachments(issueId);
     const lines = text.split(/\r?\n/);
     let out = '', inUl = false;
     const inline = s => escHtml(s)
@@ -8100,8 +8273,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
     const [s, d] = kids(r.id).length ? span(r) : [r.s, r.d];
     imDraft = { p: r.p, parent: r.parent || null, priority: r.priority || '通常', subject: r.subject, tracker: r.tracker || TRACKERS[0], category: r.category || '', status: r.status, who: r.who || '未割当', requester: r.requester || Hub.who(), s: s || '', d: d || '', est: r.est ?? '', done: r.done ?? 0, v: r.v || '', desc: r.desc || '' };
     renderIssue();
-    mdl.classList.add('open');
-    mdl.setAttribute('aria-hidden', 'false');
+    showIssueSheet();
     Hub.setIssueUrl(world === 'live' && !r.isNew ? r.id : null);
     setTimeout(() => {
       if (modalId !== id) return;
@@ -8110,26 +8282,39 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
       (source || mdl.querySelector('.im-close'))?.focus();
     }, 30);
   }
-  function closeIssue() {
+  function closeIssue({keepSurface=false}={}) {
     const pending = imDiscardPending();
+    closeLightbox();
+    mdl.close();
     mdl.classList.remove('open'); mdl.setAttribute('aria-hidden', 'true'); modalId = null; imDirty = false;
     Hub.setIssueUrl(null);
-    if (document.body.classList.contains('modal-only')) {
+    if (!keepSurface && document.body.classList.contains('modal-only')) {
       // The parent first hides the overlay frame, then restores its Gantt background.
       if (window.parent !== window) parent.postMessage({ ngModalClosed: true }, '*');
       else mgSetModalOnly(false);
     }
     imNotifyCancelled(pending);
-    if(typeof mgReturnFromVersionIssue==='function')mgReturnFromVersionIssue();
+    imSaveError = '';
   }
 
   function addMockAttachment(issueId, fileObj, insertToDesc = false) {
-    ATTACHMENTS[issueId] = ATTACHMENTS[issueId] || [];
+    const att = issueAttachment(fileObj);
+    (ATTACHMENTS[issueId] ??= []).push(att);
+    const isImg = att.kind === 'image';
+    if (insertToDesc && imDraft) {
+      const token = isImg ? `\n![${att.name}](${att.name})` : `\nattachment:${att.name}`;
+      imDraft.desc = (imDraft.desc || '') + token;
+      imDirty = true;
+    }
+    return att;
+  }
+
+  function issueAttachment(fileObj) {
     const isImg = fileObj.kind === 'image' || /^image\//.test(fileObj.type || '');
     const ext = (fileObj.name || '').split('.').pop()?.toLowerCase();
     const kind = isImg ? 'image' : ext === 'pdf' ? 'pdf' : ['xls', 'xlsx', 'csv'].includes(ext) ? 'xls' : 'doc';
     const att = {
-      id: 'a' + (nextAttId++),
+      id: 'a' + (nextAttId++) + '-' + crypto.randomUUID(),
       name: fileObj.name || `screenshot_${nextAttId}.png`,
       kind,
       size: fileObj.size ? (typeof fileObj.size === 'number' ? Math.max(1, Math.round(fileObj.size / 1024)) + ' KB' : fileObj.size) : '184 KB',
@@ -8137,12 +8322,6 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
       url: fileObj.url || (isImg ? SCREENSHOT_SVG : null),
       text: fileObj.text || `${fileObj.name || 'ファイル'} の内容プレビュー（モック）`,
     };
-    ATTACHMENTS[issueId].push(att);
-    if (insertToDesc && imDraft) {
-      const token = isImg ? `\n![${att.name}](${att.name})` : `\nattachment:${att.name}`;
-      imDraft.desc = (imDraft.desc || '') + token;
-      imDirty = true;
-    }
     return att;
   }
 
@@ -8163,9 +8342,9 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
   function renderIssue() {
     const r = imCurrentRow(); if (!r || !imDraft) return closeIssue();
     const isNew = !!imNewContext;
-    const ro = isSnap(world);
+    const ro = isSnap(world) || (!isNew && !Hub.canEditIssue(r.id));
+    const liveEdit = !isNew && !ro && world === 'live';
     const projectId = isNew ? Number(imDraft.p) : r.p;
-    const proj = projects.find(p => p.id === projectId) || {name: 'プロジェクトを選択', color: '#94a3b8'};
     const parentRow = byId[imDraft.parent];
     const ch = kids(r.id);
     const predecessors = new Set();
@@ -8190,12 +8369,12 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
     }).join('');
     const journal = isSnap(world) ? [] : (JOURNALS[r.id] || []);
     const note = j => j[2].includes('コメント') || (!j[2] && j[3]);
-    const comments = journal.filter(j => note(j) || (j[3] && ['復命','検収','差し戻し'].includes(j[2])));
-    const history = journal.filter(j => !note(j));
+    const comments = journal.filter(j => j[5] || note(j) || (j[3] && ['復命','検収','差し戻し'].includes(j[2])));
+    const history = journal.filter(j => j[4] || !note(j));
     const entries = imJournalTab === 'comments' ? comments : history;
     const journalScroll = mdl.querySelector('.im-jscroll')?.scrollTop || 0;
     const ticketScroll = mdl.querySelector(`.im-ticket-scroll[data-issue="${r.id}"]`)?.scrollTop || 0;
-    const atts = ATTACHMENTS[r.id] || [];
+    const atts = issueAttachments(r.id);
 
     const descBlock = (!imDescEditing || ro)
       ? `<div class="md-view" id="imDescView" title="${ro ? '' : 'クリックして編集'}">${renderMarkdownHtml(imDraft.desc, r.id)}</div>`
@@ -8229,9 +8408,11 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
     panel.innerHTML = `
       <div class="im-ticket">
         <div class="im-head">
+          ${sheetBackButton(imSheetBack)}
+          <span class="sheet-kind im-trpill"><span aria-hidden="true">▤</span> タスク単票</span>
           <span class="im-num num">${isNew ? '未登録' : '#'+r.id}</span>
           <span class="im-trpill">${escHtml(imDraft.tracker)}</span>
-          ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<span class="im-crumb"><i style="background:${proj.color}"></i>${escHtml(proj.name)}</span>`}
+          ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<nav class="im-crumb" aria-label="所属">${mgSheetCrumbs(projectId,r.v)}</nav>`}
           <span class="mg-context ${ro ? 'saved' : world === 'draft' ? 'working' : ''}">${escHtml(WORLD[world]?.name || '現在')}${ro ? '・読むだけ' : ''}</span>
           ${isNew ? '' : '<a href="#" class="im-open-redmine" id="imOpenRedmine">Redmine で開く ↗</a>'}
         </div>
@@ -8249,7 +8430,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
               <label class="im-pitem"><span>依頼者</span><select data-im-f="requester" ${ro || r.status === '承認待ち' || (r.requester && r.requester !== Hub.who() && !r.isNew) ? 'disabled' : ''}>${Object.keys(people).map(p=>`<option value="${escHtml(p)}" ${p === imDraft.requester ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
             </div>
             <div class="im-props-bar">
-              <label class="im-pitem"><span>ステータス</span><select data-im-f="status" ${ro ? 'disabled' : ''}>${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st => `<option ${st === imDraft.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
+              ${liveEdit || ro ? `<div class="im-pitem"><span>状態</span><strong data-issue-state>${escHtml(r.status)}</strong></div>` : `<label class="im-pitem"><span>状態</span><select data-im-f="status">${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st=>`<option ${st===imDraft.status?'selected':''}>${st}</option>`).join('')}</select></label>`}
               ${mgBlockReason(r.id)?`<button type="button" class="btn sm" data-ltab="related">🔒 ${escHtml(mgBlockReason(r.id))}${todoIsClosed(r.status)?'・タスクは完了済み':''}</button>`:''}
               <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>開始日</span><input type="date" data-im-f="s" value="${imDraft.s}" ${ro ? 'disabled' : ''}></label>
@@ -8281,13 +8462,17 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
           </div>
           <div class="im-lhead">
             <div class="seg im-lseg" role="group" aria-label="タスク詳細切替">
-              ${[['todo', 'TODO'], ['related', '関連タスク'], ['worklog', '活動'], ['budget', '予実']].map(([key, label]) =>
-                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key}" class="${imLeftTab === key ? 'on' : ''}">${label}</button>`).join('')}
+              ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) =>
+                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}</button>`).join('')}
             </div>
           </div>
           <div class="im-main">
-            ${imLeftTab === 'todo' ? `${issueTodoMarkup(r, world !== 'live', isNew)}
-            ` : imLeftTab === 'related' ? `
+            ${['todo','related'].includes(imLeftTab) ? `
+              <div class="im-task-tabs" role="group" aria-label="タスクの内訳">
+                <button type="button" class="btn sm" data-ltab="todo" aria-pressed="${imLeftTab==='todo'}">TODO</button>
+                <button type="button" class="btn sm" data-ltab="related" aria-pressed="${imLeftTab==='related'}">関連タスク</button>
+              </div>
+              ${imLeftTab==='todo'?issueTodoMarkup(r, world !== 'live' || ro, isNew):`
               <div class="im-related-grid">
                 <div class="im-related-column im-related-hierarchy">
                   ${!isNew && parentRow ? `<section class="im-block">
@@ -8311,9 +8496,10 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
                   </section>
                 </div>`}
               </div>
-              ${isNew ? '' : mgBlockPanel(r.id,ro) + mgPaymentPanel(r.id)}
+               ${isNew ? '' : mgBlockPanel(r.id,ro) + mgPaymentPanel(r.id)}
+              `}
             ` : imLeftTab === 'budget' ? `
-              <section class="im-block mg-budget-issue" aria-label="タスクの予実">${mgIssueBudget(r.v)}</section>
+              <section class="im-block mg-budget-issue" aria-label="タスクの予算">${mgTaskBudget(r)}</section>
             ` : `
               <section class="im-block wl">
                 <div class="im-bh">
@@ -8328,10 +8514,10 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
         </div>
         <div class="im-foot">
           ${imDirty ? '<span class="im-dirty"><i></i>未保存の変更あり</span>' : '<span style="font-size:11.5px;color:var(--faint)">属性・説明を変更すると保存できます（Ctrl+S）</span>'}
-          ${typeof mgWorkflowButtons === 'function' ? mgWorkflowButtons(r,ro) : ''}
+          ${world==='draft' ? mgWorkflowButtons(r,ro) : ''}
           <span class="sp"></span>
           <button type="button" class="btn sm" id="imCloseFoot">${isNew ? 'キャンセル' : '閉じる'}</button>
-          ${ro ? '' : `<button type="button" class="btn sm solid" id="imSave">${isNew ? '作成' : '保存'}</button>`}
+          ${ro || liveEdit ? '' : `<button type="button" class="btn sm solid" id="imSave">${isNew ? '作成' : '保存'}</button>`}
         </div>
       </div>
       <aside class="im-jcol" aria-label="タスクのコメントと履歴">
@@ -8347,22 +8533,25 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
             <button type="button" class="im-close" aria-label="閉じる">✕</button>
           </div>
         </div>
-        ${ro || imJournalTab !== 'comments' ? '' : `<div class="im-jcompose"><div class="cmt-box">
-          <textarea id="imCmtTa" aria-label="コメントを入力" placeholder="コメントを入力…（Ctrl+Enter で送信）"></textarea>
+        ${!liveEdit ? '' : `<div class="im-jcompose"><div class="cmt-box">
+          ${mgIssueStateField(r)}
+          <p id="imSaveError" role="alert" ${imSaveError?'':'hidden'}>${escHtml(imSaveError)}</p>
+          <textarea id="imCmtTa" aria-label="コメントを入力" placeholder="コメントを入力…（Ctrl+Enter で保存）"></textarea>
           ${imCmtFiles.length ? `<div class="cmt-chips">${imCmtFiles.map((f, idx) => `<span class="cmt-chip">📎 ${escHtml(f.name)}<button type="button" data-cmt-rm="${idx}" aria-label="${escHtml(f.name)}を外す">✕</button></span>`).join('')}</div>` : ''}
           <div class="cmt-bar">
             <label class="cmt-clip"><input type="file" id="imCmtFile" multiple hidden>📎 添付</label>
             <label class="ck"><input type="checkbox" id="imCmtPriv" ${imCmtPrivate ? 'checked' : ''}>${CK}<span>非公開</span></label>
             <span class="sp"></span>
-            <button type="button" class="btn sm solid" id="imCmtSend">送信</button>
+            <button type="button" class="btn sm solid" id="imSave">変更とコメントをまとめて保存</button>
           </div>
         </div></div>`}
         <div class="im-jscroll">
-          ${entries.length ? [...entries].reverse().map(([by, at, action, message]) => `<article class="im-jcard">
+          ${entries.length ? [...entries].reverse().map(([by, at, action, message, changes]) => `<article class="im-jcard">
             <span class="im-javatar" style="background:${people[by] || '#536b85'}" aria-hidden="true">${escHtml(by[0])}</span>
             <div class="im-jcontent"><div class="jh"><b>${escHtml(by)}</b><span class="muted">${escHtml(at)}</span></div>
             ${action && action !== 'コメント' ? `<div class="im-jaction">${escHtml(action)}</div>` : ''}
-            ${message ? `<p>${escHtml(message)}</p>` : ''}</div></article>`).join('') : `<p class="im-empty">${imJournalTab === 'comments' ? 'まだコメントはありません' : '変更履歴はありません'}</p>`}
+             ${message ? `<p>${escHtml(message)}</p>` : ''}
+            ${changes && message!==changes && imJournalTab==='history' ? `<p class="im-jchanges">${escHtml(changes)}</p>` : ''}</div></article>`).join('') : `<p class="im-empty">${imJournalTab === 'comments' ? 'まだコメントはありません' : '変更履歴はありません'}</p>`}
         </div>
       </aside>`;
     const descriptionInput=document.getElementById('imDescTa');
@@ -8409,11 +8598,12 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
 
   mdl.addEventListener('input', e => {
     if (e.target.id === 'imCmtTa') imCmtText = e.target.value;
+    if (e.target.id === 'imStateUpdate') imStatusChoice = e.target.value;
     if (e.target.id === 'imCmtPriv') imCmtPrivate = e.target.checked;
     const f = e.target.dataset?.imF;
     if (f && imDraft) {
       imDraft[f] = e.target.value;
-      if (f === 'tracker') { const pill = mdl.querySelector('.im-trpill'); if (pill) pill.textContent = e.target.value; }
+      if (f === 'tracker') { const pill = mdl.querySelector('.im-trpill:not(.sheet-kind)'); if (pill) pill.textContent = e.target.value; }
       if (!imDirty) { imDirty = true; const ft = mdl.querySelector('.im-foot'); if (ft && !ft.querySelector('.im-dirty')) ft.firstElementChild.outerHTML = '<span class="im-dirty"><i></i>未保存の変更あり</span>'; }
     }
     if (e.target.id === 'imDescTa' && imDraft) {
@@ -8473,12 +8663,13 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
   });
 
   mdl.addEventListener('click', e => {
-    if (e.target === mdl || e.target.closest('.im-close') || e.target.id === 'imCloseFoot') return closeIssue();
+    if (e.target.closest('.im-close') || e.target.id === 'imCloseFoot') return closeIssue();
+    if (e.target.closest('[data-sheet-back]')) return imSheetBack?.();
     if (e.target.id === 'imOpenRedmine') { e.preventDefault(); return toast('実装時は Redmine 本体のタスク画面を別タブで開きます'); }
     if (e.target.closest('#imDescView') || e.target.id === 'imDescEditBtn') {
       if (e.target.closest('[data-lb-src]')) {
         const src = e.target.closest('[data-lb-src]').dataset.lbSrc;
-        const att = (ATTACHMENTS[modalId] || []).find(a => a.name === src) || { name: src, kind: 'image', url: SCREENSHOT_SVG };
+        const att = issueAttachments(modalId).find(a => a.name === src) || { name: src, kind: 'image', url: SCREENSHOT_SVG };
         return openLightbox(att);
       }
       if (e.target.closest('[data-open]')) { e.preventDefault(); return openIssue(+e.target.closest('[data-open]').dataset.open); }
@@ -8506,7 +8697,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
     const attIns = e.target.closest('[data-att-ins]');
     if (attIns && modalId) {
       e.stopPropagation();
-      const att = (ATTACHMENTS[modalId] || []).find(a => a.id === attIns.dataset.attIns);
+      const att = issueAttachments(modalId).find(a => a.id === attIns.dataset.attIns);
       if (att && imDraft) {
         imDraft.desc = (imDraft.desc || '') + (att.kind === 'image' ? `\n![${att.name}](${att.name})` : `\nattachment:${att.name}`);
         imDirty = true; renderIssue(); toast(`「${att.name}」のリンクを説明へ挿入しました`);
@@ -8516,13 +8707,16 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
     const attDel = e.target.closest('[data-att-del]');
     if (attDel && modalId) {
       e.stopPropagation();
-      ATTACHMENTS[modalId] = (ATTACHMENTS[modalId] || []).filter(a => a.id !== attDel.dataset.attDel);
+      const id=attDel.dataset.attDel;
+      if(!Hub.canEditIssue(modalId))return;
+      if(Hub.state.issueAttachments?.[modalId]?.some(file=>file.id===id)&&!Hub.removeIssueAttachment(modalId,id))return toast('添付を削除できませんでした');
+      ATTACHMENTS[modalId] = (ATTACHMENTS[modalId] || []).filter(a => a.id !== id);
       renderIssue(); toast('添付ファイルを削除しました');
       return;
     }
     const attPrev = e.target.closest('[data-att-preview]');
     if (attPrev && modalId) {
-      const att = (ATTACHMENTS[modalId] || []).find(a => a.id === attPrev.dataset.attPreview);
+      const att = issueAttachments(modalId).find(a => a.id === attPrev.dataset.attPreview);
       return openLightbox(att);
     }
     const ltab = e.target.closest('[data-ltab]');
@@ -8541,18 +8735,6 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
     if (jtab) { imJournalTab = jtab.dataset.jtab; mdl.querySelector('.im-jscroll').scrollTop = 0; renderIssue(); return mdl.querySelector(`[data-jtab="${imJournalTab}"]`).focus(); }
     const cmtRm = e.target.closest('[data-cmt-rm]');
     if (cmtRm) { imCmtFiles.splice(+cmtRm.dataset.cmtRm, 1); return renderIssue(); }
-    if (e.target.id === 'imCmtSend' && modalId) {
-      const ta = document.getElementById('imCmtTa'), txt = ta?.value.trim() || '';
-      if (!txt && !imCmtFiles.length) return;
-      imCmtFiles.forEach(f => addMockAttachment(modalId, f, false));
-      JOURNALS[modalId] = JOURNALS[modalId] || [];
-      JOURNALS[modalId].push(['山田 太郎', 'たった今', imCmtFiles.length ? `コメント・添付 ${imCmtFiles.map(f => f.name).join(', ')}` : 'コメント', txt]);
-      if (typeof pushNotifComment === 'function') pushNotifComment(modalId, txt);
-      imCmtFiles = []; imCmtText = ''; imCmtPrivate = false;
-      mdl.querySelector('.im-jscroll').scrollTop = 0;
-      renderIssue();
-      return toast('コメントを送信しました');
-    }
     const w = e.target.closest('[data-wl]'); if (w) { wlKind = w.dataset.wl; return renderIssue(); }
     const blockAdd=e.target.closest('[data-block-add]'),blockRemove=e.target.closest('[data-block-remove]');
     if(blockAdd||blockRemove){
@@ -8566,7 +8748,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
     const relatedLink = e.target.closest('[data-open]');
     if (relatedLink) {
       e.preventDefault();
-      return openIssue(+relatedLink.dataset.open, relatedLink.closest('.im-related-grid') ? 'related' : 'todo');
+      return mgFollowIssueLink(+relatedLink.dataset.open, relatedLink.closest('.im-related-grid') ? 'related' : 'todo');
     }
     if (e.target.id === 'imSave') return saveIssueModal();
     if (e.target.id === 'toCal') { if (window.parent !== window) { closeIssue(); parent.postMessage({ ngTab: '稼働日' }, '*'); } else toast('一体化モックではホームタブへ移ります'); }
@@ -8574,13 +8756,13 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       if (lb.classList.contains('open')) return closeLightbox();
-      if (mdl.classList.contains('open')) return closeIssue();
+      if (mdl.classList.contains('open') && !document.querySelector('#mgDialog[open]')) return closeIssue();
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && mdl.classList.contains('open')) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && mdl.classList.contains('open') && !document.querySelector('#mgDialog[open]')) {
       e.preventDefault(); saveIssueModal();
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && e.target.id === 'imCmtTa') {
-      e.preventDefault(); document.getElementById('imCmtSend')?.click();
+      e.preventDefault(); saveIssueModal();
     }
   });
   // 表の番号をクリックするとポップアップ
@@ -9244,6 +9426,74 @@ mdl.addEventListener('click', event => {
   if (operation === 'add') [...mdl.querySelectorAll('[data-todo-field="d"]')].at(-1)?.focus();
 });
 
+let imSheetBack, imSheetExpected, imSheetActor;
+let imStatusChoice = '', imSaveError = '';
+
+bindSheetDismiss(mdl, event => event.target === mdl, closeIssue);
+mdl.addEventListener('cancel', event => {
+  event.preventDefault();
+  if (lb.classList.contains('open')) closeLightbox();
+  else closeIssue();
+});
+
+function showIssueSheet() {
+  mdl.classList.add('open');
+  mdl.setAttribute('aria-hidden','false');
+  if (!mdl.open) mdl.showModal();
+}
+
+function mgIssueHasEdits() {
+  return imDirty || !!(imStatusChoice || imCmtText || imCmtFiles.length);
+}
+
+function mgIssueSaveError(message) {
+  imSaveError = message;
+  const error = mdl.querySelector('#imSaveError');
+  if (error) {
+    error.textContent = message;
+    error.hidden = false;
+  } else toast(message);
+  return false;
+}
+
+function issueAttachments(id) {
+  return [
+    ...(ATTACHMENTS[id] ?? []),
+    ...(Hub.state.issueAttachments?.[id] ?? []).filter(file => !file.privateTo || file.privateTo === Hub.who())
+  ];
+}
+
+function mgIssueStateField(row) {
+  if (Hub.issueExecutionLocked(row)) return '<p>月次締済みの執行があるため状態は完了で固定されています。</p>';
+  const options = [];
+  if (row.status !== '承認待ち') {
+    for (const status of ['新規','進行中']) if (status !== row.status) options.push(status);
+    if (row.who === Hub.who() && row.status !== '完了') options.push('承認待ち');
+  }
+  if (row.requester === Hub.who()) {
+    if (row.status === '承認待ち' || (row.who === Hub.who() && row.status !== '完了')) options.push('完了');
+    if (row.status === '承認待ち') options.push('差し戻し');
+  }
+  return `<label class="mg-field">状態更新<select id="imStateUpdate" aria-label="状態更新">
+    <option value="">変更しない</option>${options.map(status =>
+      `<option value="${status}" ${status === imStatusChoice ? 'selected' : ''}>${status}</option>`).join('')}
+    </select></label>`;
+}
+
+function mgTaskBudget(row) {
+  const payment = world === 'live' ? Hub.payments.read(row.id) : null;
+  const missing = Hub.issueExecutionCheck(row.id).missing;
+  return `<div data-issue-executions><h3>紐づく執行明細${missing ? `<span class="cnt" aria-label="執行額未入力">${missing}</span>` : ''}</h3>
+    ${payment ? mgPaymentPanel(row.id) : '<p class="mg-empty">紐づく執行はありません。</p>'}
+    </div>${mgIssueBudget(row.v)}`;
+}
+
+function mgFollowIssueLink(id, tab) {
+  if (!mgPermitted(byId[id])) return false;
+  const previous = modalId, previousTab = imLeftTab, back = imSheetBack;
+  return openIssue(id, tab, undefined, () => openIssue(previous, previousTab, undefined, back));
+}
+
 
 /* Completed integration for the interactive mock; the parent is the source of truth. */
 const MG_FIELDS = ['id','p','v','subject','status','who','requester','s','d','est','parent','tracker','category','priority','desc'];
@@ -9396,11 +9646,11 @@ function mgReadJournals(){
   Object.keys(JOURNALS).forEach(k=>delete JOURNALS[k]);
   const legacyFeed=!Hub.inbox, list=legacyFeed?[]:null;
   const reads=legacyFeed?(mgState().notificationReads?.[Hub.who()]||[]):[];
-  for(const [id,logs] of Object.entries(mgState().journals||{})){
+  for(const id of Object.keys(mgState().journals||{})){
     if(!Hub.canViewIssue(Number(id)))continue;
     const r=liveRows.find(x=>x.id===Number(id));if(!r)continue;
-    const visible=(Array.isArray(logs)?logs:[]).filter(j=>!j.private || j.by===Hub.who());
-    JOURNALS[id]=[...visible].sort((a,b)=>mgReadDate(a.at)-mgReadDate(b.at)).map(j=>[j.by||'利用者',mgDateLabel(j.at),j.action||'',j.text||'']);
+    const visible=Hub.issueHistory(id);
+    JOURNALS[id]=[...visible].sort((a,b)=>mgReadDate(a.at)-mgReadDate(b.at)).map(j=>[j.by||'利用者',mgDateLabel(j.at),j.action||'',j.text||'',j.changes||'',j.comment]);
     if(legacyFeed)visible.forEach((j,i)=>{const key=j.uid||`${id}_${i}`;list.push({id:String(key),tab:j.action==='変更'?'updates':'comments',issueId:Number(id),projId:r.p,user:j.by||'利用者',action:j.action||'コメント',time:mgDateLabel(j.at),unread:j.by!==Hub.who()&&!reads.includes(String(key)),excerpt:j.text||'',changes:[],at:j.at||''});});
   }
   if(legacyFeed)NOTIFS.splice(0,NOTIFS.length,...list.sort((a,b)=>(mgReadDate(b.at).getTime()||0)-(mgReadDate(a.at).getTime()||0)));
@@ -9434,7 +9684,7 @@ function mgReceive(reason){
   if(mgReceiving)return;mgReceiving=true;
   try{
     const actorChanged=mgActor!==Hub.who();
-    if(actorChanged){if(modalId)closeIssue();mgActor=Hub.who();ME=mgActor;world='live';overlay='none';modalId=null;mdl.classList.remove('open');mdl.setAttribute('aria-hidden','true');checked.clear();}
+    if(actorChanged){if(mgDialogEl.open)mgDialogEl.close();if(mdl.open)closeIssue();mgActor=Hub.who();ME=mgActor;world='live';overlay='none';modalId=null;mdl.classList.remove('open');mdl.setAttribute('aria-hidden','true');checked.clear();}
     if (actorChanged) restoreFilterViews();
     const st=mgState();
     const avatar=document.querySelector('header.app .avatar');if(avatar){avatar.textContent=Hub.who().split(' ')[0];avatar.title=Hub.who();}
@@ -9453,7 +9703,7 @@ function mgReceive(reason){
     else{world='live';rows=liveRows;rels=LIVE_RELS;}
     mgSyncVersionCatalog();mgUpdateFilterData();mode=world==='draft'?'draft':'immediate';byId=Object.fromEntries(rows.map(r=>[r.id,r]));
     render();renderFP();renderNotifPane();
-    if(reason!=='issue-todos' && modalId && !imDirty && !imNewContext){const current=byId[modalId];if(current){const left=imLeftTab,jtab=imJournalTab,kind=wlKind;const [s,d]=kids(current.id).length?span(current):[current.s,current.d];imDraft={...current,who:current.who||'未割当',requester:current.requester||Hub.who(),s:s||'',d:d||'',est:current.est??'',done:current.done??0,v:current.v||'',desc:current.desc||''};imLeftTab=left;imJournalTab=jtab;wlKind=kind;renderIssue();}else closeIssue();}
+    if(reason!=='issue-todos' && modalId && !mgIssueHasEdits() && !imNewContext){const current=byId[modalId];if(current){imSheetExpected={...current};const left=imLeftTab,jtab=imJournalTab,kind=wlKind;const [s,d]=kids(current.id).length?span(current):[current.s,current.d];imDraft={...current,who:current.who||'未割当',requester:current.requester||Hub.who(),s:s||'',d:d||'',est:current.est??'',done:current.done??0,v:current.v||'',desc:current.desc||''};imLeftTab=left;imJournalTab=jtab;wlKind=kind;renderIssue();}else closeIssue();}
   }finally{mgReceiving=false;}
 }
 
@@ -9508,7 +9758,7 @@ function mgValidatePatch(r,patch,workflow=false,projected=null){
   if(patch.requester!==undefined&&patch.requester!==r.requester&&r.requester!==Hub.who()&&!r.isNew)return '依頼者の変更は現在の依頼者が行います';
   if(r.status==='承認待ち' && patch.requester!==undefined && patch.requester!==r.requester)return '検収待ちの依頼者は変更できません';
   if(!workflow&&patch.status!==undefined&&patch.status!==r.status){
-    if(['承認待ち','差し戻し','完了'].includes(patch.status)||r.status==='承認待ち')return '復命・承認・差し戻しは単票下部の専用操作で行います';
+    if(['承認待ち','差し戻し','完了'].includes(patch.status)||r.status==='承認待ち')return '復命・承認・差し戻しはタスク単票の状態更新で行います';
   }
   const s=patch.s===undefined?r.s:patch.s,d=patch.d===undefined?r.d:patch.d;
   if(s&&d&&s>d)return '開始日が期日より後になっています';
@@ -9584,7 +9834,15 @@ cellHtml=function(r,c){
 const mgOriginalEdit=edit;
 edit=function(td){const [id,c]=td.dataset.cell.split(':');if(c==='requester'){if(isSnap(world))return roToast();return openPop(td,Object.keys(people).map(p=>`<button class="opt" type="button" data-set="${id}:requester:${escHtml(p)}">${escHtml(p)}</button>`).join(''));}return mgOriginalEdit(td);};
 const mgOriginalOpenIssue=openIssue;
-openIssue=function(id,tab,paymentSourceId){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このタスクの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id),tab,paymentSourceId);};
+openIssue=function(id,tab,paymentSourceId,back){
+  if(!mgPermitted(byId[id])){toast('このタスクの詳細は閲覧できません');return false;}
+  const abandoned=imDiscardPending();imNotifyCancelled(abandoned);
+  imSheetBack=back;imSheetExpected={...byId[id]};imSheetActor=Hub.who();
+  imStatusChoice='';imSaveError='';
+  if(mgDialogEl.open)mgDialogEl.close();
+  mgOriginalOpenIssue(Number(id),tab,paymentSourceId);
+  return true;
+};
 const mgOriginalRenderIssue=renderIssue;
 renderIssue=function(){
   mgOriginalRenderIssue();if(!modalId)return;
@@ -9612,36 +9870,66 @@ saveIssueModal=function(){
   const patch={subject:String(imDraft.subject||'').trim(),tracker:imDraft.tracker||r.tracker,category:imDraft.category||'',status:imDraft.status,who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||r.requester,est:imDraft.est===''?null:Number(imDraft.est),v:imDraft.v?Number(imDraft.v):null,desc:imDraft.desc||''};
   if(!patch.subject){toast('題名を入力してください');return false;}
   if(!kids(r.id).length){patch.s=imDraft.s||null;patch.d=imDraft.d||null;}
+  if(world==='live'){
+    const expected=imSheetExpected;
+    if(!expected)return mgIssueSaveError('タスクを開き直してください');
+    patch.status=imStatusChoice||expected.status;
+    const error=mgValidatePatch(expected,patch,true);
+    if(error)return mgIssueSaveError(error);
+    const changes=Object.fromEntries(Object.entries(patch).filter(([key,value])=>(expected[key]??null)!==(value??null)));
+    const payload={expected,actor:imSheetActor,comment:imCmtText,privateComment:imCmtPrivate,files:imCmtFiles.map(issueAttachment)};
+    const save=amount=>{
+      if(world!=='live'||modalId!==r.id||imSheetExpected!==expected)return 'タスクの表示が変わりました。再度保存してください';
+      const result=Hub.saveIssueSheet(r.id,changes,{...payload,confirmedAmount:amount});
+      if(result!==true)return result;
+      imDirty=imDescEditing=false;imStatusChoice=imSaveError=imCmtText='';imCmtPrivate=false;imCmtFiles=[];
+      mgReceive('issue-sheet-saved');
+      toast('#'+r.id+'を保存しました');
+      return true;
+    };
+    const execution=changes.status==='完了'&&Hub.issueExecutionCheck(r.id);
+    if(execution?.linked){
+      const {amount}=execution;
+      const valid=amount!=null;
+      mgDialog('執行額の確認',valid?`<p>登録済みの執行額 <strong>${mgBudgetAmount(amount)}</strong></p>`:
+        '<p>支払明細で執行額を登録してから検収してください。</p>',valid?'確認して保存':null,()=>{
+          const result=save(amount);
+          return result===true||mgDialogError(result);
+        });
+      return false;
+    }
+    const result=save();
+    return result===true||mgIssueSaveError(result);
+  }
   const oldDirty=imDirty;imDirty=false;
   if(!apply([[r.id,patch]],`#${r.id}を保存しました`)){imDirty=oldDirty;return false;}
-  imDescEditing=false;const left=imLeftTab;openIssue(r.id);imLeftTab=left;renderIssue();return true;
+  imDescEditing=false;return openIssue(r.id,imLeftTab,undefined,imSheetBack);
 };
 
 const mgDialogEl=document.getElementById('mgDialog');
+let mgSheetReturn;
 function mgDialog(title,body,submitText,callback,options={}){
   const reuse=mgDialogEl.open&&options.versionSheet&&mgDialogEl.classList.contains('mg-version-sheet');
   if(mgDialogEl.open&&!reuse)mgDialogEl.close();
   mgDialogEl.classList.toggle('mg-version-sheet',Boolean(options.versionSheet));
+  mgDialogEl.classList.toggle('sheet-frame',Boolean(options.versionSheet));
+  mgSheetReturn=options.reopen;
   mgDialogEl.style.width=options.versionSheet?'':options.wide?'min(1000px,94vw)':'min(720px,94vw)';
   const error='<p class="mg-field-error" id="mgDialogError" role="alert" hidden></p>';
-  mgDialogEl.innerHTML=`<form><header class="mg-dhead"><h2 id="mgDialogTitle" tabindex="-1">${escHtml(title)}</h2><button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}${options.versionSheet?'':error}</div><footer class="mg-dfoot">${options.versionSheet?error:''}<button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
+  mgDialogEl.innerHTML=`<form><header class="mg-dhead">${sheetBackButton(options.back)}${options.kind?`<span class="sheet-kind"><span aria-hidden="true">${options.icon??'▤'}</span> ${escHtml(options.kind)}単票</span>`:''}<h2 id="mgDialogTitle" tabindex="-1" ${options.kind?`aria-label="${escHtml(options.kind+'単票 · '+title)}"`:''}>${escHtml(title)}</h2>${options.crumbs??''}<button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}${options.versionSheet?'':error}</div><footer class="mg-dfoot">${options.versionSheet?error:''}<button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
   mgDialogEl.setAttribute('aria-labelledby','mgDialogTitle');
-  const dismiss=()=>{mgDialogEl.close();options.onDismiss?.();};
+  const dismiss=()=>{
+    mgDialogEl.close();
+    if(options.onDismiss)options.onDismiss();
+    else if(options.versionSheet&&document.body.classList.contains('modal-only'))closeIssue();
+  };
+  const backButton=mgDialogEl.querySelector('[data-sheet-back]');
+  if(backButton)backButton.onclick=options.back;
   mgDialogEl.querySelectorAll('[data-mg-close]').forEach(b=>b.onclick=dismiss);
   if(options.onCancelEdit)mgDialogEl.querySelector('footer [data-mg-close]').onclick=options.onCancelEdit;
   mgDialogEl.oncancel=options.onDismiss||options.versionSheet?event=>{event.preventDefault();dismiss();}:null;
-  let pressedOutside=false;
-  const outside=event=>{
-    const rect=mgDialogEl.getBoundingClientRect();
-    return event.target===mgDialogEl&&(event.clientX<rect.left||event.clientX>=rect.right||event.clientY<rect.top||event.clientY>=rect.bottom);
-  };
-  mgDialogEl.onpointerdown=options.versionSheet?event=>{pressedOutside=event.isPrimary&&event.button===0&&outside(event);}:null;
-  mgDialogEl.onpointercancel=options.versionSheet?()=>{pressedOutside=false;}:null;
-  mgDialogEl.onclick=options.versionSheet?event=>{
-    const shouldDismiss=pressedOutside&&outside(event);
-    pressedOutside=false;
-    if(shouldDismiss)dismiss();
-  }:null;
+  if(options.versionSheet)bindSheetDismiss(mgDialogEl,event=>sheetDialogOutside(mgDialogEl,event),dismiss);
+  else mgDialogEl.onpointerdown=mgDialogEl.onpointercancel=mgDialogEl.onclick=null;
   mgDialogEl.querySelector('form').onsubmit=e=>{e.preventDefault();const result=callback?.(new FormData(e.currentTarget));if(result!==false&&mgDialogEl.open)mgDialogEl.close();};
   if(!reuse)mgDialogEl.showModal();
   const form=mgDialogEl.firstElementChild;
@@ -9653,14 +9941,6 @@ function mgDialog(title,body,submitText,callback,options={}){
   },30);
 }
 function mgDialogError(text){const el=document.getElementById('mgDialogError');if(el){el.textContent=text;el.hidden=false;}else toast(text);return false;}
-function mgAppendJournal(id,text,action,priv=false){
-  if(action==='コメント'&&typeof Hub.addComment==='function'){
-    const result=Hub.addComment(id,text,{private:priv});
-    if(result){mgReadJournals();renderNotifPane();}return result;
-  }
-  const st=mgState();st.journals=st.journals||{};st.journals[id]=st.journals[id]||[];
-  st.journals[id].push({uid:'j_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),by:Hub.who(),at:mgJournalStamp(),text,action,private:!!priv});Hub.save();Hub.notify('journal');mgReadJournals();renderNotifPane();
-}
 function mgWorkflowButtons(r,ro){
   if(ro)return '';
   if(imNewContext)return '<span class="mg-flow-note">復命・検収は作成後に行います</span>';
@@ -9800,7 +10080,7 @@ function mgOpenNewIssue(options={}){
   modalId=tempId;wlKind='act';imLeftTab='todo';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];imCmtText='';imCmtPrivate=false;
   imDraft={...row,who:row.who||'未割当',s:row.s||'',d:row.d||'',est:row.est??'',v:row.v||''};
   if(window.frameElement?.classList.contains('modal-overlay')){document.documentElement.classList.add('modal-only');document.body.classList.add('modal-only');}
-  renderIssue();mdl.classList.add('open');mdl.setAttribute('aria-hidden','false');
+  renderIssue();showIssueSheet();
   Hub.setIssueUrl(null);
   setTimeout(()=>document.getElementById('imTitle')?.focus(),30);
   return true;
@@ -9883,7 +10163,6 @@ document.addEventListener('click',e=>{
   if(imNewContext&&pendingSend){e.preventDefault();e.stopImmediatePropagation();if(world!=='live')return;const bucket=pendingSend.dataset.sendDo;imNewContext.bucket=imNewContext.bucket===bucket?'':bucket;renderIssue();return;}
   const assignment=e.target.closest('[data-mg-assign]');if(assignment){e.preventDefault();e.stopImmediatePropagation();mgAssign([Number(assignment.dataset.mgAssign)]);return;}
   const flow=e.target.closest('[data-mg-workflow]');if(flow){e.preventDefault();e.stopImmediatePropagation();mgWorkflow(flow.dataset.mgWorkflow);return;}
-  if(e.target.closest('#imCmtSend')){e.preventDefault();e.stopImmediatePropagation();if(imNewContext||world!=='live'||!modalId)return;const txt=document.getElementById('imCmtTa')?.value.trim()||'';if(!txt&&!imCmtFiles.length)return;Hub.checkpoint('コメントを送信');const priv=!!document.getElementById('imCmtPriv')?.checked;imCmtFiles.forEach(f=>addMockAttachment(modalId,f,false));mgAppendJournal(modalId,txt+(imCmtFiles.length?'\n添付：'+imCmtFiles.map(f=>f.name).join('、'):''),'コメント',priv);imCmtFiles=[];imCmtText='';imCmtPrivate=false;mdl.querySelector('.im-jscroll').scrollTop=0;renderIssue();document.getElementById('imCmtTa')?.focus();toast('コメントを送信しました');return;}
   if(e.target.closest('.im-add')){e.preventDefault();e.stopImmediatePropagation();if(!imNewContext)mgNewIssue(modalId);return;}
   const addition=e.target.closest('[data-add]');if(addition&&addition.dataset.add!=='import'){e.preventDefault();e.stopImmediatePropagation();closePop();if(addition.dataset.add==='issue')mgNewIssue();else if(addition.dataset.add==='version')mgOpenVersionForm();else if(addition.dataset.add==='tpl')mgUseTemplate();else Hub.openPanel('settings',{section:addition.dataset.add});return;}
   if(e.target.closest('#saveTpl')){e.preventDefault();e.stopImmediatePropagation();closePop();mgSaveTemplate();return;}
@@ -9925,7 +10204,7 @@ window.MockGantt={
   openIssue:(id,forceLive=true,options={})=>{
     if(forceLive&&world!=='live'&&!setWorld('live'))return false;
     mgSetModalOnly(options.modalOnly??window.frameElement?.classList.contains('modal-overlay'));
-    mgReceive('open');openIssue(Number(id),options.tab,options.paymentSourceId);return true;
+    mgReceive('open');return openIssue(Number(id),options.tab,options.paymentSourceId,options.back);
   },
   openNewIssue:mgOpenNewIssue,
   openBudgetRecord:({versionId,cardId,issueId,paymentSourceId},onReturn,backLabel)=>{
@@ -9939,8 +10218,7 @@ window.MockGantt={
     }
     const back=()=>{if(mgDialogEl.open)mgDialogEl.close();restore();onReturn();};
     if(issueId!=null&&Hub.canViewIssue(issueId)&&byId[issueId]){
-      mgSetVersionIssueReturn(back);
-      openIssue(issueId,'related',paymentSourceId);
+      openIssue(issueId,'related',paymentSourceId,back);
       return true;
     }
     const opened=cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
@@ -10652,7 +10930,7 @@ function mgOpenVersionForm({projectId,versionId,parentVersionId}={}){
       const id=form.save(fd);
       if(id!=null)mgOpenVersionSummary(id,{back});
       return false;
-    },{versionSheet:true,onDismiss:back});
+    },{versionSheet:true,back,onCancelEdit:back});
   return true;
 }
 
@@ -11001,8 +11279,8 @@ function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false,backLab
   const recurring=writable&&original&&(Hub.state.recurringBudgets??[]).some(entry=>entry.cardIds.includes(original.id));
   const options=catalog.filter(v=>v.p===current.p).map(v=>
     `<option value="${v.id}" ${value.versionId===v.id?'selected':''}>${escHtml(v.name)}</option>`).join('');
-  mgDialog(original?'予算カード':'予算カードを追加',
-    `${onBack?`<button class="btn sm" type="button" data-budget-back>${escHtml(backLabel)}</button>`:''}
+  mgDialog(original?.name||'予算カードを追加',
+    `
     <label class="mg-field">カード名<input name="name" required maxlength="200" ${disabled} value="${escHtml(value.name??'')}"></label>
     <div class="mg-two">
       <label class="mg-field">帰属先<select name="versionId" ${recurring?'disabled':disabled}>${options}</select></label>
@@ -11029,9 +11307,10 @@ function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false,backLab
       toast('予算カードを保存しました');
       if(returnToSummary&&onBack){onBack();return false;}
       return true;
-    },{onDismiss:returnToSummary?onBack:undefined});
+    },{versionSheet:true,kind:'予算カード',icon:'▣',back:onBack,
+      reopen:()=>mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary,backLabel}),
+      crumbs:mgSheetCrumbs(current.p,current.id)});
   const materials=mgMountBudgetMaterials(value,writable);
-  if(onBack)mgDialogEl.querySelector('[data-budget-back]').onclick=onBack;
   const paymentAction=mgDialogEl.querySelector('[data-payment-card]');
   if(paymentAction)paymentAction.onclick=()=>{
     if(world!==openedWorld||Hub.who()!==openedActor)return mgDialogError('操作する状態が変わりました');
@@ -11146,7 +11425,10 @@ document.addEventListener('click',event=>{
     return;
   }
   const card=event.target.closest('.mg-budget-issue [data-budget-card]');
-  if(card)mgOpenBudgetCard(Number(card.dataset.budgetVersion),card.dataset.budgetCard);
+  if(card){
+    const id=modalId, back=imSheetBack;
+    mgOpenBudgetCard(Number(card.dataset.budgetVersion),card.dataset.budgetCard,()=>openIssue(id,'budget',undefined,back));
+  }
 });
 
 ;
@@ -11464,18 +11746,7 @@ function mgEditRecurringBudget(period,existing,reopen,defaults={}){
 }
 
 ;
-let mgVersionIssueReturn;
 let mgVersionActivation;
-
-function mgSetVersionIssueReturn(callback){
-  mgVersionIssueReturn=callback;
-}
-
-function mgReturnFromVersionIssue(){
-  const back=mgVersionIssueReturn;
-  mgVersionIssueReturn=undefined;
-  back?.();
-}
 
 function mgVersionSummaryActivate(node){
   mgVersionActivation?.(node);
@@ -11586,8 +11857,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   let viewScroll=returnScroll;
   const reopen=()=>mgOpenVersionSummary(versionId,{...context,scrollTop:viewScroll});
   const sameContext=()=>world===openedWorld&&Hub.who()===openedActor;
-  mgDialog(`ユニット単票 · ${version.name}`,`<div data-version-summary>
-    ${back?`<button class="btn sm" type="button" data-summary-back>${escHtml(backLabel)}</button>`:''}
+  mgDialog(version.name,`<div data-version-summary>
     <p class="mg-flow-note">${escHtml(WORLD[world].name)}</p>
     ${editor?editor.body:`<p>${escHtml(summary.projectName??'プロジェクト名は記録なし')} ／ 親 ${escHtml(parent?.name??'なし')}
       ／ ${version.closed?'終了':'オープン'} ／ 期日 ${escHtml(version.due||'未設定')}</p>
@@ -11603,7 +11873,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
     </section></div>`,editor?.submit,editor?fields=>{
       if(editor.save(fields)!=null)reopen();
       return false;
-    }:null,{versionSheet:true,onDismiss:back,onCancelEdit:editor?()=>reopen():null});
+    }:null,{versionSheet:true,kind:'ユニット',icon:'◇',back,reopen,crumbs:mgSheetCrumbs(version.p,parent?.id),onCancelEdit:editor?()=>reopen():null});
   const root=mgDialogEl.querySelector('[data-version-summary]');
   const body=root.closest('.mg-dbody');
   if(!editor)body.addEventListener('scroll',()=>{viewScroll=body.scrollTop;});
@@ -11617,15 +11887,12 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
     }
     const id=Number(node.dataset.ganttIssue);
     if(!byId[id]||!mgPermitted(byId[id]))return;
-    mgSetVersionIssueReturn(reopen);
-    mgDialogEl.close();
-    openIssue(id);
+    openIssue(id,'todo',undefined,reopen);
   };
   root.addEventListener('click',event=>{
     if(!sameContext())return;
     const button=event.target.closest('button');
     if(!button)return;
-    if(button.hasAttribute('data-summary-back'))return back?.();
     if(button.dataset.summaryExpand!=null){
       const id=Number(button.dataset.summaryExpand);
       expanded.has(id)?expanded.delete(id):expanded.add(id);
@@ -11700,11 +11967,42 @@ function mgVersionPaymentEditor(root,issue,cards,sameContext,reopen){
 }
 
 ;
+function mgSheetCrumbs(projectId, versionId) {
+  const project = projects.find(item => item.id === projectId);
+  const unit = versions.find(item => item.id === versionId);
+  const link = (kind, item) => `<button class="sheet-link" type="button" data-sheet-${kind}="${item.id}">${escHtml(item.name)} ↗</button>`;
+  return `<span class="sheet-crumbs">所属 ${project && Hub.canViewProject(project.id) ? link('project',project) : '—'}
+    ${unit ? ' › '+link('unit',unit) : ''}</span>`;
+}
+
+function mgOpenProjectSheet(projectId,{back}={}) {
+  const project=projects.find(item=>item.id===projectId);
+  if(!project||!Hub.canViewProject(projectId))return false;
+  const reopen=()=>mgOpenProjectSheet(projectId,{back});
+  const units=versions.filter(unit=>unit.p===projectId);
+  mgDialog(project.name,`<div data-project-sheet>${units.map(unit=>
+    `<button class="sheet-link" type="button" data-sheet-unit="${unit.id}">${escHtml(unit.name)} ↘</button>`).join('')}</div>`,
+    null,null,{versionSheet:true,kind:'プロジェクト',icon:'▦',back,reopen});
+  return true;
+}
+
+document.addEventListener('click',event=>{
+  const link=event.target.closest('[data-sheet-project],[data-sheet-unit]');
+  if(!link || (!link.closest('.im-panel')&&!link.closest('.mg-version-sheet')))return;
+  const fromTask=link.closest('.im-panel');
+  const previous=modalId, tab=imLeftTab, parent=imSheetBack;
+  const back=fromTask ? ()=>openIssue(previous,tab,undefined,parent) : mgSheetReturn;
+  const open=link.dataset.sheetUnit!=null
+    ? ()=>mgOpenVersionSummary(Number(link.dataset.sheetUnit),{back})
+    : ()=>mgOpenProjectSheet(Number(link.dataset.sheetProject),{back});
+  if(open()&&fromTask)closeIssue({keepSurface:true});
+});
+
+;
 function mgOpenPayment(issueId,onReturn) {
   mgDialogEl.close();
   mgReceive('支払タスク');
-  if(onReturn)mgSetVersionIssueReturn(onReturn);
-  openIssue(issueId, 'related');
+  openIssue(issueId, 'related', undefined, onReturn);
 }
 
 function mgPaymentCardAction(card) {
@@ -17229,7 +17527,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     inbox:hub.inbox,
     who:hub.who,
     canViewIssue:hub.canViewIssue,
-    issueHistory:id => hub.state.journals[id] || [],
+    issueHistory:hub.issueHistory,
     openIssue:hub.openIssue,
     issueHref:hub.issueHref,
     addComment:hub.addComment
@@ -17358,6 +17656,21 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
 <script>function mountUserDirectory(root, hub) {
   const directory = hub.directory;
   const output = root.querySelector('[data-user-directory]');
+  const sheet = root.querySelector('[data-directory-sheet]');
+  const focusDetail = (selector = 'h1') => (sheet.open ? sheet : output).querySelector(selector)?.focus();
+  const closeDetail = () => {
+    const anchor = detail?.group
+      ? [...output.querySelectorAll('[data-directory-group]')].find(button => button.dataset.directoryGroup === detail.group)
+      : null;
+    const returnToPortal = fromPortal;
+    detail = editor = null;
+    fromPortal = false;
+    sheet.close();
+    if (returnToPortal) hub.switchTab('ポータル');
+    else { render(); (anchor?.isConnected ? anchor : output.querySelector('h1'))?.focus(); }
+  };
+  bindSheetDismiss(sheet, event => sheetDialogOutside(sheet, event), closeDetail);
+  sheet.addEventListener('cancel', event => { event.preventDefault(); closeDetail(); });
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   const hour = value => new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 }).format(value) + '時間';
@@ -17403,10 +17716,9 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
   function groupSheet(group) {
     const summary = hub.directoryGroup(group);
     if (!summary) return list();
-    const back = fromPortal ? '管理対象へ戻る' : 'ユーザー一覧へ戻る';
     const { people, overview, year } = summary;
-    return `<header class="directory-heading"><h1 tabindex="-1">グループ単票 · ${esc(group)}</h1>
-      <div class="portal-actions"><button type="button" class="hbtn" data-directory-back>${back}</button>
+    return `<header class="directory-heading"><h1 id="directory-sheet-title" tabindex="-1">グループ単票 · ${esc(group)}</h1>
+      <div class="portal-actions">
       ${directory.canEditGroup(group) ? '<button class="hbtn" type="button" data-directory-editor="member">ユーザー登録・組合せ</button>' : ''}</div></header>
       ${overview ? `<section class="portal-section" aria-labelledby="directory-group-overview"><h2 id="directory-group-overview">課の概況</h2>
       <dl class="portal-metrics"><div><dt>タスク（未完了 / 超過 / 承認待）</dt><dd>${overview.tasks.unfinished} / ${overview.tasks.late} / ${overview.tasks.waiting}</dd></div>
@@ -17421,10 +17733,9 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
   function personSheet(name) {
     const profile = hub.directoryPerson(name);
     if (!profile) return list();
-    const back = detail.group ? 'グループ単票へ戻る' : 'ユーザー一覧へ戻る';
     const { person, tasks, activity, days, execution } = profile;
-    return `<header class="directory-heading"><h1 tabindex="-1">ユーザー単票 · ${esc(person.name)}</h1>
-      <div class="portal-actions">${person.name !== hub.who() ? '<span class="portal-status">管理者閲覧</span>' : ''}<button class="hbtn" type="button" data-directory-back>${back}</button></div></header>
+    return `<header class="directory-heading"><h1 id="directory-sheet-title" tabindex="-1">ユーザー単票 · ${esc(person.name)}</h1>
+      <div class="portal-actions">${person.name !== hub.who() ? '<span class="portal-status">管理者閲覧</span>' : ''}</div></header>
       <section class="portal-section" aria-labelledby="directory-user-overview"><h2 id="directory-user-overview">今週の概況</h2>
       <dl class="portal-metrics"><div><dt>所属グループ</dt><dd>${esc(userGroupNames(person).join(' ／ ') || '未所属')}</dd></div>
       <div><dt>担当タスク</dt><dd>${tasks.length}件</dd></div><div><dt>今週実績</dt><dd>${hour(activity.total)}</dd></div></dl></section>
@@ -17461,7 +17772,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
   }
 
   function render() {
-    if (!root.classList.contains('on')) return;
+    if (!root.classList.contains('on') || root.inert) { sheet.close(); return; }
     if (actor !== hub.who()) {
       actor = hub.who();
       detail = editor = null;
@@ -17469,13 +17780,25 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     }
     if (!directory.canOpen()) {
       output.replaceChildren();
+      sheet.close();
       return;
     }
     if (editor && !directory.canEdit() || editor === 'group' && !directory.canCreateGroup()) editor = null;
     if (detail?.kind === 'group' && !directory.canViewGroup(detail.id)) detail = null;
     if (detail?.kind === 'person' && !directory.canViewPerson(detail.id)) detail = null;
-    const screen = detail?.kind === 'person' ? personSheet(detail.id) : detail?.kind === 'group' ? groupSheet(detail.id) : list();
-    output.innerHTML = editor ? screen + editorPanel() : screen;
+    if (!detail) {
+      sheet.close();
+      output.innerHTML = list() + (editor ? editorPanel() : '');
+      return;
+    }
+    if (!output.hasChildNodes()) output.innerHTML = list();
+    const screen = detail.kind === 'person' ? personSheet(detail.id) : groupSheet(detail.id);
+    const scroll = sheet.querySelector('.directory-sheet-body')?.scrollTop ?? 0;
+    sheet.innerHTML = `<header class="directory-sheet-nav">${sheetBackButton(true)}
+      <button type="button" class="hbtn" data-directory-close aria-label="閉じる">✕</button></header>
+      <div class="home-portal user-directory directory-sheet-body">${screen}${editor ? editorPanel() : ''}</div>`;
+    if (!sheet.open) sheet.showModal();
+    sheet.querySelector('.directory-sheet-body').scrollTop = scroll;
   }
 
   function selectGroup(group, portal = false) {
@@ -17483,7 +17806,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     editor = null;
     fromPortal = portal;
     render();
-    output.querySelector('h1')?.focus();
+    focusDetail();
   }
 
   root.addEventListener('click', event => {
@@ -17491,11 +17814,20 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     if (!button) return;
     const { directoryGroup, directoryPerson, directoryTask, directoryEditor } = button.dataset;
     if (directoryGroup != null) return selectGroup(directoryGroup);
-    if (directoryTask != null) return hub.openIssue(Number(directoryTask));
+    if (directoryTask != null) {
+      sheet.close();
+      if (!hub.openIssue(Number(directoryTask), {back: () => {
+        hub.switchTab('ユーザー');
+        render();
+        focusDetail();
+      }})) render();
+      return;
+    }
     if (directoryPerson != null) detail = { kind: 'person', id: directoryPerson, group: detail?.kind === 'group' ? detail.id : null };
     else if (directoryEditor) editor = directoryEditor;
     else if (button.hasAttribute('data-directory-cancel')) editor = null;
-    else if (button.hasAttribute('data-directory-back')) {
+    else if (button.hasAttribute('data-directory-close')) return closeDetail();
+    else if (button.hasAttribute('data-sheet-back')) {
       if (detail?.kind === 'person' && detail.group) return selectGroup(detail.group, fromPortal);
       if (fromPortal) {
         detail = null;
@@ -17505,7 +17837,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
       detail = null;
     } else return;
     render();
-    output.querySelector(editor ? '#directory-edit-title' : 'h1')?.focus();
+    focusDetail(editor ? '#directory-edit-title' : 'h1');
   });
 
   root.addEventListener('change', event => {
@@ -17542,13 +17874,14 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     }
     editor = null;
     render();
-    output.querySelector('h1')?.focus();
+    focusDetail();
     hub.toast(kind === 'group' ? 'グループを登録しました' : 'ユーザーの所属を保存しました');
   });
 
   function subscribe() {
     detail = editor = null;
     fromPortal = false;
+    sheet.close();
     hub.subscribe(() => { if (!editor || actor !== hub.who() || !directory.canEdit()) render(); });
   }
   subscribe();

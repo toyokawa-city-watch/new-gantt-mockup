@@ -1085,7 +1085,7 @@
   const escHtml = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function renderMarkdownHtml(text, issueId) {
     if (!text || !text.trim()) return '<p style="color:var(--faint)">説明はまだありません。クリックして入力（Markdown・スクショ Ctrl+V 貼付対応）</p>';
-    const atts = ATTACHMENTS[issueId] || [];
+    const atts = issueAttachments(issueId);
     const lines = text.split(/\r?\n/);
     let out = '', inUl = false;
     const inline = s => escHtml(s)
@@ -1152,8 +1152,7 @@
     const [s, d] = kids(r.id).length ? span(r) : [r.s, r.d];
     imDraft = { p: r.p, parent: r.parent || null, priority: r.priority || '通常', subject: r.subject, tracker: r.tracker || TRACKERS[0], category: r.category || '', status: r.status, who: r.who || '未割当', requester: r.requester || Hub.who(), s: s || '', d: d || '', est: r.est ?? '', done: r.done ?? 0, v: r.v || '', desc: r.desc || '' };
     renderIssue();
-    mdl.classList.add('open');
-    mdl.setAttribute('aria-hidden', 'false');
+    showIssueSheet();
     Hub.setIssueUrl(world === 'live' && !r.isNew ? r.id : null);
     setTimeout(() => {
       if (modalId !== id) return;
@@ -1162,26 +1161,39 @@
       (source || mdl.querySelector('.im-close'))?.focus();
     }, 30);
   }
-  function closeIssue() {
+  function closeIssue({keepSurface=false}={}) {
     const pending = imDiscardPending();
+    closeLightbox();
+    mdl.close();
     mdl.classList.remove('open'); mdl.setAttribute('aria-hidden', 'true'); modalId = null; imDirty = false;
     Hub.setIssueUrl(null);
-    if (document.body.classList.contains('modal-only')) {
+    if (!keepSurface && document.body.classList.contains('modal-only')) {
       // The parent first hides the overlay frame, then restores its Gantt background.
       if (window.parent !== window) parent.postMessage({ ngModalClosed: true }, '*');
       else mgSetModalOnly(false);
     }
     imNotifyCancelled(pending);
-    if(typeof mgReturnFromVersionIssue==='function')mgReturnFromVersionIssue();
+    imSaveError = '';
   }
 
   function addMockAttachment(issueId, fileObj, insertToDesc = false) {
-    ATTACHMENTS[issueId] = ATTACHMENTS[issueId] || [];
+    const att = issueAttachment(fileObj);
+    (ATTACHMENTS[issueId] ??= []).push(att);
+    const isImg = att.kind === 'image';
+    if (insertToDesc && imDraft) {
+      const token = isImg ? `\n![${att.name}](${att.name})` : `\nattachment:${att.name}`;
+      imDraft.desc = (imDraft.desc || '') + token;
+      imDirty = true;
+    }
+    return att;
+  }
+
+  function issueAttachment(fileObj) {
     const isImg = fileObj.kind === 'image' || /^image\//.test(fileObj.type || '');
     const ext = (fileObj.name || '').split('.').pop()?.toLowerCase();
     const kind = isImg ? 'image' : ext === 'pdf' ? 'pdf' : ['xls', 'xlsx', 'csv'].includes(ext) ? 'xls' : 'doc';
     const att = {
-      id: 'a' + (nextAttId++),
+      id: 'a' + (nextAttId++) + '-' + crypto.randomUUID(),
       name: fileObj.name || `screenshot_${nextAttId}.png`,
       kind,
       size: fileObj.size ? (typeof fileObj.size === 'number' ? Math.max(1, Math.round(fileObj.size / 1024)) + ' KB' : fileObj.size) : '184 KB',
@@ -1189,12 +1201,6 @@
       url: fileObj.url || (isImg ? SCREENSHOT_SVG : null),
       text: fileObj.text || `${fileObj.name || 'ファイル'} の内容プレビュー（モック）`,
     };
-    ATTACHMENTS[issueId].push(att);
-    if (insertToDesc && imDraft) {
-      const token = isImg ? `\n![${att.name}](${att.name})` : `\nattachment:${att.name}`;
-      imDraft.desc = (imDraft.desc || '') + token;
-      imDirty = true;
-    }
     return att;
   }
 
@@ -1215,9 +1221,9 @@
   function renderIssue() {
     const r = imCurrentRow(); if (!r || !imDraft) return closeIssue();
     const isNew = !!imNewContext;
-    const ro = isSnap(world);
+    const ro = isSnap(world) || (!isNew && !Hub.canEditIssue(r.id));
+    const liveEdit = !isNew && !ro && world === 'live';
     const projectId = isNew ? Number(imDraft.p) : r.p;
-    const proj = projects.find(p => p.id === projectId) || {name: 'プロジェクトを選択', color: '#94a3b8'};
     const parentRow = byId[imDraft.parent];
     const ch = kids(r.id);
     const predecessors = new Set();
@@ -1242,12 +1248,12 @@
     }).join('');
     const journal = isSnap(world) ? [] : (JOURNALS[r.id] || []);
     const note = j => j[2].includes('コメント') || (!j[2] && j[3]);
-    const comments = journal.filter(j => note(j) || (j[3] && ['復命','検収','差し戻し'].includes(j[2])));
-    const history = journal.filter(j => !note(j));
+    const comments = journal.filter(j => j[5] || note(j) || (j[3] && ['復命','検収','差し戻し'].includes(j[2])));
+    const history = journal.filter(j => j[4] || !note(j));
     const entries = imJournalTab === 'comments' ? comments : history;
     const journalScroll = mdl.querySelector('.im-jscroll')?.scrollTop || 0;
     const ticketScroll = mdl.querySelector(`.im-ticket-scroll[data-issue="${r.id}"]`)?.scrollTop || 0;
-    const atts = ATTACHMENTS[r.id] || [];
+    const atts = issueAttachments(r.id);
 
     const descBlock = (!imDescEditing || ro)
       ? `<div class="md-view" id="imDescView" title="${ro ? '' : 'クリックして編集'}">${renderMarkdownHtml(imDraft.desc, r.id)}</div>`
@@ -1281,9 +1287,11 @@
     panel.innerHTML = `
       <div class="im-ticket">
         <div class="im-head">
+          ${sheetBackButton(imSheetBack)}
+          <span class="sheet-kind im-trpill"><span aria-hidden="true">▤</span> タスク単票</span>
           <span class="im-num num">${isNew ? '未登録' : '#'+r.id}</span>
           <span class="im-trpill">${escHtml(imDraft.tracker)}</span>
-          ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<span class="im-crumb"><i style="background:${proj.color}"></i>${escHtml(proj.name)}</span>`}
+          ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<nav class="im-crumb" aria-label="所属">${mgSheetCrumbs(projectId,r.v)}</nav>`}
           <span class="mg-context ${ro ? 'saved' : world === 'draft' ? 'working' : ''}">${escHtml(WORLD[world]?.name || '現在')}${ro ? '・読むだけ' : ''}</span>
           ${isNew ? '' : '<a href="#" class="im-open-redmine" id="imOpenRedmine">Redmine で開く ↗</a>'}
         </div>
@@ -1301,7 +1309,7 @@
               <label class="im-pitem"><span>依頼者</span><select data-im-f="requester" ${ro || r.status === '承認待ち' || (r.requester && r.requester !== Hub.who() && !r.isNew) ? 'disabled' : ''}>${Object.keys(people).map(p=>`<option value="${escHtml(p)}" ${p === imDraft.requester ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
             </div>
             <div class="im-props-bar">
-              <label class="im-pitem"><span>ステータス</span><select data-im-f="status" ${ro ? 'disabled' : ''}>${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st => `<option ${st === imDraft.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
+              ${liveEdit || ro ? `<div class="im-pitem"><span>状態</span><strong data-issue-state>${escHtml(r.status)}</strong></div>` : `<label class="im-pitem"><span>状態</span><select data-im-f="status">${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st=>`<option ${st===imDraft.status?'selected':''}>${st}</option>`).join('')}</select></label>`}
               ${mgBlockReason(r.id)?`<button type="button" class="btn sm" data-ltab="related">🔒 ${escHtml(mgBlockReason(r.id))}${todoIsClosed(r.status)?'・タスクは完了済み':''}</button>`:''}
               <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>開始日</span><input type="date" data-im-f="s" value="${imDraft.s}" ${ro ? 'disabled' : ''}></label>
@@ -1333,13 +1341,17 @@
           </div>
           <div class="im-lhead">
             <div class="seg im-lseg" role="group" aria-label="タスク詳細切替">
-              ${[['todo', 'TODO'], ['related', '関連タスク'], ['worklog', '活動'], ['budget', '予実']].map(([key, label]) =>
-                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key}" class="${imLeftTab === key ? 'on' : ''}">${label}</button>`).join('')}
+              ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) =>
+                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}</button>`).join('')}
             </div>
           </div>
           <div class="im-main">
-            ${imLeftTab === 'todo' ? `${issueTodoMarkup(r, world !== 'live', isNew)}
-            ` : imLeftTab === 'related' ? `
+            ${['todo','related'].includes(imLeftTab) ? `
+              <div class="im-task-tabs" role="group" aria-label="タスクの内訳">
+                <button type="button" class="btn sm" data-ltab="todo" aria-pressed="${imLeftTab==='todo'}">TODO</button>
+                <button type="button" class="btn sm" data-ltab="related" aria-pressed="${imLeftTab==='related'}">関連タスク</button>
+              </div>
+              ${imLeftTab==='todo'?issueTodoMarkup(r, world !== 'live' || ro, isNew):`
               <div class="im-related-grid">
                 <div class="im-related-column im-related-hierarchy">
                   ${!isNew && parentRow ? `<section class="im-block">
@@ -1363,9 +1375,10 @@
                   </section>
                 </div>`}
               </div>
-              ${isNew ? '' : mgBlockPanel(r.id,ro) + mgPaymentPanel(r.id)}
+               ${isNew ? '' : mgBlockPanel(r.id,ro) + mgPaymentPanel(r.id)}
+              `}
             ` : imLeftTab === 'budget' ? `
-              <section class="im-block mg-budget-issue" aria-label="タスクの予実">${mgIssueBudget(r.v)}</section>
+              <section class="im-block mg-budget-issue" aria-label="タスクの予算">${mgTaskBudget(r)}</section>
             ` : `
               <section class="im-block wl">
                 <div class="im-bh">
@@ -1380,10 +1393,10 @@
         </div>
         <div class="im-foot">
           ${imDirty ? '<span class="im-dirty"><i></i>未保存の変更あり</span>' : '<span style="font-size:11.5px;color:var(--faint)">属性・説明を変更すると保存できます（Ctrl+S）</span>'}
-          ${typeof mgWorkflowButtons === 'function' ? mgWorkflowButtons(r,ro) : ''}
+          ${world==='draft' ? mgWorkflowButtons(r,ro) : ''}
           <span class="sp"></span>
           <button type="button" class="btn sm" id="imCloseFoot">${isNew ? 'キャンセル' : '閉じる'}</button>
-          ${ro ? '' : `<button type="button" class="btn sm solid" id="imSave">${isNew ? '作成' : '保存'}</button>`}
+          ${ro || liveEdit ? '' : `<button type="button" class="btn sm solid" id="imSave">${isNew ? '作成' : '保存'}</button>`}
         </div>
       </div>
       <aside class="im-jcol" aria-label="タスクのコメントと履歴">
@@ -1399,22 +1412,25 @@
             <button type="button" class="im-close" aria-label="閉じる">✕</button>
           </div>
         </div>
-        ${ro || imJournalTab !== 'comments' ? '' : `<div class="im-jcompose"><div class="cmt-box">
-          <textarea id="imCmtTa" aria-label="コメントを入力" placeholder="コメントを入力…（Ctrl+Enter で送信）"></textarea>
+        ${!liveEdit ? '' : `<div class="im-jcompose"><div class="cmt-box">
+          ${mgIssueStateField(r)}
+          <p id="imSaveError" role="alert" ${imSaveError?'':'hidden'}>${escHtml(imSaveError)}</p>
+          <textarea id="imCmtTa" aria-label="コメントを入力" placeholder="コメントを入力…（Ctrl+Enter で保存）"></textarea>
           ${imCmtFiles.length ? `<div class="cmt-chips">${imCmtFiles.map((f, idx) => `<span class="cmt-chip">📎 ${escHtml(f.name)}<button type="button" data-cmt-rm="${idx}" aria-label="${escHtml(f.name)}を外す">✕</button></span>`).join('')}</div>` : ''}
           <div class="cmt-bar">
             <label class="cmt-clip"><input type="file" id="imCmtFile" multiple hidden>📎 添付</label>
             <label class="ck"><input type="checkbox" id="imCmtPriv" ${imCmtPrivate ? 'checked' : ''}>${CK}<span>非公開</span></label>
             <span class="sp"></span>
-            <button type="button" class="btn sm solid" id="imCmtSend">送信</button>
+            <button type="button" class="btn sm solid" id="imSave">変更とコメントをまとめて保存</button>
           </div>
         </div></div>`}
         <div class="im-jscroll">
-          ${entries.length ? [...entries].reverse().map(([by, at, action, message]) => `<article class="im-jcard">
+          ${entries.length ? [...entries].reverse().map(([by, at, action, message, changes]) => `<article class="im-jcard">
             <span class="im-javatar" style="background:${people[by] || '#536b85'}" aria-hidden="true">${escHtml(by[0])}</span>
             <div class="im-jcontent"><div class="jh"><b>${escHtml(by)}</b><span class="muted">${escHtml(at)}</span></div>
             ${action && action !== 'コメント' ? `<div class="im-jaction">${escHtml(action)}</div>` : ''}
-            ${message ? `<p>${escHtml(message)}</p>` : ''}</div></article>`).join('') : `<p class="im-empty">${imJournalTab === 'comments' ? 'まだコメントはありません' : '変更履歴はありません'}</p>`}
+             ${message ? `<p>${escHtml(message)}</p>` : ''}
+            ${changes && message!==changes && imJournalTab==='history' ? `<p class="im-jchanges">${escHtml(changes)}</p>` : ''}</div></article>`).join('') : `<p class="im-empty">${imJournalTab === 'comments' ? 'まだコメントはありません' : '変更履歴はありません'}</p>`}
         </div>
       </aside>`;
     const descriptionInput=document.getElementById('imDescTa');
@@ -1461,11 +1477,12 @@
 
   mdl.addEventListener('input', e => {
     if (e.target.id === 'imCmtTa') imCmtText = e.target.value;
+    if (e.target.id === 'imStateUpdate') imStatusChoice = e.target.value;
     if (e.target.id === 'imCmtPriv') imCmtPrivate = e.target.checked;
     const f = e.target.dataset?.imF;
     if (f && imDraft) {
       imDraft[f] = e.target.value;
-      if (f === 'tracker') { const pill = mdl.querySelector('.im-trpill'); if (pill) pill.textContent = e.target.value; }
+      if (f === 'tracker') { const pill = mdl.querySelector('.im-trpill:not(.sheet-kind)'); if (pill) pill.textContent = e.target.value; }
       if (!imDirty) { imDirty = true; const ft = mdl.querySelector('.im-foot'); if (ft && !ft.querySelector('.im-dirty')) ft.firstElementChild.outerHTML = '<span class="im-dirty"><i></i>未保存の変更あり</span>'; }
     }
     if (e.target.id === 'imDescTa' && imDraft) {
@@ -1525,12 +1542,13 @@
   });
 
   mdl.addEventListener('click', e => {
-    if (e.target === mdl || e.target.closest('.im-close') || e.target.id === 'imCloseFoot') return closeIssue();
+    if (e.target.closest('.im-close') || e.target.id === 'imCloseFoot') return closeIssue();
+    if (e.target.closest('[data-sheet-back]')) return imSheetBack?.();
     if (e.target.id === 'imOpenRedmine') { e.preventDefault(); return toast('実装時は Redmine 本体のタスク画面を別タブで開きます'); }
     if (e.target.closest('#imDescView') || e.target.id === 'imDescEditBtn') {
       if (e.target.closest('[data-lb-src]')) {
         const src = e.target.closest('[data-lb-src]').dataset.lbSrc;
-        const att = (ATTACHMENTS[modalId] || []).find(a => a.name === src) || { name: src, kind: 'image', url: SCREENSHOT_SVG };
+        const att = issueAttachments(modalId).find(a => a.name === src) || { name: src, kind: 'image', url: SCREENSHOT_SVG };
         return openLightbox(att);
       }
       if (e.target.closest('[data-open]')) { e.preventDefault(); return openIssue(+e.target.closest('[data-open]').dataset.open); }
@@ -1558,7 +1576,7 @@
     const attIns = e.target.closest('[data-att-ins]');
     if (attIns && modalId) {
       e.stopPropagation();
-      const att = (ATTACHMENTS[modalId] || []).find(a => a.id === attIns.dataset.attIns);
+      const att = issueAttachments(modalId).find(a => a.id === attIns.dataset.attIns);
       if (att && imDraft) {
         imDraft.desc = (imDraft.desc || '') + (att.kind === 'image' ? `\n![${att.name}](${att.name})` : `\nattachment:${att.name}`);
         imDirty = true; renderIssue(); toast(`「${att.name}」のリンクを説明へ挿入しました`);
@@ -1568,13 +1586,16 @@
     const attDel = e.target.closest('[data-att-del]');
     if (attDel && modalId) {
       e.stopPropagation();
-      ATTACHMENTS[modalId] = (ATTACHMENTS[modalId] || []).filter(a => a.id !== attDel.dataset.attDel);
+      const id=attDel.dataset.attDel;
+      if(!Hub.canEditIssue(modalId))return;
+      if(Hub.state.issueAttachments?.[modalId]?.some(file=>file.id===id)&&!Hub.removeIssueAttachment(modalId,id))return toast('添付を削除できませんでした');
+      ATTACHMENTS[modalId] = (ATTACHMENTS[modalId] || []).filter(a => a.id !== id);
       renderIssue(); toast('添付ファイルを削除しました');
       return;
     }
     const attPrev = e.target.closest('[data-att-preview]');
     if (attPrev && modalId) {
-      const att = (ATTACHMENTS[modalId] || []).find(a => a.id === attPrev.dataset.attPreview);
+      const att = issueAttachments(modalId).find(a => a.id === attPrev.dataset.attPreview);
       return openLightbox(att);
     }
     const ltab = e.target.closest('[data-ltab]');
@@ -1593,18 +1614,6 @@
     if (jtab) { imJournalTab = jtab.dataset.jtab; mdl.querySelector('.im-jscroll').scrollTop = 0; renderIssue(); return mdl.querySelector(`[data-jtab="${imJournalTab}"]`).focus(); }
     const cmtRm = e.target.closest('[data-cmt-rm]');
     if (cmtRm) { imCmtFiles.splice(+cmtRm.dataset.cmtRm, 1); return renderIssue(); }
-    if (e.target.id === 'imCmtSend' && modalId) {
-      const ta = document.getElementById('imCmtTa'), txt = ta?.value.trim() || '';
-      if (!txt && !imCmtFiles.length) return;
-      imCmtFiles.forEach(f => addMockAttachment(modalId, f, false));
-      JOURNALS[modalId] = JOURNALS[modalId] || [];
-      JOURNALS[modalId].push(['山田 太郎', 'たった今', imCmtFiles.length ? `コメント・添付 ${imCmtFiles.map(f => f.name).join(', ')}` : 'コメント', txt]);
-      if (typeof pushNotifComment === 'function') pushNotifComment(modalId, txt);
-      imCmtFiles = []; imCmtText = ''; imCmtPrivate = false;
-      mdl.querySelector('.im-jscroll').scrollTop = 0;
-      renderIssue();
-      return toast('コメントを送信しました');
-    }
     const w = e.target.closest('[data-wl]'); if (w) { wlKind = w.dataset.wl; return renderIssue(); }
     const blockAdd=e.target.closest('[data-block-add]'),blockRemove=e.target.closest('[data-block-remove]');
     if(blockAdd||blockRemove){
@@ -1618,7 +1627,7 @@
     const relatedLink = e.target.closest('[data-open]');
     if (relatedLink) {
       e.preventDefault();
-      return openIssue(+relatedLink.dataset.open, relatedLink.closest('.im-related-grid') ? 'related' : 'todo');
+      return mgFollowIssueLink(+relatedLink.dataset.open, relatedLink.closest('.im-related-grid') ? 'related' : 'todo');
     }
     if (e.target.id === 'imSave') return saveIssueModal();
     if (e.target.id === 'toCal') { if (window.parent !== window) { closeIssue(); parent.postMessage({ ngTab: '稼働日' }, '*'); } else toast('一体化モックではホームタブへ移ります'); }
@@ -1626,13 +1635,13 @@
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       if (lb.classList.contains('open')) return closeLightbox();
-      if (mdl.classList.contains('open')) return closeIssue();
+      if (mdl.classList.contains('open') && !document.querySelector('#mgDialog[open]')) return closeIssue();
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && mdl.classList.contains('open')) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && mdl.classList.contains('open') && !document.querySelector('#mgDialog[open]')) {
       e.preventDefault(); saveIssueModal();
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && e.target.id === 'imCmtTa') {
-      e.preventDefault(); document.getElementById('imCmtSend')?.click();
+      e.preventDefault(); saveIssueModal();
     }
   });
   // 表の番号をクリックするとポップアップ

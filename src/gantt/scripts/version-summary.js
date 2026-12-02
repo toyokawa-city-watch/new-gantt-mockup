@@ -1,15 +1,4 @@
-let mgVersionIssueReturn;
 let mgVersionActivation;
-
-function mgSetVersionIssueReturn(callback){
-  mgVersionIssueReturn=callback;
-}
-
-function mgReturnFromVersionIssue(){
-  const back=mgVersionIssueReturn;
-  mgVersionIssueReturn=undefined;
-  back?.();
-}
 
 function mgVersionSummaryActivate(node){
   mgVersionActivation?.(node);
@@ -120,8 +109,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   let viewScroll=returnScroll;
   const reopen=()=>mgOpenVersionSummary(versionId,{...context,scrollTop:viewScroll});
   const sameContext=()=>world===openedWorld&&Hub.who()===openedActor;
-  mgDialog(`ユニット単票 · ${version.name}`,`<div data-version-summary>
-    ${back?`<button class="btn sm" type="button" data-summary-back>${escHtml(backLabel)}</button>`:''}
+  mgDialog(version.name,`<div data-version-summary>
     <p class="mg-flow-note">${escHtml(WORLD[world].name)}</p>
     ${editor?editor.body:`<p>${escHtml(summary.projectName??'プロジェクト名は記録なし')} ／ 親 ${escHtml(parent?.name??'なし')}
       ／ ${version.closed?'終了':'オープン'} ／ 期日 ${escHtml(version.due||'未設定')}</p>
@@ -137,7 +125,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
     </section></div>`,editor?.submit,editor?fields=>{
       if(editor.save(fields)!=null)reopen();
       return false;
-    }:null,{versionSheet:true,onDismiss:back,onCancelEdit:editor?()=>reopen():null});
+    }:null,{versionSheet:true,kind:'ユニット',icon:'◇',back,reopen,crumbs:mgSheetCrumbs(version.p,parent?.id),onCancelEdit:editor?()=>reopen():null});
   const root=mgDialogEl.querySelector('[data-version-summary]');
   const body=root.closest('.mg-dbody');
   if(!editor)body.addEventListener('scroll',()=>{viewScroll=body.scrollTop;});
@@ -151,15 +139,12 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
     }
     const id=Number(node.dataset.ganttIssue);
     if(!byId[id]||!mgPermitted(byId[id]))return;
-    mgSetVersionIssueReturn(reopen);
-    mgDialogEl.close();
-    openIssue(id);
+    openIssue(id,'todo',undefined,reopen);
   };
   root.addEventListener('click',event=>{
     if(!sameContext())return;
     const button=event.target.closest('button');
     if(!button)return;
-    if(button.hasAttribute('data-summary-back'))return back?.();
     if(button.dataset.summaryExpand!=null){
       const id=Number(button.dataset.summaryExpand);
       expanded.has(id)?expanded.delete(id):expanded.add(id);

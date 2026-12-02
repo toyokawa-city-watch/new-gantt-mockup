@@ -42,12 +42,12 @@ test('opens the correct single-click target, preserves navigation and scheduling
   expect(fits).toBe(true);
   await nestedMarker.click();
   await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 設計の子ユニット' })).toBeVisible();
-  await dialog.getByRole('button', { name: '元のユニット単票へ戻る' }).click();
+  await dialog.getByRole('button', { name: '← 戻る' }).click();
   await expect(dialog.locator(`.mg-summary-task-bar[data-gantt-issue="${ids.nestedTask}"]`)).toBeVisible();
   for (const [id, name] of [[ids.parent, '改修の親タスク'], [ids.child, '改修の子タスク']]) {
     await dialog.locator(`.mg-summary-task-bar[data-gantt-issue="${id}"]`).click({ position: { x: 6, y: 6 } });
     await expect(issue(page)).toHaveValue(name);
-    await closeIssue(page);
+    await page.locator('#issueModal').getByRole('button',{name:'← 戻る'}).click();
     await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
   }
   await closeDialog(page);
@@ -130,7 +130,7 @@ test('keeps current, draft and fixed budgets aligned and creates the first card 
   await dialog.getByRole('button', { name: '庁舎見積' }).click();
   await expect(dialog.getByLabel('直接見込額（円）')).toBeDisabled();
   await expect(dialog.getByRole('link', { name: '外部資料' })).toHaveAttribute('href', 'https://example.invalid/budget');
-  await dialog.getByRole('button', { name: 'ユニット単票へ戻る' }).click();
+  await dialog.getByRole('button', { name: '← 戻る' }).click();
   await closeDialog(page);
   await page.locator('#actor').selectOption('田中 直樹');
   await expect(versionName(page, ids.root)).toHaveCount(0);
@@ -184,7 +184,7 @@ test('links two selected cards to the existing task without partial or confirmed
     await expect(payment).toContainText('総額 3,000,000円');
     await expect(payment).toContainText(`${card}　配分 ${amount}`);
     await closeIssue(page);
-    await dialog.getByRole('button', { name: 'ユニット単票へ戻る' }).click();
+    await dialog.getByRole('button', { name: '← 戻る' }).click();
   }
   await dialog.getByRole('button', { name: '一社一括のカード', exact: true }).click();
   await dialog.getByRole('button', { name: '支払タスクを作成' }).click();

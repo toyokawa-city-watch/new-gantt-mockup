@@ -119,8 +119,8 @@ test('ホームからグループ・他者の単票を開き、予算総額と�
   await expect(week).toContainText('基準超過');
   await expect(users).not.toContainText(/非公開例のPJ|伏せるべき/);
   await expect(page.getByRole('button', { name: /^Inbox/ })).toBeHidden();
-  await users.getByRole('button', { name: 'グループ単票へ戻る' }).click();
-  await users.getByRole('button', { name: '管理対象へ戻る' }).click();
+  await users.getByRole('button', { name: '← 戻る' }).click();
+  await users.getByRole('button', { name: '← 戻る' }).click();
   await expect(group).toContainText(budget);
   await top(page, '予算').click();
   await expect(page.locator('[data-budget-departments]')).toContainText('管財課 ' + budget);

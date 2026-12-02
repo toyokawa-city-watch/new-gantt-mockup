@@ -1,6 +1,21 @@
 function mountUserDirectory(root, hub) {
   const directory = hub.directory;
   const output = root.querySelector('[data-user-directory]');
+  const sheet = root.querySelector('[data-directory-sheet]');
+  const focusDetail = (selector = 'h1') => (sheet.open ? sheet : output).querySelector(selector)?.focus();
+  const closeDetail = () => {
+    const anchor = detail?.group
+      ? [...output.querySelectorAll('[data-directory-group]')].find(button => button.dataset.directoryGroup === detail.group)
+      : null;
+    const returnToPortal = fromPortal;
+    detail = editor = null;
+    fromPortal = false;
+    sheet.close();
+    if (returnToPortal) hub.switchTab('ポータル');
+    else { render(); (anchor?.isConnected ? anchor : output.querySelector('h1'))?.focus(); }
+  };
+  bindSheetDismiss(sheet, event => sheetDialogOutside(sheet, event), closeDetail);
+  sheet.addEventListener('cancel', event => { event.preventDefault(); closeDetail(); });
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   const hour = value => new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 }).format(value) + '時間';
@@ -46,10 +61,9 @@ function mountUserDirectory(root, hub) {
   function groupSheet(group) {
     const summary = hub.directoryGroup(group);
     if (!summary) return list();
-    const back = fromPortal ? '管理対象へ戻る' : 'ユーザー一覧へ戻る';
     const { people, overview, year } = summary;
-    return `<header class="directory-heading"><h1 tabindex="-1">グループ単票 · ${esc(group)}</h1>
-      <div class="portal-actions"><button type="button" class="hbtn" data-directory-back>${back}</button>
+    return `<header class="directory-heading"><h1 id="directory-sheet-title" tabindex="-1">グループ単票 · ${esc(group)}</h1>
+      <div class="portal-actions">
       ${directory.canEditGroup(group) ? '<button class="hbtn" type="button" data-directory-editor="member">ユーザー登録・組合せ</button>' : ''}</div></header>
       ${overview ? `<section class="portal-section" aria-labelledby="directory-group-overview"><h2 id="directory-group-overview">課の概況</h2>
       <dl class="portal-metrics"><div><dt>タスク（未完了 / 超過 / 承認待）</dt><dd>${overview.tasks.unfinished} / ${overview.tasks.late} / ${overview.tasks.waiting}</dd></div>
@@ -64,10 +78,9 @@ function mountUserDirectory(root, hub) {
   function personSheet(name) {
     const profile = hub.directoryPerson(name);
     if (!profile) return list();
-    const back = detail.group ? 'グループ単票へ戻る' : 'ユーザー一覧へ戻る';
     const { person, tasks, activity, days, execution } = profile;
-    return `<header class="directory-heading"><h1 tabindex="-1">ユーザー単票 · ${esc(person.name)}</h1>
-      <div class="portal-actions">${person.name !== hub.who() ? '<span class="portal-status">管理者閲覧</span>' : ''}<button class="hbtn" type="button" data-directory-back>${back}</button></div></header>
+    return `<header class="directory-heading"><h1 id="directory-sheet-title" tabindex="-1">ユーザー単票 · ${esc(person.name)}</h1>
+      <div class="portal-actions">${person.name !== hub.who() ? '<span class="portal-status">管理者閲覧</span>' : ''}</div></header>
       <section class="portal-section" aria-labelledby="directory-user-overview"><h2 id="directory-user-overview">今週の概況</h2>
       <dl class="portal-metrics"><div><dt>所属グループ</dt><dd>${esc(userGroupNames(person).join(' ／ ') || '未所属')}</dd></div>
       <div><dt>担当タスク</dt><dd>${tasks.length}件</dd></div><div><dt>今週実績</dt><dd>${hour(activity.total)}</dd></div></dl></section>
@@ -104,7 +117,7 @@ function mountUserDirectory(root, hub) {
   }
 
   function render() {
-    if (!root.classList.contains('on')) return;
+    if (!root.classList.contains('on') || root.inert) { sheet.close(); return; }
     if (actor !== hub.who()) {
       actor = hub.who();
       detail = editor = null;
@@ -112,13 +125,25 @@ function mountUserDirectory(root, hub) {
     }
     if (!directory.canOpen()) {
       output.replaceChildren();
+      sheet.close();
       return;
     }
     if (editor && !directory.canEdit() || editor === 'group' && !directory.canCreateGroup()) editor = null;
     if (detail?.kind === 'group' && !directory.canViewGroup(detail.id)) detail = null;
     if (detail?.kind === 'person' && !directory.canViewPerson(detail.id)) detail = null;
-    const screen = detail?.kind === 'person' ? personSheet(detail.id) : detail?.kind === 'group' ? groupSheet(detail.id) : list();
-    output.innerHTML = editor ? screen + editorPanel() : screen;
+    if (!detail) {
+      sheet.close();
+      output.innerHTML = list() + (editor ? editorPanel() : '');
+      return;
+    }
+    if (!output.hasChildNodes()) output.innerHTML = list();
+    const screen = detail.kind === 'person' ? personSheet(detail.id) : groupSheet(detail.id);
+    const scroll = sheet.querySelector('.directory-sheet-body')?.scrollTop ?? 0;
+    sheet.innerHTML = `<header class="directory-sheet-nav">${sheetBackButton(true)}
+      <button type="button" class="hbtn" data-directory-close aria-label="閉じる">✕</button></header>
+      <div class="home-portal user-directory directory-sheet-body">${screen}${editor ? editorPanel() : ''}</div>`;
+    if (!sheet.open) sheet.showModal();
+    sheet.querySelector('.directory-sheet-body').scrollTop = scroll;
   }
 
   function selectGroup(group, portal = false) {
@@ -126,7 +151,7 @@ function mountUserDirectory(root, hub) {
     editor = null;
     fromPortal = portal;
     render();
-    output.querySelector('h1')?.focus();
+    focusDetail();
   }
 
   root.addEventListener('click', event => {
@@ -134,11 +159,20 @@ function mountUserDirectory(root, hub) {
     if (!button) return;
     const { directoryGroup, directoryPerson, directoryTask, directoryEditor } = button.dataset;
     if (directoryGroup != null) return selectGroup(directoryGroup);
-    if (directoryTask != null) return hub.openIssue(Number(directoryTask));
+    if (directoryTask != null) {
+      sheet.close();
+      if (!hub.openIssue(Number(directoryTask), {back: () => {
+        hub.switchTab('ユーザー');
+        render();
+        focusDetail();
+      }})) render();
+      return;
+    }
     if (directoryPerson != null) detail = { kind: 'person', id: directoryPerson, group: detail?.kind === 'group' ? detail.id : null };
     else if (directoryEditor) editor = directoryEditor;
     else if (button.hasAttribute('data-directory-cancel')) editor = null;
-    else if (button.hasAttribute('data-directory-back')) {
+    else if (button.hasAttribute('data-directory-close')) return closeDetail();
+    else if (button.hasAttribute('data-sheet-back')) {
       if (detail?.kind === 'person' && detail.group) return selectGroup(detail.group, fromPortal);
       if (fromPortal) {
         detail = null;
@@ -148,7 +182,7 @@ function mountUserDirectory(root, hub) {
       detail = null;
     } else return;
     render();
-    output.querySelector(editor ? '#directory-edit-title' : 'h1')?.focus();
+    focusDetail(editor ? '#directory-edit-title' : 'h1');
   });
 
   root.addEventListener('change', event => {
@@ -185,13 +219,14 @@ function mountUserDirectory(root, hub) {
     }
     editor = null;
     render();
-    output.querySelector('h1')?.focus();
+    focusDetail();
     hub.toast(kind === 'group' ? 'グループを登録しました' : 'ユーザーの所属を保存しました');
   });
 
   function subscribe() {
     detail = editor = null;
     fromPortal = false;
+    sheet.close();
     hub.subscribe(() => { if (!editor || actor !== hub.who() || !directory.canEdit()) render(); });
   }
   subscribe();

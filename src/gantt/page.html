@@ -136,8 +136,10 @@
   </div>
 </div>
 
-<div class="im-backdrop" id="issueModal" aria-hidden="true"><div class="im-panel" role="dialog" aria-modal="true" aria-labelledby="imTitle"></div></div>
-<div class="lb-backdrop" id="lightbox" aria-hidden="true"><div class="lb-box" role="dialog" aria-modal="true" aria-label="添付ファイルプレビュー"></div></div>
+<dialog class="im-backdrop" id="issueModal" aria-hidden="true" aria-labelledby="imTitle">
+  <div class="im-panel sheet-frame"></div>
+  <div class="lb-backdrop" id="lightbox" aria-hidden="true"><div class="lb-box" role="dialog" aria-modal="true" aria-label="添付ファイルプレビュー"></div></div>
+</dialog>
 <div class="pop" id="pop" role="menu"></div>
 <div class="dragtip" id="dragtip"></div>
 <div class="toast" id="gantt-toast" role="status"><span class="ic"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.3 4.8 9 10 3.2"/></svg></span><span id="toastText"></span><button type="button" class="toast-act" id="toastAct" hidden>元に戻す</button></div>
@@ -147,6 +149,7 @@
 <script>@@FILE:src/gantt/scripts/navigation.js@@</script>
 <dialog id="mgDialog" class="mg-dialog"></dialog>
 <script>@@FILE:src/gantt/scripts/todo-tasks.js@@
+@@FILE:src/gantt/scripts/issue-sheet.js@@
 @@FILE:src/gantt/scripts/hub-integration.js@@</script>
 <script>@@FILE:src/gantt/scripts/inbox.js@@</script>
 <script>@@FILE:src/gantt/scripts/drag.js@@</script>
@@ -157,6 +160,7 @@
 <script>@@FILE:src/gantt/scripts/recurring-budget-view.js@@</script>
 <style>@@FILE:src/gantt/styles/version-summary.css@@</style>
 <script>@@FILE:src/gantt/scripts/version-summary.js@@</script>
+<script>@@FILE:src/gantt/scripts/sheet-navigation.js@@</script>
 <script>@@FILE:src/gantt/scripts/payment-view.js@@</script>
 <script>@@FILE:src/gantt/scripts/payment-allocation-view.js@@</script>
 <script>@@FILE:src/gantt/scripts/row-menu.js@@</script>

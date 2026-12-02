@@ -191,7 +191,7 @@
     inbox:hub.inbox,
     who:hub.who,
     canViewIssue:hub.canViewIssue,
-    issueHistory:id => hub.state.journals[id] || [],
+    issueHistory:hub.issueHistory,
     openIssue:hub.openIssue,
     issueHref:hub.issueHref,
     addComment:hub.addComment

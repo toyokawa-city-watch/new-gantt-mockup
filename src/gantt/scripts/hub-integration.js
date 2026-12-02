@@ -150,11 +150,11 @@ function mgReadJournals(){
   Object.keys(JOURNALS).forEach(k=>delete JOURNALS[k]);
   const legacyFeed=!Hub.inbox, list=legacyFeed?[]:null;
   const reads=legacyFeed?(mgState().notificationReads?.[Hub.who()]||[]):[];
-  for(const [id,logs] of Object.entries(mgState().journals||{})){
+  for(const id of Object.keys(mgState().journals||{})){
     if(!Hub.canViewIssue(Number(id)))continue;
     const r=liveRows.find(x=>x.id===Number(id));if(!r)continue;
-    const visible=(Array.isArray(logs)?logs:[]).filter(j=>!j.private || j.by===Hub.who());
-    JOURNALS[id]=[...visible].sort((a,b)=>mgReadDate(a.at)-mgReadDate(b.at)).map(j=>[j.by||'利用者',mgDateLabel(j.at),j.action||'',j.text||'']);
+    const visible=Hub.issueHistory(id);
+    JOURNALS[id]=[...visible].sort((a,b)=>mgReadDate(a.at)-mgReadDate(b.at)).map(j=>[j.by||'利用者',mgDateLabel(j.at),j.action||'',j.text||'',j.changes||'',j.comment]);
     if(legacyFeed)visible.forEach((j,i)=>{const key=j.uid||`${id}_${i}`;list.push({id:String(key),tab:j.action==='変更'?'updates':'comments',issueId:Number(id),projId:r.p,user:j.by||'利用者',action:j.action||'コメント',time:mgDateLabel(j.at),unread:j.by!==Hub.who()&&!reads.includes(String(key)),excerpt:j.text||'',changes:[],at:j.at||''});});
   }
   if(legacyFeed)NOTIFS.splice(0,NOTIFS.length,...list.sort((a,b)=>(mgReadDate(b.at).getTime()||0)-(mgReadDate(a.at).getTime()||0)));
@@ -188,7 +188,7 @@ function mgReceive(reason){
   if(mgReceiving)return;mgReceiving=true;
   try{
     const actorChanged=mgActor!==Hub.who();
-    if(actorChanged){if(modalId)closeIssue();mgActor=Hub.who();ME=mgActor;world='live';overlay='none';modalId=null;mdl.classList.remove('open');mdl.setAttribute('aria-hidden','true');checked.clear();}
+    if(actorChanged){if(mgDialogEl.open)mgDialogEl.close();if(mdl.open)closeIssue();mgActor=Hub.who();ME=mgActor;world='live';overlay='none';modalId=null;mdl.classList.remove('open');mdl.setAttribute('aria-hidden','true');checked.clear();}
     if (actorChanged) restoreFilterViews();
     const st=mgState();
     const avatar=document.querySelector('header.app .avatar');if(avatar){avatar.textContent=Hub.who().split(' ')[0];avatar.title=Hub.who();}
@@ -207,7 +207,7 @@ function mgReceive(reason){
     else{world='live';rows=liveRows;rels=LIVE_RELS;}
     mgSyncVersionCatalog();mgUpdateFilterData();mode=world==='draft'?'draft':'immediate';byId=Object.fromEntries(rows.map(r=>[r.id,r]));
     render();renderFP();renderNotifPane();
-    if(reason!=='issue-todos' && modalId && !imDirty && !imNewContext){const current=byId[modalId];if(current){const left=imLeftTab,jtab=imJournalTab,kind=wlKind;const [s,d]=kids(current.id).length?span(current):[current.s,current.d];imDraft={...current,who:current.who||'未割当',requester:current.requester||Hub.who(),s:s||'',d:d||'',est:current.est??'',done:current.done??0,v:current.v||'',desc:current.desc||''};imLeftTab=left;imJournalTab=jtab;wlKind=kind;renderIssue();}else closeIssue();}
+    if(reason!=='issue-todos' && modalId && !mgIssueHasEdits() && !imNewContext){const current=byId[modalId];if(current){imSheetExpected={...current};const left=imLeftTab,jtab=imJournalTab,kind=wlKind;const [s,d]=kids(current.id).length?span(current):[current.s,current.d];imDraft={...current,who:current.who||'未割当',requester:current.requester||Hub.who(),s:s||'',d:d||'',est:current.est??'',done:current.done??0,v:current.v||'',desc:current.desc||''};imLeftTab=left;imJournalTab=jtab;wlKind=kind;renderIssue();}else closeIssue();}
   }finally{mgReceiving=false;}
 }
 
@@ -262,7 +262,7 @@ function mgValidatePatch(r,patch,workflow=false,projected=null){
   if(patch.requester!==undefined&&patch.requester!==r.requester&&r.requester!==Hub.who()&&!r.isNew)return '依頼者の変更は現在の依頼者が行います';
   if(r.status==='承認待ち' && patch.requester!==undefined && patch.requester!==r.requester)return '検収待ちの依頼者は変更できません';
   if(!workflow&&patch.status!==undefined&&patch.status!==r.status){
-    if(['承認待ち','差し戻し','完了'].includes(patch.status)||r.status==='承認待ち')return '復命・承認・差し戻しは単票下部の専用操作で行います';
+    if(['承認待ち','差し戻し','完了'].includes(patch.status)||r.status==='承認待ち')return '復命・承認・差し戻しはタスク単票の状態更新で行います';
   }
   const s=patch.s===undefined?r.s:patch.s,d=patch.d===undefined?r.d:patch.d;
   if(s&&d&&s>d)return '開始日が期日より後になっています';
@@ -338,7 +338,15 @@ cellHtml=function(r,c){
 const mgOriginalEdit=edit;
 edit=function(td){const [id,c]=td.dataset.cell.split(':');if(c==='requester'){if(isSnap(world))return roToast();return openPop(td,Object.keys(people).map(p=>`<button class="opt" type="button" data-set="${id}:requester:${escHtml(p)}">${escHtml(p)}</button>`).join(''));}return mgOriginalEdit(td);};
 const mgOriginalOpenIssue=openIssue;
-openIssue=function(id,tab,paymentSourceId){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このタスクの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id),tab,paymentSourceId);};
+openIssue=function(id,tab,paymentSourceId,back){
+  if(!mgPermitted(byId[id])){toast('このタスクの詳細は閲覧できません');return false;}
+  const abandoned=imDiscardPending();imNotifyCancelled(abandoned);
+  imSheetBack=back;imSheetExpected={...byId[id]};imSheetActor=Hub.who();
+  imStatusChoice='';imSaveError='';
+  if(mgDialogEl.open)mgDialogEl.close();
+  mgOriginalOpenIssue(Number(id),tab,paymentSourceId);
+  return true;
+};
 const mgOriginalRenderIssue=renderIssue;
 renderIssue=function(){
   mgOriginalRenderIssue();if(!modalId)return;
@@ -366,36 +374,66 @@ saveIssueModal=function(){
   const patch={subject:String(imDraft.subject||'').trim(),tracker:imDraft.tracker||r.tracker,category:imDraft.category||'',status:imDraft.status,who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||r.requester,est:imDraft.est===''?null:Number(imDraft.est),v:imDraft.v?Number(imDraft.v):null,desc:imDraft.desc||''};
   if(!patch.subject){toast('題名を入力してください');return false;}
   if(!kids(r.id).length){patch.s=imDraft.s||null;patch.d=imDraft.d||null;}
+  if(world==='live'){
+    const expected=imSheetExpected;
+    if(!expected)return mgIssueSaveError('タスクを開き直してください');
+    patch.status=imStatusChoice||expected.status;
+    const error=mgValidatePatch(expected,patch,true);
+    if(error)return mgIssueSaveError(error);
+    const changes=Object.fromEntries(Object.entries(patch).filter(([key,value])=>(expected[key]??null)!==(value??null)));
+    const payload={expected,actor:imSheetActor,comment:imCmtText,privateComment:imCmtPrivate,files:imCmtFiles.map(issueAttachment)};
+    const save=amount=>{
+      if(world!=='live'||modalId!==r.id||imSheetExpected!==expected)return 'タスクの表示が変わりました。再度保存してください';
+      const result=Hub.saveIssueSheet(r.id,changes,{...payload,confirmedAmount:amount});
+      if(result!==true)return result;
+      imDirty=imDescEditing=false;imStatusChoice=imSaveError=imCmtText='';imCmtPrivate=false;imCmtFiles=[];
+      mgReceive('issue-sheet-saved');
+      toast('#'+r.id+'を保存しました');
+      return true;
+    };
+    const execution=changes.status==='完了'&&Hub.issueExecutionCheck(r.id);
+    if(execution?.linked){
+      const {amount}=execution;
+      const valid=amount!=null;
+      mgDialog('執行額の確認',valid?`<p>登録済みの執行額 <strong>${mgBudgetAmount(amount)}</strong></p>`:
+        '<p>支払明細で執行額を登録してから検収してください。</p>',valid?'確認して保存':null,()=>{
+          const result=save(amount);
+          return result===true||mgDialogError(result);
+        });
+      return false;
+    }
+    const result=save();
+    return result===true||mgIssueSaveError(result);
+  }
   const oldDirty=imDirty;imDirty=false;
   if(!apply([[r.id,patch]],`#${r.id}を保存しました`)){imDirty=oldDirty;return false;}
-  imDescEditing=false;const left=imLeftTab;openIssue(r.id);imLeftTab=left;renderIssue();return true;
+  imDescEditing=false;return openIssue(r.id,imLeftTab,undefined,imSheetBack);
 };
 
 const mgDialogEl=document.getElementById('mgDialog');
+let mgSheetReturn;
 function mgDialog(title,body,submitText,callback,options={}){
   const reuse=mgDialogEl.open&&options.versionSheet&&mgDialogEl.classList.contains('mg-version-sheet');
   if(mgDialogEl.open&&!reuse)mgDialogEl.close();
   mgDialogEl.classList.toggle('mg-version-sheet',Boolean(options.versionSheet));
+  mgDialogEl.classList.toggle('sheet-frame',Boolean(options.versionSheet));
+  mgSheetReturn=options.reopen;
   mgDialogEl.style.width=options.versionSheet?'':options.wide?'min(1000px,94vw)':'min(720px,94vw)';
   const error='<p class="mg-field-error" id="mgDialogError" role="alert" hidden></p>';
-  mgDialogEl.innerHTML=`<form><header class="mg-dhead"><h2 id="mgDialogTitle" tabindex="-1">${escHtml(title)}</h2><button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}${options.versionSheet?'':error}</div><footer class="mg-dfoot">${options.versionSheet?error:''}<button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
+  mgDialogEl.innerHTML=`<form><header class="mg-dhead">${sheetBackButton(options.back)}${options.kind?`<span class="sheet-kind"><span aria-hidden="true">${options.icon??'▤'}</span> ${escHtml(options.kind)}単票</span>`:''}<h2 id="mgDialogTitle" tabindex="-1" ${options.kind?`aria-label="${escHtml(options.kind+'単票 · '+title)}"`:''}>${escHtml(title)}</h2>${options.crumbs??''}<button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}${options.versionSheet?'':error}</div><footer class="mg-dfoot">${options.versionSheet?error:''}<button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
   mgDialogEl.setAttribute('aria-labelledby','mgDialogTitle');
-  const dismiss=()=>{mgDialogEl.close();options.onDismiss?.();};
+  const dismiss=()=>{
+    mgDialogEl.close();
+    if(options.onDismiss)options.onDismiss();
+    else if(options.versionSheet&&document.body.classList.contains('modal-only'))closeIssue();
+  };
+  const backButton=mgDialogEl.querySelector('[data-sheet-back]');
+  if(backButton)backButton.onclick=options.back;
   mgDialogEl.querySelectorAll('[data-mg-close]').forEach(b=>b.onclick=dismiss);
   if(options.onCancelEdit)mgDialogEl.querySelector('footer [data-mg-close]').onclick=options.onCancelEdit;
   mgDialogEl.oncancel=options.onDismiss||options.versionSheet?event=>{event.preventDefault();dismiss();}:null;
-  let pressedOutside=false;
-  const outside=event=>{
-    const rect=mgDialogEl.getBoundingClientRect();
-    return event.target===mgDialogEl&&(event.clientX<rect.left||event.clientX>=rect.right||event.clientY<rect.top||event.clientY>=rect.bottom);
-  };
-  mgDialogEl.onpointerdown=options.versionSheet?event=>{pressedOutside=event.isPrimary&&event.button===0&&outside(event);}:null;
-  mgDialogEl.onpointercancel=options.versionSheet?()=>{pressedOutside=false;}:null;
-  mgDialogEl.onclick=options.versionSheet?event=>{
-    const shouldDismiss=pressedOutside&&outside(event);
-    pressedOutside=false;
-    if(shouldDismiss)dismiss();
-  }:null;
+  if(options.versionSheet)bindSheetDismiss(mgDialogEl,event=>sheetDialogOutside(mgDialogEl,event),dismiss);
+  else mgDialogEl.onpointerdown=mgDialogEl.onpointercancel=mgDialogEl.onclick=null;
   mgDialogEl.querySelector('form').onsubmit=e=>{e.preventDefault();const result=callback?.(new FormData(e.currentTarget));if(result!==false&&mgDialogEl.open)mgDialogEl.close();};
   if(!reuse)mgDialogEl.showModal();
   const form=mgDialogEl.firstElementChild;
@@ -407,14 +445,6 @@ function mgDialog(title,body,submitText,callback,options={}){
   },30);
 }
 function mgDialogError(text){const el=document.getElementById('mgDialogError');if(el){el.textContent=text;el.hidden=false;}else toast(text);return false;}
-function mgAppendJournal(id,text,action,priv=false){
-  if(action==='コメント'&&typeof Hub.addComment==='function'){
-    const result=Hub.addComment(id,text,{private:priv});
-    if(result){mgReadJournals();renderNotifPane();}return result;
-  }
-  const st=mgState();st.journals=st.journals||{};st.journals[id]=st.journals[id]||[];
-  st.journals[id].push({uid:'j_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),by:Hub.who(),at:mgJournalStamp(),text,action,private:!!priv});Hub.save();Hub.notify('journal');mgReadJournals();renderNotifPane();
-}
 function mgWorkflowButtons(r,ro){
   if(ro)return '';
   if(imNewContext)return '<span class="mg-flow-note">復命・検収は作成後に行います</span>';
@@ -554,7 +584,7 @@ function mgOpenNewIssue(options={}){
   modalId=tempId;wlKind='act';imLeftTab='todo';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];imCmtText='';imCmtPrivate=false;
   imDraft={...row,who:row.who||'未割当',s:row.s||'',d:row.d||'',est:row.est??'',v:row.v||''};
   if(window.frameElement?.classList.contains('modal-overlay')){document.documentElement.classList.add('modal-only');document.body.classList.add('modal-only');}
-  renderIssue();mdl.classList.add('open');mdl.setAttribute('aria-hidden','false');
+  renderIssue();showIssueSheet();
   Hub.setIssueUrl(null);
   setTimeout(()=>document.getElementById('imTitle')?.focus(),30);
   return true;
@@ -637,7 +667,6 @@ document.addEventListener('click',e=>{
   if(imNewContext&&pendingSend){e.preventDefault();e.stopImmediatePropagation();if(world!=='live')return;const bucket=pendingSend.dataset.sendDo;imNewContext.bucket=imNewContext.bucket===bucket?'':bucket;renderIssue();return;}
   const assignment=e.target.closest('[data-mg-assign]');if(assignment){e.preventDefault();e.stopImmediatePropagation();mgAssign([Number(assignment.dataset.mgAssign)]);return;}
   const flow=e.target.closest('[data-mg-workflow]');if(flow){e.preventDefault();e.stopImmediatePropagation();mgWorkflow(flow.dataset.mgWorkflow);return;}
-  if(e.target.closest('#imCmtSend')){e.preventDefault();e.stopImmediatePropagation();if(imNewContext||world!=='live'||!modalId)return;const txt=document.getElementById('imCmtTa')?.value.trim()||'';if(!txt&&!imCmtFiles.length)return;Hub.checkpoint('コメントを送信');const priv=!!document.getElementById('imCmtPriv')?.checked;imCmtFiles.forEach(f=>addMockAttachment(modalId,f,false));mgAppendJournal(modalId,txt+(imCmtFiles.length?'\n添付：'+imCmtFiles.map(f=>f.name).join('、'):''),'コメント',priv);imCmtFiles=[];imCmtText='';imCmtPrivate=false;mdl.querySelector('.im-jscroll').scrollTop=0;renderIssue();document.getElementById('imCmtTa')?.focus();toast('コメントを送信しました');return;}
   if(e.target.closest('.im-add')){e.preventDefault();e.stopImmediatePropagation();if(!imNewContext)mgNewIssue(modalId);return;}
   const addition=e.target.closest('[data-add]');if(addition&&addition.dataset.add!=='import'){e.preventDefault();e.stopImmediatePropagation();closePop();if(addition.dataset.add==='issue')mgNewIssue();else if(addition.dataset.add==='version')mgOpenVersionForm();else if(addition.dataset.add==='tpl')mgUseTemplate();else Hub.openPanel('settings',{section:addition.dataset.add});return;}
   if(e.target.closest('#saveTpl')){e.preventDefault();e.stopImmediatePropagation();closePop();mgSaveTemplate();return;}
@@ -679,7 +708,7 @@ window.MockGantt={
   openIssue:(id,forceLive=true,options={})=>{
     if(forceLive&&world!=='live'&&!setWorld('live'))return false;
     mgSetModalOnly(options.modalOnly??window.frameElement?.classList.contains('modal-overlay'));
-    mgReceive('open');openIssue(Number(id),options.tab,options.paymentSourceId);return true;
+    mgReceive('open');return openIssue(Number(id),options.tab,options.paymentSourceId,options.back);
   },
   openNewIssue:mgOpenNewIssue,
   openBudgetRecord:({versionId,cardId,issueId,paymentSourceId},onReturn,backLabel)=>{
@@ -693,8 +722,7 @@ window.MockGantt={
     }
     const back=()=>{if(mgDialogEl.open)mgDialogEl.close();restore();onReturn();};
     if(issueId!=null&&Hub.canViewIssue(issueId)&&byId[issueId]){
-      mgSetVersionIssueReturn(back);
-      openIssue(issueId,'related',paymentSourceId);
+      openIssue(issueId,'related',paymentSourceId,back);
       return true;
     }
     const opened=cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
