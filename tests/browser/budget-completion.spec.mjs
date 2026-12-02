@@ -56,8 +56,8 @@ test('November drafts and final amounts share the list, task sheet and Gantt com
 
   await button(page,'タスク').click();
   const ganttStatus = page.locator('#tbl [data-cell="822:status"]');
-  await ganttStatus.click();
-  await page.locator('[data-set="822:status:完了"]').click();
+  await ganttStatus.dblclick();
+  await page.locator('[data-set="822:status:完了"]').click({timeout:10000});
   await expect(modal).toBeVisible();
   await button(modal,'すべて予定額を反映').click();
   await modal.locator('input[type=month]').first().fill('2027-10');
@@ -111,4 +111,3 @@ test('monthly close protects linked dates and adds an auditable open-month corre
       ['2027-11',-8000000,'架空の金額訂正'],['2027-11',8100000,'架空の金額訂正'],
     ]);
 });
-

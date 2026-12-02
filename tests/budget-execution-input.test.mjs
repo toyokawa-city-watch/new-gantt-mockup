@@ -126,6 +126,14 @@ test('completion requires all amounts, a single planned month and open fiscal mo
   assert.throws(() => store.change('1','am','2027-10','live'), /締済/);
   store.change('1','aa','1','live');
   assert.equal(state().reservationBudget.executions[0].aa, 10000);
+  const reopened = state().reservationBudget;
+  const task = state().rows[0];
+  model.applyExecutionTransition(reopened, model.executionTransition(reopened,task,{status:'進行中'}),state().actor);
+  Object.assign(task,{status:'進行中',d:'2028-01-25'});
+  const drafts = model.taskExecutions(reopened,task);
+  assert.equal(drafts[0].am,'2028-01');
+  assert.equal(drafts[1].am,'2027-12');
+  assert.equal(drafts[0].aa,10000);
   assert.equal(id, issue.id);
 });
 
@@ -154,4 +162,21 @@ test('closed actuals survive date moves and only permit a recorded red and black
   assert.throws(() => store.change(red.id,'aa','3','live'), /編集できません/);
   store.change(black.id,'aa','0.2','live');
   assert.equal(model.report(state().reservationBudget, {task:() => issue}).total.actual, 2000);
+});
+
+test('a red and black pair leaves the inferred routine reservation intact', () => {
+  const { store, state } = fixture();
+  store.bundle(['1'], { name:'検収', due:'2027-10-25' }, 'live');
+  const issue = state().rows[0];
+  issue.status = '完了';
+  const data = state().reservationBudget;
+  data.executions = [{ ...data.executions[0], pm:'2027-10', aa:1000 }];
+  const line = data.lines[0];
+  line.mode = 'C';
+  line.bud[7] = 10000;
+  store.correct('1','金額の訂正','live');
+  const november = model.report(data, {task:() => issue}).total.months['2027-11'];
+  assert.equal(november.soft,10000);
+  assert.equal(november.actual,0);
+  assert.equal(november.landing,10000);
 });
