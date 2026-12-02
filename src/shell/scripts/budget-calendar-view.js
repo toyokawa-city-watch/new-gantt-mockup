@@ -62,6 +62,7 @@ function mountBudgetCalendar(root, hub) {
     context();
     const unit = select('unit').value;
     const mode = select('mode').value;
+    model.setMode(mode);
     const department = select('department').value;
     const category = select('category').value;
     const axis = select('axis').value;

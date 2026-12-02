@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  function mountInbox(root, { inbox, who, canViewIssue, canEditIssue, issueHistory, openIssue, issueHref, addComment }) {
+  function mountInbox(root, { inbox, who, canViewIssue, canEditIssue, issueHistory, openIssue, issueHref, addComment, trialExecution }) {
     const get = name => root.querySelector('#mock-inbox-' + name);
     const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
       '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -54,9 +54,10 @@
       const invalid = keepText && oldReply?.getAttribute('aria-invalid') === 'true';
       const scroll = same ? panel.scrollTop : 0;
       rendered = item;
+      const trial = review && trialExecution(item.issueId);
       const actions = review ? `
-        <button type="button" class="primary" id="mock-inbox-complete">✓ コメント付きで検収完了</button>
-        <button type="button" id="mock-inbox-return">コメント付きで差し戻し</button>`
+        <button type="button" class="primary" id="mock-inbox-complete" ${trial?'disabled':''}>✓ コメント付きで検収完了</button>
+        <button type="button" id="mock-inbox-return" ${trial?'disabled':''}>コメント付きで差し戻し</button>`
         : '<button type="button" class="primary" id="mock-inbox-send">返信を登録</button>';
       panel.innerHTML = `<div class="inbox-detail-meta"><small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId} ↗</a></small>
         <span class="inbox-kind" data-kind="${item.kind}">${escape(kinds[item.kind])}</span>
@@ -197,6 +198,7 @@
     issueHistory:hub.issueHistory,
     openIssue:hub.openIssue,
     issueHref:hub.issueHref,
-    addComment:hub.addComment
+    addComment:hub.addComment,
+    trialExecution:id=>hub.reservationBudget.mode==='trial'&&Boolean(hub.issueExecutionCheck(id).rows)
   }));
 })();

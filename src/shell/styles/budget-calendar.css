@@ -155,6 +155,21 @@
 .budget-exec-status:empty, .budget-exec-import pre:empty { display: none; }
 .budget-exec-status { color: var(--ink); font-weight: 600; }
 .budget-calendar-scroll .budget-exec-group { text-align: start; }
+.budget-calendar-scroll .budget-exec-red :is(th, td) { background: var(--error-bg, #fdf0ef); }
+.budget-confirm-dialog {
+  width: min(1000px, 94vw);
+  max-height: 90dvh;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ng-surface-panel, white);
+  color: var(--ink);
+}
+.budget-confirm-dialog::backdrop { background: rgb(0 0 0 / 35%); }
+.budget-confirm-dialog h2 { margin-block: 0 8px; }
+.budget-confirm-dialog .budget-calendar-scroll { margin-inline: 0; max-height: 49dvh; }
+.budget-confirm-dialog footer { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+.budget-confirm-dialog [data-confirm-error] { color: var(--error-text, #a4262c); }
 .budget-calendar-scroll [data-exec-id] td { text-align: start; }
 .budget-calendar-scroll [data-exec-id] input { max-width: 210px; width: 100%; }
 .budget-calendar-scroll [data-exec-id] input[type="number"] { width: 112px; text-align: end; }

@@ -103,3 +103,55 @@ test('moving an inferred routine row records its source month and keeps distinct
   assert.equal(data.history[0].before, '2027-11');
   assert.equal(data.history[0].after, '2027-12');
 });
+test('completion requires all amounts, a single planned month and open fiscal months', () => {
+  const { store, state } = fixture();
+  const fields = { name:'11月確認', due:'2027-11-25' };
+  const id = store.bundle(['1','2'], fields, 'live');
+  const issue = state().rows[0];
+  const data = state().reservationBudget;
+  store.change('1','aa','0','live');
+  assert.equal(model.report(data, { task:() => issue }).total.actual, undefined);
+  assert.throws(() => model.executionTransition(data, issue, {status:'完了'}), /執行額/);
+  const inputs = { '1':{aa:0,am:'2027-11'}, '2':{aa:2000,am:'2027-12'} };
+  assert.throws(() => model.executionTransition(data, issue, {status:'完了'}, { ...inputs, '2':{aa:2000,am:'2027-10'} }), /締済/);
+  data.executions[1].pm = '2027-12';
+  assert.throws(() => model.executionTransition(data, issue, {status:'完了'}, inputs), /異なる予定年月/);
+  data.executions[1].pm = '2027-11';
+  const transition = model.executionTransition(data, issue, {status:'完了'}, inputs);
+  assert.equal(data.executions[1].aa, null);
+  model.applyExecutionTransition(data, transition, state().actor);
+  issue.status = '完了';
+  assert.equal(data.executions[0].aa, 0);
+  assert.equal(data.executions[1].am, '2027-12');
+  assert.throws(() => store.change('1','am','2027-10','live'), /締済/);
+  store.change('1','aa','1','live');
+  assert.equal(state().reservationBudget.executions[0].aa, 10000);
+  assert.equal(id, issue.id);
+});
+
+test('closed actuals survive date moves and only permit a recorded red and black correction', () => {
+  const { store, state } = fixture();
+  store.bundle(['1'], { name:'検収', due:'2027-10-25' }, 'live');
+  const issue = state().rows[0];
+  const data = state().reservationBudget;
+  issue.status = '完了';
+  data.executions[0].aa = 1000;
+  for (const status of ['進行中','新規','承認待ち','差し戻し']) {
+    assert.throws(() => model.executionTransition(data, issue, { status }), /完了を解除できません/);
+  }
+  const transition = model.executionTransition(data, issue, {d:'2027-12-25'});
+  model.applyExecutionTransition(data, transition, state().actor);
+  issue.d = '2027-12-25';
+  assert.equal(data.executions[0].am, '2027-10');
+  assert.throws(() => store.change('1','aa','2','live'), /編集できません/);
+  assert.throws(() => store.correct('1','入力誤り','trial'), /本登録/);
+  const pair = store.correct('1','入力誤り','live');
+  const [red, black] = pair.map(id => state().reservationBudget.executions.find(row => row.id === id));
+  assert.equal(red.aa, -1000);
+  assert.equal(black.aa, 1000);
+  assert.equal(black.am, '2027-11');
+  assert.equal(model.report(state().reservationBudget, {task:() => issue}).total.actual, 1000);
+  assert.throws(() => store.change(red.id,'aa','3','live'), /編集できません/);
+  store.change(black.id,'aa','0.2','live');
+  assert.equal(model.report(state().reservationBudget, {task:() => issue}).total.actual, 2000);
+});

@@ -107,8 +107,7 @@ test('cancels a linked execution confirmation without saving a status, comment o
   await page.goto('/');
   const id = await page.evaluate(() => {
     const hub = window.MockHub;
-    const payment = hub.state.payments.find(item => item.issueId === 8821);
-    const row = hub.state.rows.find(item => item.id === payment.issueId);
+    const row = hub.state.rows.find(item => item.id === 822);
     row.who='佐藤 花子'; row.requester='山田 太郎'; row.status='承認待ち';
     hub.state.journals[row.id] = [{uid:'execution-review', action:'復命', at:new Date().toISOString(), by:row.who, text:'執行タスクの検収を依頼します'}];
     hub.notify('fixture-inbox-execution');
@@ -121,11 +120,11 @@ test('cancels a linked execution confirmation without saving a status, comment o
   const textbox = detail(page).getByRole('textbox', {name:'検収コメント・差し戻し理由'});
   await textbox.fill('このコメントはキャンセルします');
   const complete = detail(page).getByRole('button', {name:/コメント付きで検収完了/});
-  const confirmation = page.getByRole('dialog', {name:'執行額の確認'});
+  const confirmation = page.getByRole('dialog', {name:'執行タスクの完了と執行額の確定'});
   for (const dismiss of [
     () => confirmation.getByRole('button', {name:'キャンセル'}).click(),
     () => page.keyboard.press('Escape'),
-    () => page.locator('#hub-mask').click({position:{x:3,y:3}}),
+    () => page.mouse.click(3,3),
   ]) {
     await complete.click();
     await expect(confirmation).toBeVisible();
@@ -140,8 +139,9 @@ test('cancels a linked execution confirmation without saving a status, comment o
   await notice(page,'execution-review').click();
   await textbox.fill('登録された執行額を確認しました');
   await complete.click();
-  await expect(confirmation).toContainText('10,000円');
-  await confirmation.getByRole('button', {name:'確認して検収完了'}).click();
+  await expect(confirmation.getByRole('button', {name:'執行額を確定してタスク完了'})).toBeDisabled();
+  await confirmation.getByRole('button', {name:'すべて予定額を反映'}).click();
+  await confirmation.getByRole('button', {name:'執行額を確定してタスク完了'}).click();
   await expect(confirmation).toBeHidden();
   await expect(detail(page).locator('.inbox-state')).toHaveText('完了');
   expect((await stateOf(page,id,'execution-review')).unread).toBe(false);

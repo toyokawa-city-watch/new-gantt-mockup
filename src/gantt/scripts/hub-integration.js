@@ -272,6 +272,12 @@ function mgValidatePatch(r,patch,workflow=false,projected=null){
 }
 apply=function(list,msg){
   if(isSnap(world)){roToast();return false;}
+  const executionCompletion=list.length===1 && list[0][1].status==='完了' &&
+    byId[list[0][0]]?.status!=='完了' && Hub.issueExecutionCheck(list[0][0]).rows;
+  if(executionCompletion){
+    if(world!=='live'){toast('執行の確定は本登録で実行してください');return false;}
+    return Hub.completeIssueExecution(list[0][0]);
+  }
   const changes=[];
   for(const [id,patch] of list){const r=byId[id];if(!r)continue;const error=mgValidatePatch(r,patch);if(error){toast(error);return false;}const diff=Object.fromEntries(Object.entries(patch).filter(([k,v])=>JSON.stringify(r[k]??null)!==JSON.stringify(v??null)));if(Object.keys(diff).length)changes.push([id,diff]);}
   if(!changes.length)return true;
@@ -345,12 +351,14 @@ openIssue=function(id,tab,paymentSourceId,back){
   imSheetBack=back;imSheetExpected={...byId[id]};imSheetActor=Hub.who();
   imStatusChoice='';imSaveError='';
   if(mgDialogEl.open)mgDialogEl.close();
-  mgOriginalOpenIssue(Number(id),tab,paymentSourceId);
+  mgOriginalOpenIssue(Number(id),tab ?? (world==='live' && Hub.issueExecutionCheck(id).rows?.length ? 'budget' : 'todo'),paymentSourceId);
   return true;
 };
 const mgOriginalRenderIssue=renderIssue;
 renderIssue=function(){
   mgOriginalRenderIssue();if(!modalId)return;
+  const executionBudget=mdl.querySelector('[data-task-budget]');
+  if(executionBudget)mgMountTaskBudget(executionBudget,modalId);
   const footer=mdl.querySelector('.im-jfoot');
   if(imNewContext){
     if(footer)footer.innerHTML='<p class="mg-context-help">コメント・復命はタスクを作成すると利用できます。</p>';
@@ -383,9 +391,9 @@ saveIssueModal=function(){
     if(error)return mgIssueSaveError(error);
     const changes=Object.fromEntries(Object.entries(patch).filter(([key,value])=>(expected[key]??null)!==(value??null)));
     const payload={expected,actor:imSheetActor,comment:imCmtText,privateComment:imCmtPrivate,files:imCmtFiles.map(issueAttachment)};
-    const save=amount=>{
+    const save=(amount,executionInputs)=>{
       if(world!=='live'||modalId!==r.id||imSheetExpected!==expected)return 'タスクの表示が変わりました。再度保存してください';
-      const result=Hub.saveIssueSheet(r.id,changes,{...payload,confirmedAmount:amount});
+      const result=Hub.saveIssueSheet(r.id,changes,{...payload,confirmedAmount:amount,executionInputs});
       if(result!==true)return result;
       imDirty=imDescEditing=false;imStatusChoice=imSaveError=imCmtText='';imCmtPrivate=false;imCmtFiles=[];
       mgReceive('issue-sheet-saved');
@@ -393,6 +401,7 @@ saveIssueModal=function(){
       return true;
     };
     const execution=changes.status==='完了'&&Hub.issueExecutionCheck(r.id);
+    if(execution?.rows)return Hub.confirmIssueExecution(r.id,changes,inputs=>save(undefined,inputs));
     if(execution?.linked){
       const {amount}=execution;
       const valid=amount!=null;

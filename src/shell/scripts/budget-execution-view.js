@@ -21,17 +21,22 @@ function mountBudgetExecution(root, hub, refresh) {
   const matches = row => quick === 'all' || (quick === 'unset' && unset(row)) ||
     (quick === 'open' && !row.confirmed) || (quick === 'undated' && !row.confirmed && !row.pm);
   const lineFor = row => data.lines.find(line => line.id === row.lineId);
-  const permitted = row => !row.private && !row.confirmed && !row.excluded && model.canEdit(lineFor(row)?.card.dept);
+  const permitted = row => !options.readOnly && !row.private && !row.excluded && model.canEdit(lineFor(row)?.card.dept);
+  const canBundle = row => options.mode === 'live' && !options.taskOnly && !row.confirmed && permitted(row);
   const format = value => budgetReservations.format(value, options.unit);
   const sum = (rows, amount) => rows.reduce((total, row) => budgetReservations.add(total, amount(row)), undefined);
 
   function field(row, key) {
     const money = ['pa','aa'].includes(key);
     const value = row[key];
-    const editable = permitted(row) && key !== 'am' && (key !== 'pm' || !row.recurring) &&
-      (options.mode === 'live' || ['pa','pm','memo'].includes(key));
+    const editable = permitted(row) && (key !== 'pm' || !row.recurring) &&
+      (key !== 'am' || row.taskId != null || row.confirmed) &&
+      (row.confirmed
+        ? options.mode === 'live' && row.am > model.closedUntil && row.adjustment !== 'red' &&
+          (key !== 'am' || row.adjustment !== 'black') && ['am','aa','memo'].includes(key)
+        : options.mode === 'live' || ['pa','pm','memo'].includes(key));
     if (!editable) return money ? format(value) : escape(value) || '—';
-    const type = money ? 'number' : key === 'pm' ? 'month' : 'text';
+    const type = money ? 'number' : ['pm','am'].includes(key) ? 'month' : 'text';
     const raw = money && value != null ? value / 10000 : value;
     return `<input type="${type}" ${money ? 'step="0.0001"' : ''} data-exec-field="${key}" aria-label="${labels[key]}" value="${escape(raw)}">`;
   }
@@ -41,13 +46,20 @@ function mountBudgetExecution(root, hub, refresh) {
     const reference = [line.id, line.card.id, line.item?.id].filter(Boolean).join(' / ');
     const task = row.private ? '非公開タスク' : row.taskId == null ? '<strong>未設定</strong>' : (() => {
       const found = hub.state.rows.find(task => task.id === row.taskId);
-      return found && hub.canViewIssue(found.id) ? `<button type="button" class="budget-text-button" data-exec-task="${found.id}">${escape(found.subject)}</button> <small>${escape(found.d)}</small>` : '非公開タスク';
+      if (!found || !hub.canViewIssue(found.id)) return '非公開タスク';
+      return options.taskOnly ? escape(found.subject) + ` <small>${escape(found.d)}</small>` :
+        `<button type="button" class="budget-text-button" data-exec-task="${found.id}">${escape(found.subject)}</button> <small>${escape(found.d)}</small>`;
     })();
-    const canBundle = options.mode === 'live' && permitted(row);
     const id = escape(row.id);
-    const box = canBundle ? `<input type="checkbox" data-exec-select aria-label="${escape(row.name)}を選択" ${selected.has(row.id) ? 'checked' : ''}>` : '';
-    const action = canBundle && unset(row) ? '<button type="button" class="hbtn" data-exec-create>タスク作成</button>' : row.confirmed ? '確定' : '';
-    return `<tr data-exec-id="${id}"><th scope="row">${box}<small>${escape(reference)}</small>${escape(line.name)}</th>
+    const box = canBundle(row) ? `<input type="checkbox" data-exec-select aria-label="${escape(row.name)}を選択" ${selected.has(row.id) ? 'checked' : ''}>` : '';
+    const current = options.mode === 'live';
+    let action = row.confirmed ? '確定' : row.aa != null ? '未確定（下書き済）' : '';
+    if (canBundle(row) && unset(row)) action = '<button type="button" class="hbtn" data-exec-create>タスク作成</button>';
+    if (!row.confirmed && row.taskId != null && !row.private) action +=
+      ` <button type="button" class="hbtn" data-exec-complete="${row.taskId}" ${current && hub.canEditIssue(row.taskId) ? '' : 'disabled'}>タスク完了で確定</button>`;
+    if (row.confirmed && row.am && row.am <= model.closedUntil && !row.adjustment && !row.private) action +=
+      ` <button type="button" class="hbtn" data-exec-correct ${current && permitted(row) ? '' : 'disabled'}>赤黒訂正</button>`;
+    return `<tr data-exec-id="${id}" ${row.adjustment === 'red' ? 'class="budget-exec-red"' : ''}><th scope="row">${box}<small>${escape(reference)}</small>${escape(line.name)}</th>
       <td>${field(row,'name')}</td><td>${field(row,'vendor')}</td><td>${task}</td><td>${field(row,'pm')}</td>
       <td>${field(row,'pa')}</td><td>${field(row,'am')}</td><td>${field(row,'aa')}</td><td>${field(row,'memo')}</td><td>${action}</td></tr>`;
   }
@@ -56,7 +68,7 @@ function mountBudgetExecution(root, hub, refresh) {
     const previous = tools.querySelector('[data-exec-bundle]');
     if (previous && selected.size) taskFields = Object.fromEntries(new FormData(previous));
     const filters = [['all','すべて'],['unset','タスク未設定 (' + data.executions.filter(unset).length + ')'],['open','未確定のみ'],['undated','月未定']];
-    const lines = data.lines.filter(line => !line.private && model.canEdit(line.card.dept));
+    const lines = options.taskOnly ? [] : data.lines.filter(line => !line.private && model.canEdit(line.card.dept));
     const lineChoice = tools.querySelector('[name="newLine"]')?.value;
     const current = options.mode === 'live';
     const lineOptions = lines.map(line => `<option value="${escape(line.id)}"${line.id === lineChoice ? ' selected' : ''}>${escape(line.id + ' ' + line.name)}</option>`).join('');
@@ -84,7 +96,7 @@ function mountBudgetExecution(root, hub, refresh) {
     if (scope !== nextScope) { selected = new Set(); taskFields = {}; lastResult = ''; }
     scope = nextScope;
     const visible = report.executions.filter(matches);
-    selected = new Set(visible.filter(row => selected.has(row.id) && permitted(row)).map(row => row.id));
+    selected = new Set(visible.filter(row => selected.has(row.id) && canBundle(row)).map(row => row.id));
     renderTools();
     const first = '選択 / 予算明細（カード / 件名）';
     const amountHeading = name => name + '（表示 ' + config.unit + ' / 入力 万円）';
@@ -127,6 +139,26 @@ function mountBudgetExecution(root, hub, refresh) {
         if (summary.count) form.elements.text.value = '';
       } catch (error) { result.textContent = error.message; }
     });
+    dialog.showModal();
+  }
+
+  function openCorrection(button) {
+    const id = button.closest('[data-exec-id]').dataset.execId;
+    opener = button;
+    dialog.querySelector('h2').textContent = '赤黒訂正';
+    const content = dialog.querySelector('[data-budget-detail]');
+    content.innerHTML = `<form class="budget-exec-import">
+      <label>訂正理由<textarea name="reason" rows="3" required></textarea></label>
+      <button type="submit" class="hbtn">赤黒ペアを起票</button><p role="status"></p></form>`;
+    const form = content.querySelector('form');
+    form.onsubmit = event => {
+      event.preventDefault();
+      try {
+        store.correct(id, form.elements.reason.value, options.mode);
+        status('未締め月に赤黒ペアを起票しました');
+        dialog.close();
+      } catch (error) { form.querySelector('[role="status"]').textContent = error.message; }
+    };
     dialog.showModal();
   }
 
@@ -192,6 +224,8 @@ function mountBudgetExecution(root, hub, refresh) {
         status('執行を追加しました');
       }
       if (button.hasAttribute('data-exec-import')) openImport(button);
+      if (button.hasAttribute('data-exec-correct')) openCorrection(button);
+      if (button.dataset.execComplete) hub.completeIssueExecution(Number(button.dataset.execComplete));
       if (button.hasAttribute('data-exec-create')) {
         const id = button.closest('[data-exec-id]').dataset.execId;
         const issue = store.bundle([id], {}, options.mode);
@@ -202,7 +236,7 @@ function mountBudgetExecution(root, hub, refresh) {
         taskFields = {};
         refresh();
       }
-      if (execTask && hub.canViewIssue(Number(execTask))) hub.openIssue(Number(execTask), { tab:'予算' });
+      if (!options.taskOnly && execTask && hub.canViewIssue(Number(execTask))) hub.openIssue(Number(execTask), { tab:'budget' });
     } catch (error) { status(error.message); }
   });
 
@@ -216,7 +250,7 @@ function mountBudgetExecution(root, hub, refresh) {
     } catch (error) { status(error.message); }
   });
   dialog.addEventListener('close', () => {
-    if (opener) tools.querySelector('[data-exec-import]')?.focus();
+    if (opener?.isConnected) opener.focus();
     opener = null;
   });
 
