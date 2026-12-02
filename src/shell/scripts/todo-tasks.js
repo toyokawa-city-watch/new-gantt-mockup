@@ -19,14 +19,14 @@ function seedTodoTasks(state) {
   state.todoTasksVersion = 1;
 }
 
-function createIssueTodoStore({state, canView, toast, save, checkpoint, notify}) {
+function createIssueTodoStore({state, canView, canEdit=canView, toast, save, checkpoint, notify}) {
   const rows = id => canView(id) ? state().issueTodos?.[id] || [] : [];
   const hasOpen = id => rows(id).some(task => !todoIsClosed(task.status));
   const matches = (issue, names) => [issue.who || '', ...rows(issue.id).map(task => task.who).filter(Boolean)].some(name => names.includes(name));
   function change(id, taskId, patch, operation = 'edit') {
     const s = state(), issue = s.rows.find(row => +row.id === +id), list = rows(id);
     const current = list.find(task => task.id === taskId), owner = issue?.who === s.actor;
-    if (!issue || !canView(id) || !(owner || (operation === 'edit' && current?.who === s.actor))) {
+    if (!issue || !canEdit(id) || !(owner || (operation === 'edit' && current?.who === s.actor))) {
       toast('このTODOを変更する権限がありません'); return false;
     }
     if (operation !== 'add' && !current) return false;

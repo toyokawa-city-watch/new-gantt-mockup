@@ -448,7 +448,7 @@
     for (const x of vr) {
       if (x.kind === 'project') {
         const summary = summaries.get(x.key);
-        h += `<tr class="project ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span><span class="gantt-project-path" title="${escHtml(x.p.path)}">${escHtml(x.p.path || x.p.name)}</span><span class="meta num">${ganttGroupLabel(summary)}</span></td></tr>`;
+        h += `<tr class="project ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span>${x.p.organizingFolder ? `<span class="gantt-project-path" title="${escHtml(x.p.path)}">${escHtml(x.p.path||x.p.name)}</span>` : `<button class="gantt-project-path sheet-link" type="button" data-sheet-project="${x.p.id}" title="${escHtml(x.p.path)}">${escHtml(x.p.path||x.p.name)}</button>`}<span class="meta num">${ganttGroupLabel(summary)}</span></td></tr>`;
       } else if (x.kind === 'version') {
         const budgetButton=budgetVersions.has(x.v.id)?` <button class="btn sm ghost" type="button" data-budget-rollup-version="${x.v.id}" aria-label="${escHtml(x.v.name)}の予算集計">予算</button>`:'';
         h += `<tr class="version ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth ?? 0} * var(--lab-indent,20px))"></span>${tw(x.key)}<button type="button" class="vlabel mg-version-link" data-gantt-version="${x.v.id}"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</button><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}<span class="meta num">${ganttGroupLabel(summaries.get(x.key))}</span></td></tr>`;
@@ -1222,7 +1222,7 @@
   function renderIssue() {
     const r = imCurrentRow(); if (!r || !imDraft) return closeIssue();
     const isNew = !!imNewContext;
-    const ro = isSnap(world) || (!isNew && !(r.isNew ? Hub.canViewProject(r.p) : Hub.canEditIssue(r.id)));
+    const ro = isSnap(world) || (!isNew && !(r.isNew ? Hub.canEditProject(r.p) : Hub.canEditIssue(r.id)));
     const liveEdit = !isNew && !ro && world === 'live';
     const projectId = isNew ? Number(imDraft.p) : r.p;
     const parentRow = byId[imDraft.parent];
@@ -1292,7 +1292,7 @@
           <span class="sheet-kind im-trpill"><span aria-hidden="true">▤</span> タスク単票</span>
           <span class="im-num num">${isNew ? '未登録' : '#'+r.id}</span>
           <span class="im-trpill">${escHtml(imDraft.tracker)}</span>
-          ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<nav class="im-crumb" aria-label="所属">${mgSheetCrumbs(projectId,r.v)}</nav>`}
+          ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canEditProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<nav class="im-crumb" aria-label="所属">${mgSheetCrumbs(projectId,r.v)}</nav>`}
           <span class="mg-context ${ro ? 'saved' : world === 'draft' ? 'working' : ''}">${escHtml(WORLD[world]?.name || '現在')}${ro ? '・読むだけ' : ''}</span>
           ${isNew ? '' : '<a href="#" class="im-open-redmine" id="imOpenRedmine">Redmine で開く ↗</a>'}
         </div>

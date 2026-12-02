@@ -113,7 +113,15 @@
   function currentPerson(){return state.people.find(p=>p.name===state.actor)||state.people[0];}
   function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.managers?.includes(me.name) || p.public===true || (p.public!==false && Boolean(me.dept) && p.dept===me.dept));}
   function canViewIssue(id){const row=state.rows.find(r=>+r.id===+id);return !!row&&canViewProject(row.p);}
-  function canEditIssue(id){return canViewIssue(id);}
+  function canEditProject(id){
+    const project=state.projects.find(item=>Number(item.id)===Number(id));
+    if(!project||!canViewProject(id))return false;
+    return !Array.isArray(project.memberRecords)||['manager','contributor'].includes(projectMemberRole(project,state.actor));
+  }
+  function canEditIssue(id){
+    const row=state.rows.find(item=>Number(item.id)===Number(id));
+    return !!row&&canEditProject(row.p);
+  }
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
   state.budgetCards ??= [];
@@ -150,6 +158,7 @@
   };
   const directory=createUserDirectory(()=>state,transact);
   function groupsFor(name){return userGroupNames(state.people.find(person=>person.name===name));}
+  const projectMembers=createProjectMemberStore({state:()=>state,canView:canViewProject,canManage:isProjectManager,groupsFor,transact});
   function managedPeople(){
     const me=currentPerson();
     const departments=me.managedDepts??[];
@@ -219,15 +228,16 @@
   }
   function addComment(id,text,options={}){
     const issueId=Number(id),body=String(text||'').trim();
-    if(!canViewIssue(issueId)){toast('このタスクへコメントする権限がありません');return false;}
+    if(!canEditIssue(issueId)){toast('このタスクへコメントする権限がありません');return false;}
     if(!body){toast('コメントを入力してください');return false;}
     checkpoint('コメントを追加');
     const entry={uid:'j-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),by:state.actor,at:new Date().toISOString(),text:body,action:'コメント',private:!!options.private};
     (state.journals[issueId]||(state.journals[issueId]=[])).push(entry);
     notify('コメントを追加');return entry;
   }
-  const issueTodos = createIssueTodoStore({state:()=>state, canView:canViewIssue, toast, save, checkpoint, notify});
+  const issueTodos = createIssueTodoStore({state:()=>state, canView:canViewIssue, canEdit:canEditIssue, toast, save, checkpoint, notify});
   function editDraftBlockRelation(rows,from,to,remove=false){
+    if(![from,to].every(id=>rows.some(row=>Number(row.id)===Number(id)&&canEditProject(row.p))))return false;
     const plan=state.workingPlans[state.actor];
     if(!plan)return false;
     const edges=plan.blockRelations??state.blockRelations;
@@ -240,7 +250,7 @@
     return true;
   }
   function editBlockRelation(from,to,remove=false){
-    if(!canViewIssue(from)||!canViewIssue(to)){toast('タスクが見つかりません');return false;}
+    if(!canEditIssue(from)||!canEditIssue(to)){toast('タスクのブロック関係を変更する権限がありません');return false;}
     const edges=state.blockRelations;
     const error=remove?'':blockingRelations.addError(state.rows,edges,from,to);
     if(error){toast(error);return false;}
@@ -325,7 +335,7 @@
   const issueFieldNames={subject:'題名',who:'担当者',requester:'依頼者',status:'状態',s:'開始日',d:'期日',done:'作業進捗',est:'予定工数',desc:'説明',tracker:'トラッカー',category:'カテゴリ',v:'ユニット'};
   const issueFieldChange=(key,from,to)=>`${issueFieldNames[key]||key}：${String(from??'未設定')} → ${String(to??'未設定')}`;
   function updateIssue(id,patch,label='タスクを更新',options={}){
-    const r=state.rows.find(x=>+x.id===+id);if(!r||!canViewIssue(id)){toast('このタスクの詳細を更新する権限がありません');return false;}
+    const r=state.rows.find(x=>+x.id===+id);if(!r||!canEditIssue(id)){toast('このタスクの詳細を更新する権限がありません');return false;}
     const next={...patch};
     delete next.created_on;delete next.status_updated_on;
     if(next.requester && next.requester!==r.requester && (r.status==='承認待ち'||r.requester!==state.actor)){toast('依頼者の変更は現在の依頼者が、承認待ち以外で行います');return false;}
@@ -339,7 +349,7 @@
       if(next.status==='完了'&&!(r.requester===state.actor&&(r.status==='承認待ち'||self))){toast('承認待ちの仕事は依頼者が承認します');return false;}
       if(next.status==='差し戻し'&&!(r.status==='承認待ち'&&r.requester===state.actor)){toast('差し戻しは承認待ちの依頼者が行います');return false;}
     }
-    if(next.p && !canViewProject(next.p)){toast('移動先のプロジェクトを選べません');return false;}
+    if(next.p && !canEditProject(next.p)){toast('移動先のプロジェクトを選べません');return false;}
     const nextProject=next.p??r.p,nextVersion=Object.prototype.hasOwnProperty.call(next,'v')?next.v:r.v;
     if(nextVersion && !state.versions.some(v=>+v.id===+nextVersion&&+v.p===+nextProject)){toast('登録先プロジェクトのユニットを選択してください');return false;}
     const diff=Object.keys(next).filter(k=>JSON.stringify(next[k])!==JSON.stringify(r[k]));
@@ -360,7 +370,7 @@
       ...drafts.flatMap(plan=>(plan.rows??[]).filter(row=>row.isNew).map(row=>+row.id)))+1;
   }
   function insertIssue(fields, beforeInsert=()=>{},reservedId){
-    const p=+fields.p||state.settings.indirectProject;if(!canViewProject(p)){toast('登録先プロジェクトを選択してください');return false;}
+    const p=+fields.p||state.settings.indirectProject;if(!canEditProject(p)){toast('登録先プロジェクトを選択してください');return false;}
     if(fields.v&&!state.versions.some(v=>+v.id===+fields.v&&+v.p===p)){toast('登録先プロジェクトのユニットを選択してください');return false;}
     if(reservedId!=null && reservedId!==nextTemplateIssueId())return false;
     beforeInsert();
@@ -521,6 +531,24 @@
     const versions=portalUnitVersions(state.versions,version);
     const taskIds=new Set(state.rows.filter(row=>row.p===version.p&&versions.has(row.v)).map(row=>row.id));
     return portalPaymentTotals(payments.capture(),taskIds);
+  }
+  function sheetScope(projectId,versionId=null){
+    if(!canViewProject(projectId))return null;
+    const version=versionId==null?null:state.versions.find(item=>item.id===versionId&&item.p===projectId);
+    if(versionId!=null&&!version)return null;
+    const units=version?portalUnitVersions(state.versions,version):null;
+    const tasks=state.rows.filter(row=>row.p===projectId&&(!units||units.has(row.v)));
+    const ids=new Set(tasks.map(row=>row.id));
+    const activity=state.entries.filter(entry=>entry.kind==='act'&&entry.p===projectId&&entry.scopeType!=='group'&&
+      (entry.id?ids.has(entry.id):!units)).map(entry=>({
+        issueId:entry.id||null,date:entry.date,person:entry.user,category:entry.cat,
+        title:splitWorkComment(entry.t).title,hours:activityHours(entry)
+      })).sort((a,b)=>b.date.localeCompare(a.date));
+    return {tasks,activity,payment:portalPaymentTotals(payments.capture(),ids)};
+  }
+  function openPortalProject(projectId){
+    if(!canViewProject(projectId))return false;
+    return openBudgetRecord({projectId},'ポータル');
   }
   function openPortalUnit(versionId){
     return openBudgetRecord({versionId},'ポータル','管理対象へ戻る');
@@ -863,7 +891,7 @@
       return false;
     },
   };
-  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);

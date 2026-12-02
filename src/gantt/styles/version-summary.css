@@ -1,6 +1,31 @@
-[data-version-summary] section {
-  margin-block-start: 16px;
+.mg-sheet-metrics, .mg-member-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-block: 8px 16px;
 }
+.mg-sheet-metrics dt { font-size: 11px; color: var(--sub); }
+.mg-sheet-metrics dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mg-sheet-tabs { width: max-content; max-width: 100%; margin-block: 10px; }
+.mg-member-table { min-width: 770px; }
+.mg-member-table :is(select,input), .mg-member-actions select {
+  font: inherit;
+  min-height: 28px;
+  max-width: 100%;
+  border: 1px solid var(--control-border, var(--line));
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  color: var(--text);
+}
+.mg-member-table input { width: 160px; }
+.mg-summary-gantt tbody tr[data-schedule-issue], .mg-summary-gantt tbody tr[data-schedule-unit] { cursor: pointer; }
+[data-scope-panel="tasks"] .mg-summary-scroll { max-height: max(200px, calc(var(--sheet-height) - 225px)); }
+[data-scope-panel="tasks"] .mg-summary-gantt th:last-child { width: 55%; max-width: none; }
+.mg-summary-task-bar[data-status="新規"] { background: var(--panel-2, #e6e9ee); outline: 1px solid var(--ng-gantt-bar-border, #a9b9ca); }
+.mg-summary-task-bar[data-status="完了"] { background: var(--ng-gantt-bar-done, #a1b9a8); }
+.mg-summary-task-bar[data-status="承認待ち"] { background: var(--warning-tint, #f2d49b); }
+.mg-summary-task-bar[data-status="差し戻し"] { background: #e5bfd0; }
 
 .mg-summary-description {
   white-space: pre-wrap;

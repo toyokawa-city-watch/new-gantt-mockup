@@ -182,7 +182,7 @@ function mgUpdateFilterData(){
   FDEF.fixed_version_id.options=opt(versions.map(v=>[v.id,v.name]));
   FDEF.status_id.options=opt(Object.keys(statuses));
   syncSelectedProjects();
-  const ip=document.getElementById('impProj');if(ip){const current=ip.value;ip.innerHTML=projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('');if(Hub.canViewProject(Number(current)))ip.value=current;ip.onchange=mgRefreshImportTargets;mgRefreshImportTargets();}
+  const ip=document.getElementById('impProj');if(ip){const current=ip.value;ip.innerHTML=projects.filter(p=>Hub.canEditProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('');if(Hub.canEditProject(Number(current)))ip.value=current;ip.onchange=mgRefreshImportTargets;mgRefreshImportTargets();}
 }
 function mgReceive(reason){
   if(mgReceiving)return;mgReceiving=true;
@@ -251,6 +251,7 @@ syncDraft=function(){
   const badge=document.getElementById('modeBadge');badge.hidden=!n;badge.textContent=n;badge.title=`仮登録の変更 ${n}件`;
 };
 function mgValidatePatch(r,patch,workflow=false,projected=null){
+  if(!Hub.canEditProject(r.p)||(patch.p!=null&&!Hub.canEditProject(patch.p)))return 'このプロジェクトのタスクは閲覧専用です';
   if(patch.status==='完了'&&r.status!=='完了'){
     const error=projected
       ?blockingRelations.completionError(projected.rows,projected.edges,r.id,Hub.canViewIssue)
@@ -571,11 +572,12 @@ function mgOpenNewIssue(options={}){
   const abandoned=imDiscardPending();imNotifyCancelled(abandoned);
   if(isSnap(world)){roToast();return false;}
   mgReceive('open-new-issue');
-  const fields=options.fields||{},writable=projects.filter(p=>Hub.canViewProject(p.id));
+  const fields=options.fields||{},writable=projects.filter(p=>Hub.canEditProject(p.id));
   if(!writable.length){toast('タスクを作成できるプロジェクトがありません');return false;}
   const parentRow=fields.parent?byId[Number(fields.parent)]:null;
   if(fields.parent&&!parentRow){toast('親タスクを確認できません');return false;}
   const requestedProject=parentRow?.p||(fields.p?Number(fields.p):null);
+  if(requestedProject!=null&&!Hub.canEditProject(requestedProject)){toast('タスクを作成する権限がありません');return false;}
   const project=writable.find(p=>p.id===requestedProject)||writable.find(p=>fst.p.includes(p.id))||writable[0];
   const version=fields.v??parentRow?.v;
   const tempId=-(++imPendingSequence);
@@ -586,7 +588,7 @@ function mgOpenNewIssue(options={}){
   modalId=tempId;wlKind='act';imLeftTab='todo';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];imCmtText='';imCmtPrivate=false;
   imDraft={...row,who:row.who||'未割当',s:row.s||'',d:row.d||'',est:row.est??'',v:row.v||''};
   if(window.frameElement?.classList.contains('modal-overlay')){document.documentElement.classList.add('modal-only');document.body.classList.add('modal-only');}
-  imSheetBack=undefined;imStatusChoice=imSaveError='';
+  imSheetBack=options.back;imStatusChoice=imSaveError='';
   renderIssue();showIssueSheet();
   Hub.setIssueUrl(null);
   setTimeout(()=>document.getElementById('imTitle')?.focus(),30);
@@ -601,7 +603,7 @@ function mgCreateIssueFromModal(){
   if(world!==pending.targetWorld||isSnap(world)){toast('作成先の状態が変わりました。もう一度開いてください');return false;}
   const fields={p:Number(imDraft.p),v:imDraft.v?Number(imDraft.v):null,parent:imDraft.parent?Number(imDraft.parent):null,subject:String(imDraft.subject||'').trim(),who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||Hub.who(),s:imDraft.s||null,d:imDraft.d||null,est:imDraft.est===''?null:Number(imDraft.est),status:['新規','進行中'].includes(imDraft.status)?imDraft.status:'新規',tracker:imDraft.tracker||TRACKERS[0],category:imDraft.category||'',priority:imDraft.priority||'通常',desc:imDraft.desc||''};
   if(!fields.subject){document.getElementById('imTitle')?.focus();return mgIssueSaveError('題名を入力してください');}
-  if(!fields.p||!Hub.canViewProject(fields.p))return mgIssueSaveError('登録先プロジェクトを選択してください');
+  if(!fields.p||!Hub.canEditProject(fields.p))return mgIssueSaveError('登録先プロジェクトを選択してください');
   if(fields.v&&!versions.some(v=>v.id===fields.v&&v.p===fields.p))return mgIssueSaveError('プロジェクトに属するユニットを選択してください');
   if(fields.parent&&(!byId[fields.parent]||byId[fields.parent].p!==fields.p))return mgIssueSaveError('親タスクと同じプロジェクトを選択してください');
   if(fields.est!==null&&(!Number.isFinite(fields.est)||fields.est<0))return mgIssueSaveError('予定工数は0以上で入力してください');
@@ -631,7 +633,7 @@ function mgCreateIssueFromModal(){
     toast(`#${created.id}を${pending.targetWorld==='draft'?'仮登録へ追加':'作成'}しました`);
     onCreated(created,{bucket:pending.bucket});
   }else{
-    mgReceive('new-issue');openIssue(created.id);
+    mgReceive('new-issue');openIssue(created.id,'todo',undefined,pending.options.back);
     toast(`#${created.id}を${pending.targetWorld==='draft'?'仮登録へ追加':'作成'}しました`);
   }
   return true;
@@ -643,7 +645,7 @@ function mgSaveTemplate(){
 function mgUseTemplate(){
   const templates=(mgState().issueTemplates||[]).filter(t=>t.by===Hub.who()&&Array.isArray(t.rows));
   if(!templates.length)return mgDialog('テンプレートから追加','<p class="mg-empty">保存したテンプレートはありません。行を選択し、選択メニューから保存できます。</p>',null);
-  mgDialog('テンプレートから追加',`<label class="mg-field">テンプレート<select name="template">${templates.map(t=>`<option value="${t.id}">${escHtml(t.name)}（${t.rows.length}件）</option>`).join('')}</select></label><label class="mg-field">作成先プロジェクト<select name="project">${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('')}</select></label>`,'仮登録へ追加',fd=>{const t=templates.find(t=>t.id===fd.get('template'));if(!t||!Hub.canViewProject(Number(fd.get('project'))))return mgDialogError('登録先プロジェクトの権限を確認してください');if(!setWorld('draft'))return mgDialogError(MG_DRAFT_SAVE_ERROR);Hub.checkpoint('テンプレートから追加');const ids=new Map();let next=Math.max(9000,...rows.map(r=>r.id),...mgState().rows.map(r=>r.id))+1;t.rows.forEach(r=>ids.set(r.id,next++));for(const r of t.rows)rows.push({...mgClean(r),id:ids.get(r.id),p:Number(fd.get('project')),v:null,parent:ids.get(r.parent)||null,s:null,d:null,status:'新規',done:0,who:null,requester:Hub.who(),isNew:true});mgWorkingRows=rows;byId=Object.fromEntries(rows.map(r=>[r.id,r]));if(!mgStoreWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);for(const edge of t.blockRelations||[])Hub.editDraftBlockRelation(rows,ids.get(edge.from),ids.get(edge.to));render();toast(`${t.rows.length}件を仮登録へ追加しました`,true);});
+  mgDialog('テンプレートから追加',`<label class="mg-field">テンプレート<select name="template">${templates.map(t=>`<option value="${t.id}">${escHtml(t.name)}（${t.rows.length}件）</option>`).join('')}</select></label><label class="mg-field">作成先プロジェクト<select name="project">${projects.filter(p=>Hub.canEditProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('')}</select></label>`,'仮登録へ追加',fd=>{const t=templates.find(t=>t.id===fd.get('template'));if(!t||!Hub.canEditProject(Number(fd.get('project'))))return mgDialogError('登録先プロジェクトの権限を確認してください');if(!setWorld('draft'))return mgDialogError(MG_DRAFT_SAVE_ERROR);Hub.checkpoint('テンプレートから追加');const ids=new Map();let next=Math.max(9000,...rows.map(r=>r.id),...mgState().rows.map(r=>r.id))+1;t.rows.forEach(r=>ids.set(r.id,next++));for(const r of t.rows)rows.push({...mgClean(r),id:ids.get(r.id),p:Number(fd.get('project')),v:null,parent:ids.get(r.parent)||null,s:null,d:null,status:'新規',done:0,who:null,requester:Hub.who(),isNew:true});mgWorkingRows=rows;byId=Object.fromEntries(rows.map(r=>[r.id,r]));if(!mgStoreWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);for(const edge of t.blockRelations||[])Hub.editDraftBlockRelation(rows,ids.get(edge.from),ids.get(edge.to));render();toast(`${t.rows.length}件を仮登録へ追加しました`,true);});
 }
 
 // Wire existing controls into actual shared operations.
@@ -714,7 +716,7 @@ window.MockGantt={
     mgReceive('open');return openIssue(Number(id),options.tab,options.paymentSourceId,options.back);
   },
   openNewIssue:mgOpenNewIssue,
-  openBudgetRecord:({versionId,cardId,issueId,paymentSourceId},onReturn,backLabel)=>{
+  openBudgetRecord:({versionId,cardId,issueId,paymentSourceId,projectId},onReturn,backLabel)=>{
     const previousWorld=world,previousOverlay=overlay,actor=Hub.who();
     if(world!=='live'&&!setWorld('live'))return false;
     function restore(){
@@ -728,7 +730,7 @@ window.MockGantt={
       openIssue(issueId,'related',paymentSourceId,back);
       return true;
     }
-    const opened=cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
+    const opened=projectId!=null?mgOpenProjectSheet(projectId,{back}):cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
       mgOpenBudgetCard(versionId,cardId,back,{returnToSummary:true,backLabel});
     if(!opened)restore();
     return opened;

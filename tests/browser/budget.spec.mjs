@@ -216,17 +216,20 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
   await dialog.getByLabel('名前', { exact: true }).fill('設計');
   await save();
   await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 設計' })).toBeVisible();
-  await close();
+  await dialog.getByRole('button',{name:'← 戻る'}).click();
   await close();
   await menu(parentRow, '子ユニットを追加');
   await dialog.getByLabel('名前', { exact: true }).fill('施工');
   await save();
   await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 施工' })).toBeVisible();
-  await close();
+  await dialog.getByRole('button',{name:'← 戻る'}).click();
   await close();
   const designRow = page.locator('#tbl tr.version').filter({ hasText: '設計' }).filter({ has: page.getByText('設計', { exact: true }) });
   const buildRow = page.locator('#tbl tr.version').filter({ hasText: '施工' }).filter({ has: page.getByText('施工', { exact: true }) });
-  const openVersion = row => row.locator('[data-gantt-version]').click();
+  const openVersion = async row => {
+    await row.locator('[data-gantt-version]').click();
+    await dialog.getByRole('button',{name:'予算カード・集計'}).click();
+  };
   for (const [row, name, amount] of [[designRow, '設計見積', '3000000'], [buildRow, '施工見積', '1800000'], [buildRow, '予備費', '']]) {
     await openVersion(row);
     await dialog.getByRole('button', { name: '予算カードを追加', exact: true }).click();
@@ -248,6 +251,7 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
   await expect(dialog.locator('#mgDialogError')).toContainText('循環');
   await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
   await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の予算' })).toBeVisible();
+  await dialog.getByRole('button',{name:'予算カード・集計'}).click();
   await expect(dialog.locator('.mg-hint')).toHaveText('直接額 0円　配下合計 4,800,000円');
   await expect(dialog.getByRole('row', { name: /予備費/ })).toContainText('未入力');
   await close();

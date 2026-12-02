@@ -995,14 +995,14 @@ function seedTodoTasks(state) {
   state.todoTasksVersion = 1;
 }
 
-function createIssueTodoStore({state, canView, toast, save, checkpoint, notify}) {
+function createIssueTodoStore({state, canView, canEdit=canView, toast, save, checkpoint, notify}) {
   const rows = id => canView(id) ? state().issueTodos?.[id] || [] : [];
   const hasOpen = id => rows(id).some(task => !todoIsClosed(task.status));
   const matches = (issue, names) => [issue.who || '', ...rows(issue.id).map(task => task.who).filter(Boolean)].some(name => names.includes(name));
   function change(id, taskId, patch, operation = 'edit') {
     const s = state(), issue = s.rows.find(row => +row.id === +id), list = rows(id);
     const current = list.find(task => task.id === taskId), owner = issue?.who === s.actor;
-    if (!issue || !canView(id) || !(owner || (operation === 'edit' && current?.who === s.actor))) {
+    if (!issue || !canEdit(id) || !(owner || (operation === 'edit' && current?.who === s.actor))) {
       toast('このTODOを変更する権限がありません'); return false;
     }
     if (operation !== 'add' && !current) return false;
@@ -3887,6 +3887,65 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
   return '';
 }
 </script>
+<script>const PROJECT_MEMBER_ROLES = {manager:'管理者', contributor:'担当者', viewer:'閲覧'};
+function projectMemberRecords(project) {
+  if (Array.isArray(project?.memberRecords)) return project.memberRecords;
+  const managers = project?.managers ?? [];
+  return [...new Set([...(project?.members ?? []), ...managers])].map(name=>({
+    name, type:'employee', role:managers.includes(name)?'manager':'contributor', memo:'',
+  }));
+}
+
+function projectMemberRole(project,name) {
+  return projectMemberRecords(project).find(member=>member.type==='employee'&&member.name===name)?.role ?? null;
+}
+
+function createProjectMemberStore({state,canView,canManage,groupsFor,transact}) {
+  const find = id => state().projects.find(project=>Number(project.id)===Number(id));
+  const read = id => canView(id) ? projectMemberRecords(find(id)).map(member=>({...member})) : [];
+  const people = () => state().people.map(person=>person.name);
+  const choices = id => canManage(id) ? {
+    people: people(),
+    groups: [...new Set(people().flatMap(groupsFor))].filter(Boolean).sort((a,b)=>a.localeCompare(b,'ja')),
+  } : {people:[],groups:[]};
+
+  function change(id, mutation, expected) {
+    const project=find(id);
+    if(!project||!canManage(id))return 'メンバーを管理する権限がありません';
+    const members=read(id);
+    if(JSON.stringify(members)!==JSON.stringify(expected))return 'メンバーが更新されました。画面を開き直してください';
+    const {type,name,group,role}=mutation;
+    const employee = member=>member.type==='employee'&&member.name===name;
+    let next=members;
+    if(type==='user'||type==='group'){
+      const names=type==='user'?people().filter(person=>person===name):people().filter(person=>groupsFor(person).includes(group));
+      if(!names.length)return type==='user'?'ユーザーを選択してください':'所属グループを選択してください';
+      const current=new Set(members.filter(member=>member.type==='employee').map(member=>member.name));
+      next=[...members,...names.filter(person=>!current.has(person)).map(person=>({name:person,type:'employee',role:'contributor',memo:''}))];
+    }else{
+      if(!members.some(employee))return '参加メンバーを選択してください';
+      if(type==='remove')next=members.filter(member=>!employee(member));
+      else if(type==='update'){
+        const memo=String(mutation.memo??'').trim();
+        if(!Object.hasOwn(PROJECT_MEMBER_ROLES,role)||memo.length>300)return 'ロールまたは役割メモを確認してください';
+        next=members.map(member=>employee(member)?{...member,role,memo}:member);
+      }else return '操作を確認してください';
+    }
+    const employees=next.filter(member=>member.type==='employee');
+    const managers=employees.filter(member=>member.role==='manager').map(member=>member.name);
+    if(!managers.length)return 'プロジェクトには管理者を1人以上残してください';
+    if(JSON.stringify(next)===JSON.stringify(members))return true;
+    return transact('プロジェクトのメンバーを更新',()=>{
+      project.memberRecords=next;
+      project.members=employees.map(member=>member.name);
+      project.managers=managers;
+      return true;
+    }) || 'このブラウザにメンバー変更を保存できませんでした';
+  }
+
+  return {read,choices,change};
+}
+</script>
 <script>(function () {
   'use strict';
   const KEY = 'new-gantt-municipal-complete-v1';
@@ -4002,7 +4061,15 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
   function currentPerson(){return state.people.find(p=>p.name===state.actor)||state.people[0];}
   function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.managers?.includes(me.name) || p.public===true || (p.public!==false && Boolean(me.dept) && p.dept===me.dept));}
   function canViewIssue(id){const row=state.rows.find(r=>+r.id===+id);return !!row&&canViewProject(row.p);}
-  function canEditIssue(id){return canViewIssue(id);}
+  function canEditProject(id){
+    const project=state.projects.find(item=>Number(item.id)===Number(id));
+    if(!project||!canViewProject(id))return false;
+    return !Array.isArray(project.memberRecords)||['manager','contributor'].includes(projectMemberRole(project,state.actor));
+  }
+  function canEditIssue(id){
+    const row=state.rows.find(item=>Number(item.id)===Number(id));
+    return !!row&&canEditProject(row.p);
+  }
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
   state.budgetCards ??= [];
@@ -4039,6 +4106,7 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
   };
   const directory=createUserDirectory(()=>state,transact);
   function groupsFor(name){return userGroupNames(state.people.find(person=>person.name===name));}
+  const projectMembers=createProjectMemberStore({state:()=>state,canView:canViewProject,canManage:isProjectManager,groupsFor,transact});
   function managedPeople(){
     const me=currentPerson();
     const departments=me.managedDepts??[];
@@ -4108,15 +4176,16 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
   }
   function addComment(id,text,options={}){
     const issueId=Number(id),body=String(text||'').trim();
-    if(!canViewIssue(issueId)){toast('このタスクへコメントする権限がありません');return false;}
+    if(!canEditIssue(issueId)){toast('このタスクへコメントする権限がありません');return false;}
     if(!body){toast('コメントを入力してください');return false;}
     checkpoint('コメントを追加');
     const entry={uid:'j-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),by:state.actor,at:new Date().toISOString(),text:body,action:'コメント',private:!!options.private};
     (state.journals[issueId]||(state.journals[issueId]=[])).push(entry);
     notify('コメントを追加');return entry;
   }
-  const issueTodos = createIssueTodoStore({state:()=>state, canView:canViewIssue, toast, save, checkpoint, notify});
+  const issueTodos = createIssueTodoStore({state:()=>state, canView:canViewIssue, canEdit:canEditIssue, toast, save, checkpoint, notify});
   function editDraftBlockRelation(rows,from,to,remove=false){
+    if(![from,to].every(id=>rows.some(row=>Number(row.id)===Number(id)&&canEditProject(row.p))))return false;
     const plan=state.workingPlans[state.actor];
     if(!plan)return false;
     const edges=plan.blockRelations??state.blockRelations;
@@ -4129,7 +4198,7 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
     return true;
   }
   function editBlockRelation(from,to,remove=false){
-    if(!canViewIssue(from)||!canViewIssue(to)){toast('タスクが見つかりません');return false;}
+    if(!canEditIssue(from)||!canEditIssue(to)){toast('タスクのブロック関係を変更する権限がありません');return false;}
     const edges=state.blockRelations;
     const error=remove?'':blockingRelations.addError(state.rows,edges,from,to);
     if(error){toast(error);return false;}
@@ -4214,7 +4283,7 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
   const issueFieldNames={subject:'題名',who:'担当者',requester:'依頼者',status:'状態',s:'開始日',d:'期日',done:'作業進捗',est:'予定工数',desc:'説明',tracker:'トラッカー',category:'カテゴリ',v:'ユニット'};
   const issueFieldChange=(key,from,to)=>`${issueFieldNames[key]||key}：${String(from??'未設定')} → ${String(to??'未設定')}`;
   function updateIssue(id,patch,label='タスクを更新',options={}){
-    const r=state.rows.find(x=>+x.id===+id);if(!r||!canViewIssue(id)){toast('このタスクの詳細を更新する権限がありません');return false;}
+    const r=state.rows.find(x=>+x.id===+id);if(!r||!canEditIssue(id)){toast('このタスクの詳細を更新する権限がありません');return false;}
     const next={...patch};
     delete next.created_on;delete next.status_updated_on;
     if(next.requester && next.requester!==r.requester && (r.status==='承認待ち'||r.requester!==state.actor)){toast('依頼者の変更は現在の依頼者が、承認待ち以外で行います');return false;}
@@ -4228,7 +4297,7 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
       if(next.status==='完了'&&!(r.requester===state.actor&&(r.status==='承認待ち'||self))){toast('承認待ちの仕事は依頼者が承認します');return false;}
       if(next.status==='差し戻し'&&!(r.status==='承認待ち'&&r.requester===state.actor)){toast('差し戻しは承認待ちの依頼者が行います');return false;}
     }
-    if(next.p && !canViewProject(next.p)){toast('移動先のプロジェクトを選べません');return false;}
+    if(next.p && !canEditProject(next.p)){toast('移動先のプロジェクトを選べません');return false;}
     const nextProject=next.p??r.p,nextVersion=Object.prototype.hasOwnProperty.call(next,'v')?next.v:r.v;
     if(nextVersion && !state.versions.some(v=>+v.id===+nextVersion&&+v.p===+nextProject)){toast('登録先プロジェクトのユニットを選択してください');return false;}
     const diff=Object.keys(next).filter(k=>JSON.stringify(next[k])!==JSON.stringify(r[k]));
@@ -4249,7 +4318,7 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
       ...drafts.flatMap(plan=>(plan.rows??[]).filter(row=>row.isNew).map(row=>+row.id)))+1;
   }
   function insertIssue(fields, beforeInsert=()=>{},reservedId){
-    const p=+fields.p||state.settings.indirectProject;if(!canViewProject(p)){toast('登録先プロジェクトを選択してください');return false;}
+    const p=+fields.p||state.settings.indirectProject;if(!canEditProject(p)){toast('登録先プロジェクトを選択してください');return false;}
     if(fields.v&&!state.versions.some(v=>+v.id===+fields.v&&+v.p===p)){toast('登録先プロジェクトのユニットを選択してください');return false;}
     if(reservedId!=null && reservedId!==nextTemplateIssueId())return false;
     beforeInsert();
@@ -4410,6 +4479,24 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
     const versions=portalUnitVersions(state.versions,version);
     const taskIds=new Set(state.rows.filter(row=>row.p===version.p&&versions.has(row.v)).map(row=>row.id));
     return portalPaymentTotals(payments.capture(),taskIds);
+  }
+  function sheetScope(projectId,versionId=null){
+    if(!canViewProject(projectId))return null;
+    const version=versionId==null?null:state.versions.find(item=>item.id===versionId&&item.p===projectId);
+    if(versionId!=null&&!version)return null;
+    const units=version?portalUnitVersions(state.versions,version):null;
+    const tasks=state.rows.filter(row=>row.p===projectId&&(!units||units.has(row.v)));
+    const ids=new Set(tasks.map(row=>row.id));
+    const activity=state.entries.filter(entry=>entry.kind==='act'&&entry.p===projectId&&entry.scopeType!=='group'&&
+      (entry.id?ids.has(entry.id):!units)).map(entry=>({
+        issueId:entry.id||null,date:entry.date,person:entry.user,category:entry.cat,
+        title:splitWorkComment(entry.t).title,hours:activityHours(entry)
+      })).sort((a,b)=>b.date.localeCompare(a.date));
+    return {tasks,activity,payment:portalPaymentTotals(payments.capture(),ids)};
+  }
+  function openPortalProject(projectId){
+    if(!canViewProject(projectId))return false;
+    return openBudgetRecord({projectId},'ポータル');
   }
   function openPortalUnit(versionId){
     return openBudgetRecord({versionId},'ポータル','管理対象へ戻る');
@@ -4752,7 +4839,7 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
       return false;
     },
   };
-  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);
@@ -6947,9 +7034,34 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
 
 
 :scope,.ng-view-body{overscroll-behavior:none}:is(#gridpane,[data-view-id="gridpane"]),:is(#tlpane,[data-view-id="tlpane"]){overscroll-behavior:none;scroll-behavior:auto!important;overflow-anchor:none}main,.split,.split.auto,:is(#gridpane,[data-view-id="gridpane"]),:is(#tlpane,[data-view-id="tlpane"]),:is(#tbl,[data-view-id="tbl"]),:is(#tl,[data-view-id="tl"]){transition:none!important;animation:none!important}:is(#tbl,[data-view-id="tbl"]) tbody tr,:is(#tl,[data-view-id="tl"]) .tlrow{transition:background-color .12s linear!important}:is(#tl,[data-view-id="tl"]) .gbar:hover,:is(#tl,[data-view-id="tl"]) .gbar.drag{translate:none;transform:none}
-[data-version-summary] section {
-  margin-block-start: 16px;
+.mg-sheet-metrics, .mg-member-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap:calc(8px * var(--ng-style-spacing-scale, 1)) calc(24px * var(--ng-style-spacing-scale, 1));
+  margin-block: 8px 16px;
 }
+.mg-sheet-metrics dt { font-size:calc(11px * var(--ng-style-font-scale, 1)); color: var(--sub); }
+.mg-sheet-metrics dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mg-sheet-tabs { width: max-content; max-width: 100%; margin-block: 10px; }
+.mg-member-table { min-width: 770px; }
+.mg-member-table :is(select,input), .mg-member-actions select {
+  font: inherit;
+  min-height: 28px;
+  max-width: 100%;
+  border: 1px solid var(--control-border, var(--line));
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  color: var(--text);
+}
+.mg-member-table input { width: 160px; }
+.mg-summary-gantt tbody tr[data-schedule-issue], .mg-summary-gantt tbody tr[data-schedule-unit] { cursor: pointer; }
+[data-scope-panel="tasks"] .mg-summary-scroll { max-height: max(200px, calc(var(--sheet-height) - 225px)); }
+[data-scope-panel="tasks"] .mg-summary-gantt th:last-child { width: 55%; max-width: none; }
+.mg-summary-task-bar[data-status="新規"] { background: var(--panel-2, #e6e9ee); outline: 1px solid var(--ng-gantt-bar-border, #a9b9ca); }
+.mg-summary-task-bar[data-status="完了"] { background: var(--ng-gantt-bar-done, #a1b9a8); }
+.mg-summary-task-bar[data-status="承認待ち"] { background: var(--warning-tint, #f2d49b); }
+.mg-summary-task-bar[data-status="差し戻し"] { background: #e5bfd0; }
 
 .mg-summary-description {
   white-space: pre-wrap;
@@ -7079,7 +7191,7 @@ tr.project .subj .dot{display:none}
 
 }</style>
 <script>
-registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでタスクのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdetails class=\"gantt-project-picker\" id=\"projectPicker\">\n        \u003csummary class=\"btn sm\" id=\"projectFilterBtn\" aria-controls=\"projectFilterPanel\">PJ\u003c/summary>\n        \u003cdiv id=\"projectFilterPanel\" class=\"gantt-project-panel\">\n          \u003cdiv id=\"projectScopes\" class=\"gantt-project-scopes\" role=\"group\" aria-label=\"プロジェクトの範囲\">\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"all\">全社\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"mine\">自部署\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"member\">自分が参加\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"managed\">自分が管理\u003c/button>\n          \u003c/div>\n          \u003clabel>検索 \u003cinput type=\"search\" class=\"fp-in\" id=\"fpPq\" placeholder=\"フォルダ名・プロジェクト名\">\u003c/label>\n          \u003clabel>\u003cinput type=\"checkbox\" id=\"projectSelectedOnly\"> 選択済みのみ\u003c/label>\n          \u003cdiv id=\"fpPres\">\u003c/div>\n        \u003c/div>\n      \u003c/details>\n      \u003cdiv class=\"gantt-quick\" role=\"group\" aria-label=\"クイックフィルタ\">\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"overdue\" aria-pressed=\"false\">超過\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"review\" aria-pressed=\"false\">承認待\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"unassigned\" aria-pressed=\"false\">未割当\u003c/button>\n      \u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\" aria-haspopup=\"true\">列 (4)\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったタスク\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">ユニット\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdialog class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\" aria-labelledby=\"imTitle\">\n  \u003cdiv class=\"im-panel sheet-frame\">\u003c/div>\n  \u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003c/dialog>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
+registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでタスクのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdetails class=\"gantt-project-picker\" id=\"projectPicker\">\n        \u003csummary class=\"btn sm\" id=\"projectFilterBtn\" aria-controls=\"projectFilterPanel\">PJ\u003c/summary>\n        \u003cdiv id=\"projectFilterPanel\" class=\"gantt-project-panel\">\n          \u003cdiv id=\"projectScopes\" class=\"gantt-project-scopes\" role=\"group\" aria-label=\"プロジェクトの範囲\">\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"all\">全社\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"mine\">自部署\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"member\">自分が参加\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"managed\">自分が管理\u003c/button>\n          \u003c/div>\n          \u003clabel>検索 \u003cinput type=\"search\" class=\"fp-in\" id=\"fpPq\" placeholder=\"フォルダ名・プロジェクト名\">\u003c/label>\n          \u003clabel>\u003cinput type=\"checkbox\" id=\"projectSelectedOnly\"> 選択済みのみ\u003c/label>\n          \u003cdiv id=\"fpPres\">\u003c/div>\n        \u003c/div>\n      \u003c/details>\n      \u003cdiv class=\"gantt-quick\" role=\"group\" aria-label=\"クイックフィルタ\">\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"overdue\" aria-pressed=\"false\">超過\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"review\" aria-pressed=\"false\">承認待\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"unassigned\" aria-pressed=\"false\">未割当\u003c/button>\n      \u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\" aria-haspopup=\"true\">列 (4)\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったタスク\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">ユニット\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdialog class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\" aria-labelledby=\"imTitle\">\n  \u003cdiv class=\"im-panel sheet-frame\">\u003c/div>\n  \u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003c/dialog>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 function ganttProjectCatalog(projects, canViewProject) {
   const permitted = new Map(projects.filter(project => canViewProject(project.id))
@@ -7572,7 +7684,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
     for (const x of vr) {
       if (x.kind === 'project') {
         const summary = summaries.get(x.key);
-        h += `<tr class="project ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span><span class="gantt-project-path" title="${escHtml(x.p.path)}">${escHtml(x.p.path || x.p.name)}</span><span class="meta num">${ganttGroupLabel(summary)}</span></td></tr>`;
+        h += `<tr class="project ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span>${x.p.organizingFolder ? `<span class="gantt-project-path" title="${escHtml(x.p.path)}">${escHtml(x.p.path||x.p.name)}</span>` : `<button class="gantt-project-path sheet-link" type="button" data-sheet-project="${x.p.id}" title="${escHtml(x.p.path)}">${escHtml(x.p.path||x.p.name)}</button>`}<span class="meta num">${ganttGroupLabel(summary)}</span></td></tr>`;
       } else if (x.kind === 'version') {
         const budgetButton=budgetVersions.has(x.v.id)?` <button class="btn sm ghost" type="button" data-budget-rollup-version="${x.v.id}" aria-label="${escHtml(x.v.name)}の予算集計">予算</button>`:'';
         h += `<tr class="version ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth ?? 0} * var(--lab-indent,20px))"></span>${tw(x.key)}<button type="button" class="vlabel mg-version-link" data-gantt-version="${x.v.id}"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</button><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}<span class="meta num">${ganttGroupLabel(summaries.get(x.key))}</span></td></tr>`;
@@ -8346,7 +8458,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
   function renderIssue() {
     const r = imCurrentRow(); if (!r || !imDraft) return closeIssue();
     const isNew = !!imNewContext;
-    const ro = isSnap(world) || (!isNew && !(r.isNew ? Hub.canViewProject(r.p) : Hub.canEditIssue(r.id)));
+    const ro = isSnap(world) || (!isNew && !(r.isNew ? Hub.canEditProject(r.p) : Hub.canEditIssue(r.id)));
     const liveEdit = !isNew && !ro && world === 'live';
     const projectId = isNew ? Number(imDraft.p) : r.p;
     const parentRow = byId[imDraft.parent];
@@ -8416,7 +8528,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
           <span class="sheet-kind im-trpill"><span aria-hidden="true">▤</span> タスク単票</span>
           <span class="im-num num">${isNew ? '未登録' : '#'+r.id}</span>
           <span class="im-trpill">${escHtml(imDraft.tracker)}</span>
-          ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<nav class="im-crumb" aria-label="所属">${mgSheetCrumbs(projectId,r.v)}</nav>`}
+          ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canEditProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<nav class="im-crumb" aria-label="所属">${mgSheetCrumbs(projectId,r.v)}</nav>`}
           <span class="mg-context ${ro ? 'saved' : world === 'draft' ? 'working' : ''}">${escHtml(WORLD[world]?.name || '現在')}${ro ? '・読むだけ' : ''}</span>
           ${isNew ? '' : '<a href="#" class="im-open-redmine" id="imOpenRedmine">Redmine で開く ↗</a>'}
         </div>
@@ -9685,7 +9797,7 @@ function mgUpdateFilterData(){
   FDEF.fixed_version_id.options=opt(versions.map(v=>[v.id,v.name]));
   FDEF.status_id.options=opt(Object.keys(statuses));
   syncSelectedProjects();
-  const ip=document.getElementById('impProj');if(ip){const current=ip.value;ip.innerHTML=projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('');if(Hub.canViewProject(Number(current)))ip.value=current;ip.onchange=mgRefreshImportTargets;mgRefreshImportTargets();}
+  const ip=document.getElementById('impProj');if(ip){const current=ip.value;ip.innerHTML=projects.filter(p=>Hub.canEditProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('');if(Hub.canEditProject(Number(current)))ip.value=current;ip.onchange=mgRefreshImportTargets;mgRefreshImportTargets();}
 }
 function mgReceive(reason){
   if(mgReceiving)return;mgReceiving=true;
@@ -9754,6 +9866,7 @@ syncDraft=function(){
   const badge=document.getElementById('modeBadge');badge.hidden=!n;badge.textContent=n;badge.title=`仮登録の変更 ${n}件`;
 };
 function mgValidatePatch(r,patch,workflow=false,projected=null){
+  if(!Hub.canEditProject(r.p)||(patch.p!=null&&!Hub.canEditProject(patch.p)))return 'このプロジェクトのタスクは閲覧専用です';
   if(patch.status==='完了'&&r.status!=='完了'){
     const error=projected
       ?blockingRelations.completionError(projected.rows,projected.edges,r.id,Hub.canViewIssue)
@@ -10074,11 +10187,12 @@ function mgOpenNewIssue(options={}){
   const abandoned=imDiscardPending();imNotifyCancelled(abandoned);
   if(isSnap(world)){roToast();return false;}
   mgReceive('open-new-issue');
-  const fields=options.fields||{},writable=projects.filter(p=>Hub.canViewProject(p.id));
+  const fields=options.fields||{},writable=projects.filter(p=>Hub.canEditProject(p.id));
   if(!writable.length){toast('タスクを作成できるプロジェクトがありません');return false;}
   const parentRow=fields.parent?byId[Number(fields.parent)]:null;
   if(fields.parent&&!parentRow){toast('親タスクを確認できません');return false;}
   const requestedProject=parentRow?.p||(fields.p?Number(fields.p):null);
+  if(requestedProject!=null&&!Hub.canEditProject(requestedProject)){toast('タスクを作成する権限がありません');return false;}
   const project=writable.find(p=>p.id===requestedProject)||writable.find(p=>fst.p.includes(p.id))||writable[0];
   const version=fields.v??parentRow?.v;
   const tempId=-(++imPendingSequence);
@@ -10089,7 +10203,7 @@ function mgOpenNewIssue(options={}){
   modalId=tempId;wlKind='act';imLeftTab='todo';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];imCmtText='';imCmtPrivate=false;
   imDraft={...row,who:row.who||'未割当',s:row.s||'',d:row.d||'',est:row.est??'',v:row.v||''};
   if(window.frameElement?.classList.contains('modal-overlay')){document.documentElement.classList.add('modal-only');document.body.classList.add('modal-only');}
-  imSheetBack=undefined;imStatusChoice=imSaveError='';
+  imSheetBack=options.back;imStatusChoice=imSaveError='';
   renderIssue();showIssueSheet();
   Hub.setIssueUrl(null);
   setTimeout(()=>document.getElementById('imTitle')?.focus(),30);
@@ -10104,7 +10218,7 @@ function mgCreateIssueFromModal(){
   if(world!==pending.targetWorld||isSnap(world)){toast('作成先の状態が変わりました。もう一度開いてください');return false;}
   const fields={p:Number(imDraft.p),v:imDraft.v?Number(imDraft.v):null,parent:imDraft.parent?Number(imDraft.parent):null,subject:String(imDraft.subject||'').trim(),who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||Hub.who(),s:imDraft.s||null,d:imDraft.d||null,est:imDraft.est===''?null:Number(imDraft.est),status:['新規','進行中'].includes(imDraft.status)?imDraft.status:'新規',tracker:imDraft.tracker||TRACKERS[0],category:imDraft.category||'',priority:imDraft.priority||'通常',desc:imDraft.desc||''};
   if(!fields.subject){document.getElementById('imTitle')?.focus();return mgIssueSaveError('題名を入力してください');}
-  if(!fields.p||!Hub.canViewProject(fields.p))return mgIssueSaveError('登録先プロジェクトを選択してください');
+  if(!fields.p||!Hub.canEditProject(fields.p))return mgIssueSaveError('登録先プロジェクトを選択してください');
   if(fields.v&&!versions.some(v=>v.id===fields.v&&v.p===fields.p))return mgIssueSaveError('プロジェクトに属するユニットを選択してください');
   if(fields.parent&&(!byId[fields.parent]||byId[fields.parent].p!==fields.p))return mgIssueSaveError('親タスクと同じプロジェクトを選択してください');
   if(fields.est!==null&&(!Number.isFinite(fields.est)||fields.est<0))return mgIssueSaveError('予定工数は0以上で入力してください');
@@ -10134,7 +10248,7 @@ function mgCreateIssueFromModal(){
     toast(`#${created.id}を${pending.targetWorld==='draft'?'仮登録へ追加':'作成'}しました`);
     onCreated(created,{bucket:pending.bucket});
   }else{
-    mgReceive('new-issue');openIssue(created.id);
+    mgReceive('new-issue');openIssue(created.id,'todo',undefined,pending.options.back);
     toast(`#${created.id}を${pending.targetWorld==='draft'?'仮登録へ追加':'作成'}しました`);
   }
   return true;
@@ -10146,7 +10260,7 @@ function mgSaveTemplate(){
 function mgUseTemplate(){
   const templates=(mgState().issueTemplates||[]).filter(t=>t.by===Hub.who()&&Array.isArray(t.rows));
   if(!templates.length)return mgDialog('テンプレートから追加','<p class="mg-empty">保存したテンプレートはありません。行を選択し、選択メニューから保存できます。</p>',null);
-  mgDialog('テンプレートから追加',`<label class="mg-field">テンプレート<select name="template">${templates.map(t=>`<option value="${t.id}">${escHtml(t.name)}（${t.rows.length}件）</option>`).join('')}</select></label><label class="mg-field">作成先プロジェクト<select name="project">${projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('')}</select></label>`,'仮登録へ追加',fd=>{const t=templates.find(t=>t.id===fd.get('template'));if(!t||!Hub.canViewProject(Number(fd.get('project'))))return mgDialogError('登録先プロジェクトの権限を確認してください');if(!setWorld('draft'))return mgDialogError(MG_DRAFT_SAVE_ERROR);Hub.checkpoint('テンプレートから追加');const ids=new Map();let next=Math.max(9000,...rows.map(r=>r.id),...mgState().rows.map(r=>r.id))+1;t.rows.forEach(r=>ids.set(r.id,next++));for(const r of t.rows)rows.push({...mgClean(r),id:ids.get(r.id),p:Number(fd.get('project')),v:null,parent:ids.get(r.parent)||null,s:null,d:null,status:'新規',done:0,who:null,requester:Hub.who(),isNew:true});mgWorkingRows=rows;byId=Object.fromEntries(rows.map(r=>[r.id,r]));if(!mgStoreWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);for(const edge of t.blockRelations||[])Hub.editDraftBlockRelation(rows,ids.get(edge.from),ids.get(edge.to));render();toast(`${t.rows.length}件を仮登録へ追加しました`,true);});
+  mgDialog('テンプレートから追加',`<label class="mg-field">テンプレート<select name="template">${templates.map(t=>`<option value="${t.id}">${escHtml(t.name)}（${t.rows.length}件）</option>`).join('')}</select></label><label class="mg-field">作成先プロジェクト<select name="project">${projects.filter(p=>Hub.canEditProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('')}</select></label>`,'仮登録へ追加',fd=>{const t=templates.find(t=>t.id===fd.get('template'));if(!t||!Hub.canEditProject(Number(fd.get('project'))))return mgDialogError('登録先プロジェクトの権限を確認してください');if(!setWorld('draft'))return mgDialogError(MG_DRAFT_SAVE_ERROR);Hub.checkpoint('テンプレートから追加');const ids=new Map();let next=Math.max(9000,...rows.map(r=>r.id),...mgState().rows.map(r=>r.id))+1;t.rows.forEach(r=>ids.set(r.id,next++));for(const r of t.rows)rows.push({...mgClean(r),id:ids.get(r.id),p:Number(fd.get('project')),v:null,parent:ids.get(r.parent)||null,s:null,d:null,status:'新規',done:0,who:null,requester:Hub.who(),isNew:true});mgWorkingRows=rows;byId=Object.fromEntries(rows.map(r=>[r.id,r]));if(!mgStoreWorking())return mgDialogError(MG_DRAFT_SAVE_ERROR);for(const edge of t.blockRelations||[])Hub.editDraftBlockRelation(rows,ids.get(edge.from),ids.get(edge.to));render();toast(`${t.rows.length}件を仮登録へ追加しました`,true);});
 }
 
 // Wire existing controls into actual shared operations.
@@ -10217,7 +10331,7 @@ window.MockGantt={
     mgReceive('open');return openIssue(Number(id),options.tab,options.paymentSourceId,options.back);
   },
   openNewIssue:mgOpenNewIssue,
-  openBudgetRecord:({versionId,cardId,issueId,paymentSourceId},onReturn,backLabel)=>{
+  openBudgetRecord:({versionId,cardId,issueId,paymentSourceId,projectId},onReturn,backLabel)=>{
     const previousWorld=world,previousOverlay=overlay,actor=Hub.who();
     if(world!=='live'&&!setWorld('live'))return false;
     function restore(){
@@ -10231,7 +10345,7 @@ window.MockGantt={
       openIssue(issueId,'related',paymentSourceId,back);
       return true;
     }
-    const opened=cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
+    const opened=projectId!=null?mgOpenProjectSheet(projectId,{back}):cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
       mgOpenBudgetCard(versionId,cardId,back,{returnToSummary:true,backLabel});
     if(!opened)restore();
     return opened;
@@ -10448,7 +10562,7 @@ Hub.subscribe(mgReceive);mgReceive('init');if(typeof ResizeObserver!=='undefined
   const opener = '[data-gantt-issue],[data-gantt-version]';
   const tip = document.getElementById('dragtip');
   const grabIcon = '<svg viewBox="0 0 10 16" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="8" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="3" cy="13" r="1.2"/><circle cx="7" cy="13" r="1.2"/></g></svg>';
-  const writable = r => !!r && !isSnap(world) && (r.isNew ? Hub.canViewProject(r.p) : Hub.canViewIssue(r.id));
+  const writable = r => !!r && !isSnap(world) && (r.isNew ? Hub.canEditProject(r.p) : Hub.canEditIssue(r.id));
   const closedVersion = v => !!v && (v.closed || v.locked || ['closed', 'locked'].includes(v.status));
   const versionInProject = (v, p) => !!v && (+v.p === +p || v.sharing === 'system' || (v.sharedWith || []).map(Number).includes(+p));
   const projectTitle = p => projects.find(x => +x.id === +p)?.name || 'プロジェクト';
@@ -10601,7 +10715,7 @@ Hub.subscribe(mgReceive);mgReceive('init');if(typeof ResizeObserver!=='undefined
       title = `#${issue.id} ${issue.subject} の子タスク`;
       if (closedVersion(versions.find(x => +x.id === +v))) return {allowed:false,reason:'終了・ロック済みのユニットへは移動できません'};
     } else return {allowed:false,reason:'プロジェクト・ユニット・タスクを移動先に指定してください'};
-    if (!Hub.canViewProject(p)) return {allowed:false,reason:'移動先プロジェクトの権限がありません'};
+    if (!Hub.canEditProject(p)) return {allowed:false,reason:'移動先プロジェクトの権限がありません'};
     if (+source.p === +p && (source.v || null) === v && (source.parent || null) === parent) return {allowed:false,reason:'現在と同じ所属です'};
     const patches = [[source.id,{p,v,parent}]];
     // Match Redmine: project changes cascade only through children in the old project.
@@ -10849,6 +10963,7 @@ Hub.subscribe(mgReceive);mgReceive('init');if(typeof ResizeObserver!=='undefined
 
   function activate(node) {
     if (node.closest('[data-version-summary]')) return mgVersionSummaryActivate(node);
+    if (node.closest('[data-project-sheet]')) return mgProjectActivation?.(node);
     if (node.dataset.ganttVersion != null) return mgOpenVersionSummary(Number(node.dataset.ganttVersion));
     const id=Number(node.dataset.ganttIssue);
     if (!byId[id] || !mgPermitted(byId[id])) return;
@@ -11766,7 +11881,7 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
   const children=budgetModel.versionChildren(catalog);
   const branch=new Set([root.id]);
   for(const id of branch)for(const child of children.get(id)??[])branch.add(child.id);
-  const items=issues.filter(issue=>branch.has(issue.v)&&mgPermitted(issue));
+  const items=issues.filter(issue=>branch.has(issue.v??null)&&mgPermitted(issue));
   const allChildren=new Map();
   for(const issue of items){
     if(!allChildren.has(issue.parent))allChildren.set(issue.parent,[]);
@@ -11791,7 +11906,7 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
     return [starts[0],ends.at(-1)];
   }
   function issueRows(version,depth){
-    const local=items.filter(issue=>issue.v===version.id);
+    const local=items.filter(issue=>(issue.v??null)===version.id);
     const localIds=new Set(local.map(issue=>issue.id));
     const byParent=new Map();
     for(const issue of local){
@@ -11805,10 +11920,10 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
       seen.add(issue.id);
       const [start,end]=range(issue);
       const label=escHtml(issue.subject);
-      const bar=start&&end?`<button class="mg-summary-task-bar" type="button" data-gantt-issue="${issue.id}"
+      const bar=start&&end?`<button class="mg-summary-task-bar" type="button" data-status="${escHtml(issue.status)}" data-gantt-issue="${issue.id}"
         aria-label="${label}のバーからタスクを開く" style="${preferred(start,dayOffset(end)-dayOffset(start)+1)}"></button>`:'';
-      return `<tr><td><div class="mg-summary-indent" style="--depth:${level}">
-        <button class="btn sm ghost" type="button" data-gantt-issue="${issue.id}">#${issue.id} ${label}</button>
+      return `<tr data-schedule-issue="${issue.id}"><td><div class="mg-summary-indent" style="--depth:${level}">
+        <button class="btn sm ghost" type="button" data-gantt-issue="${issue.id}">#${issue.id} ${label} ↘</button>
         ${linkable?`<button class="btn sm ghost" type="button" data-summary-link="${issue.id}">予算カードを支払いとして紐づける</button>`:''}
         </div></td><td>${escHtml(issue.status??'記録なし')}</td><td>${escHtml(end||'未設定')}</td>
         <td><div class="mg-summary-rail">${bar}</div></td></tr>`+
@@ -11823,7 +11938,7 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
       const label=escHtml(child.name);
       const marker=child.due?`<button class="mg-summary-milestone" type="button" style="--start:${(dayOffset(child.due)+0.5)*100/days}%"
         data-gantt-version="${child.id}" aria-label="${label}の菱形からユニット単票を開く"></button>`:'';
-      return `<tr><td><div class="mg-summary-indent" style="--depth:${depth}">
+      return `<tr data-schedule-unit="${child.id}"><td><div class="mg-summary-indent" style="--depth:${depth}">
         <button class="btn sm" type="button" data-summary-expand="${child.id}" aria-expanded="${open}" aria-label="${label}を${open?'折り畳む':'展開'}">${open?'▾':'▸'}</button>
         <button class="btn sm ghost" type="button" data-gantt-version="${child.id}">${label}</button>
         </div></td><td>${child.closed?'終了':'オープン'}</td><td>${escHtml(child.due||'未設定')}</td>
@@ -11850,7 +11965,7 @@ function mgVersionBudgetContent(summary){
         `<button class="btn sm ghost" type="button" data-gantt-version="${child.version.id}">${escHtml(child.version.name)}</button>`}</th>${numbers(child)}</tr>`).join('')}</tbody></table>`;
 }
 
-function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単票へ戻る',expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,scrollTop=0,returnScroll=scrollTop}={}){
+function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単票へ戻る',expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,tab='tasks',scrollTop=0,returnScroll=scrollTop}={}){
   if(world!==openedWorld||Hub.who()!==openedActor)return false;
   const source=mgBudgetSource();
   const catalog=Hub.budgets.read(source).versions;
@@ -11863,9 +11978,11 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   if(edit&&!editor)return false;
   const linkable=world==='live'&&writable;
   const context={back,backLabel,expanded,openedWorld,openedActor};
-  const execution=world==='live'?Hub.unitPaymentTotals(versionId):null;
+  const scope=world==='live'?Hub.sheetScope(version.p,version.id):null;
+  const branch=portalUnitVersions(catalog,version);
+  const metrics=portalTaskMetrics(rows.filter(row=>branch.has(row.v)&&mgPermitted(row)),TODAY);
   let viewScroll=returnScroll;
-  const reopen=()=>mgOpenVersionSummary(versionId,{...context,scrollTop:viewScroll});
+  const reopen=()=>mgOpenVersionSummary(versionId,{...context,tab,scrollTop:viewScroll});
   const sameContext=()=>world===openedWorld&&Hub.who()===openedActor;
   mgDialog(version.name,`<div data-version-summary>
     <p class="mg-flow-note">${escHtml(WORLD[world].name)}</p>
@@ -11873,20 +11990,23 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
       ／ ${version.closed?'終了':'オープン'} ／ 期日 ${escHtml(version.due||'未設定')}</p>
     ${version.description?`<p class="mg-summary-description">${escHtml(version.description)}</p>`:''}
     ${writable?'<button class="btn sm" type="button" data-summary-edit>ユニットを編集</button>':''}`}
-    <section aria-label="配下のガント"><h3>配下のガント</h3><div data-summary-gantt></div></section>
-    ${execution?`<section aria-label="配下タスクの執行"><h3>配下タスクの執行</h3><p>実績 ${execution.actual} ／ 着地見込 ${execution.forecast}</p></section>`:''}
-    <section aria-label="予算"><h3>予算</h3>
-      ${writable?'<button class="btn sm" type="button" data-summary-add-card>予算カードを追加</button>':''}
-      <div data-summary-payment-editor></div>
-      ${mgVersionBudgetContent(summary)}
-      <div data-summary-cards>${mgBudgetTable(Hub.budgets.rollup(source,{versionId}))}</div>
-    </section></div>`,editor?.submit,editor?fields=>{
+    <dl class="mg-sheet-metrics"><div><dt>責任者</dt><dd>${escHtml(version.owner||'未設定')}</dd></div>
+      <div><dt>未完了 / 期日超過</dt><dd>${metrics.unfinished} / ${metrics.late}</dd></div>
+      <div><dt>確定実績 / 着地見込</dt><dd>${escHtml(scope?.payment.actual??'—')} / ${escHtml(scope?.payment.forecast??'—')}</dd></div></dl>
+    <button class="btn sm" type="button" data-summary-budget-workspace>予算カード・集計</button>
+    ${mgScopeTabMarkup({
+      tasks:'<div data-summary-payment-editor></div><div data-summary-gantt></div>',
+      activity:scope?mgScopeActivity(scope.activity):'<p class="mg-empty">この保存には活動の記録がありません</p>',
+      budget:mgScopeBudget(scope?.payment),
+    },tab)}
+    </div>`,editor?.submit,editor?fields=>{
       if(editor.save(fields)!=null)reopen();
       return false;
     }:null,{versionSheet:true,kind:'ユニット',icon:'◇',back,reopen,crumbs:mgSheetCrumbs(version.p,parent?.id),onCancelEdit:editor?()=>reopen():null});
   const root=mgDialogEl.querySelector('[data-version-summary]');
   const body=root.closest('.mg-dbody');
   if(!editor)body.addEventListener('scroll',()=>{viewScroll=body.scrollTop;});
+  mgBindScopeTabs(root,key=>{tab=key;body.scrollTop=0;});
   const gantt=root.querySelector('[data-summary-gantt]');
   const draw=()=>{gantt.innerHTML=mgVersionSchedule(version,catalog,rows,expanded,linkable);};
   mgVersionActivation=node=>{
@@ -11902,7 +12022,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   root.addEventListener('click',event=>{
     if(!sameContext())return;
     const button=event.target.closest('button');
-    if(!button)return;
+    if(!button)return mgScopeRowLink(event,mgVersionActivation);
     if(button.dataset.summaryExpand!=null){
       const id=Number(button.dataset.summaryExpand);
       expanded.has(id)?expanded.delete(id):expanded.add(id);
@@ -11911,10 +12031,10 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
       return;
     }
     if(button.hasAttribute('data-summary-edit')){
-      return mgOpenVersionSummary(versionId,{...context,edit:true,returnScroll:body.scrollTop});
+      return mgOpenVersionSummary(versionId,{...context,tab,edit:true,returnScroll:body.scrollTop});
     }
-    if(button.hasAttribute('data-summary-add-card'))return mgOpenBudgetCard(versionId,null,reopen,{returnToSummary:true});
-    if(button.dataset.budgetCard!=null)return mgOpenBudgetCard(Number(button.dataset.budgetVersion),button.dataset.budgetCard,reopen,{returnToSummary:true});
+    if(button.hasAttribute('data-summary-budget-workspace'))return mgOpenUnitBudgetWorkspace(versionId,reopen);
+    if(button.dataset.scopeTask!=null)return openIssue(Number(button.dataset.scopeTask),'todo',undefined,reopen);
     if(button.dataset.summaryLink!=null&&linkable){
       const issue=byId[Number(button.dataset.summaryLink)];
       if(!issue||!mgPermitted(issue))return;
@@ -11924,6 +12044,34 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   });
   draw();
   body.scrollTop=scrollTop;
+  return true;
+}
+
+function mgOpenUnitBudgetWorkspace(versionId,back){
+  const source=mgBudgetSource();
+  const summary=Hub.budgets.summarize(source,{versionId});
+  if(!summary)return false;
+  const version=summary.total.version;
+  const reopen=()=>mgOpenUnitBudgetWorkspace(versionId,back);
+  const writable=!isSnap(world)&&Hub.canManageVersions(version.p);
+  mgDialog(version.name,`<div data-version-summary data-unit-budget-workspace>
+    ${writable?'<button class="btn sm" type="button" data-summary-add-card>予算カードを追加</button>':''}
+    ${mgVersionBudgetContent(summary)}
+    <div data-summary-cards>${mgBudgetTable(Hub.budgets.rollup(source,{versionId}))}</div>
+    </div>`,null,null,{versionSheet:true,kind:'予算カード管理',icon:'▣',back,reopen,crumbs:mgSheetCrumbs(version.p,versionId)});
+  const root=mgDialogEl.querySelector('[data-unit-budget-workspace]');
+  const actor=Hub.who(), openedWorld=world;
+  mgVersionActivation=node=>{
+    if(!root.isConnected||actor!==Hub.who()||openedWorld!==world)return;
+    mgOpenVersionSummary(Number(node.dataset.ganttVersion),{back:reopen});
+  };
+  root.addEventListener('click',event=>{
+    if(actor!==Hub.who()||openedWorld!==world)return;
+    const button=event.target.closest('button');
+    if(!button)return;
+    if(button.hasAttribute('data-summary-add-card'))return mgOpenBudgetCard(versionId,null,reopen,{returnToSummary:true});
+    if(button.dataset.budgetCard!=null)return mgOpenBudgetCard(Number(button.dataset.budgetVersion),button.dataset.budgetCard,reopen,{returnToSummary:true});
+  });
   return true;
 }
 
@@ -11985,28 +12133,187 @@ function mgSheetCrumbs(projectId, versionId) {
     ${unit ? ' › '+link('unit',unit) : ''}</span>`;
 }
 
-function mgOpenProjectSheet(projectId,{back}={}) {
-  const project=projects.find(item=>item.id===projectId);
-  if(!project||!Hub.canViewProject(projectId))return false;
-  const reopen=()=>mgOpenProjectSheet(projectId,{back});
-  const units=versions.filter(unit=>unit.p===projectId);
-  mgDialog(project.name,`<div data-project-sheet>${units.map(unit=>
-    `<button class="sheet-link" type="button" data-sheet-unit="${unit.id}">${escHtml(unit.name)} ↘</button>`).join('')}</div>`,
-    null,null,{versionSheet:true,kind:'プロジェクト',icon:'▦',back,reopen});
-  return true;
-}
-
 document.addEventListener('click',event=>{
   const link=event.target.closest('[data-sheet-project],[data-sheet-unit]');
-  if(!link || (!link.closest('.im-panel')&&!link.closest('.mg-version-sheet')))return;
+  if(!link || (!link.closest('.im-panel')&&!link.closest('.mg-version-sheet')&&!link.closest('#tbl')))return;
   const fromTask=link.closest('.im-panel');
   const previous=modalId, tab=imLeftTab, parent=imSheetBack;
-  const back=fromTask ? ()=>openIssue(previous,tab,undefined,parent) : mgSheetReturn;
+  const back=fromTask ? ()=>openIssue(previous,tab,undefined,parent) : link.closest('.mg-version-sheet')?mgSheetReturn:undefined;
   const open=link.dataset.sheetUnit!=null
     ? ()=>mgOpenVersionSummary(Number(link.dataset.sheetUnit),{back})
     : ()=>mgOpenProjectSheet(Number(link.dataset.sheetProject),{back});
   if(open()&&fromTask)closeIssue({keepSurface:true});
 });
+
+;
+let mgProjectActivation;
+const mgScopeTabs = [['tasks','タスク'],['activity','活動'],['budget','予算'],['users','ユーザー']];
+const mgSheetHours = hours => new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2}).format(hours)+'時間';
+
+function mgScopeTabMarkup(contents,active){
+  const tabs=mgScopeTabs.filter(([key])=>Object.hasOwn(contents,key));
+  return `<nav class="mg-sheet-tabs seg" aria-label="単票の表示">
+    ${tabs.map(([key,label])=>`<button type="button" data-scope-tab="${key}" aria-pressed="${key===active}" class="${key===active?'on':''}">${label}</button>`).join('')}
+    </nav>${tabs.map(([key,label])=>`<section data-scope-panel="${key}" aria-label="${key==='tasks'?'配下のガント':label}" ${key===active?'':'hidden'}>${contents[key]}</section>`).join('')}`;
+}
+
+function mgBindScopeTabs(root,onPick){
+  const tabs=[...root.querySelectorAll('[data-scope-tab]')];
+  const panels=[...root.querySelectorAll('[data-scope-panel]')];
+  const select=key=>{
+    for(const tab of tabs){
+      const active=tab.dataset.scopeTab===key;
+      tab.setAttribute('aria-pressed',String(active));
+      tab.classList.toggle('on',active);
+    }
+    for(const panel of panels)panel.hidden=panel.dataset.scopePanel!==key;
+    syncSegThumbG(root.querySelector('.mg-sheet-tabs'));
+    onPick(key);
+  };
+  for(const tab of tabs)tab.onclick=()=>select(tab.dataset.scopeTab);
+  syncSegThumbG(root.querySelector('.mg-sheet-tabs'));
+}
+
+function mgScopeRowLink(event,activate){
+  const row=event.target.closest('[data-schedule-issue],[data-schedule-unit]');
+  if(!row||event.ctrlKey||event.metaKey||event.shiftKey||window.getSelection()?.type==='Range')return;
+  const link=row.querySelector('[data-gantt-issue],[data-gantt-version]');
+  if(link)activate(link);
+}
+
+function mgScopeActivity(entries){
+  const total=entries.reduce((sum,entry)=>sum+entry.hours,0);
+  return `<p>活動実績 <strong>${mgSheetHours(total)}</strong></p>${entries.length?`
+    <div class="mg-summary-scroll"><table class="mg-diff">
+    <thead><tr><th>日付</th><th>記録者</th><th>分類</th><th>活動</th><th>実績</th></tr></thead>
+    <tbody>${entries.map(entry=>`<tr><td>${escHtml(entry.date)}</td><td>${escHtml(entry.person)}</td>
+      <td>${escHtml(entry.category||'—')}</td><td>${entry.issueId?`<button type="button" class="sheet-link" data-scope-task="${entry.issueId}">${escHtml(entry.title||'#'+entry.issueId)} ↘</button>`:
+        escHtml(entry.title||'定常活動')}</td><td class="num">${mgSheetHours(entry.hours)}</td></tr>`).join('')}
+    </tbody></table></div>`:'<p class="mg-empty">活動実績はありません</p>'}`;
+}
+
+function mgScopeBudget(payment){
+  return payment?`<dl class="mg-sheet-metrics">
+    <div><dt>確定実績</dt><dd>${escHtml(payment.actual)}</dd></div>
+    <div><dt>着地見込</dt><dd>${escHtml(payment.forecast)}</dd></div></dl>`:
+    '<p class="mg-empty">この保存には執行の記録がありません</p>';
+}
+
+function mgMemberTable(records,scope,writable){
+  const count=new Map(), hours=new Map();
+  for(const task of scope.tasks)count.set(task.who,(count.get(task.who)??0)+1);
+  for(const entry of scope.activity)hours.set(entry.person,(hours.get(entry.person)??0)+entry.hours);
+  const roleOptions=role=>Object.entries(PROJECT_MEMBER_ROLES).map(([value,label])=>
+    `<option value="${value}" ${value===role?'selected':''}>${label}</option>`).join('');
+  return `${writable?`<div class="mg-member-actions">
+    <button type="button" class="btn" data-member-add="group">＋ グループから追加</button>
+    <button type="button" class="btn" data-member-add="user">＋ ユーザー追加</button>
+    </div><div data-member-editor></div>`:''}
+    <div class="mg-summary-scroll"><table class="mg-diff mg-member-table">
+    <thead><tr><th>氏名・取引先</th><th>所属グループ</th><th>種別</th><th>ロール</th><th>担当タスク数</th><th>活動実績</th><th>役割メモ</th>${writable?'<th>操作</th>':''}</tr></thead>
+    <tbody>${records.map((member,index)=>{
+      const employee=member.type==='employee', edit=writable&&employee;
+      const name=escHtml(member.name);
+      return `<tr data-member-index="${index}"><th scope="row">${name}</th>
+        <td>${employee?escHtml(Hub.groupsFor(member.name).join(' ／ ')||'—'):'—'}</td><td>${employee?'社員':'外注先リソース'}</td>
+        <td>${edit?`<select data-member-role aria-label="${name}のロール">${roleOptions(member.role)}</select>`:
+          employee?PROJECT_MEMBER_ROLES[member.role]??'—':'参照のみ'}</td>
+        <td class="num">${employee?count.get(member.name)??0:'—'}</td>
+        <td class="num">${employee?mgSheetHours(hours.get(member.name)??0):'—'}</td>
+        <td>${edit?`<input data-member-memo maxlength="300" aria-label="${name}の役割メモ" value="${escHtml(member.memo)}">`:escHtml(member.memo||'—')}</td>
+        ${writable?`<td>${edit?`<button type="button" class="btn sm" data-member-save aria-label="${name}のロールと役割メモを保存">保存</button>
+          <button type="button" class="btn sm" data-member-remove aria-label="${name}を外す">外す</button>`:''}</td>`:''}</tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+
+function mgProjectMemberEditor(root,projectId,type,records){
+  const editor=root.querySelector('[data-member-editor]');
+  const choices=Hub.projectMembers.choices(projectId);
+  const current=new Set(records.filter(member=>member.type==='employee').map(member=>member.name));
+  const values=type==='group'?choices.groups:choices.people.filter(person=>!current.has(person));
+  const label=type==='group'?'所属グループ':'追加するユーザー';
+  editor.innerHTML=`<div class="mg-member-actions">
+    <label>${label} <select data-member-choice aria-label="${label}"><option value="">選択してください</option>
+    ${values.map(value=>`<option value="${escHtml(value)}">${escHtml(value)}</option>`).join('')}</select></label>
+    <button type="button" class="btn solid" data-member-confirm="${type}">追加</button>
+    <button type="button" class="btn" data-member-cancel>キャンセル</button></div>`;
+  editor.querySelector('select').focus();
+}
+
+function mgOpenProjectSheet(projectId,{back,tab='tasks',expanded=new Set()}={}){
+  const project=Hub.state.projects.find(item=>item.id===projectId);
+  if(!project||!Hub.canViewProject(projectId))return false;
+  const openedActor=Hub.who(), openedWorld=world;
+  const scope=world==='live'?Hub.sheetScope(projectId):null;
+  const catalog=versions.filter(unit=>unit.p===projectId);
+  const tasks=rows.filter(row=>row.p===projectId&&mgPermitted(row));
+  const metrics=portalTaskMetrics(tasks,TODAY);
+  const folder=Hub.state.projects.find(item=>item.id===project.parent);
+  const records=Hub.projectMembers.read(projectId);
+  const writable=world==='live'&&Hub.isProjectManager(projectId);
+  const contents={
+    tasks:`${!isSnap(world)&&Hub.canEditProject(projectId)?'<button type="button" class="btn sm" data-project-new-task>＋ タスク追加</button>':''}
+      <div data-project-gantt></div>`,
+    activity:scope?mgScopeActivity(scope.activity):'<p class="mg-empty">この保存には活動の記録がありません</p>',
+    budget:mgScopeBudget(scope?.payment),
+    users:mgMemberTable(records,scope??{tasks,activity:[]},writable),
+  };
+  const reopen=()=>mgOpenProjectSheet(projectId,{back,tab,expanded});
+  mgDialog(project.name,`<div data-project-sheet>
+    <dl class="mg-sheet-metrics"><div><dt>フォルダ</dt><dd>${escHtml(folder?.name||'—')}</dd></div>
+    <div><dt>未完了 / 期日超過</dt><dd>${metrics.unfinished} / ${metrics.late}</dd></div>
+    <div><dt>参加メンバー</dt><dd>${records.length}名</dd></div>
+    <div><dt>確定実績 / 着地見込</dt><dd>${escHtml(scope?.payment.actual??'—')} / ${escHtml(scope?.payment.forecast??'—')}</dd></div></dl>
+    ${mgScopeTabMarkup(contents,tab)}</div>`,null,null,{versionSheet:true,kind:'プロジェクト',icon:'▦',back,reopen});
+  const root=mgDialogEl.querySelector('[data-project-sheet]');
+  const gantt=root.querySelector('[data-project-gantt]');
+  const draw=()=>{gantt.innerHTML=mgVersionSchedule({id:null},catalog,tasks,expanded,false);};
+  draw();
+  mgBindScopeTabs(root,key=>{tab=key;});
+  mgProjectActivation=node=>{
+    if(!root.isConnected||Hub.who()!==openedActor||world!==openedWorld)return;
+    if(node.dataset.ganttVersion!=null)return mgOpenVersionSummary(Number(node.dataset.ganttVersion),{back:reopen});
+    return openIssue(Number(node.dataset.ganttIssue),'todo',undefined,reopen);
+  };
+  const save=mutation=>{
+    const result=Hub.projectMembers.change(projectId,mutation,records);
+    if(result!==true)return mgDialogError(result);
+    if(!reopen())mgDialogEl.close();
+    else mgDialogEl.querySelector('[data-scope-tab="users"]').focus();
+  };
+  root.addEventListener('click',event=>{
+    const button=event.target.closest('button');
+    if(Hub.who()!==openedActor||world!==openedWorld)return;
+    if(!button)return mgScopeRowLink(event,mgProjectActivation);
+    const {scopeTask,summaryExpand,memberAdd,memberConfirm}=button.dataset;
+    if(scopeTask!=null)return openIssue(Number(scopeTask),'todo',undefined,reopen);
+    if(summaryExpand!=null){
+      const id=Number(summaryExpand);
+      expanded.has(id)?expanded.delete(id):expanded.add(id);
+      draw();
+      gantt.querySelector(`[data-summary-expand="${id}"]`)?.focus();
+      return;
+    }
+    if(button.hasAttribute('data-project-new-task')){
+      if(mgOpenNewIssue({fields:{p:projectId},contextLabel:project.name,back:reopen}))mgDialogEl.close();
+      return;
+    }
+    if(!writable)return;
+    if(memberAdd)return mgProjectMemberEditor(root,projectId,memberAdd,records);
+    if(button.hasAttribute('data-member-cancel'))return root.querySelector('[data-member-editor]').replaceChildren();
+    if(memberConfirm){
+      const value=root.querySelector('[data-member-choice]').value;
+      return save(memberConfirm==='group'?{type:'group',group:value}:{type:'user',name:value});
+    }
+    const row=button.closest('[data-member-index]');
+    if(!row)return;
+    const {name}=records[Number(row.dataset.memberIndex)];
+    if(button.hasAttribute('data-member-remove'))return save({type:'remove',name});
+    if(button.hasAttribute('data-member-save'))return save({type:'update',name,
+      role:row.querySelector('[data-member-role]').value,memo:row.querySelector('[data-member-memo]').value});
+  });
+  return true;
+}
 
 ;
 function mgOpenPayment(issueId,onReturn) {
@@ -12315,7 +12622,7 @@ document.addEventListener('change',event=>{
 
   function writableReason(projectId) {
     if (isSnap(world)) return '保存済みのドラフト・履歴は閲覧用です。仮登録へ読み込むと変更できます。';
-    return Hub.canViewProject(projectId) ? '' : 'このプロジェクトにタスクを追加する権限がありません。';
+    return Hub.canEditProject(projectId) ? '' : 'このプロジェクトにタスクを追加する権限がありません。';
   }
 
   function versionReason(projectId) {
@@ -17552,7 +17859,6 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
   const hours = value => new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 }).format(value) + '時間';
   let mode = 'own';
-  let selected = null;
   let actor = hub.who();
   let managed = [];
 
@@ -17595,15 +17901,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
 
   function showManaged(year) {
     const kinds = { department: 'グループ', project: 'プロジェクト', unit: 'ユニット' };
-    const subject = managed.find(row => row.kind === selected?.kind && row.id === selected?.id);
-    if (subject) return `<section class="portal-section" aria-labelledby="portal-managed-detail">
-      <button type="button" class="hbtn" data-portal-back>管理対象へ戻る</button>
-      <h2 id="portal-managed-detail" tabindex="-1">${kinds[subject.kind]}単票 · ${escape(subject.label)}</h2>
-      <dl class="portal-metrics"><div><dt>未完了 / 超過 / 承認待</dt><dd>${subject.tasks.unfinished} / ${subject.tasks.late} / ${subject.tasks.waiting}</dd></div>
-      <div><dt>活動（今週）</dt><dd>${hours(subject.activity.total)}</dd></div>
-      <div><dt>配下タスクの執行</dt><dd>${paymentLines(subject)}</dd></div>
-      <div><dt>${subject.budget === null ? '予算枠' : PORTAL_DEPARTMENT_BUDGET + ' · ' + year + '年度'}</dt><dd>${subject.budget ?? '—'}</dd></div></dl>
-      </section>`;
+
     return `<section class="portal-section" aria-labelledby="portal-managed-title">
       <h2 id="portal-managed-title" tabindex="-1">管理対象</h2>
       <div class="portal-table"><table><thead><tr><th>管理対象</th><th>タスク（未完了 / 超過 / 承認待）</th>
@@ -17621,7 +17919,6 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     if (actor !== hub.who()) {
       actor = hub.who();
       mode = 'own';
-      selected = null;
     }
     const today = hub.state.today;
     const period = activityPeriod(today, 'week');
@@ -17643,19 +17940,15 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
       const row = managed[Number(button.dataset.portalManaged)];
       if (row.kind === 'department') return hub.openUserGroup(row.id, true);
       if (row.kind === 'unit') return hub.openPortalUnit(row.id);
-      selected = { kind: row.kind, id: row.id };
-    } else if (button.hasAttribute('data-portal-back')) {
-      selected = null;
+      return hub.openPortalProject(row.id);
     } else if (button.dataset.portalMode) {
       mode = button.dataset.portalMode;
-      selected = null;
     } else return;
     render();
     content.querySelector('h2')?.focus();
   });
 
   function reset() {
-    selected = null;
     mode = 'own';
     hub.subscribe(render);
   }
