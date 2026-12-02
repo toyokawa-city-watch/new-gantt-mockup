@@ -74,6 +74,8 @@ test.describe('820pxタッチ表示', () => {
     await expect(calendar).toHaveCSS('overflow-x', 'auto');
     const palette = await calendar.locator('#v59-palette').boundingBox();
     expect(palette.x + palette.width).toBeLessThanOrEqual(820);
+    await calendar.locator('[data-routine-add]').first().tap();
+    await expect(calendar.locator('.routine-highlight')).toHaveAttribute('data-timeline-entry','act');
     await header.getByRole('button', { name: 'タスク', exact: true }).tap();
     const gantt = page.locator('#f-gantt');
     await expect(gantt).toHaveCSS('overflow-x', 'auto');
