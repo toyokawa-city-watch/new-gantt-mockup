@@ -12,7 +12,7 @@ test('共通ヘッダー、ホーム内Inbox、設定とガイドの復帰', asy
   const tabs = header.getByRole('navigation', { name: 'アプリ' });
   await expect(tabs.getByRole('button')).toHaveText(['ホーム', 'タスク', '活動', '予算', 'ユーザー']);
   const bounds = await control('設定').boundingBox();
-  for (const [tab, screen] of [['タスク', 'f-gantt'], ['活動', 'f-kousu'], ['予算', 'f-budget'], ['ユーザー', 'f-users'], ['ホーム', 'f-cal']]) {
+  for (const [tab, screen] of [['タスク', 'f-gantt'], ['活動', 'f-kousu'], ['予算', 'f-budget'], ['ユーザー', 'f-users'], ['ホーム', 'f-portal']]) {
     await control(tab).click();
     await expect(page.locator('#' + screen)).toBeVisible();
     expect(await control('設定').boundingBox()).toEqual(bounds);
@@ -40,9 +40,9 @@ test('共通ヘッダー、ホーム内Inbox、設定とガイドの復帰', asy
   await control('ユーザー').click();
   await page.locator('#actor').selectOption({ label: '管財課　佐藤 花子' });
   await expect(control('ユーザー')).toBeHidden();
-  await expect(page.locator('#f-cal')).toBeVisible();
+  await expect(page.locator('#f-portal')).toBeVisible();
   await page.evaluate(() => window.MockHub.switchTab('ユーザー'));
-  await expect(page.locator('#f-cal')).toBeVisible();
+  await expect(page.locator('#f-portal')).toBeVisible();
   await expect(page.locator('#f-users')).toBeHidden();
   await page.evaluate(() => window.MockHub.setDesignScenario('normal', '2026-11-20', '山田 太郎'));
   await expect(control('ユーザー')).toBeVisible();
@@ -69,6 +69,7 @@ test.describe('820pxタッチ表示', () => {
     const settings = header.getByRole('button', { name: '設定', exact: true });
     const anchor = await settings.boundingBox();
     expect(anchor.x + anchor.width).toBeLessThanOrEqual(820);
+    await page.getByRole('button', { name: 'カレンダー', exact: true }).tap();
     const calendar = page.locator('#f-cal');
     await expect(calendar).toHaveCSS('overflow-x', 'auto');
     expect(await calendar.evaluate(screen => screen.scrollWidth)).toBeGreaterThan(820);

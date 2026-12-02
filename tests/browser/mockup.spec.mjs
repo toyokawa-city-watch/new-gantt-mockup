@@ -18,7 +18,7 @@ test('B01 @smoke starts and switches between shared tabs and the home Inbox', as
   const response = await page.goto('/');
   expect(response.ok()).toBe(true);
   expect(response.headers()['x-robots-tag']).toBe('noindex, nofollow');
-  await expect(page.getByRole('heading', { name: '未了担当タスク' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ポータル', exact: true })).toBeVisible();
   await nav(page, 'タスク').click();
   await expect(page.locator('#f-gantt #tbl tbody tr').first()).toBeVisible();
   await nav(page, '活動').click();
@@ -28,7 +28,7 @@ test('B01 @smoke starts and switches between shared tabs and the home Inbox', as
   await expect(page.getByRole('heading', { name: '通知一覧', exact: true })).toBeVisible();
   await expect(page.locator('#app-header')).toHaveCSS('background-color','rgb(255, 255, 255)');
   await nav(page, 'ホーム').click();
-  await expect(page.getByRole('heading', { name: '未了担当タスク' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ポータル', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
   expect(external).toEqual([]);
 });
@@ -108,6 +108,7 @@ test('B04 shows the fixed day result for one person and updates it when the peri
 
 test('B05 drags a calendar card one 15-minute step on a 30-minute visual grid', async ({ page }) => {
   await page.goto('/');
+  await nav(page, 'カレンダー').click();
   const track = page.locator('#f-cal .track[data-kind="plan"][data-day="17"]');
   const card = track.locator('.ev[data-issue="2103"]');
   await card.scrollIntoViewIfNeeded();
@@ -126,12 +127,14 @@ test('B05 drags a calendar card one 15-minute step on a 30-minute visual grid', 
   await page.mouse.up();
   await expect.poll(() => card.evaluate(node => parseFloat(node.style.top))).toBeCloseTo(top + hourSize / 4);
   await page.reload();
+  await nav(page, 'カレンダー').click();
   await expect.poll(() => card.evaluate(node => parseFloat(node.style.top))).toBeCloseTo(top + hourSize / 4);
 });
 
 test('B06 switches the design theme in place and restores it from storage', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/');
+  await nav(page, 'カレンダー').click();
   const root = page.locator('html');
   const settings = page.getByRole('button', {name:'画面設定',exact:true});
   await expect(root).toHaveAttribute('data-ng-theme', 'fluent-teams');
@@ -216,6 +219,7 @@ test.describe('Calendar touch placement', () => {
           JSON.stringify({version:2,config:{theme:'current'}})));
       }
       await page.goto('/');
+      await nav(page, 'カレンダー').click();
       await expect(page.locator('html')).toHaveAttribute('data-ng-theme',theme);
       const shelfCard = page.locator('#f-cal #shelf .task[data-issue="1212"]:visible').first();
       const track = page.locator('#f-cal .track[data-kind="plan"][data-day="17"]');

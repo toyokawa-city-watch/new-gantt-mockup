@@ -1,4 +1,5 @@
 let mountedMockScreens = [];
+window.MockHub.registerScreen('f-portal', mountHomePortal(document.getElementById('f-portal'), window.MockHub));
 mountBudgetCalendar(document.getElementById('f-budget'), window.MockHub, window.MOCK_SEED.today);
 function remountMockScreens() {
   const hub = window.MockHub;

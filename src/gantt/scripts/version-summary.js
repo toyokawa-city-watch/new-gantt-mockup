@@ -116,6 +116,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   if(edit&&!editor)return false;
   const linkable=world==='live'&&writable;
   const context={back,backLabel,expanded,openedWorld,openedActor};
+  const execution=world==='live'?Hub.unitPaymentTotals(versionId):null;
   let viewScroll=returnScroll;
   const reopen=()=>mgOpenVersionSummary(versionId,{...context,scrollTop:viewScroll});
   const sameContext=()=>world===openedWorld&&Hub.who()===openedActor;
@@ -127,6 +128,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
     ${version.description?`<p class="mg-summary-description">${escHtml(version.description)}</p>`:''}
     ${writable?'<button class="btn sm" type="button" data-summary-edit>ユニットを編集</button>':''}`}
     <section aria-label="配下のガント"><h3>配下のガント</h3><div data-summary-gantt></div></section>
+    ${execution?`<section aria-label="配下タスクの執行"><h3>配下タスクの執行</h3><p>実績 ${execution.actual} ／ 着地見込 ${execution.forecast}</p></section>`:''}
     <section aria-label="予算"><h3>予算</h3>
       ${writable?'<button class="btn sm" type="button" data-summary-add-card>予算カードを追加</button>':''}
       <div data-summary-payment-editor></div>

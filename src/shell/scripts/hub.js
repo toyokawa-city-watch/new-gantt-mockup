@@ -101,7 +101,7 @@
   let undo=[], designOriginal=null, designScenario='normal';
   let notifyTimer=null,lastReason='',toastTimer=null,lastFocus=null,currentPanel=null,batchDepth=0;
   function currentPerson(){return state.people.find(p=>p.name===state.actor)||state.people[0];}
-  function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.dept===me.dept || p.public===true);}
+  function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.managers?.includes(me.name) || p.public===true || (p.public!==false && p.dept===me.dept));}
   function canViewIssue(id){const row=state.rows.find(r=>+r.id===+id);return !!row&&canViewProject(row.p);}
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
@@ -339,9 +339,9 @@
   function getGantt(){return screenApis.get('f-gantt');}
   function getCalendar(){return screenApis.get('f-cal');}
   // 表示名（タスク管理・工数管理・ホーム）と内部のキー（ガント・工数管理・稼働日）の対応。保存済みの activeTab はそのまま使える。
-  const TAB_DEFAULT='稼働日';
-  const TAB_KEYS={'通知':'通知','ガント':'ガント','タスク管理':'ガント','工数管理':'工数管理','時間管理':'工数管理','活動':'工数管理','タスク':'ガント','稼働日':'稼働日','ホーム':'稼働日','予算':'予算','ユーザー':'ユーザー'};
-  const homeTabs=new Set(['稼働日','通知']);
+  const TAB_DEFAULT='ポータル';
+  const TAB_KEYS={'通知':'通知','ガント':'ガント','タスク管理':'ガント','工数管理':'工数管理','時間管理':'工数管理','活動':'工数管理','タスク':'ガント','稼働日':'稼働日','ホーム':'ポータル','ポータル':'ポータル','予算':'予算','ユーザー':'ユーザー'};
+  const homeTabs=new Set(['ポータル','稼働日','通知']);
   const appHeader=document.getElementById('app-header');
   const homeNavigation=document.getElementById('home-navigation');
   const settingsView=document.getElementById('app-settings');
@@ -354,7 +354,7 @@
     homeNavigation.hidden=!home || !settingsView.hidden;
     for(const tab of document.querySelectorAll('[data-app-tab], [data-home-tab]')){
       const key=tab.dataset.appTab || tab.dataset.homeTab;
-      const selected=key===(tab.dataset.appTab && home ? TAB_DEFAULT : name);
+      const selected=tab.dataset.appTab && home ? key==='ホーム' : key===name;
       if(selected)tab.setAttribute('aria-current','page');
       else tab.removeAttribute('aria-current');
     }
@@ -382,7 +382,7 @@
     name=TAB_KEYS[name]||TAB_DEFAULT;
     if(name==='ユーザー'&&!canOpenUsers())name=TAB_DEFAULT;
     entryOverlay=false;
-    const selected={'稼働日':'f-cal','工数管理':'f-kousu','通知':'f-inbox','予算':'f-budget','ガント':'f-gantt','ユーザー':'f-users'}[name];
+    const selected={'ポータル':'f-portal','稼働日':'f-cal','工数管理':'f-kousu','通知':'f-inbox','予算':'f-budget','ガント':'f-gantt','ユーザー':'f-users'}[name];
     screens().forEach(f=>{f.classList.toggle('on',f.id===selected);f.classList.remove('modal-overlay');f.inert=f.id!==selected;f.setAttribute('aria-hidden',f.id===selected?'false':'true');});
     getGantt()?.setModalOnly?.(false);
     getCalendar()?.setTicketCovered?.(false);
@@ -391,13 +391,36 @@
     save();
     screenApis.get(selected)?.activate?.();
   }
-  function openBudgetRecord(record) {
+  function openBudgetRecord(record, returnTab='予算', backLabel='予算カレンダーへ戻る') {
     switchTab('ガント');
-    const back = () => switchTab('予算');
-    if (getGantt()?.openBudgetRecord?.(record, back)) return true;
+    const back = () => switchTab(returnTab);
+    if (getGantt()?.openBudgetRecord?.(record, back, backLabel)) return true;
     back();
     toast('予算明細を開けませんでした');
     return false;
+  }
+  function managedDepartments(){
+    return [...(currentPerson()?.managedDepts ?? [])];
+  }
+  function portalManaged(period, year){
+    return portalManagedRows(state,{canViewProject,isProjectManager,payments:payments.capture()},period,year);
+  }
+  function hasPortalManaged(){
+    return managedDepartments().length > 0 || state.projects.some(project=>project.parent&&isProjectManager(project.id));
+  }
+  function departmentBudget(department, year){
+    if(!managedDepartments().includes(department))return null;
+    return portalDepartmentBudget(state,department,year);
+  }
+  function unitPaymentTotals(versionId){
+    const version=state.versions.find(item=>item.id===versionId);
+    if(!version||!canViewProject(version.p))return null;
+    const versions=portalUnitVersions(state.versions,version);
+    const taskIds=new Set(state.rows.filter(row=>row.p===version.p&&versions.has(row.v)).map(row=>row.id));
+    return portalPaymentTotals(payments.capture(),taskIds);
+  }
+  function openPortalUnit(versionId){
+    return openBudgetRecord({versionId},'ポータル','管理対象へ戻る');
   }
   function prepareTicketSurface(){
     if(entryOverlay){const g=document.getElementById('f-gantt');getGantt()?.setModalOnly?.(true);getCalendar()?.setTicketCovered?.(true);g.classList.add('modal-overlay');g.inert=false;g.setAttribute('aria-hidden','false');document.getElementById('f-cal').inert=true;return true;}
@@ -568,7 +591,14 @@
     save();emitInbox();return true;
   }
   function readInbox(key){const item=inboxIndex().find(x=>x.key===String(key));if(!item||!canViewIssue(item.row.id))return false;state.notificationReads??={};const reads=state.notificationReads[state.actor]??=[];if(!reads.includes(item.key))reads.push(item.key);save();emitInbox();return true;}
-  const inbox={timestamp:inboxTime,isUpdate:isInboxUpdate,read:readInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
+  function readAllInbox(){
+    const keys=inboxIndex().map(item=>item.key);
+    state.notificationReads??={};
+    state.notificationReads[state.actor]=[...new Set([...(state.notificationReads[state.actor]??[]),...keys])];
+    save();
+    emitInbox();
+  }
+  const inbox={timestamp:inboxTime,isUpdate:isInboxUpdate,read:readInbox,readAll:readAllInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
   let entryOverlay=false;
   function openWorkEntry(uid){
     const cal=getCalendar();if(!cal?.openEntryByUid){toast('ホームを読み込み中です。もう一度開いてください');return false;}
@@ -607,7 +637,7 @@
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
   window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
@@ -823,6 +853,7 @@
     const sampleActor=state.people.find(p=>p.dept===currentPerson().dept&&p.name!==state.actor)?.name||state.actor;
     if(!guideView.hidden){closeGuide();return;}
     const contexts={
+      'ポータル':['ポータル','今週のタスクと活動、管理している対象を確認できます。'],
       '稼働日':['カレンダー','予定を時間帯へ配置し、作業後に実績を登録できます。'],
       '通知':['Inbox','未読やコメントで絞り込み、対象のタスクを開けます。'],
       'ガント':['タスク','表とガントを使って、担当・期日・依存関係を確認できます。'],
@@ -850,7 +881,7 @@
     document.getElementById('guide-reset').onclick=()=>batch('サンプルの初期化',()=>{
       state=clone(freshState);
       state.preferences={};
-      state.activeTab='稼働日';
+      state.activeTab=TAB_DEFAULT;
       closeGuide(false);
       closeSettings(false);
       closePanel();
@@ -906,7 +937,7 @@
     if(m.ngExt)otherPersonChange();
     if(m.ngEntryClosed){switchTab(state.activeTab||'稼働日');requestAnimationFrame(()=>getCalendar()?.clearEntryOnly?.());}
   }
-  state.activeTab='稼働日';
+  state.activeTab=TAB_DEFAULT;
   renderBar();save();
   applyAppearance();
 })();
