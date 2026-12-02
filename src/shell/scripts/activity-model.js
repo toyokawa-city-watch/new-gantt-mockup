@@ -140,16 +140,18 @@ function activityMatrix(state, {group,people,start,end,kind}) {
   return {groups,projects,totals,total:totals.reduce((sum,value)=>sum+value,0)};
 }
 
-function createActivityStore({state, canViewProject, isProjectManager, currentPerson, checkpoint, notify, save, toast}) {
+function createActivityStore({state, canViewProject, isProjectManager, currentPerson, checkpoint, notify, save, toast,
+  groupsForState = data => data.people.map(person => person.dept),
+  canManageOrganization = () => Boolean(currentPerson().manager)}) {
   const data=()=>activityModel(state());
   const current=()=>currentPerson().name;
   const dept=()=>currentPerson().dept;
-  const departments=()=>[...new Set(state().people.map(person=>person.dept).filter(Boolean))];
-  const keys=()=>[...new Set([dept(),...(currentPerson().managedDepts || []),...(currentPerson().manager?[COMPANY_ACTIVITY]:[])])].filter(Boolean);
+  const departments=()=>[...new Set(groupsForState(state()).filter(Boolean))];
+  const keys=()=>[...new Set([dept(),...(currentPerson().managedDepts || []),...(canManageOrganization()?[COMPANY_ACTIVITY]:[])])].filter(Boolean);
   const slug=(type,id)=>activityKey(type,id);
   const tree=(type,id)=>data().trees[slug(type,id)] || [];
-  const editable=(type,id)=>type==='project'?isProjectManager(id):type==='global'?!!currentPerson().manager:
-    id===COMPANY_ACTIVITY ? !!currentPerson().manager : currentPerson().managedDepts?.includes(id);
+  const editable=(type,id)=>type==='project'?isProjectManager(id):type==='global'?canManageOrganization():
+    id===COMPANY_ACTIVITY ? canManageOrganization() : currentPerson().managedDepts?.includes(id);
   const name=id=>data().catalog.find(category=>category.id===id)?.name || '';
   const scopeName=(type,id)=>type==='group'?id:state().projects.find(p=>+p.id===+id)?.name || 'プロジェクト未設定';
   const cardKey=(type,id,category)=>JSON.stringify([type,String(id),category]);

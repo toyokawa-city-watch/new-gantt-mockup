@@ -14,8 +14,12 @@
     if(host.hidden)return;
     const state=hub.state, groups=hub.activity.keys();
     if(actor!==state.actor){actor=state.actor;group='';offset=0;}
+    if(!groups.length){
+      host.innerHTML='<div class="toolbar"><h1>業務分担</h1></div><p class="empty">所属グループがありません。</p>';
+      return;
+    }
     if(!groups.includes(group))group=groups[0];
-    const prefs=hub.activity.preferences(group), members=state.people.filter(person=>group===COMPANY_ACTIVITY||person.dept===group).map(person=>person.name);
+    const prefs=hub.activity.preferences(group), members=state.people.filter(person=>group===COMPANY_ACTIVITY||hub.groupsFor(person.name).includes(group)).map(person=>person.name);
     const people=order(members,prefs.personOrder);
     const selected=prefs.people===null?people:people.filter(name=>prefs.people.includes(name));
     const period=activityPeriod(state.today,unit,offset);

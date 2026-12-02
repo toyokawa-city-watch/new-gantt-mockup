@@ -95,6 +95,7 @@ function mountHomePortal(root, hub) {
     if (button.dataset.portalRoute) return hub.switchTab(button.dataset.portalRoute);
     if (button.dataset.portalManaged != null) {
       const row = managed[Number(button.dataset.portalManaged)];
+      if (row.kind === 'department') return hub.openUserGroup(row.id, true);
       if (row.kind === 'unit') return hub.openPortalUnit(row.id);
       selected = { kind: row.kind, id: row.id };
     } else if (button.hasAttribute('data-portal-back')) {

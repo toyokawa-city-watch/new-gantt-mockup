@@ -102,10 +102,11 @@ test('部署総額は3画面で一致し、非公開プロジェクトの詳細�
   await expect(group.getByRole('cell').first()).toHaveText('0 / 0 / 0');
   await expect(portal(page)).not.toContainText('非公開の検算');
   await group.getByRole('button').click();
-  await expect(portal(page).getByRole('heading', { name: 'グループ単票 · 検算課' })).toBeVisible();
-  await expect(portal(page)).toContainText(amount);
-  await expect(portal(page)).not.toContainText('閲覧範囲外の検算タスク');
-  await portal(page).getByRole('button', { name: '管理対象へ戻る' }).click();
+  const directory = page.locator('#f-users');
+  await expect(directory.getByRole('heading', { name: 'グループ単票 · 検算課' })).toBeVisible();
+  await expect(directory).toContainText(amount);
+  await expect(directory).not.toContainText('閲覧範囲外の検算タスク');
+  await directory.getByRole('button', { name: '管理対象へ戻る' }).click();
   await expect(portal(page).getByRole('row', { name: /公開の検算PJ/ })).toContainText('予算枠 —');
   await portal(page).getByRole('button', { name: '公開の検算ユニット', exact: true }).click();
   const sheet = page.locator('#mgDialog');

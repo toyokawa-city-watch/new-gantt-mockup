@@ -405,7 +405,7 @@
         const day = `${parts.year}-${parts.month}-${parts.day}`;
         return `<span class="num" title="状態更新日時: ${day} ${parts.hour}:${parts.minute}（日本時間）">${day}</span>`;
       }
-      case 'assigned_to': return r.who ? `<span class="who"><i style="background:${people[r.who]}">${r.who[0]}</i>${r.who}</span>` : '<span class="who none">未割当</span>';
+      case 'assigned_to': return r.who ? `<span class="who"><i style="background:${people[r.who]}">${escHtml(r.who[0])}</i>${escHtml(r.who)}</span>` : '<span class="who none">未割当</span>';
       case 'start_date': case 'due_date': { const [s, d] = kids(r.id).length ? span(r) : [r.s, r.d];
         let dl = ''; const o = c === 'due_date' && oth.get(r.id);
         if (o && d && o[1] !== d) { const n = idx(d) - idx(o[1]); dl = `<small class="dlt ${n > 0 ? 'up' : 'dn'}" title="${ovLabel(overlay)}では ${fdt(o[1])}">${n > 0 ? '+' : '−'}${Math.abs(n)}</small>`; }
@@ -775,7 +775,7 @@
       document.getElementById('descSave').onclick = () => { closePop(); apply([[+id, { desc: ta.value }]]); };
       ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) document.getElementById('descSave').click(); });
     }
-    else if (col === 'assigned_to') openPop(td, [...Object.keys(people), ''].map(p => `<button class="opt" data-set="${id}:who:${p}">${p ? `<span class="who"><i style="background:${people[p]}">${p[0]}</i>${p}</span>` : '<span class="who none">未割当</span>'}${(r.who || '') === p ? '<span class="chk">✓</span>' : ''}</button>`).join(''));
+    else if (col === 'assigned_to') openPop(td, [...Object.keys(people), ''].map(p => `<button class="opt" data-set="${id}:who:${escHtml(p)}">${p ? `<span class="who"><i style="background:${people[p]}">${escHtml(p[0])}</i>${escHtml(p)}</span>` : '<span class="who none">未割当</span>'}${(r.who || '') === p ? '<span class="chk">✓</span>' : ''}</button>`).join(''));
     else if (col === 'start_date' || col === 'due_date') {
       const f = col === 'start_date' ? 's' : 'd', v = r[f];
       td.innerHTML = `<input class="inp num" type="date" value="${v || ''}">`; const inp = td.querySelector('input'); inp.focus();
@@ -784,7 +784,7 @@
       inp.addEventListener('blur', () => done(true));
     }
   }
-  const optWho = (p, attr) => `<button class="opt" ${attr}="${p}">${p ? `<span class="who"><i style="background:${people[p]}">${p[0]}</i>${p}</span>` : '<span class="who none">未割当</span>'}</button>`;
+  const optWho = (p, attr) => `<button class="opt" ${attr}="${escHtml(p)}">${p ? `<span class="who"><i style="background:${people[p]}">${escHtml(p[0])}</i>${escHtml(p)}</span>` : '<span class="who none">未割当</span>'}</button>`;
   document.addEventListener('click', e => {
     const set = e.target.closest('[data-set]');
     if (set) { const [id, f, v] = set.dataset.set.split(':'); closePop(); return apply([[+id, { [f]: v || null }]]); }
@@ -1270,7 +1270,7 @@
             <div class="im-props-bar">
               <label class="im-pitem"><span>ステータス</span><select data-im-f="status" ${ro ? 'disabled' : ''}>${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st => `<option ${st === imDraft.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
               ${mgBlockReason(r.id)?`<button type="button" class="btn sm" data-ltab="related">🔒 ${escHtml(mgBlockReason(r.id))}${todoIsClosed(r.status)?'・タスクは完了済み':''}</button>`:''}
-              <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>開始日</span><input type="date" data-im-f="s" value="${imDraft.s}" ${ro ? 'disabled' : ''}></label>
               <label class="im-pitem"><span>期日</span><input type="date" data-im-f="d" value="${imDraft.d}" ${ro ? 'disabled' : ''} ${isLate(r) ? 'style="color:var(--error-text);font-weight:600"' : ''}></label>
               <div class="im-pitem"><span>進捗率</span><div class="prop-prog"><input type="range" min="0" max="100" step="10" data-im-f="done" value="${imDraft.done}" ${ro ? 'disabled' : ''}><b class="num" id="imDoneLbl">${imDraft.done}%</b></div></div>
