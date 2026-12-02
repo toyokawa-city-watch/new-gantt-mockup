@@ -257,6 +257,7 @@ function mountAppearance(panel, opener, surface, storage) {
     if(action==='import')by('[data-lab-import]').click();
   });
   apply();render();
+  if (location.protocol === 'file:') return;
   fetch('release.json').then(response=>response.ok?response.json():null).then(info=>{
     if(!/^[a-f0-9]{40}$/.test(info?.commit)) return;
     release=info.commit;

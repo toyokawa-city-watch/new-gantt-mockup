@@ -21,7 +21,7 @@ test('copies a project budget template with fresh IDs and a selected external de
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
   await page.locator('#mgBudgetSheet').click();
   const dialog = page.locator('#mgDialog');
-  await dialog.getByLabel('対象バージョン').selectOption(String(fixture.version));
+  await dialog.getByLabel('対象ユニット').selectOption(String(fixture.version));
   await dialog.getByRole('button', { name: '案件テンプレート' }).click();
   await dialog.getByLabel('範囲').selectOption('version');
   await dialog.getByLabel('元の対象').selectOption(String(fixture.version));
@@ -70,7 +70,7 @@ test('compares approved and revised budgets without replacing the saved point in
   const dialog = page.locator('#mgDialog');
   async function compare() {
     await page.locator('#mgBudgetSheet').click();
-    await dialog.getByLabel('対象バージョン').selectOption(String(ids.versionId));
+    await dialog.getByLabel('対象ユニット').selectOption(String(ids.versionId));
     await dialog.getByRole('button', { name: '予算版を比較' }).click();
   }
   async function save(stage, label) {
@@ -212,16 +212,16 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
   await page.locator('#mgSavePlan').click();
   await dialog.getByLabel('名前').fill('改修予算の固定版');
   await save();
-  await menu(parentRow, '子バージョンを追加');
+  await menu(parentRow, '子ユニットを追加');
   await dialog.getByLabel('名前', { exact: true }).fill('設計');
   await save();
-  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 設計' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 設計' })).toBeVisible();
   await close();
   await close();
-  await menu(parentRow, '子バージョンを追加');
+  await menu(parentRow, '子ユニットを追加');
   await dialog.getByLabel('名前', { exact: true }).fill('施工');
   await save();
-  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 施工' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 施工' })).toBeVisible();
   await close();
   await close();
   const designRow = page.locator('#tbl tr.version').filter({ hasText: '設計' }).filter({ has: page.getByText('設計', { exact: true }) });
@@ -242,12 +242,12 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
   await dialog.getByLabel('直接見込額（円）').fill('0');
   await save();
   await close();
-  await menu(parentRow, 'バージョンを編集');
-  await dialog.getByLabel('親バージョン').selectOption({ label: '設計' });
+  await menu(parentRow, 'ユニットを編集');
+  await dialog.getByLabel('親ユニット').selectOption({ label: '設計' });
   await save();
   await expect(dialog.locator('#mgDialogError')).toContainText('循環');
   await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'バージョン単票 · 庁舎改修の予算' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の予算' })).toBeVisible();
   await expect(dialog.locator('.mg-hint')).toHaveText('直接額 0円　配下合計 4,800,000円');
   await expect(dialog.getByRole('row', { name: /予備費/ })).toContainText('未入力');
   await close();
@@ -285,7 +285,7 @@ test('opens the same budget and materials from Gantt, the budget sheet, and the 
   const gantt = page.locator(`[data-budget-rollup-version="${parentId}"]`);
   const sheet = async () => {
     await page.getByRole('button', { name: '予実表', exact: true }).click();
-    await dialog.getByLabel('対象バージョン').selectOption(String(parentId));
+    await dialog.getByLabel('対象ユニット').selectOption(String(parentId));
   };
   const cardButton = (name, container = dialog) => container.getByRole('button', { name, exact: true });
   const save = () => dialog.getByRole('button', { name: '保存', exact: true }).click();
@@ -446,7 +446,7 @@ test('a storage quota failure preserves the current view and the existing workin
   });
   expect(opened).toBe(false);
   await expect(page.locator('#f-gantt')).not.toHaveClass(/modal-overlay/);
-  await expect(page.locator('#f-cal')).not.toHaveAttribute('inert', '');
+  await expect(page.locator('#f-portal')).not.toHaveAttribute('inert', '');
   await page.reload();
   expect(await read()).toBe(4900000);
 });

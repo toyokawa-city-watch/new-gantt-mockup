@@ -8,12 +8,6 @@
 <style>@@FILE:src/kousu/styles/assignment.css@@</style>
 </head>
 <body>
-<header class="app">
-  <nav class="tabs" aria-label="ビュー">
-    <button type="button" data-tab="稼働日">ホーム</button><button type="button" data-tab="ガント">タスク</button><button type="button" class="on" data-tab="工数管理">活動</button><button type="button" data-tab="予算">予算</button><button type="button" data-tab="通知" class="v59-notify">通知</button>
-  </nav>
-  <div style="margin-left:auto;display:flex;align-items:center;gap:8px"><div class="avatar" id="avatar">山田</div></div>
-</header>
 
 <main>
   <nav class="assignment-tabs" aria-label="活動の表示">
@@ -36,29 +30,10 @@
     <div class="scroll" id="gridscroll"><table class="grid" id="grid"></table><section class="calpane" id="calpane" hidden></section></div>
   </section>
 
-  <section class="card rulespanel">
-    <div class="cols">
-      <h2 style="font-size:13px;margin:0">見方</h2>
-      <ol class="rulelist">
-        <li>行は担当者の下に「月日」（既定）・「工数カテゴリ」・「チケット」のどれかでまとめ、その直下に個別の記録を並べます。表の左上のボタンで入れ替えられます。記録の頭には工数カテゴリの印を付け、2行目にチケットを出します（「チケット」の並びでは2行目を省きます）。</li>
-        <li>日付の欄は月曜〜日曜の1週間で、すべて作業時間の記録（実績）の合計です。◀ ▶ で前の週・次の週へ移ります。</li>
-        <li>一番下の行の ▶ を押すと、個別の作業時間の記録（日時と内容のタイトル）が出ます。日時を押すと、ホームの入力画面と同じポップアップで記録を開きます（他の人の記録は閲覧のみ）。閲覧できないプロジェクトの記録は内容を出しません。</li>
-        <li>担当者の行の右端のカレンダーのボタンを押すと、実績と合計の枠がその人の1週間のカレンダーに替わります。カレンダーの左上のドロップダウンで人を切り替え、日／週の右の × で表に戻ります。週は活動タブの ◀ ▶ と連動します。</li>
-        <li>「期間の実績」は、その行の1週間の合計です。工数カテゴリの行には、この実績と比率だけを出します。</li>
-        <li>比率は、その担当者の1週間の合計に対する割合です（小数点第1位まで）。担当者の行は常に100.0%です。</li>
-        <li>予定工数・実績の累計・見積残・期日はチケットの値です。担当者の行には、その下に並んだチケットの予定工数・実績の累計・見積残の合計を出します（同じチケットは1回だけ数え、期日は出しません）。実績の累計はほかの人の記録も含みます。</li>
-        <li>見積残＝予定工数−実績の累計。実績が上回ったら0とし、「予定超過」を付けます。</li>
-        <li>担当者の行には、1日の稼働時間（7.75h）を超えた日を<b style="color:var(--crit)">赤字</b>で、記録のない平日を<b style="color:var(--warn)">未入力</b>で示します。</li>
-        <li>チケットのない作業は「チケットなし」として、工数カテゴリと組み合わせて出します。</li>
-        <li>部署の表示では、閲覧できないプロジェクトはプロジェクト名・工数カテゴリ・時間だけを出し、題名と内容は出しません。</li>
-        <li>「チケット」の並びでは、この週に記録のない担当チケットも、期日がこの週以降か期日超過で、この週の終わりまでに始まっているものは並べます（完了・承認待ちを除く）。担当者の行の予定工数・見積残の合計には、並びに関係なくこれらも含めます。</li>
-      </ol>
-    </div>
-  </section>
 </main>
 <script>@@FILE:src/kousu/scripts/core.js@@</script>
 <script>@@FILE:src/kousu/scripts/assignment.js@@</script>
 <script>@@FILE:src/kousu/scripts/today.js@@</script>
 <style>@@FILE:src/kousu/styles/style-02.css@@</style>
-<script>@@FILE:src/kousu/scripts/notification-count.js@@</script></body>
+</body>
 </html>

@@ -123,7 +123,7 @@ function activityMatrix(state, {group,people,start,end,kind}) {
       return keepEmpty || data.some(Boolean) ? [{id:node.id,key,label:node.category?name(node.category):node.name,parent,folder:!node.category,data,children}] : [];
     });
     const rows=buildChildren(null);
-    if(values.has('ticket'))rows.push({id:'ticket',label:'チケット工数',data:values.get('ticket'),children:[]});
+    if(values.has('ticket'))rows.push({id:'ticket',label:'タスク工数',data:values.get('ticket'),children:[]});
     const other=[...values].filter(([key])=>key!=='ticket'&&!used.has(key)).reduce((acc,[,data])=>sum(acc,data),zeros());
     if(other.some(Boolean))rows.push({id:'other',label:'未分類／設定外',data:other,children:[]});
     return {key,label,rows,data:rows.reduce((acc,row)=>sum(acc,row.data),zeros())};
@@ -140,16 +140,18 @@ function activityMatrix(state, {group,people,start,end,kind}) {
   return {groups,projects,totals,total:totals.reduce((sum,value)=>sum+value,0)};
 }
 
-function createActivityStore({state, canViewProject, isProjectManager, currentPerson, checkpoint, notify, save, toast}) {
+function createActivityStore({state, canViewProject, isProjectManager, currentPerson, checkpoint, notify, save, toast,
+  groupsForState = data => data.people.map(person => person.dept),
+  canManageOrganization = () => Boolean(currentPerson().manager)}) {
   const data=()=>activityModel(state());
   const current=()=>currentPerson().name;
   const dept=()=>currentPerson().dept;
-  const departments=()=>[...new Set(state().people.map(person=>person.dept).filter(Boolean))];
-  const keys=()=>[...new Set([dept(),...(currentPerson().managedDepts || []),...(currentPerson().manager?[COMPANY_ACTIVITY]:[])])].filter(Boolean);
+  const departments=()=>[...new Set(groupsForState(state()).filter(Boolean))];
+  const keys=()=>[...new Set([dept(),...(currentPerson().managedDepts || []),...(canManageOrganization()?[COMPANY_ACTIVITY]:[])])].filter(Boolean);
   const slug=(type,id)=>activityKey(type,id);
   const tree=(type,id)=>data().trees[slug(type,id)] || [];
-  const editable=(type,id)=>type==='project'?isProjectManager(id):type==='global'?!!currentPerson().manager:
-    id===COMPANY_ACTIVITY ? !!currentPerson().manager : currentPerson().managedDepts?.includes(id);
+  const editable=(type,id)=>type==='project'?isProjectManager(id):type==='global'?canManageOrganization():
+    id===COMPANY_ACTIVITY ? canManageOrganization() : currentPerson().managedDepts?.includes(id);
   const name=id=>data().catalog.find(category=>category.id===id)?.name || '';
   const scopeName=(type,id)=>type==='group'?id:state().projects.find(p=>+p.id===+id)?.name || 'プロジェクト未設定';
   const cardKey=(type,id,category)=>JSON.stringify([type,String(id),category]);

@@ -1,6 +1,6 @@
 function mgOpenPayment(issueId,onReturn) {
   mgDialogEl.close();
-  mgReceive('支払チケット');
+  mgReceive('支払タスク');
   if(onReturn)mgSetVersionIssueReturn(onReturn);
   openIssue(issueId, 'related');
 }
@@ -8,9 +8,9 @@ function mgOpenPayment(issueId,onReturn) {
 function mgPaymentCardAction(card) {
   if (world !== 'live' || !card) return '';
   const payment = Hub.payments.forCard(card.id);
-  if (payment) return '<button class="btn sm" type="button" data-payment-card>支払チケットを開く</button>';
+  if (payment) return '<button class="btn sm" type="button" data-payment-card>支払タスクを開く</button>';
   return Hub.payments.canCreate(card.id)
-    ? '<button class="btn sm" type="button" data-payment-card>支払チケットを作成</button>' : '';
+    ? '<button class="btn sm" type="button" data-payment-card>支払タスクを作成</button>' : '';
 }
 
 function mgNewPayment(card, back, onReturn) {
@@ -19,7 +19,7 @@ function mgNewPayment(card, back, onReturn) {
     `<option ${name === actor ? 'selected' : ''}>${escHtml(name)}</option>`).join('');
   const issues = Hub.state.rows.filter(row => Hub.canViewIssue(row.id)).map(row =>
     `<option value="${row.id}">#${row.id} ${escHtml(row.subject)}</option>`).join('');
-  mgDialog('支払チケットを作成', `
+  mgDialog('支払タスクを作成', `
     <button class="btn sm" type="button" data-payment-back>予算カードへ戻る</button>
     <p>${escHtml(card.name)} <strong>${mgBudgetAmount(card.amount)}</strong></p>
     <div class="mg-two">
@@ -65,7 +65,7 @@ function mgPaymentPanel(id) {
     <p>${payment.allocations!==undefined?'元の予算カード　':''}${escHtml(ownership?.name ?? '#' + payment.versionId)} ／ ${escHtml(payment.name)} ／ <strong>${mgBudgetAmount(payment.amount)}</strong></p>
     ${related.length ? `<ul>${related.join('')}</ul>` : ''}
     ${decision ? `<p><a href="${escHtml(decision)}" target="_blank" rel="noopener noreferrer">決裁資料</a></p>` : ''}
-    ${pending.length ? `<p>未完了の前提 ${pending.map(row => row ? escHtml('#' + row.id + ' ' + row.subject) : '表示できないチケット').join('、')}</p>` : ''}
+    ${pending.length ? `<p>未完了の前提 ${pending.map(row => row ? escHtml('#' + row.id + ' ' + row.subject) : '表示できないタスク').join('、')}</p>` : ''}
     ${payment.allocations !== undefined ? '' : actual
       ? `<p data-payment-source="single" tabindex="-1">確定実績 ${mgBudgetAmount(actual.amount)} ／ 検収日 ${escHtml(actual.inspectedOn)} ／ 役務月 ${escHtml(actual.serviceMonth)} ／ 支払日 ${escHtml(actual.paidOn)}</p>`
       : `<p data-payment-source="single" tabindex="-1">支払実績は未登録</p>${Hub.payments.writable(id) ? `<button class="btn sm" type="button" data-confirm-payment="${id}" ${pending.length ? 'disabled' : ''}>支払実績を確認する</button>` : ''}`}

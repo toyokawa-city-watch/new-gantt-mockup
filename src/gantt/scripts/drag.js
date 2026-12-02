@@ -141,26 +141,26 @@
   }
 
   function targetFor(source, key) {
-    if (!writable(source)) return {allowed:false,reason:'このチケットを移動する権限がありません'};
-    if (!key) return {allowed:false,reason:'プロジェクト・バージョン・親にするチケットへドロップ'};
+    if (!writable(source)) return {allowed:false,reason:'このタスクを移動する権限がありません'};
+    if (!key) return {allowed:false,reason:'プロジェクト・ユニット・親にするタスクへドロップ'};
     let p, v = null, parent = null, title;
     if (key[0] === 'p') {
       const project = projects.find(x => +x.id === +key.slice(1));
       if (!project) return {allowed:false,reason:'移動先がありません'};
-      p = project.id; title = `${project.name}（親・バージョンなし）`;
+      p = project.id; title = `${project.name}（親・ユニットなし）`;
     } else if (key[0] === 'v') {
       const version = versions.find(x => +x.id === +key.slice(1));
       if (!version) return {allowed:false,reason:'移動先がありません'};
-      if (closedVersion(version)) return {allowed:false,reason:'終了・ロック済みのバージョンへは移動できません'};
+      if (closedVersion(version)) return {allowed:false,reason:'終了・ロック済みのユニットへは移動できません'};
       p = version.p; v = version.id; title = `${projectTitle(p)} ／ ${version.name}`;
     } else if (key[0] === 'i') {
       const issue = byId[+key.slice(1)];
-      if (!issue || !writable(issue)) return {allowed:false,reason:'このチケットを親にする権限がありません'};
+      if (!issue || !writable(issue)) return {allowed:false,reason:'このタスクを親にする権限がありません'};
       if (+source.id === +issue.id || descendants(source.id).some(x => +x.id === +issue.id)) return {allowed:false,reason:'自分自身・自分の子孫を親にはできません'};
       p = issue.p; v = issue.v || null; parent = issue.id;
-      title = `#${issue.id} ${issue.subject} の子チケット`;
-      if (closedVersion(versions.find(x => +x.id === +v))) return {allowed:false,reason:'終了・ロック済みのバージョンへは移動できません'};
-    } else return {allowed:false,reason:'プロジェクト・バージョン・チケットを移動先に指定してください'};
+      title = `#${issue.id} ${issue.subject} の子タスク`;
+      if (closedVersion(versions.find(x => +x.id === +v))) return {allowed:false,reason:'終了・ロック済みのユニットへは移動できません'};
+    } else return {allowed:false,reason:'プロジェクト・ユニット・タスクを移動先に指定してください'};
     if (!Hub.canViewProject(p)) return {allowed:false,reason:'移動先プロジェクトの権限がありません'};
     if (+source.p === +p && (source.v || null) === v && (source.parent || null) === parent) return {allowed:false,reason:'現在と同じ所属です'};
     const patches = [[source.id,{p,v,parent}]];
@@ -173,7 +173,7 @@
         for (const child of rows.filter(x => +x.parent === +current && +x.p === +source.p)) {
           if (seen.has(child.id)) continue;
           seen.add(child.id); queue.push(child.id);
-          if (!writable(child)) return {allowed:false,reason:'子チケットを移動する権限がありません'};
+          if (!writable(child)) return {allowed:false,reason:'子タスクを移動する権限がありません'};
           const currentVersion = versions.find(x => +x.id === +child.v);
           patches.push([child.id,{p,v:versionInProject(currentVersion,p) ? child.v : null}]);
         }
@@ -191,7 +191,7 @@
   }
 
   // ---- 行の取っ手：影（プレースホルダー）で位置を決め、離して確定 ----
-  // 相手の行の上1/4=前（兄弟）、中=子、下1/4=後（兄弟）。プロジェクト・バージョンの行は「その直下」。
+  // 相手の行の上1/4=前（兄弟）、中=子、下1/4=後（兄弟）。プロジェクト・ユニットの行は「その直下」。
   function siblingKey(ref) { return ref.parent ? 'i' + ref.parent : ref.v ? 'v' + ref.v : 'p' + ref.p; }
   function placementFor(source, el, y) {
     const key = el?.dataset.key;
@@ -231,7 +231,7 @@
   function beginRow(grip, e) {
     const source = byId[+grip.dataset.mgRowDrag];
     if (isSnap(world)) return roToast();
-    if (!writable(source)) return toast('このチケットを移動する権限がありません');
+    if (!writable(source)) return toast('このタスクを移動する権限がありません');
     if (order !== 'tree') return toast('所属先への移動は「階層」表示で行います');
     closePop();
     const moving = new Set([+source.id, ...descendants(source.id).map(x => +x.id)]);
@@ -353,11 +353,11 @@
     const source = byId[id];
     if (!writable(source)) return;
     const options = [
-      ...projects.map(p=>({key:'p'+p.id,label:p.name+' ／ 親・バージョンなし'})),
+      ...projects.map(p=>({key:'p'+p.id,label:p.name+' ／ 親・ユニットなし'})),
       ...versions.map(v=>({key:'v'+v.id,label:projectTitle(v.p)+' ／ '+v.name})),
       ...rows.map(r=>({key:'i'+r.id,label:'#'+r.id+' '+r.subject+' の子'}))
     ].filter(x=>targetFor(source,x.key).allowed);
-    mgDialog('チケットの所属先を変更', `<p class="mg-hint">行左端のつまみをドラッグしても変更できます。チケットに移動するとその子になります。</p><label class="mg-field">移動先<select name="target" required>${options.map(x=>`<option value="${x.key}">${escHtml(x.label)}</option>`).join('')}</select></label>`, '移動', fd => {
+    mgDialog('タスクの所属先を変更', `<p class="mg-hint">行左端のつまみをドラッグしても変更できます。タスクに移動するとその子になります。</p><label class="mg-field">移動先<select name="target" required>${options.map(x=>`<option value="${x.key}">${escHtml(x.label)}</option>`).join('')}</select></label>`, '移動', fd => {
       const target=targetFor(source,fd.get('target'));
       if(!target.allowed) return mgDialogError(target.reason);
       return apply(target.patches,`#${source.id} を ${target.title} へ移動しました${world==='draft'?'（仮登録）':''}`);
@@ -370,7 +370,7 @@
       bar.classList.toggle('mg-schedule-readonly',!enabled);
       bar.querySelectorAll('[data-mg-resize]').forEach(el=>el.remove());
       if (!enabled) {
-        bar.title=kids(r?.id).length?'子チケットから集計した期間':isSnap(world)?'保存内容・読むだけ':'日程変更はできません';
+        bar.title=kids(r?.id).length?'子タスクから集計した期間':isSnap(world)?'保存内容・読むだけ':'日程変更はできません';
         return;
       }
       bar.dataset.mgSchedule=String(r.id);

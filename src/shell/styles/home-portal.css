@@ -1,0 +1,25 @@
+.frames > #f-portal { overflow: auto; background: var(--ng-surface-workspace, #eef1f6); }
+.home-portal { width: min(1360px, 100%); margin-inline: auto; padding: 20px 24px; }
+.home-portal [hidden] { display: none; }
+.home-portal h1 { font-size: 24px; margin: 0; }
+.home-portal h2 { font-size: 17px; margin: 0 0 12px; }
+.home-portal h3 { font-size: 14px; margin: 18px 0 8px; }
+.home-portal small { color: var(--ng-text-secondary, var(--muted)); font-size: 12px; font-weight: 400; }
+.portal-heading, .portal-actions { display: flex; align-items: center; gap: 10px; }
+.portal-heading { justify-content: space-between; margin-block-end: 14px; }
+.portal-heading [aria-pressed="true"] { background: var(--ng-selected, #eaf2fc); color: var(--ng-accent-text, var(--blue)); }
+.portal-section { margin-block-end: 14px; padding: 18px; background: var(--ng-surface-panel, white); border: 1px solid var(--ng-divider, var(--line)); border-radius: 8px; }
+.portal-metrics { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 14px; }
+.portal-metrics div { min-width: 126px; padding: 10px 12px; background: var(--ng-surface-subtle, var(--pale)); border-radius: 6px; }
+.portal-metrics dt { color: var(--ng-text-secondary, var(--muted)); }
+.portal-metrics dd { font-size: 18px; font-weight: 600; margin: 3px 0 0; }
+.portal-table { overflow: auto; }
+.portal-table table { border-collapse: collapse; width: 100%; white-space: nowrap; }
+.portal-table th, .portal-table td { text-align: start; padding: 8px 12px; border-block-end: 1px solid var(--ng-divider, var(--line)); }
+.portal-table thead { background: var(--ng-surface-subtle, var(--pale)); }
+.portal-table td { font-variant-numeric: tabular-nums; }
+.portal-table small { display: block; }
+.portal-link { color: var(--ng-accent-text, var(--blue)); border: 0; background: none; padding: 5px 0; text-align: start; }
+.portal-link:hover { text-decoration: underline; }
+.portal-status { display: inline-block; padding: 3px 7px; border: 1px solid var(--ng-divider, var(--line)); border-radius: 4px; }
+.portal-empty { color: var(--ng-text-secondary, var(--muted)); }

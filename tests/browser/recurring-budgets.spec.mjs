@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 async function openBudget(page, versionId) {
   await page.locator('#mgBudgetSheet').click();
   const dialog = page.locator('#mgDialog');
-  await dialog.getByLabel('対象バージョン').selectOption(String(versionId));
+  await dialog.getByLabel('対象ユニット').selectOption(String(versionId));
   return dialog;
 }
 
@@ -105,7 +105,7 @@ test('carries the renovation estimate through inspection, revision comparison an
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
   await openBudget(page, fixture.versionId);
   await dialog.getByRole('button', { name: '庁舎改修の見積', exact: true }).click();
-  await dialog.getByRole('button', { name: '支払チケットを作成' }).click();
+  await dialog.getByRole('button', { name: '支払タスクを作成' }).click();
   await dialog.getByLabel('期日').fill('2026-11-30');
   await dialog.getByText('関連タスクを指定', { exact: true }).click();
   await dialog.getByRole('combobox', { name: '検収', exact: true }).selectOption(String(fixture.issueId));

@@ -3,7 +3,7 @@
 const MG_FIELDS = ['id','p','v','subject','status','who','requester','s','d','est','done','parent','tracker','category','priority','desc'];
 // Save recorded timestamps with snapshots, but never treat them as editable plan changes.
 const MG_READONLY_FIELDS = ['created_on','status_updated_on'];
-const MG_LABELS = {subject:'題名',status:'状態',who:'担当者',requester:'依頼者',s:'開始日',d:'期日',est:'予定工数',done:'進捗率',v:'バージョン',parent:'親チケット',tracker:'トラッカー',category:'カテゴリ',priority:'優先度',desc:'説明',p:'プロジェクト'};
+const MG_LABELS = {subject:'題名',status:'状態',who:'担当者',requester:'依頼者',s:'開始日',d:'期日',est:'予定工数',done:'進捗率',v:'ユニット',parent:'親タスク',tracker:'トラッカー',category:'カテゴリ',priority:'優先度',desc:'説明',p:'プロジェクト'};
 const MG_VERSION_FIELDS = ['name','due','closed','description','parentVersionId'];
 let mgActor = Hub.who(), mgWorkingRows = null, mgBaseRows = null, mgWorkingVersions = null, mgBaseVersions = null, mgWorkingName = '', mgBaseAt = '', mgReceiving = false;
 const mgDeep = o => JSON.parse(JSON.stringify(o));
@@ -38,16 +38,16 @@ function mgBlockPanel(id,readOnly){
       const other=byId[inbound?edge.from:edge.to];
       const source=byId[edge.from];
       return other?`<div class="im-block-edge">${relatedIssueButton(other)}<span>${todoIsClosed(source?.status)?'解消済み':'🔒 未解消'}</span>
-        ${readOnly?'':`<button type="button" class="btn sm" data-block-remove="${edge.from}:${edge.to}">関係を削除</button>`}</div>`:'<p class="im-empty">参照できないチケット</p>';
+        ${readOnly?'':`<button type="button" class="btn sm" data-block-remove="${edge.from}:${edge.to}">関係を削除</button>`}</div>`:'<p class="im-empty">参照できないタスク</p>';
     }).join('');
     const options=rows.filter(row=>row.id!==id).map(row=>`<option value="${row.id}">#${row.id} ${escHtml(row.subject)}</option>`).join('');
     return `<section class="im-block"><h3>${title}</h3>${links||'<p class="im-empty">関係はありません</p>'}
-      ${readOnly?'':`<div class="im-block-add"><select aria-label="${title}"><option value="">チケットを選択</option>${options}</select>
+      ${readOnly?'':`<div class="im-block-add"><select aria-label="${title}"><option value="">タスクを選択</option>${options}</select>
       <button type="button" class="btn sm" data-block-add="${inbound?'in':'out'}">追加</button></div>`}</section>`;
   };
   return `<section class="im-block"><h3>ブロック関係</h3><div class="im-related-grid im-block-grid">
-    ${section(true,'このチケットの完了を妨げているチケット')}
-    ${section(false,'このチケットが完了を妨げているチケット')}</div></section>`;
+    ${section(true,'このタスクの完了を妨げているタスク')}
+    ${section(false,'このタスクが完了を妨げているタスク')}</div></section>`;
 }
 const mgBatch = (label,fn) => typeof Hub.batch==='function' ? Hub.batch(label,fn) : fn();
 function mgPermitted(r){return !!r&&(Hub.canViewIssue(r.id)||(r.isNew&&Hub.canViewProject(r.p)));}
@@ -246,7 +246,7 @@ syncDraft=function(){
   const added=(mgWorkingRows||[]).filter(r=>r.isNew).length,ids=new Set([...changed.values()].map(c=>c.id)),versionCount=mgVersionChangeCount();
   const blockChanges=mgDraftBlockChanges(),blockCount=blockChanges.added.length+blockChanges.removed.length,budgetCount=mgDraftBudgetChanges().length,n=ids.size+added+versionCount+blockCount+budgetCount;
   document.getElementById('dgroup').hidden=world!=='draft';
-  document.getElementById('draftcount').textContent=n?`変更${ids.size}・追加${added}${versionCount?'・バージョン'+versionCount:''}${blockCount?'・ブロック関係'+blockCount:''}${budgetCount?'・予算カード'+budgetCount:''}`:'変更なし';
+  document.getElementById('draftcount').textContent=n?`変更${ids.size}・追加${added}${versionCount?'・ユニット'+versionCount:''}${blockCount?'・ブロック関係'+blockCount:''}${budgetCount?'・予算カード'+budgetCount:''}`:'変更なし';
   document.getElementById('staleBtn').hidden=true;
   const badge=document.getElementById('modeBadge');badge.hidden=!n;badge.textContent=n;badge.title=`仮登録の変更 ${n}件`;
 };
@@ -257,7 +257,7 @@ function mgValidatePatch(r,patch,workflow=false,projected=null){
       :mgBlockers(r.id).length&&mgBlockReason(r.id)+'のため、完了できません';
     if(error)return error;
   }
-  if(patch.status==='完了' && r.status!=='完了' && Hub.issueTodos.hasOpen(r.id))return '未完了のTODOがあるため、チケットを完了できません';
+  if(patch.status==='完了' && r.status!=='完了' && Hub.issueTodos.hasOpen(r.id))return '未完了のTODOがあるため、タスクを完了できません';
   if(patch.requester!==undefined && !patch.requester)return '依頼者を選択してください';
   if(patch.requester!==undefined&&patch.requester!==r.requester&&r.requester!==Hub.who()&&!r.isNew)return '依頼者の変更は現在の依頼者が行います';
   if(r.status==='承認待ち' && patch.requester!==undefined && patch.requester!==r.requester)return '検収待ちの依頼者は変更できません';
@@ -277,7 +277,7 @@ apply=function(list,msg){
   if(world==='draft'){
     Hub.checkpoint(msg||'仮登録の変更');for(const [id,patch] of changes)Object.assign(byId[id],patch);mgWorkingRows=rows;mgRebuildChanges();if(!mgStoreWorking())return false;render();toast(msg||'仮登録へ保存しました',true);return true;
   }
-  let ok=true;mgBatch(msg||'チケットを更新',()=>{for(const [id,patch] of changes){if(Hub.updateIssue(id,patch,msg||'チケットを更新')===false)ok=false;}});
+  let ok=true;mgBatch(msg||'タスクを更新',()=>{for(const [id,patch] of changes){if(Hub.updateIssue(id,patch,msg||'タスクを更新')===false)ok=false;}});
   mgReceive('local-issue');if(ok)toast(msg||'保存しました');return ok;
 };
 
@@ -321,26 +321,26 @@ cellHtml=function(r,c){
 const mgOriginalEdit=edit;
 edit=function(td){const [id,c]=td.dataset.cell.split(':');if(c==='requester'){if(isSnap(world))return roToast();return openPop(td,Object.keys(people).map(p=>`<button class="opt" type="button" data-set="${id}:requester:${escHtml(p)}">${escHtml(p)}</button>`).join(''));}return mgOriginalEdit(td);};
 const mgOriginalOpenIssue=openIssue;
-openIssue=function(id,tab,paymentSourceId){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このチケットの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id),tab,paymentSourceId);};
+openIssue=function(id,tab,paymentSourceId){if(!byId[id]||(!Hub.canViewIssue(Number(id))&&!byId[id]?.isNew)){toast('このタスクの詳細は閲覧できません');return;}const abandoned=imDiscardPending();imNotifyCancelled(abandoned);mgOriginalOpenIssue(Number(id),tab,paymentSourceId);};
 const mgOriginalRenderIssue=renderIssue;
 renderIssue=function(){
   mgOriginalRenderIssue();if(!modalId)return;
   const footer=mdl.querySelector('.im-jfoot');
   if(imNewContext){
-    if(footer)footer.innerHTML='<p class="mg-context-help">コメント・復命はチケットを作成すると利用できます。</p>';
+    if(footer)footer.innerHTML='<p class="mg-context-help">コメント・復命はタスクを作成すると利用できます。</p>';
     const conversation=mdl.querySelector('.im-jscroll');if(conversation)conversation.innerHTML='<p class="im-empty">作成後のコメント・変更履歴がここに並びます。</p>';
-    const help=mdl.querySelector('.im-foot > :first-child');if(help&&!imDirty)help.textContent=world==='draft'?'作成すると仮登録へ追加します。本登録は変わりません。':'作成するまでチケットは登録されません。';
+    const help=mdl.querySelector('.im-foot > :first-child');if(help&&!imDirty)help.textContent=world==='draft'?'作成すると仮登録へ追加します。本登録は変わりません。':'作成するまでタスクは登録されません。';
     mdl.querySelectorAll('[data-send-do]').forEach(b=>{b.title=world==='draft'?'本登録へ反映した後にホームへ送れます':'作成時の送り先を選択します。もう一度押すと解除します。';});
     if(imLeftTab==='worklog'){const empty=mdl.querySelector('.im-main .im-empty');if(empty)empty.textContent='作成後に登録した予定・実績がここに並びます。';}
   }
-  if(world!=='live' && !imNewContext&&footer){footer.innerHTML='<p class="mg-context-help">コメント・復命・検収は現在のチケットで行います。</p>';}
-  if(world!=='live')mdl.querySelectorAll('[data-send-do]').forEach(b=>{b.disabled=true;b.title='現在のチケットから選択してください';});
+  if(world!=='live' && !imNewContext&&footer){footer.innerHTML='<p class="mg-context-help">コメント・復命・検収は現在のタスクで行います。</p>';}
+  if(world!=='live')mdl.querySelectorAll('[data-send-do]').forEach(b=>{b.disabled=true;b.title='現在のタスクから選択してください';});
   if(isSnap(world)){
-    const empty=mdl.querySelector('.im-main .im-empty');if(imLeftTab==='worklog'&&empty)empty.textContent='この保存には作業の記録を含んでいません。現在のチケットから確認できます。';
+    const empty=mdl.querySelector('.im-main .im-empty');if(imLeftTab==='worklog'&&empty)empty.textContent='この保存には作業の記録を含んでいません。現在のタスクから確認できます。';
     const hist=mdl.querySelector('.im-jscroll');if(hist)hist.innerHTML='<p class="im-empty">この保存にはコメントと変更履歴を含んでいません。</p>';
   }
   if(world==='draft'&&!imNewContext){
-    const jhead=mdl.querySelector('.im-jhead');if(jhead&&!jhead.querySelector('.mg-context-help'))jhead.insertAdjacentHTML('beforeend','<div class="mg-context-help">会話・作業の記録は現在のチケットの内容です。</div>');
+    const jhead=mdl.querySelector('.im-jhead');if(jhead&&!jhead.querySelector('.mg-context-help'))jhead.insertAdjacentHTML('beforeend','<div class="mg-context-help">会話・作業の記録は現在のタスクの内容です。</div>');
   }
 };
 saveIssueModal=function(){
@@ -403,7 +403,7 @@ function mgWorkflowButtons(r,ro){
   if(imNewContext)return '<span class="mg-flow-note">復命・検収は作成後に行います</span>';
   if(world==='draft')return r.status==='承認待ち'&&r.requester===Hub.who()
     ?'<button type="button" class="btn sm mg-approve" data-mg-workflow="approve">仮登録で成果を承認</button>'
-    :'<span class="mg-flow-note">復命・差し戻しは現在のチケットで行います</span>';
+    :'<span class="mg-flow-note">復命・差し戻しは現在のタスクで行います</span>';
   if(r.status==='完了')return '<span class="mg-flow-note">✓ 検収完了</span>';
   if(r.status==='承認待ち')return r.requester===Hub.who()?'<button type="button" class="btn sm mg-approve" data-mg-workflow="approve">成果を承認</button><button type="button" class="btn sm mg-return" data-mg-workflow="return">差し戻し</button>':`<span class="mg-flow-note">${escHtml(r.requester||'依頼者')}の検収待ち</span>`;
   return r.who===Hub.who()?'<button type="button" class="btn sm mg-report" data-mg-workflow="report">承認依頼</button><span class="mg-flow-note">進捗100%と検収完了は別です</span>':'<span class="mg-flow-note">担当者が復命し、依頼者が成果を検収します</span>';
@@ -423,10 +423,10 @@ function mgWorkflow(action){
     mgRebuildChanges();if(!mgStoreWorking())return false;render();openIssue(r.id);
     return toast('検収を仮登録しました',true);
   }
-  mgDialog(label,`<p class="mg-hint">#${r.id} ${escHtml(r.subject)}<br>担当者：${escHtml(r.who||'未割当')} ／ 依頼者：${escHtml(r.requester||'未設定')}</p><label class="mg-field">${action==='report'?'成果・対応内容':action==='return'?'差し戻し理由':'検収コメント（任意）'}<textarea name="comment" ${action==='approve'?'':'required'} placeholder="${action==='return'?'再対応してほしい点を記入':'成果と確認事項を記入'}"></textarea></label><p class="mg-flow-note">${action==='report'?'進捗を100%にし、検収待ちへ進めます。完了は依頼者の承認時です。':action==='return'?'担当者に再対応を依頼し、理由を会話に残します。':'成果を受け入れ、チケットを完了にします。'}</p>`,label,fd=>{
+  mgDialog(label,`<p class="mg-hint">#${r.id} ${escHtml(r.subject)}<br>担当者：${escHtml(r.who||'未割当')} ／ 依頼者：${escHtml(r.requester||'未設定')}</p><label class="mg-field">${action==='report'?'成果・対応内容':action==='return'?'差し戻し理由':'検収コメント（任意）'}<textarea name="comment" ${action==='approve'?'':'required'} placeholder="${action==='return'?'再対応してほしい点を記入':'成果と確認事項を記入'}"></textarea></label><p class="mg-flow-note">${action==='report'?'進捗を100%にし、検収待ちへ進めます。完了は依頼者の承認時です。':action==='return'?'担当者に再対応を依頼し、理由を会話に残します。':'成果を受け入れ、タスクを完了にします。'}</p>`,label,fd=>{
     const text=String(fd.get('comment')||'').trim();if(action!=='approve'&&!text)return mgDialogError('コメントを入力してください');
     const result=mgBatch(label,()=>{const changed=Hub.updateIssue(r.id,{status,...(action==='report'||action==='approve'?{done:100}:{})},label);if(changed===false)return false;mgAppendJournal(r.id,text||'成果を確認し、検収しました。',action==='report'?'復命':action==='approve'?'検収':'差し戻し');return changed;});
-    if(result===false)return mgDialogError('現在の状態または操作権限が変わりました。チケットを確認してください。');
+    if(result===false)return mgDialogError('現在の状態または操作権限が変わりました。タスクを確認してください。');
     imDirty=false;mgReceive('workflow');toast(label+'しました');
   });
 }
@@ -438,7 +438,7 @@ function mgSaveSnapshot(type){
   const isDraft=type==='draft',rs=mgDeep(isDraft?mgWorkingRows:liveRows),defaultName=isDraft?(mgWorkingName||'日程・担当の検討案'):`本登録 ${TODAY}`;
   const openedWorld=world,openedActor=Hub.who();
   const {versions:vs,budgetCards}=Hub.budgets.capture({type:isDraft?'working':'live'});
-  mgDialog(isDraft?'仮登録をドラフトとして保存':'本登録を履歴として保存',`<p class="mg-hint">${isDraft?'編集中の仮登録を保存します。本登録の情報は変わりません。':'現在の本登録を保存します。過去の状態を参照・比較できます。'}</p><label class="mg-field">名前<input name="name" value="${escHtml(defaultName)}" required maxlength="100"></label><p class="mg-flow-note">保存対象：閲覧できる${rs.length}件のチケット・依存関係・バージョン。作業の記録と会話は含めません。</p>`,'保存',fd=>{
+  mgDialog(isDraft?'仮登録をドラフトとして保存':'本登録を履歴として保存',`<p class="mg-hint">${isDraft?'編集中の仮登録を保存します。本登録の情報は変わりません。':'現在の本登録を保存します。過去の状態を参照・比較できます。'}</p><label class="mg-field">名前<input name="name" value="${escHtml(defaultName)}" required maxlength="100"></label><p class="mg-flow-note">保存対象：閲覧できる${rs.length}件のタスク・依存関係・ユニット。作業の記録と会話は含めません。</p>`,'保存',fd=>{
     const name=String(fd.get('name')||'').trim();if(!name)return mgDialogError('名前を入力してください');
     if(openedActor!==Hub.who()||openedWorld!==world)return mgDialogError('操作する状態が変わりました。画面を開き直してください');
     Hub.checkpoint(isDraft?'ドラフトを保存':'履歴を保存');const st=mgState(),target=isDraft?'drafts':'histories';st[target]=st[target]||[];
@@ -502,18 +502,18 @@ function mgShowDiff(){
   const fa=isSnap(world)?SNAPS[world].availableFields:MG_FIELDS,fb=isSnap(overlay)?SNAPS[overlay].availableFields:MG_FIELDS;
   const common=MG_FIELDS.filter(f=>fa.includes(f)&&fb.includes(f)),missing=MG_FIELDS.filter(f=>!common.includes(f));
   const difference=mgDiffRows(rows,dsOf(overlay),common);
-  const table=difference.length?`<table class="mg-diff"><thead><tr><th>チケット・項目</th><th>${escHtml(ovLabel(overlay))}</th><th>${escHtml(WORLD[world].name)}</th></tr></thead><tbody>${difference.map(d=>`<tr><td>#${d.id} ${escHtml(d.subject)}<br><b>${escHtml(d.field)}</b></td><td class="old">${escHtml(mgFormat(d.from))}</td><td class="new">${escHtml(mgFormat(d.to))}</td></tr>`).join('')}</tbody></table>`:'<p class="mg-empty">記録された項目に差分はありません。</p>';
-  mgDialog('計画の差分',`<p class="mg-hint">比較するのは各状態に保存されたチケットとバージョンの属性です。保存されていない作業実績や会話は比較しません。${missing.length?'<br>比較できない属性：'+missing.map(f=>escHtml(MG_LABELS[f]||f)).join('、'):''}</p>${table}${mgVersionDiffTable(world,overlay)}`,null,null,{wide:true});
+  const table=difference.length?`<table class="mg-diff"><thead><tr><th>タスク・項目</th><th>${escHtml(ovLabel(overlay))}</th><th>${escHtml(WORLD[world].name)}</th></tr></thead><tbody>${difference.map(d=>`<tr><td>#${d.id} ${escHtml(d.subject)}<br><b>${escHtml(d.field)}</b></td><td class="old">${escHtml(mgFormat(d.from))}</td><td class="new">${escHtml(mgFormat(d.to))}</td></tr>`).join('')}</tbody></table>`:'<p class="mg-empty">記録された項目に差分はありません。</p>';
+  mgDialog('計画の差分',`<p class="mg-hint">比較するのは各状態に保存されたタスクとユニットの属性です。保存されていない作業実績や会話は比較しません。${missing.length?'<br>比較できない属性：'+missing.map(f=>escHtml(MG_LABELS[f]||f)).join('、'):''}</p>${table}${mgVersionDiffTable(world,overlay)}`,null,null,{wide:true});
 }
 function mgReviewWorking(){
   return mgReviewWorkingWithVersions();
 }
 
 function mgAssign(ids){
-  const target=ids.map(Number).map(id=>byId[id]).filter(Boolean);if(!target.length)return toast('未割当のチケット、または配分するチケットを選択してください');
+  const target=ids.map(Number).map(id=>byId[id]).filter(Boolean);if(!target.length)return toast('未割当のタスク、または配分するタスクを選択してください');
   if(isSnap(world))return roToast();
   const multi=target.length>1;
-  mgDialog('担当者へ割り当てる',`<p class="mg-hint">${target.length}件の担当者を変更します。依頼者・期日・本人の予定は変わりません。${multi&&world!=='draft'?'<br>複数チケットの配分は仮登録へ入ります。':''}</p><label class="mg-field">割り当てる担当者<select name="person" required><option value="">選択してください</option>${Object.keys(people).map(p=>`<option>${escHtml(p)}</option>`).join('')}</select></label><div class="mg-flow-note">${target.slice(0,12).map(r=>`#${r.id} ${escHtml(r.subject)}`).join('<br>')}${target.length>12?`<br>ほか${target.length-12}件`:''}</div>`,multi&&world!=='draft'?'仮登録で割り当て':'割り当て',fd=>{const p=String(fd.get('person')||'');if(!people[p])return mgDialogError('担当者を選択してください');if(multi&&world!=='draft'&&!setWorld('draft'))return mgDialogError(MG_DRAFT_SAVE_ERROR);return apply(target.map(r=>[r.id,{who:p}]),`${target.length}件を${p}へ割り当てました`);});
+  mgDialog('担当者へ割り当てる',`<p class="mg-hint">${target.length}件の担当者を変更します。依頼者・期日・本人の予定は変わりません。${multi&&world!=='draft'?'<br>複数タスクの配分は仮登録へ入ります。':''}</p><label class="mg-field">割り当てる担当者<select name="person" required><option value="">選択してください</option>${Object.keys(people).map(p=>`<option>${escHtml(p)}</option>`).join('')}</select></label><div class="mg-flow-note">${target.slice(0,12).map(r=>`#${r.id} ${escHtml(r.subject)}`).join('<br>')}${target.length>12?`<br>ほか${target.length-12}件`:''}</div>`,multi&&world!=='draft'?'仮登録で割り当て':'割り当て',fd=>{const p=String(fd.get('person')||'');if(!people[p])return mgDialogError('担当者を選択してください');if(multi&&world!=='draft'&&!setWorld('draft'))return mgDialogError(MG_DRAFT_SAVE_ERROR);return apply(target.map(r=>[r.id,{who:p}]),`${target.length}件を${p}へ割り当てました`);});
 }
 function mgOpenNewIssue(options={}){
   // Shared renderer, local editing state; neither Hub rows nor the working plan changes here.
@@ -523,9 +523,9 @@ function mgOpenNewIssue(options={}){
   if(isSnap(world)){roToast();return false;}
   mgReceive('open-new-issue');
   const fields=options.fields||{},writable=projects.filter(p=>Hub.canViewProject(p.id));
-  if(!writable.length){toast('チケットを作成できるプロジェクトがありません');return false;}
+  if(!writable.length){toast('タスクを作成できるプロジェクトがありません');return false;}
   const parentRow=fields.parent?byId[Number(fields.parent)]:null;
-  if(fields.parent&&!parentRow){toast('親チケットを確認できません');return false;}
+  if(fields.parent&&!parentRow){toast('親タスクを確認できません');return false;}
   const requestedProject=parentRow?.p||(fields.p?Number(fields.p):null);
   const project=writable.find(p=>p.id===requestedProject)||writable.find(p=>fst.p.includes(p.id))||writable[0];
   const version=fields.v??parentRow?.v;
@@ -544,7 +544,7 @@ function mgOpenNewIssue(options={}){
 }
 function mgNewIssue(parentId=null){
   const parentRow=parentId?byId[Number(parentId)]:null;
-  return mgOpenNewIssue({fields:parentRow?{p:parentRow.p,v:parentRow.v,parent:parentRow.id}:{},contextLabel:parentRow?'子チケットを追加':'チケットを追加'});
+  return mgOpenNewIssue({fields:parentRow?{p:parentRow.p,v:parentRow.v,parent:parentRow.id}:{},contextLabel:parentRow?'子タスクを追加':'タスクを追加'});
 }
 function mgCreateIssueFromModal(){
   const pending=imNewContext;if(!pending||pending.saving||pending.completed||!imDraft)return false;
@@ -552,26 +552,26 @@ function mgCreateIssueFromModal(){
   const fields={p:Number(imDraft.p),v:imDraft.v?Number(imDraft.v):null,parent:imDraft.parent?Number(imDraft.parent):null,subject:String(imDraft.subject||'').trim(),who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||Hub.who(),s:imDraft.s||null,d:imDraft.d||null,est:imDraft.est===''?null:Number(imDraft.est),done:Number(imDraft.done||0),status:['新規','進行中'].includes(imDraft.status)?imDraft.status:'新規',tracker:imDraft.tracker||TRACKERS[0],category:imDraft.category||'',priority:imDraft.priority||'通常',desc:imDraft.desc||''};
   if(!fields.subject){toast('題名を入力してください');document.getElementById('imTitle')?.focus();return false;}
   if(!fields.p||!Hub.canViewProject(fields.p)){toast('登録先プロジェクトを選択してください');return false;}
-  if(fields.v&&!versions.some(v=>v.id===fields.v&&v.p===fields.p)){toast('プロジェクトに属するバージョンを選択してください');return false;}
-  if(fields.parent&&(!byId[fields.parent]||byId[fields.parent].p!==fields.p)){toast('親チケットと同じプロジェクトを選択してください');return false;}
+  if(fields.v&&!versions.some(v=>v.id===fields.v&&v.p===fields.p)){toast('プロジェクトに属するユニットを選択してください');return false;}
+  if(fields.parent&&(!byId[fields.parent]||byId[fields.parent].p!==fields.p)){toast('親タスクと同じプロジェクトを選択してください');return false;}
   if(fields.est!==null&&(!Number.isFinite(fields.est)||fields.est<0)){toast('予定工数は0以上で入力してください');return false;}
   if(!Number.isFinite(fields.done)||fields.done<0||fields.done>100){toast('進捗率は0〜100で入力してください');return false;}
   const validation=mgValidatePatch({...fields,isNew:true},fields);if(validation){toast(validation);return false;}
   pending.saving=true;let created;
   if(world==='draft'){
     if(!mgEnsureWorking()){pending.saving=false;toast(MG_DRAFT_SAVE_ERROR);return false;}
-    Hub.checkpoint('仮登録へチケット追加');
+    Hub.checkpoint('仮登録へタスク追加');
     created={...fields,id:Math.max(9000,...mgState().rows.map(r=>r.id),...mgWorkingRows.map(r=>r.id))+1,isNew:true};
     mgWorkingRows.push(created);rows=mgWorkingRows;byId[created.id]=created;
     if(!mgStoreWorking()){pending.saving=false;return false;}
     render();
   }else{
-    created=mgBatch('チケットの作成',()=>{
+    created=mgBatch('タスクの作成',()=>{
       const row=Hub.addIssue(fields);if(!row)return false;
-      if(pending.bucket){const todo=mgDeep(mgState().todo[Hub.who()]||{today:[],week:[],fav:[]});todo[pending.bucket]=[...new Set([...(todo[pending.bucket]||[]),row.id])];Hub.setTodo(Hub.who(),todo,'作成したチケットをホームへ送る');}
+      if(pending.bucket){const todo=mgDeep(mgState().todo[Hub.who()]||{today:[],week:[],fav:[]});todo[pending.bucket]=[...new Set([...(todo[pending.bucket]||[]),row.id])];Hub.setTodo(Hub.who(),todo,'作成したタスクをホームへ送る');}
       return row;
     });
-    if(!created){pending.saving=false;toast('チケットを作成できませんでした');return false;}
+    if(!created){pending.saving=false;toast('タスクを作成できませんでした');return false;}
   }
   pending.completed=true;
   const attachments=ATTACHMENTS[pending.row.id]||[];if(attachments.length)ATTACHMENTS[created.id]=[...(ATTACHMENTS[created.id]||[]),...attachments];
@@ -588,7 +588,7 @@ function mgCreateIssueFromModal(){
   return true;
 }
 function mgSaveTemplate(){
-  const selection=[...checked].map(id=>byId[id]).filter(Boolean);if(!selection.length)return toast('テンプレートにするチケットを選択してください');
+  const selection=[...checked].map(id=>byId[id]).filter(Boolean);if(!selection.length)return toast('テンプレートにするタスクを選択してください');
   mgDialog('選択した仕事をテンプレートに保存',`<label class="mg-field">名前<input name="name" required value="業務の定型"></label><p class="mg-hint">${selection.length}件の題名・説明・分類・見積を再利用します。期日と個人の時間割は引き継ぎません。</p>`,'保存',fd=>{const st=mgState();Hub.checkpoint('テンプレート保存');st.issueTemplates=st.issueTemplates||[];st.issueTemplates.push({id:'tpl_'+Date.now(),name:String(fd.get('name')),by:Hub.who(),rows:selection.map(mgClean),blockRelations:(mgBlockRelations()||[]).filter(edge=>selection.some(row=>row.id===edge.from)&&selection.some(row=>row.id===edge.to))});Hub.save();Hub.notify('template');toast('テンプレートを保存しました');});
 }
 function mgUseTemplate(){
@@ -668,7 +668,7 @@ window.MockGantt={
     mgReceive('open');openIssue(Number(id),options.tab,options.paymentSourceId);return true;
   },
   openNewIssue:mgOpenNewIssue,
-  openBudgetRecord:({versionId,cardId,issueId,paymentSourceId},onReturn)=>{
+  openBudgetRecord:({versionId,cardId,issueId,paymentSourceId},onReturn,backLabel)=>{
     const previousWorld=world,previousOverlay=overlay,actor=Hub.who();
     if(world!=='live'&&!setWorld('live'))return false;
     function restore(){
@@ -683,7 +683,6 @@ window.MockGantt={
       openIssue(issueId,'related',paymentSourceId);
       return true;
     }
-    const backLabel='予算カレンダーへ戻る';
     const opened=cardId==null?mgOpenVersionSummary(versionId,{back,backLabel}):
       mgOpenBudgetCard(versionId,cardId,back,{returnToSummary:true,backLabel});
     if(!opened)restore();

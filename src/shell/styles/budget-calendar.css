@@ -1,5 +1,3 @@
-body:has(#f-budget.on) { min-width: 0; }
-body:has(#f-budget.on) > .mockbar { overflow-x: auto; }
 .frames > .budget-calendar {
   display: flex;
   flex-direction: column;
@@ -7,13 +5,13 @@ body:has(#f-budget.on) > .mockbar { overflow-x: auto; }
   color: var(--ink);
 }
 .budget-calendar [hidden] { display: none; }
-.budget-calendar-nav, .budget-calendar-tools {
+.budget-calendar-tools {
   flex: none;
   padding: 9px 16px;
   background: var(--ng-surface-panel, white);
   border-bottom: 1px solid var(--line);
 }
-.budget-calendar-nav nav, .budget-calendar-filters, .budget-calendar-period {
+.budget-calendar-filters, .budget-calendar-period {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

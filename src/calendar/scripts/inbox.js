@@ -185,7 +185,6 @@
     if (resizeFrame !== null) cancelAnimationFrame(resizeFrame);
   }
   window.addEventListener('pagehide', cleanup, {once:true});
-  window.addEventListener('unload', cleanup, {once:true});
   window.MockSharedInbox = {refresh:render,getContext:()=>Hub.inbox.getView()};
   render();
 })();

@@ -8,7 +8,7 @@
   const people = { '山田 太郎': '#5b8def', '佐藤 花子': '#e07a9b', '鈴木 一郎': '#3fae8a', '高橋 次郎': '#d99a3a', '伊藤 美咲': '#8e6bd8', '渡辺 健': '#6b7a8f' };
   const statuses = { '新規': 's-new', '進行中': 's-doing', '承認待ち': 's-review', '差し戻し': 's-return', '完了': 's-done' };
   const COLS = { id: ['番号', 78], subject: ['題名', 317], description: ['説明', 300], status: ['状態', 100], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 124], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 88],
-    estimated_hours: ['予定工数', 86], done_ratio: ['進捗率', 124], project: ['プロジェクト名', 200], fixed_version: ['バージョン', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
+    estimated_hours: ['予定工数', 86], done_ratio: ['進捗率', 124], project: ['プロジェクト名', 200], fixed_version: ['ユニット', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
   const DEF_W = Object.fromEntries(Object.entries(COLS).map(([k, v]) => [k, v[1]]));
   const ORDER = Object.keys(COLS);
   const GANTT_PRIMARY_COLS = ['id', 'subject', 'status', 'start_date', 'status_updated_on', 'due_date', 'assigned_to', 'requester'];
@@ -18,8 +18,8 @@
   const cur = () => colSets[tlOn ? 'gantt' : 'table'];
   // ===== 庁舎改修プロジェクト（架空データ。市役所の実際の流れに沿って作った） =====
   // 本庁舎 3・4階の照明LED化と会議室の内装改修（令和8年度・第1期）。第2期（1・2階）は令和9年度の予算要求中。
-  // 外注はバージョンごと：実施設計の委託 → 工事の請負 → 工事監理の委託。予算要求と決算もバージョンにして期日順に並べる。
-  // バージョンの期日は「支払まで終わる日」（工期末 2/26 のあとに完成検査・引渡し・支払が続くため）。
+  // 外注はユニットごと：実施設計の委託 → 工事の請負 → 工事監理の委託。予算要求と決算もユニットにして期日順に並べる。
+  // ユニットの期日は「支払まで終わる日」（工期末 2/26 のあとに完成検査・引渡し・支払が続くため）。
   // 会社名は架空（A設計事務所など）。金額・期限は一般的な市の例で、特定の市の規則ではない。
   const projects = [{ id: 1, name: '庁舎改修プロジェクト', color: '#246fc4' }, { id: 2, name: '上下水道 更新', color: '#2b9eb3' }, { id: 3, name: '公園 再整備', color: '#5f9e4f' }];
   const versions = [
@@ -32,7 +32,7 @@
   const R = (id, p, v, subject, status, who, s, d, est, done, parent) => ({ id, p, v, subject, status, who, s, d, est, done, parent, tracker: '作業', priority: '通常' });
   const Y = '山田 太郎', S = '佐藤 花子', K = '鈴木 一郎', T = '高橋 次郎', I = '伊藤 美咲', W = '渡辺 健';
   const liveRows = [
-    // 実施設計の委託（終了したバージョン）
+    // 実施設計の委託（終了したユニット）
     R(1100, 1, 11, '実施設計 業務委託', '完了', K, null, null, null, 100, null),
     R(1101, 1, 11, '仕様書の作成・設計委託料の積算', '完了', K, '2026-04-06', '2026-04-24', 16, 100, 1100),
     R(1102, 1, 11, '指名業者の選定（指名審査会）', '完了', I, '2026-05-07', '2026-05-15', 6, 100, 1100),
@@ -96,7 +96,7 @@
     R(302, 2, null, '住民説明会の案内（自治会への回覧）', '新規', null, '2026-11-19', '2026-11-27', 2, 0, null),
     R(303, 2, null, '住民説明会の開催（地区市民館）', '新規', null, '2026-12-05', '2026-12-05', 4, 0, null),
   ];
-  // 説明（Redmine のチケットの説明。表では1行目だけを出し、全文はマウスを乗せると出る）
+  // 説明（Redmine のタスクの説明。表では1行目だけを出し、全文はマウスを乗せると出る）
   const DESC = {
     1100: '本庁舎3・4階の照明LED化と会議室の内装改修の実施設計。委託料 1,320万円（税込）。\n成果品：設計図・設計書（数量計算書）・工事費の概算・工程の案。',
     1101: '基本設計（令和7年度）をもとに、実施設計の仕様書を作る。設計委託料は国の技術者単価で積算する。',
@@ -301,7 +301,7 @@
   const depth = r => { let n = 0; const seen = new Set(); for(let p=r.parent; p && byId[p] && !seen.has(p); p=byId[p].parent){seen.add(p);n++;} return n; };
   const tw = key => `<button type="button" class="tw" data-tw="${key}" aria-label="開閉"><svg viewBox="0 0 10 10"><path d="M3 2 7 5 3 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 
-  // 動かすと一緒に動くもの：子（親を動かした時）と後続をたどった末端のチケット
+  // 動かすと一緒に動くもの：子（親を動かした時）と後続をたどった末端のタスク
   function affected(ids) {
     const out = new Set(), stack = [...ids];
     while (stack.length) {
@@ -369,7 +369,7 @@
       }
       return out;
     }
-    // 条件に合わない親は出さない（「一致したチケットの親も表示する」の時は灰色の文脈行として出す）
+    // 条件に合わない親は出さない（「一致したタスクの親も表示する」の時は灰色の文脈行として出す）
     const walk = (r, hidden, versionDepth=0) => { const show = vis(r.id); if (!hidden && show) out.push({ kind: 'issue', r, key: 'i' + r.id, ctx: FS.ctx.has(r.id), versionDepth }); kids(r.id).forEach(k => walk(k, hidden || (show && collapsed.has('i' + r.id)),versionDepth)); };
     for (const p of projects.filter(p => fst.p.includes(p.id) && (!isSnap(world) || SNAPS[world].p.includes(p.id)))) {
       out.push({ kind: 'project', p, key: 'p' + p.id });
@@ -405,7 +405,7 @@
         const day = `${parts.year}-${parts.month}-${parts.day}`;
         return `<span class="num" title="状態更新日時: ${day} ${parts.hour}:${parts.minute}（日本時間）">${day}</span>`;
       }
-      case 'assigned_to': return r.who ? `<span class="who"><i style="background:${people[r.who]}">${r.who[0]}</i>${r.who}</span>` : '<span class="who none">未割当</span>';
+      case 'assigned_to': return r.who ? `<span class="who"><i style="background:${people[r.who]}">${escHtml(r.who[0])}</i>${escHtml(r.who)}</span>` : '<span class="who none">未割当</span>';
       case 'start_date': case 'due_date': { const [s, d] = kids(r.id).length ? span(r) : [r.s, r.d];
         let dl = ''; const o = c === 'due_date' && oth.get(r.id);
         if (o && d && o[1] !== d) { const n = idx(d) - idx(o[1]); dl = `<small class="dlt ${n > 0 ? 'up' : 'dn'}" title="${ovLabel(overlay)}では ${fdt(o[1])}">${n > 0 ? '+' : '−'}${Math.abs(n)}</small>`; }
@@ -448,7 +448,7 @@
             const lock=c==='subject'&&typeof mgBlockReason==='function'?mgBlockReason(r.id):'';
             const lockButton=lock?`<button type="button" class="gantt-block-lock" data-block-details="${r.id}" title="${escHtml(lock)}" aria-label="${escHtml(lock)}">🔒</button>`:'';
             const inner = c === 'subject' ? (x.flat ? `<span style="padding-left:20px"></span><span class="sp18"></span>${lockButton}<span class="t">${r.subject}</span>${r.parent && byId[r.parent] ? `<span class="pp">（${byId[r.parent].subject}）</span>` : ''}`
-              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 + x.versionDepth : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したチケットの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
+              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 + x.versionDepth : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したタスクの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
             return `<td class="${cls}" data-cell="${k}" ${changed.has(k) ? `title="変更前: ${changed.get(k).label}"` : ''}>${inner}</td>`; }).join('') + '</tr>';
       }
     }
@@ -468,14 +468,14 @@
     const rowY = {};
     vr.forEach((x, i) => {
       let inner = '';
-      if (x.kind === 'version' && vdue(x.v.id)) inner = `<button type="button" class="ms" data-gantt-version="${x.v.id}" style="left:${idx(vdue(x.v.id)) * DW + DW / 2 - 7}px" title="${escHtml(x.v.name)} 期日 ${fdt(vdue(x.v.id))}" aria-label="${escHtml(x.v.name)}のバージョン単票を開く"></button>`;
+      if (x.kind === 'version' && vdue(x.v.id)) inner = `<button type="button" class="ms" data-gantt-version="${x.v.id}" style="left:${idx(vdue(x.v.id)) * DW + DW / 2 - 7}px" title="${escHtml(x.v.name)} 期日 ${fdt(vdue(x.v.id))}" aria-label="${escHtml(x.v.name)}のユニット単票を開く"></button>`;
       if (x.kind === 'person') {
         // 続いている重なりは1本の帯にまとめる（週末をはさんでも続きとみなす）。帯には最大の件数を出す
         const bands = [];
         for (const [d, n] of overlapDays(x.list)) { const b = bands.at(-1); if (b && idx(d) - idx(b.e) <= 3) { b.e = d; b.n = Math.max(b.n, n); } else bands.push({ s: d, e: d, n }); }
         const pad = DW >= 10 ? 2 : 0;
         inner = bands.map(b => { const w = Math.max(3, (idx(b.e) - idx(b.s) + 1) * DW - pad * 2);
-          return `<div class="ovl num" style="left:${idx(b.s) * DW + pad}px;width:${w}px" title="${fdt(b.s)}〜${fdt(b.e)} に最大 ${b.n} 件が重なっています（表示中のチケット。日別の工数ではありません）">${w >= 22 ? b.n + '件' : ''}</div>`; }).join('');
+          return `<div class="ovl num" style="left:${idx(b.s) * DW + pad}px;width:${w}px" title="${fdt(b.s)}〜${fdt(b.e)} に最大 ${b.n} 件が重なっています（表示中のタスク。日別の工数ではありません）">${w >= 22 ? b.n + '件' : ''}</div>`; }).join('');
       }
       if (x.kind === 'issue') {
         const r = x.r, parent = kids(r.id).length > 0, [s, d] = parent ? span(r) : [r.s, r.d];
@@ -483,7 +483,7 @@
         if (!s || !d) { t += `<div class="tlrow issue" data-key="${x.key}"></div>`; return; }
         const pad = DW >= 10 ? 2 : 0, left = idx(s) * DW + pad, w = Math.max(3, (idx(d) - idx(s) + 1) * DW - pad * 2);
         const ch = changed.has(r.id + ':start_date') || changed.has(r.id + ':due_date');
-        const link = `data-bar="${r.id}" data-gantt-issue="${r.id}" role="button" tabindex="0" aria-label="${escHtml(r.subject)}のチケットを開く"`;
+        const link = `data-bar="${r.id}" data-gantt-issue="${r.id}" role="button" tabindex="0" aria-label="${escHtml(r.subject)}のタスクを開く"`;
         inner = parent ? `<div class="gbar parent" ${link} style="left:${left}px;width:${w}px"></div>`
           : `<div class="gbar ${r.status === '完了' ? 'done' : isLate(r) ? 'late' : ''} ${ch ? 'changed' : ''} ${r.isNew ? 'newbar' : ''} ${checked.has(r.id) ? 'picked' : ''}" ${link} style="left:${left}px;width:${w}px" ${w < 40 ? 'data-nolbl' : ''}><span class="lab-bar-title">${escHtml(r.subject)}</span><span class="rem" style="width:${100 - r.done}%"></span><span class="lbl">${r.done}%</span></div>`;
         const o = oth.get(r.id);
@@ -503,7 +503,7 @@
     renderFsum();
     drawDeps(); syncChecks(); syncDraft(); syncWorld(); renderEval(); layout();
   }
-  // 担当者ごとの重なり：同じ日に 2 件以上ある平日（チケットだけ。稼働日の個人予定・休暇・他プロジェクトは含めない）
+  // 担当者ごとの重なり：同じ日に 2 件以上ある平日（タスクだけ。稼働日の個人予定・休暇・他プロジェクトは含めない）
   function overlapDays(list) {
     const out = [];
     for (let i = 0; i < DAYS; i++) {
@@ -545,20 +545,20 @@
     const okOr = bad => bad ? ['warn', '△'] : est ? ['unk', '？'] : ['ok', '✓'];
     let finTxt = `完了予定 <b class="num">${fdt(fin)}</b>`;
     if (overlay !== 'none') {
-      // 両方にあるチケットだけで比べる（範囲の違いで差が出ないように）
+      // 両方にあるタスクだけで比べる（範囲の違いで差が出ないように）
       const list = dsOf(overlay), common = leaves.filter(r => list.some(x => x.id === r.id));
       const a = common.map(r => r.d).filter(Boolean).sort().at(-1), b = common.map(r => spanIn(list, r.id)?.[1]).filter(Boolean).sort().at(-1);
       if (a && b) { const n = idx(a) - idx(b); finTxt += `<small>（${ovLabel(overlay)}より ${n === 0 ? '差なし' : (n > 0 ? '+' : '−') + Math.abs(n) + '日'}）</small>`; }
     }
     let h = ev(...okOr(false), finTxt, est ? '仮登録を当てた画面での概算です。反映の時にサーバーで確かめます' : snap ? '記録した値から出しています' : 'Redmine の値から出しています');
     h += ev(...okOr(late > 0), `期日超過 <b class="num">${late}</b> 件`, snap ? `記録した日（${fdt(SNAPS[world].date)}）の時点で期日を過ぎて未完了` : `今日（${fdt(TODAY)}）より前の期日で未完了（公式の期日だけで判定）`);
-    h += ev(...okOr(vover > 0), `バージョン期日超過 <b class="num">${vover}</b> 件`, 'バージョンの期日より後に期日があるチケット');
+    h += ev(...okOr(vover > 0), `ユニット期日超過 <b class="num">${vover}</b> 件`, 'ユニットの期日より後に期日があるタスク');
     if (snap && !SNAPS[world].availableFields?.includes('relations')) h += ev('unk', '？', '後続への影響<small>（依存関係は記録なし）</small>', '保存されていない依存関係は比較できません');
-    if (world === 'draft' && ext.some(x => x.sinceDraft)) { const n = ext.filter(x => x.sinceDraft).length; h += ev('warn', '△', `作成後の他の変更 <b class="num">${n}</b> 件`, '仮登録の作成後に Redmine で変わったチケット。反映の時に確かめます'); }
+    if (world === 'draft' && ext.some(x => x.sinceDraft)) { const n = ext.filter(x => x.sinceDraft).length; h += ev('warn', '△', `作成後の他の変更 <b class="num">${n}</b> 件`, '仮登録の作成後に Redmine で変わったタスク。反映の時に確かめます'); }
     document.getElementById('evals').innerHTML = h;
     document.getElementById('evhead').textContent = est ? '見込み（概算）' : snap ? '記録時点の計画' : '評価';
   }
-  // 依存関係の矢印：選んだチケット（チェック・選んだセルの行・クリックしたバー）につながる分だけ出す
+  // 依存関係の矢印：選んだタスク（チェック・選んだセルの行・クリックしたバー）につながる分だけ出す
   let lastRowY = {}, lastRowCount = 0, pickedBar = null;
   const relationDisplay = { schedule: true, blocks: true };
   function drawDeps() {
@@ -775,7 +775,7 @@
       document.getElementById('descSave').onclick = () => { closePop(); apply([[+id, { desc: ta.value }]]); };
       ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) document.getElementById('descSave').click(); });
     }
-    else if (col === 'assigned_to') openPop(td, [...Object.keys(people), ''].map(p => `<button class="opt" data-set="${id}:who:${p}">${p ? `<span class="who"><i style="background:${people[p]}">${p[0]}</i>${p}</span>` : '<span class="who none">未割当</span>'}${(r.who || '') === p ? '<span class="chk">✓</span>' : ''}</button>`).join(''));
+    else if (col === 'assigned_to') openPop(td, [...Object.keys(people), ''].map(p => `<button class="opt" data-set="${id}:who:${escHtml(p)}">${p ? `<span class="who"><i style="background:${people[p]}">${escHtml(p[0])}</i>${escHtml(p)}</span>` : '<span class="who none">未割当</span>'}${(r.who || '') === p ? '<span class="chk">✓</span>' : ''}</button>`).join(''));
     else if (col === 'start_date' || col === 'due_date') {
       const f = col === 'start_date' ? 's' : 'd', v = r[f];
       td.innerHTML = `<input class="inp num" type="date" value="${v || ''}">`; const inp = td.querySelector('input'); inp.focus();
@@ -784,7 +784,7 @@
       inp.addEventListener('blur', () => done(true));
     }
   }
-  const optWho = (p, attr) => `<button class="opt" ${attr}="${p}">${p ? `<span class="who"><i style="background:${people[p]}">${p[0]}</i>${p}</span>` : '<span class="who none">未割当</span>'}</button>`;
+  const optWho = (p, attr) => `<button class="opt" ${attr}="${escHtml(p)}">${p ? `<span class="who"><i style="background:${people[p]}">${escHtml(p[0])}</i>${escHtml(p)}</span>` : '<span class="who none">未割当</span>'}</button>`;
   document.addEventListener('click', e => {
     const set = e.target.closest('[data-set]');
     if (set) { const [id, f, v] = set.dataset.set.split(':'); closePop(); return apply([[+id, { [f]: v || null }]]); }
@@ -799,7 +799,7 @@
       if (m === 'shift') openPop(selA, '<h5>子・後続も一緒にずれます</h5>' + [[-7, '−1週'], [-1, '−1日'], [1, '+1日'], [7, '+1週']].map(([n, l]) => `<button class="opt" data-bulk="shift:${n}">${l}</button>`).join(''));
       return; }
     const am = e.target.closest('[data-add]');
-    if (am) { closePop(); const a = am.dataset.add; if (a === 'import') return openImport(); return toast({ issue: 'チケットを表の末尾に1行足します（モックでは未実装）', tpl: 'テンプレートから（モックでは未実装）', project: 'プロジェクトを追加（モックでは未実装）', version: 'バージョンを追加（モックでは未実装）' }[a]); }
+    if (am) { closePop(); const a = am.dataset.add; if (a === 'import') return openImport(); return toast({ issue: 'タスクを表の末尾に1行足します（モックでは未実装）', tpl: 'テンプレートから（モックでは未実装）', project: 'プロジェクトを追加（モックでは未実装）', version: 'ユニットを追加（モックでは未実装）' }[a]); }
     if (e.target.id === 'newScBtn') {
       closePop();
       const nm = window.prompt('新しい計画案（シナリオ）の名前を入力してください', `案${nextScId}（日程シミュレーション）`);
@@ -889,7 +889,7 @@
   document.getElementById('addBtn').onclick = e => {
     if (pop.classList.contains('show')) return closePop();
     const it = (k, l, h) => `<button class="opt add" data-add="${k}"><span><b>${l}</b><small>${h}</small></span></button>`;
-    openPop(e.currentTarget, it('issue', 'チケット', '題名・担当者・期日を入力して作成') + it('tpl', 'テンプレートから', '型・部品を選んで展開（仮登録に入ります）') + it('import', 'ファイル・貼り付けから', 'Excel・CSV・字下げのテキスト（仮登録に入ります）') + '<hr>' + it('project', 'プロジェクト', '') + it('version', 'バージョン', ''));
+    openPop(e.currentTarget, it('issue', 'タスク', '題名・担当者・期日を入力して作成') + it('tpl', 'テンプレートから', '型・部品を選んで展開（仮登録に入ります）') + it('import', 'ファイル・貼り付けから', 'Excel・CSV・字下げのテキスト（仮登録に入ります）') + '<hr>' + it('project', 'プロジェクト', '') + it('version', 'ユニット', ''));
   };
   // ===== v3 の操作 =====
   document.getElementById('worldBtn').onclick = e => {
@@ -911,7 +911,7 @@
   };
   document.querySelectorAll('#order button').forEach(b => b.onclick = () => {
     order = b.dataset.order; document.querySelectorAll('#order button').forEach(x => x.classList.toggle('on', x === b)); render();
-    if (order === 'person') toast('担当者内を プロジェクト → バージョン → 開始日 の順で並べました');
+    if (order === 'person') toast('担当者内を プロジェクト → ユニット → 開始日 の順で並べました');
   });
   const FN = { s: '開始日', d: '期日', who: '担当' };
   const fv = (f, v) => f === 'who' ? (v || '未割当') : fdt(v);
@@ -929,7 +929,7 @@
   document.getElementById('staleBtn').onclick = e => {
     if (pop.classList.contains('show')) return closePop();
     const list = ext.filter(x => x.sinceDraft);
-    openPop(e.currentTarget, '<h5>仮登録の作成後に Redmine で変わったチケット</h5>' + list.map(x => { const r = liveRows.find(y => y.id === x.id);
+    openPop(e.currentTarget, '<h5>仮登録の作成後に Redmine で変わったタスク</h5>' + list.map(x => { const r = liveRows.find(y => y.id === x.id);
       return `<div class="stl"><b>#${x.id} ${r.subject}</b><br>${FN[x.f]} ${fv(x.f, x.from)} → <b>${fv(x.f, x.to)}</b> <span class="wh">${x.at} ${x.who}</span>` +
         (x.conflict ? `<br><span class="tagc">仮登録でも ${fv(x.f, x.mine)} に変えています → 反映の時に競合として確かめます</span>` : '<br><span class="wh">仮登録では変えていない項目なので、画面は最新の値になっています</span>') + '</div>'; }).join('') +
       '<p class="pophint">仮登録の基準は作成した時のままで、自動では追従しません（知らせるだけ。2026-11-20 決定）。</p>');
@@ -999,8 +999,8 @@
     const switched = mode !== 'draft'; if (switched) setMode('draft');
     render(); toast(`${items.length} 件を仮登録に追加しました` + (switched ? '（仮登録に切り替えました）' : ''), true);
   };
-  // ===== チケットのポップアップ（New Gantt の単票）：作業の記録（予定・実績）を子チケットのように並べる =====
-  // 利用者 2026-11-20 決定：作業の記録を出すのは New Gantt のチケットのポップアップだけ。1件ずつのタイトルは作業時間のコメントに持ち、公開（チケットを見られる人に見える）。
+  // ===== タスクのポップアップ（New Gantt の単票）：作業の記録（予定・実績）を子タスクのように並べる =====
+  // 利用者 2026-11-20 決定：作業の記録を出すのは New Gantt のタスクのポップアップだけ。1件ずつのタイトルは作業時間のコメントに持ち、公開（タスクを見られる人に見える）。
   // データは稼働日 v9 の予定・実績と同じ（山田 太郎の分）。佐藤 花子の分は #1222 などに架空で足した。
   const WORK = {
     1212: [
@@ -1233,7 +1233,7 @@
           ${imDescPreview
             ? `<div class="md-view" style="border:0;border-radius:0">${renderMarkdownHtml(imDraft.desc, r.id)}</div>`
             : `<textarea class="md-ta" id="imDescTa" placeholder="Markdown で入力…（スクショはそのまま Ctrl+V で貼付可）">${escHtml(imDraft.desc)}</textarea>`}
-          <div class="md-foot"><span>Ctrl+V で画像貼付・#番号でチケット参照・Markdown対応</span><span class="sp"></span><button type="button" class="btn sm" id="imDescDone">完了</button></div>
+          <div class="md-foot"><span>Ctrl+V で画像貼付・#番号でタスク参照・Markdown対応</span><span class="sp"></span><button type="button" class="btn sm" id="imDescDone">完了</button></div>
         </div>`;
 
     const attCardsHtml = atts.map(a => `
@@ -1258,19 +1258,19 @@
           <div class="im-top">
             <div class="im-properties">
             <div class="im-top-row1">
-              <input type="text" class="im-title-in" id="imTitle" data-im-f="subject" placeholder="チケットの題名" value="${escHtml(imDraft.subject)}" ${ro ? 'disabled' : ''}>
+              <input type="text" class="im-title-in" id="imTitle" data-im-f="subject" placeholder="タスクの題名" value="${escHtml(imDraft.subject)}" ${ro ? 'disabled' : ''}>
             </div>
-            ${isNew && (parentRow || imNewContext.options.contextLabel) ? `<div class="im-new-context">${imNewContext.options.contextLabel ? escHtml(imNewContext.options.contextLabel) : ''}${parentRow ? `${imNewContext.options.contextLabel ? ' ／ ' : ''}親チケット：#${parentRow.id} ${escHtml(parentRow.subject)}` : ''}</div>` : ''}
+            ${isNew && (parentRow || imNewContext.options.contextLabel) ? `<div class="im-new-context">${imNewContext.options.contextLabel ? escHtml(imNewContext.options.contextLabel) : ''}${parentRow ? `${imNewContext.options.contextLabel ? ' ／ ' : ''}親タスク：#${parentRow.id} ${escHtml(parentRow.subject)}` : ''}</div>` : ''}
             <div class="im-props-bar-meta">
-              <label class="im-pitem"><span>バージョン</span><select data-im-f="v" ${ro ? 'disabled' : ''}><option value="">なし</option>${versions.filter(v => v.p === projectId).map(v => `<option value="${v.id}" ${String(v.id) === String(imDraft.v) ? 'selected' : ''}>${escHtml(v.name)}</option>`).join('')}</select></label>
+              <label class="im-pitem"><span>ユニット</span><select data-im-f="v" ${ro ? 'disabled' : ''}><option value="">なし</option>${versions.filter(v => v.p === projectId).map(v => `<option value="${v.id}" ${String(v.id) === String(imDraft.v) ? 'selected' : ''}>${escHtml(v.name)}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>トラッカー（作業・手続き）</span><select data-im-f="tracker" ${ro ? 'disabled' : ''}>${TRACKERS.map(tr => `<option ${tr === imDraft.tracker ? 'selected' : ''}>${tr}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>カテゴリ（対象種別）</span><select data-im-f="category" ${ro ? 'disabled' : ''}><option value="">なし</option>${CATEGORIES.map(c => `<option ${c === imDraft.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>依頼者</span><select data-im-f="requester" ${ro || r.status === '承認待ち' || (r.requester && r.requester !== Hub.who() && !r.isNew) ? 'disabled' : ''}>${Object.keys(people).map(p=>`<option value="${escHtml(p)}" ${p === imDraft.requester ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
             </div>
             <div class="im-props-bar">
               <label class="im-pitem"><span>ステータス</span><select data-im-f="status" ${ro ? 'disabled' : ''}>${Object.keys(statuses).filter(st=>['新規','進行中'].includes(st)||st===imDraft.status).map(st => `<option ${st === imDraft.status ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
-              ${mgBlockReason(r.id)?`<button type="button" class="btn sm" data-ltab="related">🔒 ${escHtml(mgBlockReason(r.id))}${todoIsClosed(r.status)?'・チケットは完了済み':''}</button>`:''}
-              <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+              ${mgBlockReason(r.id)?`<button type="button" class="btn sm" data-ltab="related">🔒 ${escHtml(mgBlockReason(r.id))}${todoIsClosed(r.status)?'・タスクは完了済み':''}</button>`:''}
+              <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>開始日</span><input type="date" data-im-f="s" value="${imDraft.s}" ${ro ? 'disabled' : ''}></label>
               <label class="im-pitem"><span>期日</span><input type="date" data-im-f="d" value="${imDraft.d}" ${ro ? 'disabled' : ''} ${isLate(r) ? 'style="color:var(--error-text);font-weight:600"' : ''}></label>
               <div class="im-pitem"><span>進捗率</span><div class="prop-prog"><input type="range" min="0" max="100" step="10" data-im-f="done" value="${imDraft.done}" ${ro ? 'disabled' : ''}><b class="num" id="imDoneLbl">${imDraft.done}%</b></div></div>
@@ -1300,7 +1300,7 @@
               </section>
           </div>
           <div class="im-lhead">
-            <div class="seg im-lseg" role="group" aria-label="チケット詳細切替">
+            <div class="seg im-lseg" role="group" aria-label="タスク詳細切替">
               ${[['todo', 'TODO'], ['related', '関連タスク'], ['worklog', '活動'], ['budget', '予実']].map(([key, label]) =>
                 `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key}" class="${imLeftTab === key ? 'on' : ''}">${label}</button>`).join('')}
             </div>
@@ -1311,29 +1311,29 @@
               <div class="im-related-grid">
                 <div class="im-related-column im-related-hierarchy">
                   ${!isNew && parentRow ? `<section class="im-block">
-                    <div class="im-bh"><h3>親チケット</h3></div>
+                    <div class="im-bh"><h3>親タスク</h3></div>
                     ${relatedIssueButton(parentRow)}
                   </section>` : ''}
 
                   <section class="im-block">
-                    <div class="im-bh"><h3>子チケット</h3><span class="cnt num">${ch.length}</span><span class="sp"></span>${ro || isNew ? '' : '<button type="button" class="im-add" title="子チケットを足す">+</button>'}</div>
-                    ${ch.length ? ch.map(relatedIssueButton).join('') : '<p class="im-empty">子チケットはありません</p>'}
+                    <div class="im-bh"><h3>子タスク</h3><span class="cnt num">${ch.length}</span><span class="sp"></span>${ro || isNew ? '' : '<button type="button" class="im-add" title="子タスクを足す">+</button>'}</div>
+                    ${ch.length ? ch.map(relatedIssueButton).join('') : '<p class="im-empty">子タスクはありません</p>'}
                   </section>
                 </div>
                 ${isNew ? '' : `<div class="im-related-column im-related-dependencies">
                   <section class="im-block">
-                    <div class="im-bh"><h3>先行チケット</h3></div>
-                    ${predecessors.size ? [...predecessors].map(relatedIssueButton).join('') : `<p class="im-empty">${relationsRecorded ? '先行チケットはありません' : 'この保存には依存関係が記録されていません'}</p>`}
+                    <div class="im-bh"><h3>先行タスク</h3></div>
+                    ${predecessors.size ? [...predecessors].map(relatedIssueButton).join('') : `<p class="im-empty">${relationsRecorded ? '先行タスクはありません' : 'この保存には依存関係が記録されていません'}</p>`}
                   </section>
                   <section class="im-block">
-                    <div class="im-bh"><h3>後続チケット</h3></div>
-                    ${successors.size ? [...successors].map(relatedIssueButton).join('') : `<p class="im-empty">${relationsRecorded ? '後続チケットはありません' : 'この保存には依存関係が記録されていません'}</p>`}
+                    <div class="im-bh"><h3>後続タスク</h3></div>
+                    ${successors.size ? [...successors].map(relatedIssueButton).join('') : `<p class="im-empty">${relationsRecorded ? '後続タスクはありません' : 'この保存には依存関係が記録されていません'}</p>`}
                   </section>
                 </div>`}
               </div>
               ${isNew ? '' : mgBlockPanel(r.id,ro) + mgPaymentPanel(r.id)}
             ` : imLeftTab === 'budget' ? `
-              <section class="im-block mg-budget-issue" aria-label="チケットの予実">${mgIssueBudget(r.v)}</section>
+              <section class="im-block mg-budget-issue" aria-label="タスクの予実">${mgIssueBudget(r.v)}</section>
             ` : `
               <section class="im-block wl">
                 <div class="im-bh">
@@ -1354,7 +1354,7 @@
           ${ro ? '' : `<button type="button" class="btn sm solid" id="imSave">${isNew ? '作成' : '保存'}</button>`}
         </div>
       </div>
-      <aside class="im-jcol" aria-label="チケットのコメントと履歴">
+      <aside class="im-jcol" aria-label="タスクのコメントと履歴">
         <div class="im-jhead">
           <div class="im-jseg" role="group" aria-label="表示する記録">
             <button type="button" data-jtab="comments" aria-pressed="${imJournalTab === 'comments'}">コメント <span class="num">${comments.length}</span></button>
@@ -1495,7 +1495,7 @@
 
   mdl.addEventListener('click', e => {
     if (e.target === mdl || e.target.closest('.im-close') || e.target.id === 'imCloseFoot') return closeIssue();
-    if (e.target.id === 'imOpenRedmine') { e.preventDefault(); return toast('実装時は Redmine 本体のチケット画面を別タブで開きます'); }
+    if (e.target.id === 'imOpenRedmine') { e.preventDefault(); return toast('実装時は Redmine 本体のタスク画面を別タブで開きます'); }
     if (e.target.closest('#imDescView') || e.target.id === 'imDescEditBtn') {
       if (e.target.closest('[data-lb-src]')) {
         const src = e.target.closest('[data-lb-src]').dataset.lbSrc;
@@ -1578,7 +1578,7 @@
     const blockAdd=e.target.closest('[data-block-add]'),blockRemove=e.target.closest('[data-block-remove]');
     if(blockAdd||blockRemove){
       const chosen=Number(blockAdd?.parentElement.querySelector('select').value);
-      if(blockAdd&&!chosen)return toast('チケットを選択してください');
+      if(blockAdd&&!chosen)return toast('タスクを選択してください');
       const [from,to]=blockRemove?blockRemove.dataset.blockRemove.split(':').map(Number):blockAdd.dataset.blockAdd==='in'?[chosen,modalId]:[modalId,chosen];
       const changed=world==='draft'?Hub.editDraftBlockRelation(rows,from,to,!!blockRemove):Hub.editBlockRelation(from,to,!!blockRemove);
       if(changed){render();renderIssue();}
@@ -1625,7 +1625,7 @@
     { field: 'requester_id', name: '依頼者', kind: 'basic', group: 'basic', options: opt([['me','<< 自分 >>'], ...Object.keys(people).map(n=>[n,n])]) },
     { field: 'tracker_id', name: 'トラッカー', kind: 'basic', group: 'basic', options: opt(TRACKERS) },
     { field: 'priority_id', name: '優先度', kind: 'basic', group: 'basic', options: opt(['低め', '通常', '高め', '急いで']) },
-    { field: 'fixed_version_id', name: 'バージョン', kind: 'basic', group: 'basic', options: opt(versions.map(v => [v.id, v.name])) },
+    { field: 'fixed_version_id', name: 'ユニット', kind: 'basic', group: 'basic', options: opt(versions.map(v => [v.id, v.name])) },
     { field: 'due_date', name: '期日', kind: 'date', group: 'date' },
     { field: 'start_date', name: '開始日', kind: 'date', group: 'date' },
     { field: 'done_ratio', name: '進捗率', kind: 'progress', group: 'progress' },
@@ -1642,7 +1642,7 @@
     return [inc, exc, ['all', 'すべて']];
   }
   const QUICK = [
-    {id:'my_related',name:'自分に関係するチケット',f:{my_relation:{op:'=',v:['assignee','requester','project_manager']}},replacesOwnRelations:true},
+    {id:'my_related',name:'自分に関係するタスク',f:{my_relation:{op:'=',v:['assignee','requester','project_manager']}},replacesOwnRelations:true},
     {id:'my_managed_projects',name:'自分が管理者であるプロジェクト',f:{my_relation:{op:'=',v:['project_manager']}},replacesOwnRelations:true},
     {id:'my_requests',name:'自分の依頼',f:{requester_id:{op:'=',v:['me']},status_id:{op:'o',v:[]}}},
     {id:'my_acceptance',name:'自分の検収待ち',f:{requester_id:{op:'=',v:['me']},status_id:{op:'=',v:['承認待ち']}}},
@@ -1659,7 +1659,7 @@
       { id: 2, name: '自分の未完了', st: { p: [1, 2], f: { status_id: { op: 'o', v: [] }, assigned_to_id: { op: '=', v: ['me'] } }, anc: true } },
       { id: 3, name: '契約・検査・支払（伊藤・渡辺・佐藤）', st: { p: [1], f: { assigned_to_id: { op: '=', v: [I, W, S] } }, anc: true } },
     ],
-    queries: [{ id: 41, name: '工事中のチケット', st: { p: [1], f: { status_id: { op: 'o', v: [] }, fixed_version_id: { op: '=', v: ['12'] } }, anc: true },
+    queries: [{ id: 41, name: '工事中のタスク', st: { p: [1], f: { status_id: { op: 'o', v: [] }, fixed_version_id: { op: '=', v: ['12'] } }, anc: true },
       warnings: ['並び順（優先度）は反映されません', '表示する列は反映されません'] }],
     def: 'v:1',
   };
@@ -1713,7 +1713,7 @@
     const vals = x.v.map(v => v === 'me' ? Hub.who() : String(v)), cur = String(rowVal(r, field) ?? ''), inn = field === 'assigned_to_id' ? Hub.issueTodos.matches(r,vals) : vals.includes(cur);
     return x.op === '=' ? inn : x.op === '!' ? !inn : true;
   }
-  // 一致したチケット（match）と、文脈として出す親（ctx）
+  // 一致したタスク（match）と、文脈として出す親（ctx）
   function fsets() {
     const keys = Object.keys(fst.f), pool = rows.filter(r => fst.p.includes(r.p));
     const filter=document.getElementById('blockFilter')?.value||'';
@@ -1843,7 +1843,7 @@
     h += '<section class="fp-rows">' + FIELDS.map(d => { const x = drafts[d.field] || fst.f[d.field]; return x ? condRow(d, x) : ''; }).join('')
       + `<button type="button" class="fp-add" data-fk="add" aria-haspopup="dialog" aria-expanded="${fpPop?.kind === 'field'}">＋ 条件を追加</button>`
       + (fpPop?.kind === 'field' ? `<div class="fp-pop fp-fpop" role="dialog" aria-label="条件を追加"><input type="search" class="fp-in" id="fpFs" data-fk="fs" aria-label="項目名を検索" value="${esc(fpFs)}"><div class="fp-flist" id="fpFlist" role="listbox" aria-label="追加する条件">${fieldList()}</div></div>` : '') + '</section>';
-    h += `<section class="fp-foot"><div class="fp-h">表示</div><label class="fp-anc"><input type="checkbox" data-fanc data-fk="display:ancestors" ${fst.anc ? 'checked' : ''} aria-label="一致したチケットの親も表示する"><span>一致したチケットの親も表示する</span></label>
+    h += `<section class="fp-foot"><div class="fp-h">表示</div><label class="fp-anc"><input type="checkbox" data-fanc data-fk="display:ancestors" ${fst.anc ? 'checked' : ''} aria-label="一致したタスクの親も表示する"><span>一致したタスクの親も表示する</span></label>
       <div class="fp-counts">${countText()}</div></section>`;
     body.innerHTML = h;
     if (fk) focusFk(fk) || (fk.includes(':') && focusFk('add'));

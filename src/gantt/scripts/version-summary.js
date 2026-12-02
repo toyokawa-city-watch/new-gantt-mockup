@@ -59,7 +59,7 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
       const [start,end]=range(issue);
       const label=escHtml(issue.subject);
       const bar=start&&end?`<button class="mg-summary-task-bar" type="button" data-gantt-issue="${issue.id}"
-        aria-label="${label}のバーからチケットを開く" style="${preferred(start,dayOffset(end)-dayOffset(start)+1)}"></button>`:'';
+        aria-label="${label}のバーからタスクを開く" style="${preferred(start,dayOffset(end)-dayOffset(start)+1)}"></button>`:'';
       return `<tr><td><div class="mg-summary-indent" style="--depth:${level}">
         <button class="btn sm ghost" type="button" data-gantt-issue="${issue.id}">#${issue.id} ${label}</button>
         ${linkable?`<button class="btn sm ghost" type="button" data-summary-link="${issue.id}">予算カードを支払いとして紐づける</button>`:''}
@@ -75,7 +75,7 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
       const open=expanded.has(child.id);
       const label=escHtml(child.name);
       const marker=child.due?`<button class="mg-summary-milestone" type="button" style="--start:${(dayOffset(child.due)+0.5)*100/days}%"
-        data-gantt-version="${child.id}" aria-label="${label}の菱形からバージョン単票を開く"></button>`:'';
+        data-gantt-version="${child.id}" aria-label="${label}の菱形からユニット単票を開く"></button>`:'';
       return `<tr><td><div class="mg-summary-indent" style="--depth:${depth}">
         <button class="btn sm" type="button" data-summary-expand="${child.id}" aria-expanded="${open}" aria-label="${label}を${open?'折り畳む':'展開'}">${open?'▾':'▸'}</button>
         <button class="btn sm ghost" type="button" data-gantt-version="${child.id}">${label}</button>
@@ -86,9 +86,9 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
   }
   const body=walk(root,0);
   return body?`<div class="mg-summary-scroll"><table class="mg-diff mg-summary-gantt">
-    <thead><tr><th>バージョン・チケット</th><th>状態</th><th>期日</th>
+    <thead><tr><th>ユニット・タスク</th><th>状態</th><th>期日</th>
     <th><span class="mg-summary-range"><span>${escHtml(first)}</span><span>${escHtml(last)}</span></span></th></tr></thead>
-    <tbody>${body}</tbody></table></div>`:'<p class="mg-empty">配下にチケットと子バージョンはありません</p>';
+    <tbody>${body}</tbody></table></div>`:'<p class="mg-empty">配下にタスクと子ユニットはありません</p>';
 }
 
 function mgVersionBudgetContent(summary){
@@ -103,7 +103,7 @@ function mgVersionBudgetContent(summary){
         `<button class="btn sm ghost" type="button" data-gantt-version="${child.version.id}">${escHtml(child.version.name)}</button>`}</th>${numbers(child)}</tr>`).join('')}</tbody></table>`;
 }
 
-function mgOpenVersionSummary(versionId,{back,backLabel='元のバージョン単票へ戻る',expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,scrollTop=0,returnScroll=scrollTop}={}){
+function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単票へ戻る',expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,scrollTop=0,returnScroll=scrollTop}={}){
   if(world!==openedWorld||Hub.who()!==openedActor)return false;
   const source=mgBudgetSource();
   const catalog=Hub.budgets.read(source).versions;
@@ -111,22 +111,24 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のバージョン�
   if(!summary)return false;
   const version=summary.total.version,parent=catalog.find(item=>item.id===version.parentVersionId);
   const writable=!isSnap(world)&&Hub.canManageVersions(version.p);
-  if(edit&&!writable){toast('このプロジェクトのバージョンを管理する権限がありません');return false;}
+  if(edit&&!writable){toast('このプロジェクトのユニットを管理する権限がありません');return false;}
   const editor=edit?mgVersionEditor({version}):null;
   if(edit&&!editor)return false;
   const linkable=world==='live'&&writable;
   const context={back,backLabel,expanded,openedWorld,openedActor};
+  const execution=world==='live'?Hub.unitPaymentTotals(versionId):null;
   let viewScroll=returnScroll;
   const reopen=()=>mgOpenVersionSummary(versionId,{...context,scrollTop:viewScroll});
   const sameContext=()=>world===openedWorld&&Hub.who()===openedActor;
-  mgDialog(`バージョン単票 · ${version.name}`,`<div data-version-summary>
+  mgDialog(`ユニット単票 · ${version.name}`,`<div data-version-summary>
     ${back?`<button class="btn sm" type="button" data-summary-back>${escHtml(backLabel)}</button>`:''}
     <p class="mg-flow-note">${escHtml(WORLD[world].name)}</p>
     ${editor?editor.body:`<p>${escHtml(summary.projectName??'プロジェクト名は記録なし')} ／ 親 ${escHtml(parent?.name??'なし')}
       ／ ${version.closed?'終了':'オープン'} ／ 期日 ${escHtml(version.due||'未設定')}</p>
     ${version.description?`<p class="mg-summary-description">${escHtml(version.description)}</p>`:''}
-    ${writable?'<button class="btn sm" type="button" data-summary-edit>バージョンを編集</button>':''}`}
+    ${writable?'<button class="btn sm" type="button" data-summary-edit>ユニットを編集</button>':''}`}
     <section aria-label="配下のガント"><h3>配下のガント</h3><div data-summary-gantt></div></section>
+    ${execution?`<section aria-label="配下タスクの執行"><h3>配下タスクの執行</h3><p>実績 ${execution.actual} ／ 着地見込 ${execution.forecast}</p></section>`:''}
     <section aria-label="予算"><h3>予算</h3>
       ${writable?'<button class="btn sm" type="button" data-summary-add-card>予算カードを追加</button>':''}
       <div data-summary-payment-editor></div>
@@ -225,7 +227,7 @@ function mgVersionPaymentEditor(root,issue,cards,sameContext,reopen){
       },approvals,expectedIssue);
       if(!saved)return mgDialogError('ブラウザに保存できませんでした。空き容量を確認してください');
       reopen();
-      toast('既存チケットに支払予定を紐づけました');
+      toast('既存タスクに支払予定を紐づけました');
     }catch(error){return mgDialogError(error.message);}
   };
   target.querySelector('input')?.focus();

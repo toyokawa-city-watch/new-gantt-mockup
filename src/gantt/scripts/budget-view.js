@@ -78,7 +78,7 @@ function mgMountBudgetMaterials(card,writable){
   return {files,loading:()=>loading};
 }
 
-function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false,backLabel=returnToSummary?'バージョン単票へ戻る':'集計へ戻る'}={}){
+function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false,backLabel=returnToSummary?'ユニット単票へ戻る':'集計へ戻る'}={}){
   const openedWorld=world,openedActor=Hub.who(),source=mgBudgetSource();
   const {versions:catalog,cards}=Hub.budgets.read(source);
   const current=catalog.find(v=>v.id===versionId);
@@ -160,10 +160,10 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
   }
   const result=Hub.budgets.rollup(source,{versionId,fiscalYear,month:monthNumber});
   if(!result){
-    if(sheet)mgDialog('予実表','<p class="mg-empty">閲覧できるバージョンはありません</p>');
+    if(sheet)mgDialog('予実表','<p class="mg-empty">閲覧できるユニットはありません</p>');
     return false;
   }
-  const target=sheet?`<label class="mg-field">対象バージョン<select name="budgetVersion">${budgetModel.orderedVersions(catalog).map(version=>
+  const target=sheet?`<label class="mg-field">対象ユニット<select name="budgetVersion">${budgetModel.orderedVersions(catalog).map(version=>
     `<option value="${version.id}" ${version.id===versionId?'selected':''}>${escHtml(projects.find(p=>p.id===version.p)?.name??'')} · ${escHtml(version.name)}</option>`).join('')}</select></label>`:'';
   mgDialog(sheet?'予実表':`予算カード · ${result.version.name}`,
     `<p class="mg-flow-note">${escHtml(WORLD[world].name)}</p>${target}
@@ -224,7 +224,7 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
 }
 
 function mgIssueBudget(versionId){
-  if(!versionId)return '<p class="im-empty">バージョンの指定がありません</p>';
+  if(!versionId)return '<p class="im-empty">ユニットの指定がありません</p>';
   return mgBudgetTable(Hub.budgets.rollup(mgBudgetSource(),{versionId}));
 }
 

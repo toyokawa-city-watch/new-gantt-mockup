@@ -6,13 +6,13 @@ const dialogFor = page => page.locator('#mgDialog');
 const closeDialog = page => dialogFor(page).locator('footer').getByRole('button', { name: '閉じる', exact: true }).click();
 const taskTab = page => page.getByRole('button', { name: 'タスク', exact: true }).click();
 const versionName = (page, name) => page.locator('#tbl').getByRole('button', { name, exact: true });
-const marker = (page, name) => page.locator('#tl').getByRole('button', { name: name + 'のバージョン単票を開く', exact: true });
+const marker = (page, name) => page.locator('#tl').getByRole('button', { name: name + 'のユニット単票を開く', exact: true });
 const metric = (dialog, column) => dialog.getByRole('row', { name: /^配下合計/ }).locator('td').nth(column);
 
 async function budgetSheet(page, name) {
   await page.getByRole('button', { name: '予実表', exact: true }).click();
   const dialog = dialogFor(page);
-  await dialog.getByLabel('対象バージョン').selectOption({ label: project + ' · ' + name });
+  await dialog.getByLabel('対象ユニット').selectOption({ label: project + ' · ' + name });
   return dialog;
 }
 
@@ -43,7 +43,7 @@ test('sample comparison opens current, saved draft, approval and legacy from the
   await expect(metric(dialog, 1)).toHaveText('5,000,000円');
   await dialog.getByRole('button', { name: '内装の概算', exact: true }).click();
   await expect(dialog.getByRole('link', { name: '外部資料' })).toHaveAttribute('href', 'https://example.invalid/verification-budget/interior-approval');
-  await dialog.getByRole('button', { name: 'バージョン単票へ戻る' }).click();
+  await dialog.getByRole('button', { name: 'ユニット単票へ戻る' }).click();
   await expect(dialog.getByRole('heading', { name: /当初予算比較/ })).toBeVisible();
   await closeDialog(page);
   await world(/履歴「旧履歴・庁舎改修/);
@@ -168,7 +168,7 @@ test('sample payment is linked to the existing ticket and the empty child accept
   await dialog.getByLabel('直接見込額（円）').fill('0');
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
   await expect(metric(dialog, 1)).toHaveText('0円');
-  await dialog.getByRole('button', { name: '元のバージョン単票へ戻る' }).click();
+  await dialog.getByRole('button', { name: '元のユニット単票へ戻る' }).click();
   await closeDialog(page);
   const child = page.locator('#tl [data-bar="8871"]');
   await child.scrollIntoViewIfNeeded();
@@ -209,7 +209,7 @@ test('migrates an existing browser save once and leaves subsequent edits intact'
     state.blockRelations = state.blockRelations.filter(row => !sampleIds.has(row.from) && !sampleIds.has(row.to));
     delete state.recurringBudgets;
     delete state.budgetVerificationSamplesVersion;
-    hub.addIssue({ p: 1, subject: '先に保存していた利用者チケット' });
+    hub.addIssue({ p: 1, subject: '先に保存していた利用者タスク' });
   });
   await page.reload();
   await page.evaluate(() => {
@@ -220,7 +220,7 @@ test('migrates an existing browser save once and leaves subsequent edits intact'
   const after = await page.evaluate(() => {
     const hub = window.MockHub, state = hub.state;
     return { version: state.budgetVerificationSamplesVersion, samples: state.rows.filter(row => row.id === 8850).map(row => row.subject),
-      originals: state.rows.filter(row => row.subject === '先に保存していた利用者チケット').length,
+      originals: state.rows.filter(row => row.subject === '先に保存していた利用者タスク').length,
       months: state.recurringBudgets[0].cardIds.length,
       one: hub.payments.read(8801).amount, split: state.payments.find(row => row.issueId === 8811).allocations.length };
   });

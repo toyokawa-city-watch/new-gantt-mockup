@@ -1,11 +1,4 @@
 <div id="f-inbox" data-mock-view role="region" aria-label="通知" inert aria-hidden="true">
-  <header>
-    <button type="button" data-tab="稼働日">ホーム</button>
-    <button type="button" data-tab="ガント">タスク</button>
-    <button type="button" data-tab="工数管理">活動</button>
-    <button type="button" data-tab="予算">予算</button><button type="button" class="on" data-tab="通知" id="mock-inbox-tab-notify">通知</button>
-    <span class="person" id="mock-inbox-person"></span>
-  </header>
   <main>
     <aside>
       <h2>通知受信トレイ</h2>
@@ -18,6 +11,7 @@
       <h2>通知一覧</h2>
       <div class="toolbar">
         <span id="mock-inbox-range"></span>
+        <button type="button" id="mock-inbox-read-all">全て既読</button>
         <select id="mock-inbox-pageSize" aria-label="表示件数">
           <option value="20">20件</option>
           <option value="50">50件</option>

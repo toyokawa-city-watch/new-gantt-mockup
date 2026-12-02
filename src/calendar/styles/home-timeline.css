@@ -1,0 +1,32 @@
+body:has(.home-calendar-main) { min-width: 0; }
+.embed-cal .calendar-home-control { display: none; }
+.calendar-option { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; white-space: nowrap; }
+.calendar-option input { margin: 0; }
+body.ng-inbox-calendar #modernView > main.v59-main.home-calendar-main {
+  grid-template-columns: minmax(0, 1fr) 248px !important;
+  gap: 8px !important;
+}
+.home-calendar-main.v59-main > .calcard { grid-column: 1; }
+.home-calendar-main.v59-main > .v59-panel { grid-column: 2; }
+.home-calendar-main .v59-panel { min-height: 0; overflow: auto; }
+.home-calendar-main .v59-panel h2 { margin: 0; font-size: 14px; }
+.routine-palette-content { padding: 10px; }
+.routine-palette-content > section { border-block-end: 1px solid var(--line); padding-block-end: 7px; }
+.routine-palette-content .v59-pal-scroll { padding: 0; }
+.routine-palette-content .v59-pal-controls { padding-inline: 0; }
+.routine-palette-content button[data-routine-add] { color: var(--ng-accent-text, var(--accent)); padding: 4px 6px; min-width: 28px; }
+.routine-task-list { border-block-start: 1px solid var(--line); padding: 10px; min-width: 0; }
+.routine-task-list > summary { cursor: pointer; font-weight: 600; }
+.routine-task-list .shelfpane { width: auto !important; min-width: 0; height: 315px; margin: 8px 0 0 !important; overflow: auto !important; }
+.home-calendar-main .cal .tracks:has(.unified-track) { grid-template-columns: minmax(0, 1fr); }
+.home-calendar-main .calwrap { overflow-anchor: none; }
+.home-calendar-main .calendar-view-controls { flex-wrap: wrap; }
+.timeline-day { min-width: 0; width: 100%; border: 0; border-bottom: 1px solid var(--line); color: inherit; cursor: pointer; }
+.timeline-day[aria-pressed="true"] { box-shadow: inset 0 -2px var(--ng-accent, var(--accent)); }
+.outlook-key i { background: transparent; border: 1px dashed var(--sub); }
+.unified-track .ev[data-timeline-entry="outlook"] { border-style: dashed; }
+.unified-track .routine-highlight { outline: 2px solid var(--ng-accent, #2b6fca); outline-offset: -2px; }
+.unified-track .plan-copy { width: auto; min-width: 18px; max-width: calc(100% - 8px); font-size: 9px; padding-inline: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.timeline-actual-only :is(#v59-week, .v70-week-rail) { display: none; }
+.timeline-actual-only .col .lanes > .lh:first-child { display: none; }
+.timeline-actual-only .col .lanes { grid-template-columns: 1fr; }

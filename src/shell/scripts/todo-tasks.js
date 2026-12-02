@@ -44,7 +44,7 @@ function createIssueTodoStore({state, canView, toast, save, checkpoint, notify})
       if (JSON.stringify(next) === JSON.stringify(current)) return true;
     }
     if (operation !== 'remove' && todoIsClosed(issue.status) && !todoIsClosed(next.status)) {
-      toast('完了済みのチケットは、親を再開してから未完了のTODOを追加・変更できます'); return false;
+      toast('完了済みのタスクは、親を再開してから未完了のTODOを追加・変更できます'); return false;
     }
     const updated = operation === 'add' ? [...list,next] : operation === 'remove' ? list.filter(task => task !== current) : list.map(task => task === current ? next : task);
     const previous = s.issueTodos;

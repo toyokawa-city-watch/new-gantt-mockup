@@ -86,14 +86,14 @@ const recurringBudgets = (() => {
     function create(fields) {
       const versionId = Number(fields.versionId);
       const version = state().versions.find(item => Number(item.id) === versionId);
-      if (!version || !canManage(version.p)) throw new Error('バージョンの編集権限を確認してください');
+      if (!version || !canManage(version.p)) throw new Error('ユニットの編集権限を確認してください');
       const fiscalYear = Number(fields.fiscalYear);
       const name = String(fields.name ?? '').trim();
       if (!name || name.length > 190 || !Number.isInteger(fiscalYear) || fiscalYear < 1 || fiscalYear > 9998) {
         throw new Error('テンプレート名と年度を入力してください');
       }
       if (records().some(entry => entry.versionId === versionId && entry.fiscalYear === fiscalYear && entry.name === name)) {
-        throw new Error('同じバージョンと年度に月次テンプレートが登録済みです');
+        throw new Error('同じユニットと年度に月次テンプレートが登録済みです');
       }
       return save({ id: crypto.randomUUID(), versionId, projectId: version.p, fiscalYear, name,
         account: String(fields.account ?? '').trim(), annualLimit: yen(fields.annualLimit),

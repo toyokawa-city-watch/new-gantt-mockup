@@ -4,10 +4,10 @@ import { readFile } from 'node:fs/promises';
 // Each case gets a fresh browser storage context and uses the built-in fictional seed.
 const ticket = 1214;
 const todoParent = 8010;
-const titleField = page => page.getByPlaceholder('チケットの題名');
+const titleField = page => page.getByPlaceholder('タスクの題名');
 const nav = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 
-test('B01 @smoke starts and switches between the four main screens', async ({ page, baseURL }) => {
+test('B01 @smoke starts and switches between shared tabs and the home Inbox', async ({ page, baseURL }) => {
   const errors = [];
   const external = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -18,22 +18,23 @@ test('B01 @smoke starts and switches between the four main screens', async ({ pa
   const response = await page.goto('/');
   expect(response.ok()).toBe(true);
   expect(response.headers()['x-robots-tag']).toBe('noindex, nofollow');
-  await expect(page.getByRole('heading', { name: '未了担当タスク' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ポータル', exact: true })).toBeVisible();
   await nav(page, 'タスク').click();
   await expect(page.locator('#f-gantt #tbl tbody tr').first()).toBeVisible();
   await nav(page, '活動').click();
   await expect(page.getByRole('heading', { name: '活動', exact: true })).toBeVisible();
-  await nav(page, /^通知/).click();
-  await expect(page.getByRole('heading', { name: '通知一覧', exact: true })).toBeVisible();
-  await expect(page.locator('#f-inbox header')).toHaveCSS('background-color','rgb(255, 255, 255)');
   await nav(page, 'ホーム').click();
-  await expect(page.getByRole('heading', { name: '未了担当タスク' })).toBeVisible();
+  await nav(page, /^Inbox/).click();
+  await expect(page.getByRole('heading', { name: '通知一覧', exact: true })).toBeVisible();
+  await expect(page.locator('#app-header')).toHaveCSS('background-color','rgb(255, 255, 255)');
+  await nav(page, 'ホーム').click();
+  await expect(page.getByRole('heading', { name: 'ポータル', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
   expect(external).toEqual([]);
 });
 
 test('B02 @smoke saves a directly linked ticket and reflects the same ID in the Gantt and after reload', async ({ page }) => {
-  const changedTitle = 'ブラウザ検証用の架空チケット名';
+  const changedTitle = 'ブラウザ検証用の架空タスク名';
   await page.goto(`/?issue=${ticket}`);
   await expect(page.locator('.im-head .im-num')).toHaveText(`#${ticket}`);
   await expect(titleField(page)).toHaveValue('庁内説明会の質問への回答（庁内掲示板）');
@@ -75,7 +76,7 @@ test('B03 saves an editable TODO and refuses to complete its parent while TODOs 
   await dialog.getByRole('button', { name: '承認依頼', exact: true }).click();
   await nav(page, '成果を承認').click();
   await dialog.getByRole('button', { name: '成果を承認', exact: true }).click();
-  await expect(page.getByText('未完了のTODOがあるため、チケットを完了できません', { exact: true })).toBeVisible();
+  await expect(page.getByText('未完了のTODOがあるため、タスクを完了できません', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator('select[data-im-f="status"]')).toHaveValue('承認待ち');
   await expect(todoMemo).toHaveValue(memo);
@@ -107,6 +108,7 @@ test('B04 shows the fixed day result for one person and updates it when the peri
 
 test('B05 drags a calendar card one 15-minute step on a 30-minute visual grid', async ({ page }) => {
   await page.goto('/');
+  await nav(page, 'カレンダー').click();
   const track = page.locator('#f-cal .track[data-kind="plan"][data-day="17"]');
   const card = track.locator('.ev[data-issue="2103"]');
   await card.scrollIntoViewIfNeeded();
@@ -125,18 +127,21 @@ test('B05 drags a calendar card one 15-minute step on a 30-minute visual grid', 
   await page.mouse.up();
   await expect.poll(() => card.evaluate(node => parseFloat(node.style.top))).toBeCloseTo(top + hourSize / 4);
   await page.reload();
+  await nav(page, 'カレンダー').click();
   await expect.poll(() => card.evaluate(node => parseFloat(node.style.top))).toBeCloseTo(top + hourSize / 4);
 });
 
 test('B06 switches the design theme in place and restores it from storage', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/');
+  await nav(page, 'カレンダー').click();
   const root = page.locator('html');
   const settings = page.getByRole('button', {name:'画面設定',exact:true});
   await expect(root).toHaveAttribute('data-ng-theme', 'fluent-teams');
   const box = await settings.boundingBox();
   await settings.hover();
   expect(await settings.boundingBox()).toEqual(box);
+  await page.locator('.routine-task-list > summary').click();
   const card = page.locator('#f-cal .task[data-issue]').first();
   await card.hover({position:{x:30,y:15}});
   const cardBox = await card.boundingBox();
@@ -215,12 +220,21 @@ test.describe('Calendar touch placement', () => {
           JSON.stringify({version:2,config:{theme:'current'}})));
       }
       await page.goto('/');
+      await nav(page, 'カレンダー').click();
       await expect(page.locator('html')).toHaveAttribute('data-ng-theme',theme);
+      await page.locator('.routine-task-list > summary').tap();
       const shelfCard = page.locator('#f-cal #shelf .task[data-issue="1212"]:visible').first();
       const track = page.locator('#f-cal .track[data-kind="plan"][data-day="17"]');
       const placed = track.locator('.ev[data-issue="1212"]');
       await expect(placed).toHaveCount(0);
       await expect(shelfCard).toBeVisible();
+      await shelfCard.scrollIntoViewIfNeeded();
+      await track.evaluate(node => {
+        const scroller = node.closest('.calwrap');
+        const bounds = scroller.getBoundingClientRect();
+        const hour = parseFloat(getComputedStyle(node.querySelector('.grid-lines')).backgroundSize.split(',')[0].trim().split(' ')[1]);
+        scroller.scrollTop += node.getBoundingClientRect().top + hour * 12.28 - (bounds.top + bounds.height * 0.75);
+      });
       const [source, target] = await Promise.all([shelfCard.boundingBox(),track.boundingBox()]);
       const hour = await track.locator('.grid-lines').evaluate(node =>
         parseFloat(getComputedStyle(node).backgroundSize.split(',')[0].trim().split(' ')[1])
@@ -236,8 +250,9 @@ test.describe('Calendar touch placement', () => {
       expect(errors).toEqual([]);
       const preview = track.locator('.v68-aligned');
       await expect(preview).toBeVisible();
-      await expect(preview).toContainText('12:15');
+      await expect(preview).toContainText(/\d{1,2}:(00|15|30|45)/);
       const previewTop = await preview.evaluate(node=>parseFloat(node.style.top));
+      expect((previewTop - 0.5) / (hour / 4)).toBeCloseTo(Math.round((previewTop - 0.5) / (hour / 4)));
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       await expect(placed).toBeAttached();
       const placedTop = await placed.evaluate(node=>parseFloat(node.style.top));

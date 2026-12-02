@@ -34,7 +34,7 @@ test('matrix retains group hierarchy and unclassified history and counts tickets
   const params={group:'A',people:['U'],...activity.activityPeriod('2026-11-17','week'),kind:'act'};
   const result=activity.activityMatrix(state,params);
   assert.equal(result.total,5);
-  assert.deepEqual(plain(result.projects[0].rows.map(r=>[r.label,...r.data])),[['資料作成',1],['チケット工数',1.25]]);
+  assert.deepEqual(plain(result.projects[0].rows.map(r=>[r.label,...r.data])),[['資料作成',1],['タスク工数',1.25]]);
   assert.equal(result.groups[0].rows[0].children[1].label,'ゼロ活動');
   assert.equal(result.groups[0].rows[1].label,'未分類／設定外');
   assert.equal(result.groups[1].data[0],0.5);
