@@ -143,3 +143,26 @@
 .budget-form-period { grid-column: 1 / -1; }
 .budget-recurring { align-items: end; }
 .budget-record-form [data-form-result]:empty { display: none; }
+
+.budget-exec-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.budget-exec-controls + .budget-exec-controls { margin-block-start: 8px; }
+[data-budget-execution-tools] :is(p, form) { margin-block: 4px 0; }
+.budget-exec-status:empty, .budget-exec-import pre:empty { display: none; }
+.budget-exec-status { color: var(--ink); font-weight: 600; }
+.budget-calendar-scroll .budget-exec-group { text-align: start; }
+.budget-calendar-scroll [data-exec-id] td { text-align: start; }
+.budget-calendar-scroll [data-exec-id] input { max-width: 210px; width: 100%; }
+.budget-calendar-scroll [data-exec-id] input[type="number"] { width: 112px; text-align: end; }
+.budget-calendar-scroll [data-exec-id] input[type="checkbox"] {
+  width: 18px; height: 18px; min-height: 0; margin: 0 6px 0 0; float: inline-start;
+}
+.budget-exec-import { display: grid; gap: 10px; justify-items: start; }
+.budget-exec-import p { margin: 0; }
+.budget-exec-import label { display: grid; width: 100%; gap: 4px; }
+.budget-exec-import textarea { resize: vertical; }
+.budget-exec-import pre { white-space: pre-wrap; margin: 0; font: inherit; }

@@ -44,16 +44,16 @@
         "instruction": ".agents/project/plans/2026-12-02_4/013_budget-execution-list-bundling-and-csv-import.md",
         "revision": "9a43f2582ced4fd21d5dfa3884bbe981a116c488",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体104件、Chromium・Edgeの予算累積16件と最終差分の保存競合・閲覧者Undo等4件が成功。束ね前後の月混在拒否、再読込、CSV/TSV、試算無影響を確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "9983cb378a7d41f15d87a08d82c2fb54bf559d3a",
+        "review": "/root/review011 が実base c3d4052から全差分を確認。金額の表示・入力単位、C定常推計ID、別タブ保存、予定月履歴、別操作者Undoを修正し、独立再確認で阻害なし。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "013",
+    "nextTask": null,
     "stop": null
   }
 }

@@ -114,7 +114,7 @@ const budgetReservations = (() => {
       if (line.mode === 'C') {
         for (const month of months(card.year)) {
           const planned = period[month].revised;
-          if (month <= data.closedUntil || planned == null || rows.some(row => (row.pm || row.month) === month && !row.excluded)) continue;
+          if (month <= data.closedUntil || planned == null || rows.some(row => (row.routineMonth || row.pm || row.month) === month && !row.excluded)) continue;
           rows.push(execution({ id: line.id + ':' + month, lineId: line.id, name: line.name, vendor: line.vendor,
             pm: month, pa: planned, inferred: true }, task));
         }
