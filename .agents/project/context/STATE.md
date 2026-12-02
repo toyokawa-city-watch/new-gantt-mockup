@@ -18,12 +18,12 @@
         "instruction": ".agents/project/plans/2026-12-02_4/011_budget-five-object-model-and-reservation-rollup.md",
         "revision": "0567129576d350691aa4f7624a19b601f5fb1694",
         "authorization": null,
-        "status": "in_progress",
-        "summary": null,
+        "status": "ready",
+        "summary": "円単位の5オブジェクト、対比検算、B定例・C定常、締め月までのOBIC、旧保存移行を検証。build/check、単体100件、Chromium移行と新データ2件＋スモーク2件。予算画面刷新はTask 012以降。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "e920ed4d6ba6d86d29814c0adb1364273dd0845e",
+        "review": "/root/review011 が実base 1885957 から全差分を確認。空支払参照、旧当初予算キー、B定例重複、年度外OBIC、C定常の二重計上を修正し、再レビューで阻害なし。",
+        "highImpact": true
       },
       {
         "id": "012",
@@ -52,8 +52,8 @@
         "highImpact": false
       }
     ],
-    "currentTask": "011",
-    "nextTask": "011",
+    "currentTask": null,
+    "nextTask": "012",
     "stop": null
   }
 }
