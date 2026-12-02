@@ -28,10 +28,10 @@
   function scopeOptions(){
     const s=st(), m=me(), opts=[];
     // 活動は管理画面なので、部署（グループ）単位で見る。管理している部署がなければ自分の部署
-    const depts=[...new Set([...(m.manager?(m.managedDepts||[]):[]), m.dept].filter(Boolean))];
+    const depts=[...new Set([...(m.manager?(m.managedDepts||[]):[]),m.dept].filter(Boolean))];
     depts.forEach(d=>opts.push({key:'dept:'+d,type:'dept',dept:d,label:'部署：'+d+'（全プロジェクト）'}));
     s.projects.filter(p=>p.parent && Hub.isProjectManager(p.id)).forEach(p=>opts.push({key:'proj:'+p.id,type:'proj',pid:+p.id,label:'プロジェクト：'+p.name+'（このプロジェクトの分）'}));
-    return opts;
+    return opts.length ? opts : [{key:'self',type:'self',label:'自分'}];
   }
 
   function ranges(){
@@ -115,7 +115,7 @@
     const R=ranges(), spent=spentMap();
     $('wkrange').innerHTML=`${R.start.slice(0,4)}年${+R.start.slice(5,7)}月${+R.start.slice(8,10)}日 – ${R.end.slice(5,7)===R.start.slice(5,7)?'':(+R.end.slice(5,7))+'月'}${+R.end.slice(8,10)}日<small>第${weekNo(R.start)}週${R.start===monday(R.today)?'・今週':''}</small>`;
     let people;
-    if(scope.type==='dept') people=s.people.filter(p=>p.dept===scope.dept);
+    if(scope.type==='dept') people=s.people.filter(p=>Hub.groupsFor(p.name).includes(scope.dept));
     else if(scope.type==='proj') people=(project(scope.pid)?.members||[]).map(n=>s.people.find(p=>p.name===n)).filter(Boolean);
     else people=[m];
     const trees=people.map(p=>personTree(p,scope,R,spent));
@@ -256,7 +256,7 @@
     const { start:from, end:to } = ranges();
     const scope=scopeOptions().find(option=>option.key===ui.scope);
     const filter=scope?.type==='proj'?{projectId:scope.pid}
-      : {people:Hub.managedPeople().filter(person=>person.dept===scope?.dept).map(person=>person.name)};
+      : {people:scope?.type==='self'?[Hub.who()]:Hub.managedPeople().filter(person=>Hub.groupsFor(person.name).includes(scope?.dept)).map(person=>person.name)};
     Hub.openPanel('activity-cost',{scope:{from,to,...filter}});
   });
 

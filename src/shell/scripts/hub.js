@@ -101,7 +101,7 @@
   let undo=[], designOriginal=null, designScenario='normal';
   let notifyTimer=null,lastReason='',toastTimer=null,lastFocus=null,currentPanel=null,batchDepth=0;
   function currentPerson(){return state.people.find(p=>p.name===state.actor)||state.people[0];}
-  function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.managers?.includes(me.name) || p.public===true || (p.public!==false && p.dept===me.dept));}
+  function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.managers?.includes(me.name) || p.public===true || (p.public!==false && Boolean(me.dept) && p.dept===me.dept));}
   function canViewIssue(id){const row=state.rows.find(r=>+r.id===+id);return !!row&&canViewProject(row.p);}
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
@@ -137,11 +137,18 @@
       annualLimits: structuredClone((state.recurringBudgets ?? []).filter(item => canViewProject(item.projectId)))
     };
   };
-  function managedPeople(){const me=currentPerson();const deps=me.managedDepts||[];return state.people.filter(p=>p.name===me.name||(me.manager&&deps.includes(p.dept)));}
+  const directory=createUserDirectory(()=>state,transact);
+  function groupsFor(name){return userGroupNames(state.people.find(person=>person.name===name));}
+  function managedPeople(){
+    const me=currentPerson();
+    const departments=me.managedDepts??[];
+    return state.people.filter(person=>person.name===me.name ||
+      (me.manager&&userGroupNames(person).some(group=>departments.includes(group))));
+  }
   const costs = activityCost.createStore({
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),
     canViewProjectPerson: (id, user) => isProjectManager(id) && state.projects.find(project=>+project.id===+id)?.members?.includes(user),
-    canViewProject, canManageRates: () => currentPerson().manager, checkpoint, notify,
+    canViewProject, canManageRates: () => isOrganizationManager(currentPerson()), checkpoint, notify,
     canViewIssue, readInvoices: payments.costSources
   });
   const meetings = meetingActuals.createStore({
@@ -309,7 +316,8 @@
     if(Object.keys(next).every(key=>(version[key]??null)===(next[key]??null)))return version;
     checkpoint('ユニットを編集');Object.assign(version,next);notify('ユニットを編集');return version;
   }
-  const activity = createActivityStore({state:()=>state, canViewProject, isProjectManager, currentPerson, checkpoint, notify, save, toast});
+  const activity = createActivityStore({state:()=>state, canViewProject, isProjectManager, currentPerson, checkpoint, notify, save, toast,
+    groupsForState:directoryGroupNames,canManageOrganization:()=>isOrganizationManager(currentPerson())});
   function setEntries(user,entries,label='予定・実績を保存'){
     if(user!==state.actor){toast('他の職員の予定・実績は閲覧用です');return false;}
     if(entries.some(e=>!(+e.e>+e.s) && e.duration==null)){toast('開始と終了の時刻を確認してください');return false;}
@@ -348,7 +356,7 @@
   const guideView=document.getElementById('app-guide');
   const settingsButton=document.getElementById('hub-settings');
   const guideButton=document.getElementById('hub-help');
-  const canOpenUsers=()=>Boolean(currentPerson()?.manager);
+  const canOpenUsers=directory.canOpen;
   function updateNavigation(name){
     const home=homeTabs.has(name);
     homeNavigation.hidden=!home || !settingsView.hidden;
@@ -421,6 +429,43 @@
   }
   function openPortalUnit(versionId){
     return openBudgetRecord({versionId},'ポータル','管理対象へ戻る');
+  }
+  function directoryGroup(group){
+    if(!directory.canViewGroup(group))return null;
+    const year=budgetCalendar.fiscalYearOf(state.today);
+    const period=activityPeriod(state.today,'week');
+    const overview=directory.canEditGroup(group)?
+      portalManaged(period,year).find(row=>row.kind==='department'&&row.id===group):null;
+    return {people:directory.members(group),year,overview};
+  }
+  function directoryPerson(name){
+    const person=directory.person(name);
+    if(!person)return null;
+    const period=activityPeriod(state.today,'week');
+    const entries=state.entries.filter(entry=>entry.user===name&&entry.date>=period.start&&entry.date<=period.end);
+    const visible=entry=>portalVisibleActivity(entry,canViewProject,canViewIssue);
+    const assignments=state.rows.filter(row=>row.who===name&&canViewIssue(row.id));
+    const tasks=assignments.filter(row=>row.status!=='完了');
+    const days=Array.from({length:7},(_,index)=>{
+      const date=new Date(period.start+'T00:00:00Z');
+      date.setUTCDate(date.getUTCDate()+index);
+      const day=date.toISOString().slice(0,10);
+      const records=entries.filter(entry=>entry.date===day);
+      return {date:day,hours:portalActivity(records,period).total,
+        records:records.toSorted((left,right)=>(left.s??1440)-(right.s??1440)).map(entry=>({
+          s:entry.s,e:entry.e,kind:entry.kind,
+          label:visible(entry)?(splitWorkComment(entry.t).title|| (entry.id?'タスク関連':'定常活動')):'非公開の記録'
+        }))};
+    });
+    const execution=directory.canEdit()?portalPaymentTotals(payments.capture(),new Set(assignments.map(row=>row.id))):null;
+    return {person,tasks,days,execution,metrics:portalTaskMetrics(tasks,state.today),
+      activity:portalActivity(entries,period),visibleActivity:portalActivity(entries.filter(visible),period)};
+  }
+  function openUserGroup(group,fromPortal=false){
+    if(!directory.canViewGroup(group))return false;
+    switchTab('ユーザー');
+    screenApis.get('f-users')?.selectGroup(group,fromPortal);
+    return true;
   }
   function prepareTicketSurface(){
     if(entryOverlay){const g=document.getElementById('f-gantt');getGantt()?.setModalOnly?.(true);getCalendar()?.setTicketCovered?.(true);g.classList.add('modal-overlay');g.inert=false;g.setAttribute('aria-hidden','false');document.getElementById('f-cal').inert=true;return true;}
@@ -637,7 +682,7 @@
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
   window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
@@ -805,8 +850,10 @@
     }
     if(section==='activity'){mountActivitySettings(host,activity,()=>state,esc,canViewProject);return;}
     if(section==='global'){
-      host.innerHTML=`<h3>全体の運用</h3><p class="hhelp">管理設定の画面案です。このモック内で変更した値は、このブラウザに保存されます。</p><div class="hrow"><label class="hfield">AI出力の件数上限<input id="st-ai-limit" type="number" min="10" max="10000" step="10" value="${state.settings.aiLimit}"></label><label class="hfield">保持する本登録履歴の件数<input id="st-history-limit" type="number" min="1" max="100" value="${state.settings.historyLimit}"></label></div>${button('全体設定を保存','st-global-save',true)}<hr><h3>部署グループと管理者</h3><p class="hhelp">部署はRedmineの「グループ」として作ります。プラグインが足すのは、グループごとの<b>管理者</b>だけです。管理者が設定されたグループを部署として扱い、管理者は所属職員について、全プロジェクトの実績を活動タブで確認できます。</p><table class="htable"><thead><tr><th>部署グループ</th><th>所属職員と管理者（チェック＝管理者）</th></tr></thead><tbody>${[...new Set(state.people.map(p=>p.dept))].map(d=>`<tr><td><b>${esc(d)}</b><br><small>${state.people.filter(x=>x.dept===d).length}名</small></td><td>${state.people.filter(x=>x.dept===d).map(x=>`<label class="hcheck" style="display:inline-flex;margin:3px 16px 3px 0"><input type="checkbox" data-mgr-dept="${esc(d)}" data-mgr-person="${esc(x.name)}" ${x.managedDepts?.includes(d)?'checked':''}>${esc(x.name)}</label>`).join('')}</td></tr>`).join('')}</tbody></table>${button('部署グループの管理者を保存','st-dept-save',true)}<div class="hcallout"><b>既存のグループとの分け方</b><br>部署グループはプロジェクトのメンバーに入れず、タスクの担当先にもしません。入れると所属する全員にロールの権限が付き、担当者の候補にも出るためです。プロジェクトへの参加やグループ担当に使っている既存のグループは、そのまま使えます。兼務の職員は、複数の部署グループに入れられます。</div><div class="hcallout">タスクの本文・コメント・添付は、プロジェクトの閲覧権限に従います。登録時間がない部分から、空き時間は推定しません。</div>`;
-      document.getElementById('st-dept-save').onclick=()=>{const boxes=[...document.querySelectorAll('[data-mgr-dept]')];checkpoint('部署グループの管理者');state.people.forEach(p=>{p.managedDepts=boxes.filter(b=>b.checked&&b.dataset.mgrPerson===p.name).map(b=>b.dataset.mgrDept);p.manager=p.managedDepts.length>0;});notify('部署グループの管理者');toast('部署グループの管理者を保存しました');settingsPanel('global');};document.getElementById('st-global-save').onclick=()=>{const a=+document.getElementById('st-ai-limit').value,h=+document.getElementById('st-history-limit').value;if(a<10||a>10000||h<1||h>100)return toast('入力範囲を確認してください');checkpoint('全体設定');Object.assign(state.settings,{aiLimit:a,historyLimit:Math.floor(h)});notify('設定');toast('全体設定を保存しました');};
+      host.innerHTML=`<h3>全体の運用</h3><p class="hhelp">管理設定の画面案です。このモック内で変更した値は、このブラウザに保存されます。</p><div class="hrow"><label class="hfield">AI出力の件数上限<input id="st-ai-limit" type="number" min="10" max="10000" step="10" value="${state.settings.aiLimit}"></label><label class="hfield">保持する本登録履歴の件数<input id="st-history-limit" type="number" min="1" max="100" value="${state.settings.historyLimit}"></label></div>${button('全体設定を保存','st-global-save',true)}<hr><h3>部署グループと管理者</h3><p class="hhelp">グループの登録、所属と管理者の指定はユーザー画面で行います。</p>${directory.canOpen()?button('ユーザーを開く','st-groups'):''}`;
+      const groupLink=document.getElementById('st-groups');
+      if(groupLink)groupLink.onclick=()=>switchTab('ユーザー');
+      document.getElementById('st-global-save').onclick=()=>{const a=+document.getElementById('st-ai-limit').value,h=+document.getElementById('st-history-limit').value;if(a<10||a>10000||h<1||h>100)return toast('入力範囲を確認してください');checkpoint('全体設定');Object.assign(state.settings,{aiLimit:a,historyLimit:Math.floor(h)});notify('設定');toast('全体設定を保存しました');};
     }else if(section==='project'){
       const ps=state.projects.filter(p=>p.parent&&canViewProject(p.id));
       host.innerHTML=`<h3>プロジェクトの配置と参加者</h3><p class="hhelp">主管課の子プロジェクトとして配置し、他課の職員も参加できます。</p><label class="hfield">プロジェクト<select id="st-project">${ps.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label><div id="st-project-detail"></div>`;

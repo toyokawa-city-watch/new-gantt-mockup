@@ -44,12 +44,12 @@
         "instruction": ".agents/project/plans/2026-12-02_1/003_user-tab-and-group-user-sheets.md",
         "revision": "a189d400935ec51867ea12b66b4c7953dfc835d6",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体83件。Chromium・Edge各2件。登録と複数所属、ロール変更、再読込、担当者候補と部署フィルタ、全社権限の分離、所属なし、自部署閲覧、グループ予算一致、他者単票の非公開マスクを確認。Edgeで両単票を目視。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "b92fc909d797db214887409d76bd3b703e396000",
+        "review": "/root/review001。81c1553からb92fc90の全差分を独立確認。全社権限・所属解除・範囲外表示の指摘を解消し阻害なし。関連モデル8件とChromiumも独立確認。",
+        "highImpact": true
       },
       {
         "id": "004",
@@ -66,7 +66,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "003",
+    "nextTask": "004",
     "stop": null
   }
 }

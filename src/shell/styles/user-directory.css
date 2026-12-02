@@ -1,0 +1,21 @@
+.frames > #f-users {
+  overflow: auto;
+  padding: 0;
+  background: var(--ng-surface-workspace, #eef1f6);
+}
+.user-directory .directory-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-block-end: 14px; }
+.directory-grid { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr); gap: 14px; }
+.directory-week { display: grid; grid-template-columns: repeat(7, minmax(105px, 1fr)); gap: 8px; overflow: auto; }
+.directory-day { min-height: 110px; padding: 8px; border: 1px solid var(--ng-divider, var(--line)); border-radius: 6px; }
+.directory-day h3 { margin: 0 0 5px; }
+.directory-day p { margin-block: 4px; }
+.directory-day ul { padding: 0; margin: 8px 0 0; list-style: none; }
+.directory-day li { padding-block: 5px; border-block-start: 1px solid var(--ng-divider, var(--line)); overflow-wrap: anywhere; }
+.directory-day small { display: block; }
+.directory-record-kind { color: var(--ng-text-secondary, var(--muted)); font-size: 11px; }
+.directory-overtime, .directory-error { color: var(--ng-status-danger-text, #a02725); font-weight: 600; }
+.user-directory form { max-width: 480px; }
+.user-directory .directory-error:empty { display: none; }
+@media (max-width: 720px) {
+  .directory-grid { grid-template-columns: 1fr; }
+}
