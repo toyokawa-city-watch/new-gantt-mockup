@@ -44,7 +44,7 @@
 
 - UI変更は [共通設計と対象パターン](../../design/README.md)（[活動フィード](../../design/patterns/activity-feed.md)、[インライン編集](../../design/patterns/inline-edit.md)）を参照する。
 - 変更候補：`src/inbox/view.html`、`src/inbox/view.js`、`src/inbox/style.css`、`src/shell/scripts/hub.js`、`src/shell/scripts/seed.js`、`src/calendar/scripts/notification-count.js`、`src/gantt/scripts/notification-count.js`、`src/kousu/scripts/notification-count.js`。
-- 参照：[日付索引](README.md)、[Task 002](002_home-portal-self-and-managed-overview.md)、[Task 014](014_budget-task-completion-lock-and-redblack-correction.md)、[ブラウザ受入](../../tests/browser-test-checklist.md)。
+- 参照：[日付索引](README.md)、[Task 002](../2026-12-02_1/002_home-portal-self-and-managed-overview.md)、[Task 014](../2026-12-02_5/014_budget-task-completion-lock-and-redblack-correction.md)、[ブラウザ受入](../../tests/browser-test-checklist.md)。
 
 ## 受入条件
 

@@ -44,7 +44,7 @@
 
 - UI変更は [共通設計と対象パターン](../../design/README.md)（[ガント](../../design/patterns/gantt.md)、[データ表](../../design/patterns/data-grid.md)、[ドラッグ](../../design/patterns/drag-and-drop.md)）を参照する。
 - 変更候補：`src/gantt/page.html`、`src/gantt/scripts/core.js`、`src/gantt/scripts/toolbar.js`、`src/gantt/scripts/drag.js`、`src/gantt/styles/style-01.css`〜`v67-stable-gantt.css`、`src/shell/styles/style-01.css`、`src/shell/scripts/seed.js`。
-- 参照：[日付索引](README.md)、[Task 001](001_unified-header-and-fullscreen-settings.md)、[ブラウザ受入](../../tests/browser-test-checklist.md)。
+- 参照：[日付索引](README.md)、[Task 001](../2026-12-02_1/001_unified-header-and-fullscreen-settings.md)、[ブラウザ受入](../../tests/browser-test-checklist.md)。
 
 ## 受入条件
 

@@ -44,7 +44,7 @@
 
 - UI変更は [共通設計と対象パターン](../../design/README.md) を参照する。
 - 変更候補：`src/shell/scripts/unified-sheet.js`、`src/shell/scripts/budget-calendar-view.js`、`src/gantt/scripts/version-summary.js`、`src/shell/scripts/hub.js`、`tests/browser/version-summary.spec.mjs`。
-- 参照：[日付索引](README.md)、[Task 009](009_unified-sheet-shell-and-task-single-save.md)、[Task 010](010_unit-and-project-sheets-fullwidth-gantt-and-members.md)、[Task 011](011_budget-five-object-model-and-reservation-rollup.md)〜[Task 015](015_budget-obic-reconciliation-and-simulation-compare.md)、[Task 017](017_replace-mock-test-data-and-reset-legacy.md)。
+- 参照：[日付索引](README.md)、[Task 009](../2026-12-02_3/009_unified-sheet-shell-and-task-single-save.md)、[Task 010](../2026-12-02_3/010_unit-and-project-sheets-fullwidth-gantt-and-members.md)、[Task 011](../2026-12-02_4/011_budget-five-object-model-and-reservation-rollup.md)〜[Task 015](015_budget-obic-reconciliation-and-simulation-compare.md)、[Task 017](../2026-12-02_6/017_replace-mock-test-data-and-reset-legacy.md)。
 
 ## 受入条件
 

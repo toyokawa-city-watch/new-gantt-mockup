@@ -67,7 +67,7 @@
 
 - UI変更を伴う最終検証として [共通設計と対象パターン](../../design/README.md) と [ブラウザ受入](../../tests/browser-test-checklist.md) を参照する。
 - 変更候補：`src/shell/scripts/seed.js`、`src/shell/page.html`、`scripts/build.mjs`、削除・置換対象の旧サンプルファイル（`src/shell/scripts/payment-samples.js`、`activity-cost-samples.js`、`meeting-samples.js`、`budget-verification-samples.js`、`budget-calendar-samples.js` 等）、新規サンプルモジュール、`tests/*.test.mjs`、`tests/browser/*.spec.mjs`。
-- 参照：[日付索引](README.md)、[Task 001](001_unified-header-and-fullscreen-settings.md)〜[Task 016](016_unified-sheets-budget-slice.md)、参照元提案書 `usability-evaluation-proposal_予算抜き.html` および `budget-improvement-proposal_予算のみ.html`。
+- 参照：[日付索引](README.md)、[Task 001](../2026-12-02_1/001_unified-header-and-fullscreen-settings.md)〜[Task 016](../2026-12-02_5/016_unified-sheets-budget-slice.md)、参照元提案書 `usability-evaluation-proposal_予算抜き.html` および `budget-improvement-proposal_予算のみ.html`。
 
 ## 受入条件
 

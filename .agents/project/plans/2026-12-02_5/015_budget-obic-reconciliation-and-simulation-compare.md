@@ -42,7 +42,7 @@
 
 - UI変更は [共通設計と対象パターン](../../design/README.md)（[データ表](../../design/patterns/data-grid.md)、[作業面・ペイン](../../design/patterns/workspace-and-panes.md)）を参照する。
 - 変更候補：`src/shell/budget-calendar.html`、`src/shell/scripts/budget-calendar-view.js`、`src/shell/scripts/budget-model.js`、`src/shell/scripts/budget-revisions.js`、`src/shell/scripts/hub.js`、`tests/` の突合・比較テスト。
-- 参照：[日付索引](README.md)、[Task 011](011_budget-five-object-model-and-reservation-rollup.md)、[Task 012](012_budget-overview-and-monthly-matrix-views.md)、[Task 014](014_budget-task-completion-lock-and-redblack-correction.md)、参照元提案書 `budget-improvement-proposal_予算のみ.html`。
+- 参照：[日付索引](README.md)、[Task 011](../2026-12-02_4/011_budget-five-object-model-and-reservation-rollup.md)、[Task 012](../2026-12-02_4/012_budget-overview-and-monthly-matrix-views.md)、[Task 014](014_budget-task-completion-lock-and-redblack-correction.md)、参照元提案書 `budget-improvement-proposal_予算のみ.html`。
 
 ## 受入条件
 

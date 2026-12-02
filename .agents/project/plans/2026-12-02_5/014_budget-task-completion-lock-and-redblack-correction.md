@@ -47,7 +47,7 @@
 
 - UI変更は [共通設計と対象パターン](../../design/README.md)（[インライン編集](../../design/patterns/inline-edit.md)、[作業面・ペイン](../../design/patterns/workspace-and-panes.md)）を参照する。
 - 変更候補：`src/shell/scripts/budget-model.js`、`src/shell/scripts/budget-calendar-view.js`、`src/shell/scripts/hub.js`、`src/gantt/scripts/core.js`、`src/inbox/view.js`、`src/shell/scripts/unified-sheet.js`、`tests/` の状態遷移・赤黒テスト。
-- 参照：[日付索引](README.md)、[Task 008](008_inbox-home-integration-and-quick-review.md)、[Task 009](009_unified-sheet-shell-and-task-single-save.md)、[Task 011](011_budget-five-object-model-and-reservation-rollup.md)、[Task 013](013_budget-execution-list-bundling-and-csv-import.md)、参照元提案書 `budget-improvement-proposal_予算のみ.html`。
+- 参照：[日付索引](README.md)、[Task 008](../2026-12-02_2/008_inbox-home-integration-and-quick-review.md)、[Task 009](../2026-12-02_3/009_unified-sheet-shell-and-task-single-save.md)、[Task 011](../2026-12-02_4/011_budget-five-object-model-and-reservation-rollup.md)、[Task 013](../2026-12-02_4/013_budget-execution-list-bundling-and-csv-import.md)、参照元提案書 `budget-improvement-proposal_予算のみ.html`。
 
 ## 受入条件
 
