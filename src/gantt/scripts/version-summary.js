@@ -8,7 +8,9 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
   const children=budgetModel.versionChildren(catalog);
   const branch=new Set([root.id]);
   for(const id of branch)for(const child of children.get(id)??[])branch.add(child.id);
-  const items=issues.filter(issue=>branch.has(issue.v??null)&&mgPermitted(issue));
+  const known=new Set(catalog.map(unit=>unit.id));
+  const membership=issue=>root.id===null&&!known.has(issue.v)?null:issue.v??null;
+  const items=issues.filter(issue=>branch.has(membership(issue))&&mgPermitted(issue));
   const allChildren=new Map();
   for(const issue of items){
     if(!allChildren.has(issue.parent))allChildren.set(issue.parent,[]);
@@ -33,7 +35,7 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
     return [starts[0],ends.at(-1)];
   }
   function issueRows(version,depth){
-    const local=items.filter(issue=>(issue.v??null)===version.id);
+    const local=items.filter(issue=>membership(issue)===version.id);
     const localIds=new Set(local.map(issue=>issue.id));
     const byParent=new Map();
     for(const issue of local){

@@ -109,13 +109,25 @@
   let inboxRevision=0,inboxCache=null;
   const listeners=new Set();
   let undo=[], designOriginal=null, designScenario='normal';
+  let savedRosterRevision=state.projectRosterRevision??null, rosterStale=false;
+  function isRosterCurrent(){
+    if(designOriginal)return true;
+    try{
+      const stored=JSON.parse(localStorage.getItem(KEY)??'null');
+      rosterStale=(stored?.projectRosterRevision??null)!==savedRosterRevision;
+    }catch{rosterStale=true;}
+    return !rosterStale;
+  }
+  window.addEventListener('storage',event=>{
+    if(event.key===KEY)isRosterCurrent();
+  });
   let notifyTimer=null,lastReason='',toastTimer=null,lastFocus=null,currentPanel=null,batchDepth=0;
   function currentPerson(){return state.people.find(p=>p.name===state.actor)||state.people[0];}
   function canViewProject(id){const p=state.projects.find(p=>String(p.id)===String(id)); const me=currentPerson();return !!p && (p.members?.includes(me.name) || p.managers?.includes(me.name) || p.public===true || (p.public!==false && Boolean(me.dept) && p.dept===me.dept));}
   function canViewIssue(id){const row=state.rows.find(r=>+r.id===+id);return !!row&&canViewProject(row.p);}
   function canEditProject(id){
     const project=state.projects.find(item=>Number(item.id)===Number(id));
-    if(!project||!canViewProject(id))return false;
+    if(!project||!canViewProject(id)||rosterStale)return false;
     return !Array.isArray(project.memberRecords)||['manager','contributor'].includes(projectMemberRole(project,state.actor));
   }
   function canEditIssue(id){
@@ -158,7 +170,14 @@
   };
   const directory=createUserDirectory(()=>state,transact);
   function groupsFor(name){return userGroupNames(state.people.find(person=>person.name===name));}
-  const projectMembers=createProjectMemberStore({state:()=>state,canView:canViewProject,canManage:isProjectManager,groupsFor,transact});
+  const projectMembers=createProjectMemberStore({
+    state:()=>state,canView:canViewProject,canManage:isProjectManager,groupsFor,isCurrent:isRosterCurrent,
+    transact:(label,change)=>transact(label,()=>{
+      if(!change())return false;
+      state.projectRosterRevision=crypto.randomUUID();
+      return true;
+    })
+  });
   function managedPeople(){
     const me=currentPerson();
     const departments=me.managedDepts??[];
@@ -180,8 +199,16 @@
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('シナリオ内の一時作業'));
       return;
     }
+    if(!isRosterCurrent()){
+      document.getElementById('save-label')?.replaceChildren(document.createTextNode('別のタブでメンバーが変わりました。再読込してください'));
+      return false;
+    }
     state.schema='municipal240-v1';
-    try{localStorage.setItem(KEY,JSON.stringify(state));document.getElementById('save-label')?.replaceChildren(document.createTextNode('このブラウザに保存'));}
+    try{
+      localStorage.setItem(KEY,JSON.stringify(state));
+      savedRosterRevision=state.projectRosterRevision??null;
+      document.getElementById('save-label')?.replaceChildren(document.createTextNode('このブラウザに保存'));
+    }
     catch(e){document.getElementById('save-label')?.replaceChildren(document.createTextNode('この画面内で保持'));return false;}
   }
   function notify(reason='更新'){
@@ -291,6 +318,7 @@
     });
   }
   function saveIssueSheet(id,patch,{expected,actor,comment='',privateComment=false,files=[],confirmedAmount}={}){
+    if(!isRosterCurrent())return '別のタブでメンバーが変わりました。再読込してください';
     const row=state.rows.find(item=>Number(item.id)===Number(id));
     const error=issueSheetChangeError(row,patch,expected,actor===state.actor,canEditIssue(id));
     if(error)return error;
@@ -335,6 +363,7 @@
   const issueFieldNames={subject:'題名',who:'担当者',requester:'依頼者',status:'状態',s:'開始日',d:'期日',done:'作業進捗',est:'予定工数',desc:'説明',tracker:'トラッカー',category:'カテゴリ',v:'ユニット'};
   const issueFieldChange=(key,from,to)=>`${issueFieldNames[key]||key}：${String(from??'未設定')} → ${String(to??'未設定')}`;
   function updateIssue(id,patch,label='タスクを更新',options={}){
+    if(!isRosterCurrent()){toast('別のタブでメンバーが変わりました。再読込してください');return false;}
     const r=state.rows.find(x=>+x.id===+id);if(!r||!canEditIssue(id)){toast('このタスクの詳細を更新する権限がありません');return false;}
     const next={...patch};
     delete next.created_on;delete next.status_updated_on;
@@ -370,6 +399,7 @@
       ...drafts.flatMap(plan=>(plan.rows??[]).filter(row=>row.isNew).map(row=>+row.id)))+1;
   }
   function insertIssue(fields, beforeInsert=()=>{},reservedId){
+    if(!isRosterCurrent()){toast('別のタブでメンバーが変わりました。再読込してください');return false;}
     const p=+fields.p||state.settings.indirectProject;if(!canEditProject(p)){toast('登録先プロジェクトを選択してください');return false;}
     if(fields.v&&!state.versions.some(v=>+v.id===+fields.v&&+v.p===p)){toast('登録先プロジェクトのユニットを選択してください');return false;}
     if(reservedId!=null && reservedId!==nextTemplateIssueId())return false;
@@ -444,7 +474,24 @@
     if(user!==state.actor)return false;
     state.todo[user]={today:[...(data.today||[])],week:[...(data.week||[])],fav:[...(data.fav||[])],date:state.today};notify(label);return true;
   }
-  function undoLast(){const record=undo.pop();if(!record)return toast('取り消せる操作がありません');state=JSON.parse(record.json);notify('取り消し');toast(record.label+'を取り消しました');}
+  function undoLast(){
+    const record=undo.at(-1);
+    if(!record)return toast('取り消せる操作がありません');
+    if(!isRosterCurrent())return toast('別のタブでメンバーが変わりました。再読込してください');
+    const before=JSON.parse(record.json), current=state;
+    if(before.projectRosterRevision!==current.projectRosterRevision){
+      const previous=new Map(before.projects.map(project=>[project.id,project]));
+      const changed=current.projects.filter(project=>JSON.stringify(projectMemberRecords(project))!==
+        JSON.stringify(projectMemberRecords(previous.get(project.id))));
+      if(changed.length&&(before.actor!==current.actor||changed.some(project=>!isProjectManager(project.id))))
+        return toast('メンバー変更は操作したプロジェクト管理者が取り消してください');
+      before.projectRosterRevision=changed.length?crypto.randomUUID():current.projectRosterRevision;
+    }
+    state=before;
+    if(notify('取り消し')===false){state=current;return toast('取り消しを保存できませんでした');}
+    undo.pop();
+    toast(record.label+'を取り消しました');
+  }
   const screenApis = new Map();
   const screens = () => [...document.querySelectorAll('.frames > [data-mock-view]')];
   const activeScreen = () => screens().find(screen => screen.classList.contains('on'));
@@ -509,7 +556,7 @@
     const back = () => switchTab(returnTab);
     if (getGantt()?.openBudgetRecord?.(record, back, backLabel)) return true;
     back();
-    toast('予算明細を開けませんでした');
+    toast(record.projectId!=null?'プロジェクト単票を開けませんでした':'予算明細を開けませんでした');
     return false;
   }
   function managedDepartments(){
@@ -811,7 +858,7 @@
   }
   function reviewInbox(key, action, comment) {
     const item=inboxItem(key);
-    if (item?.pending!=='review' || !['approve','return'].includes(action)) {
+    if (item?.pending!=='review' || !canEditIssue(item.issueId) || !['approve','return'].includes(action)) {
       toast('検収待ちの通知を確認してください');
       return false;
     }

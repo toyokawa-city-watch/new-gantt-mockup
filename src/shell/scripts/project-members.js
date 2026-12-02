@@ -11,7 +11,7 @@ function projectMemberRole(project,name) {
   return projectMemberRecords(project).find(member=>member.type==='employee'&&member.name===name)?.role ?? null;
 }
 
-function createProjectMemberStore({state,canView,canManage,groupsFor,transact}) {
+function createProjectMemberStore({state,canView,canManage,groupsFor,transact,isCurrent=()=>true}) {
   const find = id => state().projects.find(project=>Number(project.id)===Number(id));
   const read = id => canView(id) ? projectMemberRecords(find(id)).map(member=>({...member})) : [];
   const people = () => state().people.map(person=>person.name);
@@ -23,6 +23,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact}) 
   function change(id, mutation, expected) {
     const project=find(id);
     if(!project||!canManage(id))return 'メンバーを管理する権限がありません';
+    if(!isCurrent())return '別のタブでメンバーが更新されました。再読込してください';
     const members=read(id);
     if(JSON.stringify(members)!==JSON.stringify(expected))return 'メンバーが更新されました。画面を開き直してください';
     const {type,name,group,role}=mutation;

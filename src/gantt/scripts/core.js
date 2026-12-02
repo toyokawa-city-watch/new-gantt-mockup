@@ -1233,7 +1233,7 @@
       if (+to === r.id && byId[from]) predecessors.add(byId[from]);
       if (+from === r.id && byId[to]) successors.add(byId[to]);
     }
-    const relationsRecorded = !ro || SNAPS[world].availableFields?.includes('relations');
+    const relationsRecorded = !isSnap(world) || SNAPS[world].availableFields?.includes('relations');
     const list = (isSnap(world) ? [] : (WORK[r.id] || [])).slice().sort((a, b) => wkey(a[0]) - wkey(b[0]) || (a[4] === 'act' ? -1 : 1));
     const actH = list.filter(x => x[4] === 'act').reduce((a, x) => a + x[7], 0);
     const aheadH = list.filter(x => x[4] === 'plan' && wkey(x[0]) >= wkey('11/17')).reduce((a, x) => a + x[7], 0);

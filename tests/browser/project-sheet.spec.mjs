@@ -20,6 +20,7 @@ async function setup(page){
     const issue=hub.addIssue({p,v:unit.id,subject:'架空の単票配下タスク',who:'佐藤 花子',
       status:'差し戻し',s:'2026-11-12',d:'2026-11-23'});
     const outside=hub.addIssue({p,v:null,subject:'ユニット外の架空PJタスク',who:hub.who()});
+    outside.v=99999; // Legacy saved affiliation points to a unit that no longer exists.
     hub.state.entries.push({uid:'sheet-project-activity',user:'佐藤 花子',p,id:issue.id,date:'2026-11-17',
       kind:'act',s:540,e:630,t:'架空の記録',cat:'確認',scopeType:'project'});
     hub.notify('架空の単票検証データ');
@@ -48,7 +49,7 @@ for(const width of [1440,820]){
     await expect(gantt.getByRole('button',{name:/架空の単票配下タスク.*↘/})).toBeVisible();
     await expect(gantt.locator('.mg-summary-task-bar')).toHaveAttribute('data-status','差し戻し');
     await expect(gantt.getByRole('button',{name:/ユニット外の架空PJタスク/})).toHaveCount(0);
-    await gantt.getByRole('button',{name:/架空の単票配下タスク.*↘/}).click();
+    await gantt.getByRole('row',{name:/架空の単票配下タスク/}).getByRole('cell',{name:'差し戻し'}).click();
     await expect(task(page).locator('#imTitle')).toHaveValue('架空の単票配下タスク');
     await back(task(page));
     await tab(page,'活動').click();
@@ -123,9 +124,36 @@ test('project member edits persist and the viewer role gates task and unit write
   await tab(page,'架空の工程A').click();
   await expect(tab(page,'ユニットを編集')).toHaveCount(0);
   await sheet(page).getByRole('button',{name:/架空の単票配下タスク.*↘/}).click();
+  await expect(task(page).locator('#imTitle')).toHaveValue('架空の単票配下タスク');
   await expect(task(page).locator('#imTitle')).toBeDisabled();
   expect(await page.evaluate(({issue})=>{
     const hub=window.MockHub;
     return hub.updateIssue(issue,{subject:'拒否される変更'});
   },ids)).toBe(false);
+});
+
+test('a second tab cannot overwrite a saved roster change',async({page,context})=>{
+  test.setTimeout(85_000);
+  const ids=await setup(page);
+  const second=await context.newPage();
+  await second.goto('/');
+  const editMember=(tab,name)=>tab.evaluate(({project,name})=>{
+    const members=window.MockHub.projectMembers;
+    return members.change(project,{type:'user',name},members.read(project));
+  },{project:ids.project,name});
+  expect(await editMember(page,'佐藤 花子')).toBe(true);
+  expect(await page.evaluate(project=>{
+    const hub=window.MockHub;
+    hub.state.actor='佐藤 花子';
+    hub.undo();
+    const result={actor:hub.who(),members:hub.projectMembers.read(project).map(row=>row.name)};
+    hub.state.actor='山田 太郎';
+    return result;
+  },ids.project)).toEqual({actor:'佐藤 花子',members:['山田 太郎','佐藤 花子']});
+  expect(await editMember(second,'伊藤 美咲')).toContain('別のタブ');
+  expect(await second.evaluate(id=>Boolean(window.MockHub.updateIssue(id,{subject:'古いタブの書き込み'})),ids.issue)).toBe(false);
+  await second.reload();
+  await expect.poll(()=>second.evaluate(id=>window.MockHub.projectMembers.read(id).map(row=>row.name),ids.project))
+    .toEqual(['山田 太郎','佐藤 花子']);
+  expect(await editMember(second,'伊藤 美咲')).toBe(true);
 });
