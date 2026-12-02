@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-12-02_1/002_home-portal-self-and-managed-overview.md",
         "revision": "b96bfb675e61c43b12874066f30d666e579c0ab4",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体81件。ChromiumとEdgeの受入各2件成功。Inboxと単票からの差し戻し、再提出と再着手、全て既読後の検収待ち、権限切替、非公開PJの除外、3画面の部署総額100万円を確認。Edgeでポータルを目視。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "112eccdf0f092c5cba7696a061687dd9e8c3dae2",
+        "review": "/root/review001。0327665から112eccdまでの全差分を独立確認。非公開活動と年度ラベルを修正後、阻害なし。実績3000万円・着地2億8000万円がポータルとユニット単票で一致することをChromiumで独立確認。",
+        "highImpact": true
       },
       {
         "id": "003",
@@ -66,7 +66,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "002",
+    "nextTask": "003",
     "stop": null
   }
 }
