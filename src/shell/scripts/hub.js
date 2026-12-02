@@ -288,7 +288,10 @@
     const note=String(comment).trim();
     const status=patch.status??row.status;
     const statusChanged=status!==row.status;
-    if(statusChanged&&status==='差し戻し'&&!note)return '差し戻し理由を入力してください';
+    if(statusChanged&&status==='差し戻し'){
+      if(!note)return '差し戻し理由を入力してください';
+      if(privateComment)return '差し戻し理由は担当者が確認できる公開コメントで保存してください';
+    }
     if(statusChanged&&issueExecutionLocked(row))return '月次締済みの執行があるため完了状態を変更できません';
     if(statusChanged&&status==='完了'){
       const execution=issueExecutionCheck(id);
@@ -304,9 +307,9 @@
       const changes=fields.map(key=>issueFieldChange(key,expected[key],row[key])).join('\n');
       const body=[note,files.length?'添付：'+files.map(file=>file.name).join('、'):''].filter(Boolean).join('\n');
       journal(id,body||changes,action);
-      const privateNote=!!privateComment&&action!=='差し戻し'&&!!body;
+      const privateNote=!!privateComment&&!!body;
       Object.assign(state.journals[id].at(-1),{changes,comment:!!body,private:privateNote&&!changes,commentPrivate:privateNote&&!!changes});
-      if(files.length)(state.issueAttachments??={})[id]=[...(state.issueAttachments[id]??[]),...files.map(file=>({...file,privateTo:privateComment&&action!=='差し戻し'?state.actor:null}))];
+      if(files.length)(state.issueAttachments??={})[id]=[...(state.issueAttachments[id]??[]),...files.map(file=>({...file,privateTo:privateComment?state.actor:null}))];
       accepted=true;
       return true;
     });

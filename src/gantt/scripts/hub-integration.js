@@ -372,7 +372,7 @@ saveIssueModal=function(){
   if(imNewContext)return mgCreateIssueFromModal();
   const r=byId[modalId];if(!r||!imDraft||isSnap(world))return false;
   const patch={subject:String(imDraft.subject||'').trim(),tracker:imDraft.tracker||r.tracker,category:imDraft.category||'',status:imDraft.status,who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||r.requester,est:imDraft.est===''?null:Number(imDraft.est),v:imDraft.v?Number(imDraft.v):null,desc:imDraft.desc||''};
-  if(!patch.subject){toast('題名を入力してください');return false;}
+  if(!patch.subject)return mgIssueSaveError('題名を入力してください');
   if(!kids(r.id).length){patch.s=imDraft.s||null;patch.d=imDraft.d||null;}
   if(world==='live'){
     const expected=imSheetExpected;
@@ -405,6 +405,8 @@ saveIssueModal=function(){
     const result=save();
     return result===true||mgIssueSaveError(result);
   }
+  const error=mgValidatePatch(r,patch);
+  if(error)return mgIssueSaveError(error);
   const oldDirty=imDirty;imDirty=false;
   if(!apply([[r.id,patch]],`#${r.id}を保存しました`)){imDirty=oldDirty;return false;}
   imDescEditing=false;return openIssue(r.id,imLeftTab,undefined,imSheetBack);
@@ -584,6 +586,7 @@ function mgOpenNewIssue(options={}){
   modalId=tempId;wlKind='act';imLeftTab='todo';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];imCmtText='';imCmtPrivate=false;
   imDraft={...row,who:row.who||'未割当',s:row.s||'',d:row.d||'',est:row.est??'',v:row.v||''};
   if(window.frameElement?.classList.contains('modal-overlay')){document.documentElement.classList.add('modal-only');document.body.classList.add('modal-only');}
+  imSheetBack=undefined;imStatusChoice=imSaveError='';
   renderIssue();showIssueSheet();
   Hub.setIssueUrl(null);
   setTimeout(()=>document.getElementById('imTitle')?.focus(),30);
@@ -597,12 +600,12 @@ function mgCreateIssueFromModal(){
   const pending=imNewContext;if(!pending||pending.saving||pending.completed||!imDraft)return false;
   if(world!==pending.targetWorld||isSnap(world)){toast('作成先の状態が変わりました。もう一度開いてください');return false;}
   const fields={p:Number(imDraft.p),v:imDraft.v?Number(imDraft.v):null,parent:imDraft.parent?Number(imDraft.parent):null,subject:String(imDraft.subject||'').trim(),who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||Hub.who(),s:imDraft.s||null,d:imDraft.d||null,est:imDraft.est===''?null:Number(imDraft.est),status:['新規','進行中'].includes(imDraft.status)?imDraft.status:'新規',tracker:imDraft.tracker||TRACKERS[0],category:imDraft.category||'',priority:imDraft.priority||'通常',desc:imDraft.desc||''};
-  if(!fields.subject){toast('題名を入力してください');document.getElementById('imTitle')?.focus();return false;}
-  if(!fields.p||!Hub.canViewProject(fields.p)){toast('登録先プロジェクトを選択してください');return false;}
-  if(fields.v&&!versions.some(v=>v.id===fields.v&&v.p===fields.p)){toast('プロジェクトに属するユニットを選択してください');return false;}
-  if(fields.parent&&(!byId[fields.parent]||byId[fields.parent].p!==fields.p)){toast('親タスクと同じプロジェクトを選択してください');return false;}
-  if(fields.est!==null&&(!Number.isFinite(fields.est)||fields.est<0)){toast('予定工数は0以上で入力してください');return false;}
-  const validation=mgValidatePatch({...fields,isNew:true},fields);if(validation){toast(validation);return false;}
+  if(!fields.subject){document.getElementById('imTitle')?.focus();return mgIssueSaveError('題名を入力してください');}
+  if(!fields.p||!Hub.canViewProject(fields.p))return mgIssueSaveError('登録先プロジェクトを選択してください');
+  if(fields.v&&!versions.some(v=>v.id===fields.v&&v.p===fields.p))return mgIssueSaveError('プロジェクトに属するユニットを選択してください');
+  if(fields.parent&&(!byId[fields.parent]||byId[fields.parent].p!==fields.p))return mgIssueSaveError('親タスクと同じプロジェクトを選択してください');
+  if(fields.est!==null&&(!Number.isFinite(fields.est)||fields.est<0))return mgIssueSaveError('予定工数は0以上で入力してください');
+  const validation=mgValidatePatch({...fields,isNew:true},fields);if(validation)return mgIssueSaveError(validation);
   pending.saving=true;let created;
   if(world==='draft'){
     if(!mgEnsureWorking()){pending.saving=false;toast(MG_DRAFT_SAVE_ERROR);return false;}

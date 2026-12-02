@@ -183,7 +183,7 @@ test('links two selected cards to the existing task without partial or confirmed
     const payment = page.getByRole('region', { name: '支払', exact: true });
     await expect(payment).toContainText('総額 3,000,000円');
     await expect(payment).toContainText(`${card}　配分 ${amount}`);
-    await closeIssue(page);
+    await page.locator('#issueModal').getByRole('button',{name:'← 戻る'}).click();
     await dialog.getByRole('button', { name: '← 戻る' }).click();
   }
   await dialog.getByRole('button', { name: '一社一括のカード', exact: true }).click();

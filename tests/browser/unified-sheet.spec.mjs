@@ -22,6 +22,11 @@ test('task save commits attributes, status and the reason in one journal', async
   await expect(sheet.getByRole('alert')).toContainText('差し戻し理由');
   expect(await read()).toEqual(before);
   await comment.fill('資料を追加してください');
+  await sheet.getByLabel('非公開',{exact:true}).check();
+  await save.click();
+  await expect(sheet.getByRole('alert')).toContainText('公開コメント');
+  expect(await read()).toEqual(before);
+  await sheet.getByLabel('非公開',{exact:true}).uncheck();
   await page.evaluate(() => {
     window.originalSetItem = Storage.prototype.setItem;
     Storage.prototype.setItem = () => { throw new Error('fixture-save-failure'); };
@@ -147,4 +152,23 @@ test('cancels execution approval atomically and locks every reopening state afte
   },id);
   expect(attempts.every(result=>result.includes('月次締済み'))).toBe(true);
   expect(await records()).toEqual(approved);
+});
+
+test('closing an attachment preview keeps the task sheet open', async ({ page }) => {
+  await page.goto('/?issue=1214');
+  const sheet = page.locator('#issueModal');
+  const preview = sheet.locator('#lightbox');
+  await sheet.locator('#imAttInput').setInputFiles({
+    name:'架空の確認資料.txt', mimeType:'text/plain', buffer:Buffer.from('fictional attachment')
+  });
+  const attachment = sheet.getByRole('button',{name:'架空の確認資料.txt',exact:true});
+  await attachment.click();
+  await expect(preview).toHaveClass(/\bopen\b/);
+  await preview.getByRole('button',{name:'閉じる'}).click();
+  await expect(preview).not.toHaveClass(/\bopen\b/);
+  await expect(sheet).toBeVisible();
+  await attachment.click();
+  await page.keyboard.press('Escape');
+  await expect(preview).not.toHaveClass(/\bopen\b/);
+  await expect(sheet).toBeVisible();
 });

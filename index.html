@@ -4177,7 +4177,10 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
     const note=String(comment).trim();
     const status=patch.status??row.status;
     const statusChanged=status!==row.status;
-    if(statusChanged&&status==='差し戻し'&&!note)return '差し戻し理由を入力してください';
+    if(statusChanged&&status==='差し戻し'){
+      if(!note)return '差し戻し理由を入力してください';
+      if(privateComment)return '差し戻し理由は担当者が確認できる公開コメントで保存してください';
+    }
     if(statusChanged&&issueExecutionLocked(row))return '月次締済みの執行があるため完了状態を変更できません';
     if(statusChanged&&status==='完了'){
       const execution=issueExecutionCheck(id);
@@ -4193,9 +4196,9 @@ function issueSheetChangeError(row, patch, expected, actorMatches, canEdit) {
       const changes=fields.map(key=>issueFieldChange(key,expected[key],row[key])).join('\n');
       const body=[note,files.length?'添付：'+files.map(file=>file.name).join('、'):''].filter(Boolean).join('\n');
       journal(id,body||changes,action);
-      const privateNote=!!privateComment&&action!=='差し戻し'&&!!body;
+      const privateNote=!!privateComment&&!!body;
       Object.assign(state.journals[id].at(-1),{changes,comment:!!body,private:privateNote&&!changes,commentPrivate:privateNote&&!!changes});
-      if(files.length)(state.issueAttachments??={})[id]=[...(state.issueAttachments[id]??[]),...files.map(file=>({...file,privateTo:privateComment&&action!=='差し戻し'?state.actor:null}))];
+      if(files.length)(state.issueAttachments??={})[id]=[...(state.issueAttachments[id]??[]),...files.map(file=>({...file,privateTo:privateComment?state.actor:null}))];
       accepted=true;
       return true;
     });
@@ -5605,7 +5608,7 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .btn.draftout { border-color: var(--draft-line); color: var(--draft-text); background: #fffaf0; }
   .pop .opt.add span { display: flex; flex-direction: column; line-height: 1.35; }
   .pop .opt.add small { color: var(--faint); font-size:calc(11px * var(--ng-style-font-scale, 1)); }
-  .backdrop { position: fixed; inset: 0; display: none; place-items: center; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: rgba(15,20,32,.35); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); }
+  .backdrop { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; background: rgba(15,20,32,.35); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); }
   .backdrop.open { opacity: 1; pointer-events: auto; }
   .dialog { width: 860px; max-width: calc(100cqw - 40px); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-pop); transform: translateY(8px) scale(.98); transition: transform .26s var(--spring); overflow: hidden; }
   .backdrop.open .dialog { transform: none; }
@@ -8294,7 +8297,8 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
       else mgSetModalOnly(false);
     }
     imNotifyCancelled(pending);
-    imSaveError = '';
+    imSheetBack = undefined;
+    imStatusChoice = imSaveError = '';
   }
 
   function addMockAttachment(issueId, fileObj, insertToDesc = false) {
@@ -8342,7 +8346,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
   function renderIssue() {
     const r = imCurrentRow(); if (!r || !imDraft) return closeIssue();
     const isNew = !!imNewContext;
-    const ro = isSnap(world) || (!isNew && !Hub.canEditIssue(r.id));
+    const ro = isSnap(world) || (!isNew && !(r.isNew ? Hub.canViewProject(r.p) : Hub.canEditIssue(r.id)));
     const liveEdit = !isNew && !ro && world === 'live';
     const projectId = isNew ? Number(imDraft.p) : r.p;
     const parentRow = byId[imDraft.parent];
@@ -8514,6 +8518,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
         </div>
         <div class="im-foot">
           ${imDirty ? '<span class="im-dirty"><i></i>未保存の変更あり</span>' : '<span style="font-size:11.5px;color:var(--faint)">属性・説明を変更すると保存できます（Ctrl+S）</span>'}
+          ${!liveEdit?`<p id="imSaveError" role="alert" ${imSaveError?'':'hidden'}>${escHtml(imSaveError)}</p>`:''}
           ${world==='draft' ? mgWorkflowButtons(r,ro) : ''}
           <span class="sp"></span>
           <button type="button" class="btn sm" id="imCloseFoot">${isNew ? 'キャンセル' : '閉じる'}</button>
@@ -8663,8 +8668,13 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
   });
 
   mdl.addEventListener('click', e => {
+    if (e.target.closest('#lightbox')) return;
     if (e.target.closest('.im-close') || e.target.id === 'imCloseFoot') return closeIssue();
-    if (e.target.closest('[data-sheet-back]')) return imSheetBack?.();
+    if (e.target.closest('[data-sheet-back]') && imSheetBack) {
+      const back=imSheetBack;
+      closeIssue({keepSurface:true});
+      return back();
+    }
     if (e.target.id === 'imOpenRedmine') { e.preventDefault(); return toast('実装時は Redmine 本体のタスク画面を別タブで開きます'); }
     if (e.target.closest('#imDescView') || e.target.id === 'imDescEditBtn') {
       if (e.target.closest('[data-lb-src]')) {
@@ -8754,10 +8764,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
     if (e.target.id === 'toCal') { if (window.parent !== window) { closeIssue(); parent.postMessage({ ngTab: '稼働日' }, '*'); } else toast('一体化モックではホームタブへ移ります'); }
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      if (lb.classList.contains('open')) return closeLightbox();
-      if (mdl.classList.contains('open') && !document.querySelector('#mgDialog[open]')) return closeIssue();
-    }
+    if (lb.classList.contains('open')) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && mdl.classList.contains('open') && !document.querySelector('#mgDialog[open]')) {
       e.preventDefault(); saveIssueModal();
     }
@@ -9868,7 +9875,7 @@ saveIssueModal=function(){
   if(imNewContext)return mgCreateIssueFromModal();
   const r=byId[modalId];if(!r||!imDraft||isSnap(world))return false;
   const patch={subject:String(imDraft.subject||'').trim(),tracker:imDraft.tracker||r.tracker,category:imDraft.category||'',status:imDraft.status,who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||r.requester,est:imDraft.est===''?null:Number(imDraft.est),v:imDraft.v?Number(imDraft.v):null,desc:imDraft.desc||''};
-  if(!patch.subject){toast('題名を入力してください');return false;}
+  if(!patch.subject)return mgIssueSaveError('題名を入力してください');
   if(!kids(r.id).length){patch.s=imDraft.s||null;patch.d=imDraft.d||null;}
   if(world==='live'){
     const expected=imSheetExpected;
@@ -9901,6 +9908,8 @@ saveIssueModal=function(){
     const result=save();
     return result===true||mgIssueSaveError(result);
   }
+  const error=mgValidatePatch(r,patch);
+  if(error)return mgIssueSaveError(error);
   const oldDirty=imDirty;imDirty=false;
   if(!apply([[r.id,patch]],`#${r.id}を保存しました`)){imDirty=oldDirty;return false;}
   imDescEditing=false;return openIssue(r.id,imLeftTab,undefined,imSheetBack);
@@ -10080,6 +10089,7 @@ function mgOpenNewIssue(options={}){
   modalId=tempId;wlKind='act';imLeftTab='todo';imDescEditing=true;imDescPreview=false;imDirty=false;imJournalTab='comments';imCmtFiles=[];imCmtText='';imCmtPrivate=false;
   imDraft={...row,who:row.who||'未割当',s:row.s||'',d:row.d||'',est:row.est??'',v:row.v||''};
   if(window.frameElement?.classList.contains('modal-overlay')){document.documentElement.classList.add('modal-only');document.body.classList.add('modal-only');}
+  imSheetBack=undefined;imStatusChoice=imSaveError='';
   renderIssue();showIssueSheet();
   Hub.setIssueUrl(null);
   setTimeout(()=>document.getElementById('imTitle')?.focus(),30);
@@ -10093,12 +10103,12 @@ function mgCreateIssueFromModal(){
   const pending=imNewContext;if(!pending||pending.saving||pending.completed||!imDraft)return false;
   if(world!==pending.targetWorld||isSnap(world)){toast('作成先の状態が変わりました。もう一度開いてください');return false;}
   const fields={p:Number(imDraft.p),v:imDraft.v?Number(imDraft.v):null,parent:imDraft.parent?Number(imDraft.parent):null,subject:String(imDraft.subject||'').trim(),who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||Hub.who(),s:imDraft.s||null,d:imDraft.d||null,est:imDraft.est===''?null:Number(imDraft.est),status:['新規','進行中'].includes(imDraft.status)?imDraft.status:'新規',tracker:imDraft.tracker||TRACKERS[0],category:imDraft.category||'',priority:imDraft.priority||'通常',desc:imDraft.desc||''};
-  if(!fields.subject){toast('題名を入力してください');document.getElementById('imTitle')?.focus();return false;}
-  if(!fields.p||!Hub.canViewProject(fields.p)){toast('登録先プロジェクトを選択してください');return false;}
-  if(fields.v&&!versions.some(v=>v.id===fields.v&&v.p===fields.p)){toast('プロジェクトに属するユニットを選択してください');return false;}
-  if(fields.parent&&(!byId[fields.parent]||byId[fields.parent].p!==fields.p)){toast('親タスクと同じプロジェクトを選択してください');return false;}
-  if(fields.est!==null&&(!Number.isFinite(fields.est)||fields.est<0)){toast('予定工数は0以上で入力してください');return false;}
-  const validation=mgValidatePatch({...fields,isNew:true},fields);if(validation){toast(validation);return false;}
+  if(!fields.subject){document.getElementById('imTitle')?.focus();return mgIssueSaveError('題名を入力してください');}
+  if(!fields.p||!Hub.canViewProject(fields.p))return mgIssueSaveError('登録先プロジェクトを選択してください');
+  if(fields.v&&!versions.some(v=>v.id===fields.v&&v.p===fields.p))return mgIssueSaveError('プロジェクトに属するユニットを選択してください');
+  if(fields.parent&&(!byId[fields.parent]||byId[fields.parent].p!==fields.p))return mgIssueSaveError('親タスクと同じプロジェクトを選択してください');
+  if(fields.est!==null&&(!Number.isFinite(fields.est)||fields.est<0))return mgIssueSaveError('予定工数は0以上で入力してください');
+  const validation=mgValidatePatch({...fields,isNew:true},fields);if(validation)return mgIssueSaveError(validation);
   pending.saving=true;let created;
   if(world==='draft'){
     if(!mgEnsureWorking()){pending.saving=false;toast(MG_DRAFT_SAVE_ERROR);return false;}
@@ -17663,9 +17673,11 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
       ? [...output.querySelectorAll('[data-directory-group]')].find(button => button.dataset.directoryGroup === detail.group)
       : null;
     const returnToPortal = fromPortal;
+    history.length=0;
     detail = editor = null;
     fromPortal = false;
     sheet.close();
+    output.inert=false;
     if (returnToPortal) hub.switchTab('ポータル');
     else { render(); (anchor?.isConnected ? anchor : output.querySelector('h1'))?.focus(); }
   };
@@ -17682,6 +17694,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     `<button type="button" class="portal-link" data-directory-${type}="${esc(value)}">${esc(label)}</button>`;
   let actor = hub.who();
   let detail = null;
+  const history = [];
   let fromPortal = false;
   let editor = null;
 
@@ -17772,15 +17785,17 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
   }
 
   function render() {
-    if (!root.classList.contains('on') || root.inert) { sheet.close(); return; }
+    if (!root.classList.contains('on') || root.inert) { sheet.close(); output.inert=false; return; }
     if (actor !== hub.who()) {
       actor = hub.who();
+      history.length=0;
       detail = editor = null;
       fromPortal = false;
     }
     if (!directory.canOpen()) {
       output.replaceChildren();
       sheet.close();
+      output.inert=false;
       return;
     }
     if (editor && !directory.canEdit() || editor === 'group' && !directory.canCreateGroup()) editor = null;
@@ -17788,20 +17803,28 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     if (detail?.kind === 'person' && !directory.canViewPerson(detail.id)) detail = null;
     if (!detail) {
       sheet.close();
+      output.inert=false;
       output.innerHTML = list() + (editor ? editorPanel() : '');
       return;
     }
     if (!output.hasChildNodes()) output.innerHTML = list();
     const screen = detail.kind === 'person' ? personSheet(detail.id) : groupSheet(detail.id);
     const scroll = sheet.querySelector('.directory-sheet-body')?.scrollTop ?? 0;
+    const group=detail.kind==='group';
+    const crumbs=group?'':hub.groupsFor(detail.id).filter(directory.canViewGroup).map(name=>link('group',name,name+' ↗')).join(' ');
     sheet.innerHTML = `<header class="directory-sheet-nav">${sheetBackButton(true)}
+      <span class="sheet-kind"><span aria-hidden="true">${group?'▦':'◉'}</span> ${group?'グループ':'ユーザー'}単票</span>
+      ${crumbs?`<nav class="sheet-crumbs" aria-label="所属">所属 ${crumbs}</nav>`:''}
       <button type="button" class="hbtn" data-directory-close aria-label="閉じる">✕</button></header>
       <div class="home-portal user-directory directory-sheet-body">${screen}${editor ? editorPanel() : ''}</div>`;
     if (!sheet.open) sheet.showModal();
+    output.inert=true;
     sheet.querySelector('.directory-sheet-body').scrollTop = scroll;
   }
 
-  function selectGroup(group, portal = false) {
+  function selectGroup(group, portal = false, remember = false) {
+    if (remember && detail) history.push(detail);
+    else history.length=0;
     detail = { kind: 'group', id: group };
     editor = null;
     fromPortal = portal;
@@ -17813,7 +17836,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     const button = event.target.closest('button');
     if (!button) return;
     const { directoryGroup, directoryPerson, directoryTask, directoryEditor } = button.dataset;
-    if (directoryGroup != null) return selectGroup(directoryGroup);
+    if (directoryGroup != null) return selectGroup(directoryGroup,fromPortal,!!detail);
     if (directoryTask != null) {
       sheet.close();
       if (!hub.openIssue(Number(directoryTask), {back: () => {
@@ -17823,18 +17846,18 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
       }})) render();
       return;
     }
-    if (directoryPerson != null) detail = { kind: 'person', id: directoryPerson, group: detail?.kind === 'group' ? detail.id : null };
+    if (directoryPerson != null) {
+      if (detail) history.push(detail);
+      detail = { kind: 'person', id: directoryPerson, group: detail?.kind === 'group' ? detail.id : null };
+      editor=null;
+    }
     else if (directoryEditor) editor = directoryEditor;
     else if (button.hasAttribute('data-directory-cancel')) editor = null;
     else if (button.hasAttribute('data-directory-close')) return closeDetail();
     else if (button.hasAttribute('data-sheet-back')) {
-      if (detail?.kind === 'person' && detail.group) return selectGroup(detail.group, fromPortal);
-      if (fromPortal) {
-        detail = null;
-        fromPortal = false;
-        return hub.switchTab('ポータル');
-      }
-      detail = null;
+      if (!history.length) return closeDetail();
+      detail=history.pop();
+      editor=null;
     } else return;
     render();
     focusDetail(editor ? '#directory-edit-title' : 'h1');
@@ -17879,9 +17902,11 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
   });
 
   function subscribe() {
+    history.length=0;
     detail = editor = null;
     fromPortal = false;
     sheet.close();
+    output.inert=false;
     hub.subscribe(() => { if (!editor || actor !== hub.who() || !directory.canEdit()) render(); });
   }
   subscribe();

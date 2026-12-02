@@ -1173,7 +1173,8 @@
       else mgSetModalOnly(false);
     }
     imNotifyCancelled(pending);
-    imSaveError = '';
+    imSheetBack = undefined;
+    imStatusChoice = imSaveError = '';
   }
 
   function addMockAttachment(issueId, fileObj, insertToDesc = false) {
@@ -1221,7 +1222,7 @@
   function renderIssue() {
     const r = imCurrentRow(); if (!r || !imDraft) return closeIssue();
     const isNew = !!imNewContext;
-    const ro = isSnap(world) || (!isNew && !Hub.canEditIssue(r.id));
+    const ro = isSnap(world) || (!isNew && !(r.isNew ? Hub.canViewProject(r.p) : Hub.canEditIssue(r.id)));
     const liveEdit = !isNew && !ro && world === 'live';
     const projectId = isNew ? Number(imDraft.p) : r.p;
     const parentRow = byId[imDraft.parent];
@@ -1393,6 +1394,7 @@
         </div>
         <div class="im-foot">
           ${imDirty ? '<span class="im-dirty"><i></i>未保存の変更あり</span>' : '<span style="font-size:11.5px;color:var(--faint)">属性・説明を変更すると保存できます（Ctrl+S）</span>'}
+          ${!liveEdit?`<p id="imSaveError" role="alert" ${imSaveError?'':'hidden'}>${escHtml(imSaveError)}</p>`:''}
           ${world==='draft' ? mgWorkflowButtons(r,ro) : ''}
           <span class="sp"></span>
           <button type="button" class="btn sm" id="imCloseFoot">${isNew ? 'キャンセル' : '閉じる'}</button>
@@ -1542,8 +1544,13 @@
   });
 
   mdl.addEventListener('click', e => {
+    if (e.target.closest('#lightbox')) return;
     if (e.target.closest('.im-close') || e.target.id === 'imCloseFoot') return closeIssue();
-    if (e.target.closest('[data-sheet-back]')) return imSheetBack?.();
+    if (e.target.closest('[data-sheet-back]') && imSheetBack) {
+      const back=imSheetBack;
+      closeIssue({keepSurface:true});
+      return back();
+    }
     if (e.target.id === 'imOpenRedmine') { e.preventDefault(); return toast('実装時は Redmine 本体のタスク画面を別タブで開きます'); }
     if (e.target.closest('#imDescView') || e.target.id === 'imDescEditBtn') {
       if (e.target.closest('[data-lb-src]')) {
@@ -1633,10 +1640,7 @@
     if (e.target.id === 'toCal') { if (window.parent !== window) { closeIssue(); parent.postMessage({ ngTab: '稼働日' }, '*'); } else toast('一体化モックではホームタブへ移ります'); }
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      if (lb.classList.contains('open')) return closeLightbox();
-      if (mdl.classList.contains('open') && !document.querySelector('#mgDialog[open]')) return closeIssue();
-    }
+    if (lb.classList.contains('open')) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && mdl.classList.contains('open') && !document.querySelector('#mgDialog[open]')) {
       e.preventDefault(); saveIssueModal();
     }

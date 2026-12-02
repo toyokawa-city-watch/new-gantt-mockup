@@ -8,9 +8,11 @@ function mountUserDirectory(root, hub) {
       ? [...output.querySelectorAll('[data-directory-group]')].find(button => button.dataset.directoryGroup === detail.group)
       : null;
     const returnToPortal = fromPortal;
+    history.length=0;
     detail = editor = null;
     fromPortal = false;
     sheet.close();
+    output.inert=false;
     if (returnToPortal) hub.switchTab('ポータル');
     else { render(); (anchor?.isConnected ? anchor : output.querySelector('h1'))?.focus(); }
   };
@@ -27,6 +29,7 @@ function mountUserDirectory(root, hub) {
     `<button type="button" class="portal-link" data-directory-${type}="${esc(value)}">${esc(label)}</button>`;
   let actor = hub.who();
   let detail = null;
+  const history = [];
   let fromPortal = false;
   let editor = null;
 
@@ -117,15 +120,17 @@ function mountUserDirectory(root, hub) {
   }
 
   function render() {
-    if (!root.classList.contains('on') || root.inert) { sheet.close(); return; }
+    if (!root.classList.contains('on') || root.inert) { sheet.close(); output.inert=false; return; }
     if (actor !== hub.who()) {
       actor = hub.who();
+      history.length=0;
       detail = editor = null;
       fromPortal = false;
     }
     if (!directory.canOpen()) {
       output.replaceChildren();
       sheet.close();
+      output.inert=false;
       return;
     }
     if (editor && !directory.canEdit() || editor === 'group' && !directory.canCreateGroup()) editor = null;
@@ -133,20 +138,28 @@ function mountUserDirectory(root, hub) {
     if (detail?.kind === 'person' && !directory.canViewPerson(detail.id)) detail = null;
     if (!detail) {
       sheet.close();
+      output.inert=false;
       output.innerHTML = list() + (editor ? editorPanel() : '');
       return;
     }
     if (!output.hasChildNodes()) output.innerHTML = list();
     const screen = detail.kind === 'person' ? personSheet(detail.id) : groupSheet(detail.id);
     const scroll = sheet.querySelector('.directory-sheet-body')?.scrollTop ?? 0;
+    const group=detail.kind==='group';
+    const crumbs=group?'':hub.groupsFor(detail.id).filter(directory.canViewGroup).map(name=>link('group',name,name+' ↗')).join(' ');
     sheet.innerHTML = `<header class="directory-sheet-nav">${sheetBackButton(true)}
+      <span class="sheet-kind"><span aria-hidden="true">${group?'▦':'◉'}</span> ${group?'グループ':'ユーザー'}単票</span>
+      ${crumbs?`<nav class="sheet-crumbs" aria-label="所属">所属 ${crumbs}</nav>`:''}
       <button type="button" class="hbtn" data-directory-close aria-label="閉じる">✕</button></header>
       <div class="home-portal user-directory directory-sheet-body">${screen}${editor ? editorPanel() : ''}</div>`;
     if (!sheet.open) sheet.showModal();
+    output.inert=true;
     sheet.querySelector('.directory-sheet-body').scrollTop = scroll;
   }
 
-  function selectGroup(group, portal = false) {
+  function selectGroup(group, portal = false, remember = false) {
+    if (remember && detail) history.push(detail);
+    else history.length=0;
     detail = { kind: 'group', id: group };
     editor = null;
     fromPortal = portal;
@@ -158,7 +171,7 @@ function mountUserDirectory(root, hub) {
     const button = event.target.closest('button');
     if (!button) return;
     const { directoryGroup, directoryPerson, directoryTask, directoryEditor } = button.dataset;
-    if (directoryGroup != null) return selectGroup(directoryGroup);
+    if (directoryGroup != null) return selectGroup(directoryGroup,fromPortal,!!detail);
     if (directoryTask != null) {
       sheet.close();
       if (!hub.openIssue(Number(directoryTask), {back: () => {
@@ -168,18 +181,18 @@ function mountUserDirectory(root, hub) {
       }})) render();
       return;
     }
-    if (directoryPerson != null) detail = { kind: 'person', id: directoryPerson, group: detail?.kind === 'group' ? detail.id : null };
+    if (directoryPerson != null) {
+      if (detail) history.push(detail);
+      detail = { kind: 'person', id: directoryPerson, group: detail?.kind === 'group' ? detail.id : null };
+      editor=null;
+    }
     else if (directoryEditor) editor = directoryEditor;
     else if (button.hasAttribute('data-directory-cancel')) editor = null;
     else if (button.hasAttribute('data-directory-close')) return closeDetail();
     else if (button.hasAttribute('data-sheet-back')) {
-      if (detail?.kind === 'person' && detail.group) return selectGroup(detail.group, fromPortal);
-      if (fromPortal) {
-        detail = null;
-        fromPortal = false;
-        return hub.switchTab('ポータル');
-      }
-      detail = null;
+      if (!history.length) return closeDetail();
+      detail=history.pop();
+      editor=null;
     } else return;
     render();
     focusDetail(editor ? '#directory-edit-title' : 'h1');
@@ -224,9 +237,11 @@ function mountUserDirectory(root, hub) {
   });
 
   function subscribe() {
+    history.length=0;
     detail = editor = null;
     fromPortal = false;
     sheet.close();
+    output.inert=false;
     hub.subscribe(() => { if (!editor || actor !== hub.who() || !directory.canEdit()) render(); });
   }
   subscribe();
