@@ -88,10 +88,24 @@ test('monthly close protects linked dates and adds an auditable open-month corre
     const initial = hub.reservationBudget.obicActual('B-101');
     const rejected = ['新規','進行中','承認待ち','差し戻し',null,''].map(status => hub.updateIssue(804,{status}));
     hub.updateIssue(804,{id:123456});
-    const moved = Boolean(hub.updateIssue(804,{d:'2027-12-22'}));
-    return {initial,rejected,moved,actual:hub.reservationBudget.obicActual('B-101')};
+    return {initial,rejected,actual:hub.reservationBudget.obicActual('B-101')};
   });
-  expect(initial).toEqual({initial:8000000,rejected:Array(6).fill(false),moved:true,actual:8000000});
+  expect(initial).toEqual({initial:8000000,rejected:Array(6).fill(false),actual:8000000});
+  await button(page,'タスク').click();
+  const bar = page.locator('#tl [data-bar="804"]');
+  await bar.evaluate(element => element.scrollIntoView({block:'center',inline:'center'}));
+  const dayWidth = await bar.evaluate(element => parseFloat(getComputedStyle(element.closest('#tl')).getPropertyValue('--day')));
+  const {x,y,width,height} = await bar.boundingBox();
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 + dayWidth * 10, y + height / 2, {steps:5});
+  await page.mouse.up();
+  const moved = await page.evaluate(() => ({
+    due:MockHub.state.rows.find(row=>row.id===804).d,
+    month:MockHub.state.reservationBudget.executions.find(row=>row.id==='E-001').am,
+    actual:MockHub.reservationBudget.obicActual('B-101'),
+  }));
+  expect(moved).toEqual({due:'2027-08-04',month:'2027-07',actual:8000000});
   await button(page,'予算').click();
   await button(page,'執行一覧').click();
   const row = page.locator('#f-budget [data-exec-id="E-001"]');
