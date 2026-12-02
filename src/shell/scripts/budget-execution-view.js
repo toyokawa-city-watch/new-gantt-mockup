@@ -1,0 +1,224 @@
+function mountBudgetExecution(root, hub, refresh) {
+  const { escape } = budgetReportTables;
+  const model = hub.reservationBudget;
+  const store = model.executions;
+  const tools = root.querySelector('[data-budget-execution-tools]');
+  const table = root.querySelector('[data-budget-table]');
+  const dialog = root.querySelector('dialog');
+  const labels = { name:'執行明細名', vendor:'取引先', pm:'予定年月', pa:'予定額（万円・税抜）',
+    am:'執行年月（期日連動）', aa:'執行額（万円・税抜）', memo:'メモ' };
+  let options;
+  let quick = 'all';
+  let selected = new Set();
+  let scope;
+  let data;
+  let lastResult = '';
+  let opener;
+  let inputFocus;
+  let taskFields = {};
+
+  const unset = row => !row.private && !row.confirmed && row.taskId == null;
+  const matches = row => quick === 'all' || (quick === 'unset' && unset(row)) ||
+    (quick === 'open' && !row.confirmed) || (quick === 'undated' && !row.confirmed && !row.pm);
+  const lineFor = row => data.lines.find(line => line.id === row.lineId);
+  const permitted = row => !row.private && !row.confirmed && !row.excluded && model.canEdit(lineFor(row)?.card.dept);
+  const format = value => budgetReservations.format(value, options.unit);
+  const sum = (rows, amount) => rows.reduce((total, row) => budgetReservations.add(total, amount(row)), undefined);
+
+  function field(row, key) {
+    const money = ['pa','aa'].includes(key);
+    const value = row[key];
+    const editable = permitted(row) && key !== 'am' && (key !== 'pm' || !row.recurring) &&
+      (options.mode === 'live' || ['pa','pm','memo'].includes(key));
+    if (!editable) return money ? format(value) : escape(value) || '—';
+    const type = money ? 'number' : key === 'pm' ? 'month' : 'text';
+    const raw = money && value != null ? value / 10000 : value;
+    return `<input type="${type}" ${money ? 'step="0.0001"' : ''} data-exec-field="${key}" aria-label="${labels[key]}" value="${escape(raw)}">`;
+  }
+
+  function entry(row) {
+    const line = lineFor(row);
+    const reference = [line.id, line.card.id, line.item?.id].filter(Boolean).join(' / ');
+    const task = row.private ? '非公開タスク' : row.taskId == null ? '<strong>未設定</strong>' : (() => {
+      const found = hub.state.rows.find(task => task.id === row.taskId);
+      return found && hub.canViewIssue(found.id) ? `<button type="button" class="budget-text-button" data-exec-task="${found.id}">${escape(found.subject)}</button> <small>${escape(found.d)}</small>` : '非公開タスク';
+    })();
+    const canBundle = options.mode === 'live' && permitted(row);
+    const id = escape(row.id);
+    const box = canBundle ? `<input type="checkbox" data-exec-select aria-label="${escape(row.name)}を選択" ${selected.has(row.id) ? 'checked' : ''}>` : '';
+    const action = canBundle && unset(row) ? '<button type="button" class="hbtn" data-exec-create>タスク作成</button>' : row.confirmed ? '確定' : '';
+    return `<tr data-exec-id="${id}"><th scope="row">${box}<small>${escape(reference)}</small>${escape(line.name)}</th>
+      <td>${field(row,'name')}</td><td>${field(row,'vendor')}</td><td>${task}</td><td>${field(row,'pm')}</td>
+      <td>${field(row,'pa')}</td><td>${field(row,'am')}</td><td>${field(row,'aa')}</td><td>${field(row,'memo')}</td><td>${action}</td></tr>`;
+  }
+
+  function renderTools() {
+    const previous = tools.querySelector('[data-exec-bundle]');
+    if (previous && selected.size) taskFields = Object.fromEntries(new FormData(previous));
+    const filters = [['all','すべて'],['unset','タスク未設定 (' + data.executions.filter(unset).length + ')'],['open','未確定のみ'],['undated','月未定']];
+    const lines = data.lines.filter(line => !line.private && model.canEdit(line.card.dept));
+    const lineChoice = tools.querySelector('[name="newLine"]')?.value;
+    const current = options.mode === 'live';
+    const lineOptions = lines.map(line => `<option value="${escape(line.id)}"${line.id === lineChoice ? ' selected' : ''}>${escape(line.id + ' ' + line.name)}</option>`).join('');
+    const add = lines.length ? `<label>予算明細 <select name="newLine">${lineOptions}</select></label>
+      <button type="button" class="hbtn" data-exec-add>執行を追加</button>
+      <button type="button" class="hbtn" data-exec-import>Excel / CSV一括登録</button>` : '';
+    const people = hub.state.people.map(person => `<option ${person.name === (taskFields.who || hub.who()) ? 'selected' : ''}>${escape(person.name)}</option>`).join('');
+    const bundle = current && selected.size ? `<form class="budget-exec-controls" data-exec-bundle>
+      <strong>${selected.size}件選択中</strong>
+      <label>新規タスク名 <input name="name" value="${escape(taskFields.name)}" required></label>
+      <label>担当者 <select name="who">${people}</select></label>
+      <label>期日 <input name="due" type="date" value="${escape(taskFields.due)}" required></label>
+      <button type="submit" class="hbtn">1つの執行タスクにまとめる</button>
+      <button type="button" class="hbtn" data-exec-clear>選択解除</button></form>` : '';
+    tools.innerHTML = `<div class="budget-exec-controls budget-view-tabs">${filters.map(([value,name]) =>
+      `<button type="button" class="hbtn" data-exec-filter="${value}" aria-pressed="${value === quick}">${name}</button>`).join('')}${add}</div>
+      ${bundle}${!current && lines.length ? '<p>タスク作成・検収は本登録で実行</p>' : ''}
+      <p class="budget-exec-status" data-exec-status role="status">${escape(lastResult)}</p>`;
+  }
+
+  function render(report, axis, config) {
+    options = config;
+    data = report;
+    const nextScope = JSON.stringify([hub.who(), config.mode, config.department, config.category, axis]);
+    if (scope !== nextScope) { selected = new Set(); taskFields = {}; lastResult = ''; }
+    scope = nextScope;
+    const visible = report.executions.filter(matches);
+    selected = new Set(visible.filter(row => selected.has(row.id) && permitted(row)).map(row => row.id));
+    renderTools();
+    const first = '選択 / 予算明細（カード / 件名）';
+    const amountHeading = name => name + '（表示 ' + config.unit + ' / 入力 万円）';
+    const columns = [first, labels.name, labels.vendor, '執行タスク（期日）', labels.pm, amountHeading('予定額'),
+      labels.am, amountHeading('執行額'), labels.memo, '操作'];
+    const bodies = report[axis].map(group => {
+      const rows = group.executions.filter(matches);
+      if (!rows.length) return '';
+      const label = axis === 'cards' ? [group.id, group.acct, group.sub].filter(Boolean).join(' ') : [axis === 'items' && group.id, group.name].filter(Boolean).join(' ');
+      const planned = sum(rows, row => row.excluded ? undefined : row.pa);
+      const execution = sum(rows, row => row.excluded ? undefined : row.aa);
+      const forecast = sum(rows, row => row.excluded ? undefined : row.amount);
+      return `<tbody><tr class="budget-group"><th scope="row">${escape(label)}</th><td colspan="9" class="budget-exec-group">
+        ${rows.length}件 ｜ 予定計 ${format(planned)} ｜ 執行計 ${format(execution)} ｜ 着地見込 ${format(forecast)}（${options.unit}）</td></tr>${rows.map(entry).join('')}</tbody>`;
+    }).join('');
+    return `<thead><tr>${columns.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>${bodies}
+      <tfoot><tr><th scope="row">表示件数</th><td colspan="9" class="budget-exec-group">${visible.length}件</td></tr></tfoot>`;
+  }
+
+  function status(text) {
+    lastResult = text;
+    tools.querySelector('[data-exec-status]').textContent = text;
+  }
+
+  function openImport(button) {
+    opener = button;
+    dialog.querySelector('h2').textContent = 'Excel / CSV一括登録';
+    const content = dialog.querySelector('[data-budget-detail]');
+    content.innerHTML = `<form class="budget-exec-import">
+      <p>予算明細ID, 執行明細名, 取引先, 予定年月(YYYY-MM), 予定額(万円・税抜), メモ</p>
+      <label>CSVまたはExcelから貼り付け<textarea name="text" rows="7" required></textarea></label>
+      <button type="submit" class="hbtn">一括登録</button><pre data-exec-import-result role="status"></pre></form>`;
+    const form = content.querySelector('form');
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const result = content.querySelector('[data-exec-import-result]');
+      try {
+        const summary = store.importRows(form.elements.text.value, options.mode);
+        result.textContent = [summary.count + '件を登録、' + summary.errors.length + '件の入力エラー', ...summary.errors].join('\n');
+        if (summary.count) form.elements.text.value = '';
+      } catch (error) { result.textContent = error.message; }
+    });
+    dialog.showModal();
+  }
+
+  function captureFocus() {
+    const control = document.activeElement;
+    const id = control?.closest('[data-exec-id]')?.dataset.execId;
+    if (id && table.contains(control) && (control.dataset.execField || control.hasAttribute('data-exec-select'))) {
+      inputFocus = { id, field:control.dataset.execField, box:control.hasAttribute('data-exec-select') };
+    } else inputFocus = null;
+  }
+
+  function restoreFocus() {
+    if (!inputFocus) return;
+    const { id, field, box } = inputFocus;
+    const row = table.querySelector('[data-exec-id="' + CSS.escape(id) + '"]');
+    row?.querySelector(box ? '[data-exec-select]' : '[data-exec-field="' + field + '"]')?.focus({ preventScroll:true });
+    inputFocus = null;
+  }
+
+  function reset() {
+    scope = undefined;
+    quick = 'all';
+    selected.clear();
+    taskFields = {};
+    lastResult = '';
+  }
+
+  root.addEventListener('change', event => {
+    const input = event.target;
+    const id = input.closest('[data-exec-id]')?.dataset.execId;
+    if (!id || !options) return;
+    const field = input.dataset.execField;
+    const box = input.hasAttribute('data-exec-select');
+    if (!box && !field) return;
+    if (box) {
+      if (input.checked) selected.add(id);
+      else selected.delete(id);
+      renderTools();
+      return;
+    }
+    try {
+      status('');
+      store.change(id, field, input.value, options.mode);
+    } catch (error) {
+      status(error.message);
+      refresh();
+    }
+  });
+
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || !options || tools.hidden) return;
+    const { execFilter, execTask } = button.dataset;
+    if (execFilter) {
+      quick = execFilter;
+      refresh(true);
+      tools.querySelector('[data-exec-filter="' + execFilter + '"]').focus();
+    }
+    try {
+      if (button.hasAttribute('data-exec-add')) {
+        quick = 'all';
+        store.add(tools.querySelector('[name="newLine"]').value, options.mode);
+        status('執行を追加しました');
+      }
+      if (button.hasAttribute('data-exec-import')) openImport(button);
+      if (button.hasAttribute('data-exec-create')) {
+        const id = button.closest('[data-exec-id]').dataset.execId;
+        const issue = store.bundle([id], {}, options.mode);
+        status('タスク #' + issue + ' を作成しました');
+      }
+      if (button.hasAttribute('data-exec-clear')) {
+        selected.clear();
+        taskFields = {};
+        refresh();
+      }
+      if (execTask && hub.canViewIssue(Number(execTask))) hub.openIssue(Number(execTask), { tab:'予算' });
+    } catch (error) { status(error.message); }
+  });
+
+  tools.addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      const issue = store.bundle(selected, Object.fromEntries(new FormData(event.target)), options.mode);
+      status('タスク #' + issue + ' を作成しました');
+      selected.clear();
+      taskFields = {};
+    } catch (error) { status(error.message); }
+  });
+  dialog.addEventListener('close', () => {
+    if (opener) tools.querySelector('[data-exec-import]')?.focus();
+    opener = null;
+  });
+
+  return { render, captureFocus, restoreFocus, reset };
+}

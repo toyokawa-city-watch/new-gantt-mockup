@@ -394,6 +394,29 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 .budget-form-period { grid-column: 1 / -1; }
 .budget-recurring { align-items: end; }
 .budget-record-form [data-form-result]:empty { display: none; }
+
+.budget-exec-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap:calc(6px * var(--ng-style-spacing-scale, 1)) calc(8px * var(--ng-style-spacing-scale, 1));
+}
+.budget-exec-controls + .budget-exec-controls { margin-block-start: 8px; }
+[data-budget-execution-tools] :is(p, form) { margin-block: 4px 0; }
+.budget-exec-status:empty, .budget-exec-import pre:empty { display: none; }
+.budget-exec-status { color: var(--ink); font-weight: 600; }
+.budget-calendar-scroll .budget-exec-group { text-align: start; }
+.budget-calendar-scroll [data-exec-id] td { text-align: start; }
+.budget-calendar-scroll [data-exec-id] input { max-width: 210px; width: 100%; }
+.budget-calendar-scroll [data-exec-id] input[type="number"] { width: 112px; text-align: end; }
+.budget-calendar-scroll [data-exec-id] input[type="checkbox"] {
+  width: 18px; height: 18px; min-height: 0; margin: 0 6px 0 0; float: inline-start;
+}
+.budget-exec-import { display: grid; gap:calc(10px * var(--ng-style-spacing-scale, 1)); justify-items: start; }
+.budget-exec-import p { margin: 0; }
+.budget-exec-import label { display: grid; width: 100%; gap:calc(4px * var(--ng-style-spacing-scale, 1)); }
+.budget-exec-import textarea { resize: vertical; }
+.budget-exec-import pre { white-space: pre-wrap; margin: 0; font: inherit; }
 </style>
 <style>#f-inbox * { box-sizing:border-box }
 #f-inbox {margin:0;background:#eef1f6;color:#202a3a;font:13px Inter,'IBM Plex Sans JP','Yu Gothic UI',sans-serif}
@@ -916,6 +939,7 @@ SOFTWARE.
       <button type="button" class="hbtn" data-budget-edit="items">＋ 件名</button>
       <button type="button" class="hbtn" data-budget-edit="lines">＋ 予算明細</button>
     </div>
+    <div data-budget-execution-tools hidden></div>
   </header>
   <div class="budget-calendar-scroll" tabindex="0" role="region" aria-label="予算の表">
     <table aria-label="予実概観" data-budget-table></table>
@@ -1485,7 +1509,7 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
       if (line.mode === 'C') {
         for (const month of months(card.year)) {
           const planned = period[month].revised;
-          if (month <= data.closedUntil || planned == null || rows.some(row => (row.pm || row.month) === month && !row.excluded)) continue;
+          if (month <= data.closedUntil || planned == null || rows.some(row => (row.routineMonth || row.pm || row.month) === month && !row.excluded)) continue;
           rows.push(execution({ id: line.id + ':' + month, lineId: line.id, name: line.name, vendor: line.vendor,
             pm: month, pa: planned, inferred: true }, task));
         }
@@ -1722,6 +1746,210 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
   });
   if (addTasks) state.rows.push(...tasks.values());
   return { year, closedUntil, cards, items, lines, executions, history: [] };
+}
+</script>
+<script>const budgetExecutionInput = (() => {
+  const yen = value => {
+    const text = String(value ?? '').trim();
+    if (!text) return null;
+    if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,4})?$/.test(text)) throw new Error('予定額は万円単位の数値で入力してください');
+    const normalized = text.replace(/,/g, '');
+    const [whole, fraction = ''] = normalized.replace(/^-/, '').split('.');
+    const amount = Number(whole) * 10000 + Number(fraction.padEnd(4, '0'));
+    return budgetReservations.money(normalized.startsWith('-') ? -amount : amount, { signed: true });
+  };
+
+  const separated = input => {
+    const delimiter = input.match(/[,\t]/)?.[0] ?? ',';
+    const rows = [];
+    let columns = [], field = '', quoted = false, afterQuote = false;
+    for (let index = 0; index <= input.length; index += 1) {
+      const char = input[index] ?? '\n';
+      if (quoted) {
+        if (char !== '"') field += char;
+        else if (input[index + 1] === '"') { field += '"'; index += 1; }
+        else { quoted = false; afterQuote = true; }
+        continue;
+      }
+      if (char === delimiter || char === '\n') {
+        columns.push(field);
+        field = '';
+        afterQuote = false;
+        if (char === '\n') { rows.push(columns); columns = []; }
+        continue;
+      }
+      if (char === '"' && !field && !afterQuote) { quoted = true; continue; }
+      if (char === '"' || afterQuote) throw new Error('引用符の後に区切り文字が必要です');
+      field += char;
+    }
+    if (quoted) throw new Error('閉じていない引用符があります');
+    return rows;
+  };
+
+  function parse(input, lineFor) {
+    const rows = separated(input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'));
+    const records = [], errors = [];
+    rows.forEach((columns, index) => {
+      if (columns.every(value => !value.trim()) || (index === 0 && columns[0].trim() === '予算明細ID')) return;
+      const [lineId, name, vendor = '', pm = '', pa = '', memo = ''] = columns.map(value => value.trim());
+      try {
+        if (columns.length < 2 || columns.length > 6) throw new Error('列数が合いません');
+        const card = lineFor(lineId);
+        if (!card) throw new Error('予算明細IDを選択できません');
+        if (!name) throw new Error('執行明細名を入力してください');
+        if (pm && !budgetReservations.months(card.year).includes(pm)) throw new Error('予定年月が会計年度の範囲外です');
+        records.push({ lineId, name, vendor, pm, pa: yen(pa), memo });
+      } catch (error) {
+        errors.push((index + 1) + '行目 ' + error.message);
+      }
+    });
+    return { records, errors };
+  }
+
+  function enforceGroup(rows) {
+    const month = rows[0]?.pm || '';
+    if (rows.length > 1 && (!month || rows.some(row => row.pm !== month))) {
+      throw new Error('異なる予定年月の執行は1つの執行タスクへまとめられません。同じ月の執行だけを選択してください');
+    }
+  }
+
+  function enforceChange(data, row, next) {
+    if (row?.taskId == null || row.pm === next.pm) return;
+    const mates = data.executions.filter(other => other.id !== row.id && other.taskId === row.taskId);
+    enforceGroup([next, ...mates]);
+  }
+
+  return { parse, enforceGroup, enforceChange, yen };
+})();
+</script>
+<script>function createBudgetExecutionStore({ state, canEdit, privateLine, task, canEditProject, insertIssue, transact }) {
+  const live = () => state().reservationBudget;
+  const trial = () => state().reservationTrials?.[state().actor];
+  const data = mode => mode === 'trial' && trial() ? { ...live(), ...trial() } : live();
+  const nextId = () => 'E-' + crypto.randomUUID();
+  const trialFields = ['pm', 'pa', 'memo'];
+  const editableFields = ['name', 'vendor', 'pm', 'pa', 'aa', 'memo'];
+
+  function context(source, lineId) {
+    const line = source.lines.find(record => record.id === lineId);
+    if (!line || privateLine(line, source)) return null;
+    const card = source.cards.find(record => record.id === line.cardId);
+    return card && canEdit(card.dept) ? { line, card } : null;
+  }
+
+  function commit(mode, label, change) {
+    if (!['live', 'trial'].includes(mode) || !canEdit()) throw new Error('執行を編集する権限がありません');
+    const result = transact(label, () => {
+      if (mode === 'trial') {
+        const trials = state().reservationTrials ??= {};
+        trials[state().actor] ??= { executions: structuredClone(live().executions), history: [] };
+      }
+      const source = data(mode);
+      const changed = change(source);
+      budgetReservations.report(source, { task });
+      return changed;
+    });
+    if (!result) throw new Error('執行を保存できませんでした');
+    return result;
+  }
+
+  function savedOrInferred(source, id) {
+    const entry = source.executions.find(row => row.id === id);
+    return entry ?? budgetReservations.report(source, { task }).executions.find(row => row.id === id && row.inferred);
+  }
+
+  function editableRow(source, id) {
+    const row = savedOrInferred(source, id);
+    const info = context(source, row?.lineId);
+    if (!info || budgetReservations.execution(row, task, info.card.year).confirmed || row.excluded) {
+      throw new Error('この執行を編集できません');
+    }
+    return { row, ...info };
+  }
+
+  function persist(source, row, fields) {
+    const existing = source.executions.find(record => record.id === row.id);
+    const initial = { id:nextId(), lineId:row.lineId, name:row.name, vendor:row.vendor, pm:row.pm, pa:row.pa, routineMonth:row.pm };
+    return budgetReservations.put(source, 'executions', { ...(existing ? { id:row.id } : initial), ...fields });
+  }
+
+  function change(id, field, raw, mode) {
+    if (!(mode === 'trial' ? trialFields : editableFields).includes(field)) throw new Error('変更できない項目です');
+    return commit(mode, '執行の編集', source => {
+      const { row } = editableRow(source, id);
+      const value = field === 'pa' || field === 'aa' ? budgetExecutionInput.yen(raw) : String(raw ?? '').trim();
+      const next = { ...row, [field]:value };
+      budgetExecutionInput.enforceChange(source, row, next);
+      const result = persist(source, row, { [field]:value });
+      if (['pa','pm'].includes(field) && (row[field] ?? null) !== (result[field] ?? null)) {
+        source.history.push({ id:result.id, field, before:row[field] ?? null, after:result[field] ?? null,
+          actor:state().actor, at:new Date().toISOString() });
+      }
+      return result.id;
+    });
+  }
+
+  function add(lineId, mode) {
+    return commit(mode, '執行の追加', source => {
+      const info = context(source, lineId);
+      if (!info) throw new Error('登録できる予算明細を選択してください');
+      return budgetReservations.put(source, 'executions', {
+        id:nextId(), lineId, name:info.line.name + ' の執行予定', vendor:info.line.vendor ?? '',
+        pm:'', pa:null, aa:null, taskId:null, memo:'',
+      }).id;
+    });
+  }
+
+  function importRows(input, mode) {
+    const source = data(mode);
+    const parsed = budgetExecutionInput.parse(input, lineId => context(source, lineId)?.card);
+    if (!parsed.records.length) return { count:0, errors:parsed.errors };
+    return commit(mode, '執行の一括登録', target => {
+      for (const row of parsed.records) {
+        budgetReservations.put(target, 'executions', { ...row, id:nextId(), aa:null, taskId:null });
+      }
+      return { count:parsed.records.length, errors:parsed.errors };
+    });
+  }
+
+  function validDate(date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) return false;
+    const value = new Date(date + 'T00:00:00Z');
+    return !Number.isNaN(value.getTime()) && value.toISOString().slice(0, 10) === date;
+  }
+
+  function bundle(ids, fields, mode) {
+    if (mode !== 'live') throw new Error('タスク作成は本登録で実行してください');
+    const selection = [...new Set(ids)];
+    if (!selection.length) throw new Error('執行を選択してください');
+    return commit(mode, '執行タスクの作成・ひも付け', source => {
+      const entries = selection.map(id => editableRow(source, id));
+      const rows = entries.map(entry => entry.row);
+      budgetExecutionInput.enforceGroup(rows);
+      const projects = new Set(entries.map(entry => entry.line.projectId));
+      const current = state();
+      const actor = current.people.find(person => person.name === current.actor);
+      const candidate = projects.size === 1 && current.projects.find(project => project.id === projects.values().next().value);
+      const routine = current.projects.filter(project => project.parent && project.dept === actor.dept && canEditProject(project.id));
+      const project = candidate || routine.find(project => /月次|定例|定常|日常/.test(project.name)) || routine[0];
+      if (!project || !canEditProject(project.id)) throw new Error('作成できる所属部署のプロジェクトがありません');
+      const units = new Set(entries.map(entry => entry.line.versionId ?? null));
+      const v = units.size === 1 && candidate ? units.values().next().value : null;
+      const subject = String(fields.name ?? '').trim() || (rows.length === 1 ? rows[0].name + 'の確認' : '');
+      const who = fields.who || actor.name;
+      const assignee = current.people.find(person => person.name === who);
+      const due = fields.due || (rows.length === 1 && (rows[0].pm ? rows[0].pm + '-25' : current.today));
+      if (!subject || !assignee || !validDate(due)) throw new Error('タスク名・担当者・期日を入力してください');
+      if (project.public !== true && !project.members?.includes(who) && !project.managers?.includes(who) &&
+          (project.public === false || project.dept !== assignee.dept)) throw new Error('登録先を閲覧できる担当者を選択してください');
+      const issue = insertIssue({ p:project.id, v, subject, who, d:due, status:'進行中', tracker:'施工・検査' });
+      if (!issue) throw new Error('執行タスクを作成できませんでした');
+      for (const row of rows) persist(source, row, { taskId:issue.id });
+      return issue.id;
+    });
+  }
+
+  return { data, change, add, importRows, bundle };
 }
 </script>
 <script>const budgetRevisions = (() => {
@@ -4456,6 +4684,15 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
   const listeners=new Set();
   let undo=[], designOriginal=null, designScenario='normal';
   let savedRosterRevision=state.projectRosterRevision??null, rosterStale=false;
+  let savedReservationRevision=state.reservationRevision??null, savedStateText;
+  const newerBudgetMessage='別のタブで予算または執行が更新されました。再読込してください';
+  function isReservationCurrent(){
+    if(designOriginal)return true;
+    try{
+      const stored=JSON.parse(localStorage.getItem(KEY)??'null');
+      return (stored?.reservationRevision??null)===savedReservationRevision;
+    }catch{return false;}
+  }
   function isRosterCurrent(){
     if(designOriginal)return true;
     try{
@@ -4488,7 +4725,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
       data.executions.some(row=>row.lineId===line.id && row.taskId!=null && !canViewIssue(row.taskId))));
   }
   function readReservation(filters) {
-    const data=structuredClone(state.reservationBudget);
+    const data=structuredClone(reservationExecutions.data(filters?.mode));
     const report=budgetReservations.report(data,{...filters,task:reservationTask});
     for(const line of report.lines){
       if(privateReservationLine(line,data)){
@@ -4504,29 +4741,36 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
   }
   function canEditReservation(dept) {
     const person=currentPerson();
-    return isRosterCurrent() && Boolean(person.manager || isOrganizationManager(person)) &&
+    return !rosterStale && Boolean(person.manager || isOrganizationManager(person)) &&
       (!dept || dept===person.dept || person.managedDepts?.includes(dept) || isOrganizationManager(person));
   }
   function mutateReservation(label, dept, change) {
-    if(!canEditReservation(dept))throw new Error('予算を編集する権限がありません');
-    if(!transact(label,()=>{change(state.reservationBudget);return true;}))throw new Error('予算を保存できませんでした');
+    if(!isRosterCurrent()||!canEditReservation(dept))throw new Error('予算を編集する権限がありません');
+    if(!transactReservation(label,()=>{change(state.reservationBudget);return true;}))throw new Error('予算を保存できませんでした');
   }
+  const reservationExecutions = createBudgetExecutionStore({
+    state:()=>state,canEdit:canEditReservation,privateLine:privateReservationLine,task:reservationTask,
+    canEditProject,insertIssue,transact:transactReservation,
+  });
   const reservationBudget = {
     get year() { return state.reservationBudget.year; },
     get closedUntil() { return state.reservationBudget.closedUntil; },
     canEdit:canEditReservation,
+    executions:{
+      add:reservationExecutions.add,change:reservationExecutions.change,
+      importRows:reservationExecutions.importRows,bundle:reservationExecutions.bundle,
+    },
     report: readReservation,
     obicActual: (cardId, closedUntil) => budgetReservations.obicActual(state.reservationBudget, cardId, closedUntil, reservationTask),
     put(type, fields) {
-      if(!['cards','items','lines','executions'].includes(type))throw new Error('予算データの種類を選択してください');
+      if(!['cards','items','lines'].includes(type))throw new Error('予算データの種類を選択してください');
       const data=state.reservationBudget;
       const old=data[type].find(record=>record.id===fields.id);
       const scope=value=>{
         if(type==='cards'||type==='items')return value.dept;
-        const cardId=type==='lines'?value.cardId:data.lines.find(line=>line.id===value.lineId)?.cardId;
-        return data.cards.find(card=>card.id===cardId)?.dept;
+        return data.cards.find(card=>card.id===value.cardId)?.dept;
       };
-      const targetLine=type==='lines'?{...old,...fields}:type==='executions'?data.lines.find(line=>line.id===(fields.lineId??old?.lineId)):null;
+      const targetLine=type==='lines'?{...old,...fields}:null;
       if(privateReservationLine(type==='lines'?old:null,data)||privateReservationLine(targetLine,data)||(old&&!canEditReservation(scope(old))))throw new Error('予算を編集する権限がありません');
       return mutateReservation('予算の更新',scope({...old,...fields}),value=>{
         budgetReservations.put(value,type,fields);
@@ -4611,9 +4855,16 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('別のタブでメンバーが変わりました。再読込してください'));
       return false;
     }
+    if(!isReservationCurrent()){
+      document.getElementById('save-label')?.replaceChildren(document.createTextNode(newerBudgetMessage));
+      return false;
+    }
     state.schema='municipal240-v1';
     try{
-      localStorage.setItem(KEY,JSON.stringify(state));
+      const serialized=JSON.stringify(state);
+      localStorage.setItem(KEY,serialized);
+      savedStateText=serialized;
+      savedReservationRevision=state.reservationRevision??null;
       savedRosterRevision=state.projectRosterRevision??null;
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('このブラウザに保存'));
     }
@@ -4642,6 +4893,14 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
     }finally{
       if(!saved){state=before;undo=previousUndo;}
     }
+  }
+  function transactReservation(label,change){
+    if(!designOriginal && localStorage.getItem(KEY)!==savedStateText)throw new Error(newerBudgetMessage);
+    return transact(label,()=>{
+      const result=change();
+      if(result)state.reservationRevision=crypto.randomUUID();
+      return result;
+    });
   }
   function toast(message){
     const t=document.getElementById('hub-toast');if(!t)return;
@@ -4886,6 +5145,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
     const record=undo.at(-1);
     if(!record)return toast('取り消せる操作がありません');
     if(!isRosterCurrent())return toast('別のタブでメンバーが変わりました。再読込してください');
+    if(!isReservationCurrent())return toast(newerBudgetMessage);
     const before=JSON.parse(record.json), current=state;
     if(before.projectRosterRevision!==current.projectRosterRevision){
       const previous=new Map(before.projects.map(project=>[project.id,project]));
@@ -4894,6 +5154,10 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
       if(changed.length&&(before.actor!==current.actor||changed.some(project=>!isProjectManager(project.id))))
         return toast('メンバー変更は操作したプロジェクト管理者が取り消してください');
       before.projectRosterRevision=changed.length?crypto.randomUUID():current.projectRosterRevision;
+    }
+    if(before.reservationRevision!==current.reservationRevision){
+      if(before.actor!==current.actor||!canEditReservation())return toast('予算の変更は操作した編集者が取り消してください');
+      before.reservationRevision=crypto.randomUUID();
     }
     state=before;
     if(notify('取り消し')===false){state=current;return toast('取り消しを保存できませんでした');}
@@ -5848,6 +6112,231 @@ function sheetDialogOutside(dialog, event) {
   return { show };
 })();
 </script>
+<script>function mountBudgetExecution(root, hub, refresh) {
+  const { escape } = budgetReportTables;
+  const model = hub.reservationBudget;
+  const store = model.executions;
+  const tools = root.querySelector('[data-budget-execution-tools]');
+  const table = root.querySelector('[data-budget-table]');
+  const dialog = root.querySelector('dialog');
+  const labels = { name:'執行明細名', vendor:'取引先', pm:'予定年月', pa:'予定額（万円・税抜）',
+    am:'執行年月（期日連動）', aa:'執行額（万円・税抜）', memo:'メモ' };
+  let options;
+  let quick = 'all';
+  let selected = new Set();
+  let scope;
+  let data;
+  let lastResult = '';
+  let opener;
+  let inputFocus;
+  let taskFields = {};
+
+  const unset = row => !row.private && !row.confirmed && row.taskId == null;
+  const matches = row => quick === 'all' || (quick === 'unset' && unset(row)) ||
+    (quick === 'open' && !row.confirmed) || (quick === 'undated' && !row.confirmed && !row.pm);
+  const lineFor = row => data.lines.find(line => line.id === row.lineId);
+  const permitted = row => !row.private && !row.confirmed && !row.excluded && model.canEdit(lineFor(row)?.card.dept);
+  const format = value => budgetReservations.format(value, options.unit);
+  const sum = (rows, amount) => rows.reduce((total, row) => budgetReservations.add(total, amount(row)), undefined);
+
+  function field(row, key) {
+    const money = ['pa','aa'].includes(key);
+    const value = row[key];
+    const editable = permitted(row) && key !== 'am' && (key !== 'pm' || !row.recurring) &&
+      (options.mode === 'live' || ['pa','pm','memo'].includes(key));
+    if (!editable) return money ? format(value) : escape(value) || '—';
+    const type = money ? 'number' : key === 'pm' ? 'month' : 'text';
+    const raw = money && value != null ? value / 10000 : value;
+    return `<input type="${type}" ${money ? 'step="0.0001"' : ''} data-exec-field="${key}" aria-label="${labels[key]}" value="${escape(raw)}">`;
+  }
+
+  function entry(row) {
+    const line = lineFor(row);
+    const reference = [line.id, line.card.id, line.item?.id].filter(Boolean).join(' / ');
+    const task = row.private ? '非公開タスク' : row.taskId == null ? '<strong>未設定</strong>' : (() => {
+      const found = hub.state.rows.find(task => task.id === row.taskId);
+      return found && hub.canViewIssue(found.id) ? `<button type="button" class="budget-text-button" data-exec-task="${found.id}">${escape(found.subject)}</button> <small>${escape(found.d)}</small>` : '非公開タスク';
+    })();
+    const canBundle = options.mode === 'live' && permitted(row);
+    const id = escape(row.id);
+    const box = canBundle ? `<input type="checkbox" data-exec-select aria-label="${escape(row.name)}を選択" ${selected.has(row.id) ? 'checked' : ''}>` : '';
+    const action = canBundle && unset(row) ? '<button type="button" class="hbtn" data-exec-create>タスク作成</button>' : row.confirmed ? '確定' : '';
+    return `<tr data-exec-id="${id}"><th scope="row">${box}<small>${escape(reference)}</small>${escape(line.name)}</th>
+      <td>${field(row,'name')}</td><td>${field(row,'vendor')}</td><td>${task}</td><td>${field(row,'pm')}</td>
+      <td>${field(row,'pa')}</td><td>${field(row,'am')}</td><td>${field(row,'aa')}</td><td>${field(row,'memo')}</td><td>${action}</td></tr>`;
+  }
+
+  function renderTools() {
+    const previous = tools.querySelector('[data-exec-bundle]');
+    if (previous && selected.size) taskFields = Object.fromEntries(new FormData(previous));
+    const filters = [['all','すべて'],['unset','タスク未設定 (' + data.executions.filter(unset).length + ')'],['open','未確定のみ'],['undated','月未定']];
+    const lines = data.lines.filter(line => !line.private && model.canEdit(line.card.dept));
+    const lineChoice = tools.querySelector('[name="newLine"]')?.value;
+    const current = options.mode === 'live';
+    const lineOptions = lines.map(line => `<option value="${escape(line.id)}"${line.id === lineChoice ? ' selected' : ''}>${escape(line.id + ' ' + line.name)}</option>`).join('');
+    const add = lines.length ? `<label>予算明細 <select name="newLine">${lineOptions}</select></label>
+      <button type="button" class="hbtn" data-exec-add>執行を追加</button>
+      <button type="button" class="hbtn" data-exec-import>Excel / CSV一括登録</button>` : '';
+    const people = hub.state.people.map(person => `<option ${person.name === (taskFields.who || hub.who()) ? 'selected' : ''}>${escape(person.name)}</option>`).join('');
+    const bundle = current && selected.size ? `<form class="budget-exec-controls" data-exec-bundle>
+      <strong>${selected.size}件選択中</strong>
+      <label>新規タスク名 <input name="name" value="${escape(taskFields.name)}" required></label>
+      <label>担当者 <select name="who">${people}</select></label>
+      <label>期日 <input name="due" type="date" value="${escape(taskFields.due)}" required></label>
+      <button type="submit" class="hbtn">1つの執行タスクにまとめる</button>
+      <button type="button" class="hbtn" data-exec-clear>選択解除</button></form>` : '';
+    tools.innerHTML = `<div class="budget-exec-controls budget-view-tabs">${filters.map(([value,name]) =>
+      `<button type="button" class="hbtn" data-exec-filter="${value}" aria-pressed="${value === quick}">${name}</button>`).join('')}${add}</div>
+      ${bundle}${!current && lines.length ? '<p>タスク作成・検収は本登録で実行</p>' : ''}
+      <p class="budget-exec-status" data-exec-status role="status">${escape(lastResult)}</p>`;
+  }
+
+  function render(report, axis, config) {
+    options = config;
+    data = report;
+    const nextScope = JSON.stringify([hub.who(), config.mode, config.department, config.category, axis]);
+    if (scope !== nextScope) { selected = new Set(); taskFields = {}; lastResult = ''; }
+    scope = nextScope;
+    const visible = report.executions.filter(matches);
+    selected = new Set(visible.filter(row => selected.has(row.id) && permitted(row)).map(row => row.id));
+    renderTools();
+    const first = '選択 / 予算明細（カード / 件名）';
+    const amountHeading = name => name + '（表示 ' + config.unit + ' / 入力 万円）';
+    const columns = [first, labels.name, labels.vendor, '執行タスク（期日）', labels.pm, amountHeading('予定額'),
+      labels.am, amountHeading('執行額'), labels.memo, '操作'];
+    const bodies = report[axis].map(group => {
+      const rows = group.executions.filter(matches);
+      if (!rows.length) return '';
+      const label = axis === 'cards' ? [group.id, group.acct, group.sub].filter(Boolean).join(' ') : [axis === 'items' && group.id, group.name].filter(Boolean).join(' ');
+      const planned = sum(rows, row => row.excluded ? undefined : row.pa);
+      const execution = sum(rows, row => row.excluded ? undefined : row.aa);
+      const forecast = sum(rows, row => row.excluded ? undefined : row.amount);
+      return `<tbody><tr class="budget-group"><th scope="row">${escape(label)}</th><td colspan="9" class="budget-exec-group">
+        ${rows.length}件 ｜ 予定計 ${format(planned)} ｜ 執行計 ${format(execution)} ｜ 着地見込 ${format(forecast)}（${options.unit}）</td></tr>${rows.map(entry).join('')}</tbody>`;
+    }).join('');
+    return `<thead><tr>${columns.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>${bodies}
+      <tfoot><tr><th scope="row">表示件数</th><td colspan="9" class="budget-exec-group">${visible.length}件</td></tr></tfoot>`;
+  }
+
+  function status(text) {
+    lastResult = text;
+    tools.querySelector('[data-exec-status]').textContent = text;
+  }
+
+  function openImport(button) {
+    opener = button;
+    dialog.querySelector('h2').textContent = 'Excel / CSV一括登録';
+    const content = dialog.querySelector('[data-budget-detail]');
+    content.innerHTML = `<form class="budget-exec-import">
+      <p>予算明細ID, 執行明細名, 取引先, 予定年月(YYYY-MM), 予定額(万円・税抜), メモ</p>
+      <label>CSVまたはExcelから貼り付け<textarea name="text" rows="7" required></textarea></label>
+      <button type="submit" class="hbtn">一括登録</button><pre data-exec-import-result role="status"></pre></form>`;
+    const form = content.querySelector('form');
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const result = content.querySelector('[data-exec-import-result]');
+      try {
+        const summary = store.importRows(form.elements.text.value, options.mode);
+        result.textContent = [summary.count + '件を登録、' + summary.errors.length + '件の入力エラー', ...summary.errors].join('\n');
+        if (summary.count) form.elements.text.value = '';
+      } catch (error) { result.textContent = error.message; }
+    });
+    dialog.showModal();
+  }
+
+  function captureFocus() {
+    const control = document.activeElement;
+    const id = control?.closest('[data-exec-id]')?.dataset.execId;
+    if (id && table.contains(control) && (control.dataset.execField || control.hasAttribute('data-exec-select'))) {
+      inputFocus = { id, field:control.dataset.execField, box:control.hasAttribute('data-exec-select') };
+    } else inputFocus = null;
+  }
+
+  function restoreFocus() {
+    if (!inputFocus) return;
+    const { id, field, box } = inputFocus;
+    const row = table.querySelector('[data-exec-id="' + CSS.escape(id) + '"]');
+    row?.querySelector(box ? '[data-exec-select]' : '[data-exec-field="' + field + '"]')?.focus({ preventScroll:true });
+    inputFocus = null;
+  }
+
+  function reset() {
+    scope = undefined;
+    quick = 'all';
+    selected.clear();
+    taskFields = {};
+    lastResult = '';
+  }
+
+  root.addEventListener('change', event => {
+    const input = event.target;
+    const id = input.closest('[data-exec-id]')?.dataset.execId;
+    if (!id || !options) return;
+    const field = input.dataset.execField;
+    const box = input.hasAttribute('data-exec-select');
+    if (!box && !field) return;
+    if (box) {
+      if (input.checked) selected.add(id);
+      else selected.delete(id);
+      renderTools();
+      return;
+    }
+    try {
+      status('');
+      store.change(id, field, input.value, options.mode);
+    } catch (error) {
+      status(error.message);
+      refresh();
+    }
+  });
+
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || !options || tools.hidden) return;
+    const { execFilter, execTask } = button.dataset;
+    if (execFilter) {
+      quick = execFilter;
+      refresh(true);
+      tools.querySelector('[data-exec-filter="' + execFilter + '"]').focus();
+    }
+    try {
+      if (button.hasAttribute('data-exec-add')) {
+        quick = 'all';
+        store.add(tools.querySelector('[name="newLine"]').value, options.mode);
+        status('執行を追加しました');
+      }
+      if (button.hasAttribute('data-exec-import')) openImport(button);
+      if (button.hasAttribute('data-exec-create')) {
+        const id = button.closest('[data-exec-id]').dataset.execId;
+        const issue = store.bundle([id], {}, options.mode);
+        status('タスク #' + issue + ' を作成しました');
+      }
+      if (button.hasAttribute('data-exec-clear')) {
+        selected.clear();
+        taskFields = {};
+        refresh();
+      }
+      if (execTask && hub.canViewIssue(Number(execTask))) hub.openIssue(Number(execTask), { tab:'予算' });
+    } catch (error) { status(error.message); }
+  });
+
+  tools.addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      const issue = store.bundle(selected, Object.fromEntries(new FormData(event.target)), options.mode);
+      status('タスク #' + issue + ' を作成しました');
+      selected.clear();
+      taskFields = {};
+    } catch (error) { status(error.message); }
+  });
+  dialog.addEventListener('close', () => {
+    if (opener) tools.querySelector('[data-exec-import]')?.focus();
+    opener = null;
+  });
+
+  return { render, captureFocus, restoreFocus, reset };
+}
+</script>
 <script>function mountBudgetCalendar(root, hub) {
   const model = hub.reservationBudget;
   const { escape } = budgetReportTables;
@@ -5859,6 +6348,8 @@ function sheetDialogOutside(dialog, event) {
   const dialog = get('dialog');
   const message = get('[data-budget-message]');
   const legend = get('[data-budget-legend]');
+  const executionTools = get('[data-budget-execution-tools]');
+  const executions = mountBudgetExecution(root, hub, render);
   const modes = {
     smart: '確定実績（締済）または着地見込 ／ 修正予算 ／ 予実差異',
     all: '修正予算 ／ 確定実績 ／ 着地見込',
@@ -5930,15 +6421,21 @@ function sheetDialogOutside(dialog, event) {
     get('[data-budget-edit="lines"]').disabled = !report.cards.some(card => editable(card.dept));
     legend.hidden = view !== 'monthly';
     legend.textContent = view === 'monthly' ? modes[cell] + ' · — は対象なし' : '';
-    const renderTable = budgetReportTables[view];
+    executions.captureFocus();
+    executionTools.hidden = view !== 'execution';
+    if (executionTools.hidden) executions.reset();
+    const renderTable = view === 'execution' ? executions.render : budgetReportTables[view];
     table.hidden = !renderTable;
     table.setAttribute('aria-label', title[view]);
-    table.innerHTML = renderTable?.(report, axis, { unit, editable, year: model.year, closedUntil: model.closedUntil, cell }) ?? '';
+    table.innerHTML = renderTable?.(report, axis, { unit, editable, year: model.year, closedUntil: model.closedUntil, cell, mode, department, category }) ?? '';
     message.hidden = !!renderTable && report[axis].length > 0;
     message.textContent = renderTable ? '条件に一致する予算はありません' : title[view] + 'は準備中です';
     scroll.scrollLeft = resetScope || actorChanged ? 0 : scrollLeft;
     scroll.scrollTop = resetScope || actorChanged ? 0 : scrollTop;
-    if (!resetScope && !actorChanged && !dialog.open) restoreButton(currentButton);
+    if (!resetScope && !actorChanged && !dialog.open) {
+      restoreButton(currentButton);
+      if (!executionTools.hidden) executions.restoreFocus();
+    }
   }
 
   function openRecord(type, id) {

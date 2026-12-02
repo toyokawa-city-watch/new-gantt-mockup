@@ -9,6 +9,8 @@ function mountBudgetCalendar(root, hub) {
   const dialog = get('dialog');
   const message = get('[data-budget-message]');
   const legend = get('[data-budget-legend]');
+  const executionTools = get('[data-budget-execution-tools]');
+  const executions = mountBudgetExecution(root, hub, render);
   const modes = {
     smart: '確定実績（締済）または着地見込 ／ 修正予算 ／ 予実差異',
     all: '修正予算 ／ 確定実績 ／ 着地見込',
@@ -80,15 +82,21 @@ function mountBudgetCalendar(root, hub) {
     get('[data-budget-edit="lines"]').disabled = !report.cards.some(card => editable(card.dept));
     legend.hidden = view !== 'monthly';
     legend.textContent = view === 'monthly' ? modes[cell] + ' · — は対象なし' : '';
-    const renderTable = budgetReportTables[view];
+    executions.captureFocus();
+    executionTools.hidden = view !== 'execution';
+    if (executionTools.hidden) executions.reset();
+    const renderTable = view === 'execution' ? executions.render : budgetReportTables[view];
     table.hidden = !renderTable;
     table.setAttribute('aria-label', title[view]);
-    table.innerHTML = renderTable?.(report, axis, { unit, editable, year: model.year, closedUntil: model.closedUntil, cell }) ?? '';
+    table.innerHTML = renderTable?.(report, axis, { unit, editable, year: model.year, closedUntil: model.closedUntil, cell, mode, department, category }) ?? '';
     message.hidden = !!renderTable && report[axis].length > 0;
     message.textContent = renderTable ? '条件に一致する予算はありません' : title[view] + 'は準備中です';
     scroll.scrollLeft = resetScope || actorChanged ? 0 : scrollLeft;
     scroll.scrollTop = resetScope || actorChanged ? 0 : scrollTop;
-    if (!resetScope && !actorChanged && !dialog.open) restoreButton(currentButton);
+    if (!resetScope && !actorChanged && !dialog.open) {
+      restoreButton(currentButton);
+      if (!executionTools.hidden) executions.restoreFocus();
+    }
   }
 
   function openRecord(type, id) {

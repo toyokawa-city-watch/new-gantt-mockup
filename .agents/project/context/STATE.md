@@ -44,7 +44,7 @@
         "instruction": ".agents/project/plans/2026-12-02_4/013_budget-execution-list-bundling-and-csv-import.md",
         "revision": "9a43f2582ced4fd21d5dfa3884bbe981a116c488",
         "authorization": null,
-        "status": "planned",
+        "status": "in_progress",
         "summary": null,
         "unverified": [],
         "verifiedRevision": null,
@@ -52,7 +52,7 @@
         "highImpact": false
       }
     ],
-    "currentTask": null,
+    "currentTask": "013",
     "nextTask": "013",
     "stop": null
   }

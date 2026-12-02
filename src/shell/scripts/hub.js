@@ -108,6 +108,15 @@
   const listeners=new Set();
   let undo=[], designOriginal=null, designScenario='normal';
   let savedRosterRevision=state.projectRosterRevision??null, rosterStale=false;
+  let savedReservationRevision=state.reservationRevision??null, savedStateText;
+  const newerBudgetMessage='別のタブで予算または執行が更新されました。再読込してください';
+  function isReservationCurrent(){
+    if(designOriginal)return true;
+    try{
+      const stored=JSON.parse(localStorage.getItem(KEY)??'null');
+      return (stored?.reservationRevision??null)===savedReservationRevision;
+    }catch{return false;}
+  }
   function isRosterCurrent(){
     if(designOriginal)return true;
     try{
@@ -140,7 +149,7 @@
       data.executions.some(row=>row.lineId===line.id && row.taskId!=null && !canViewIssue(row.taskId))));
   }
   function readReservation(filters) {
-    const data=structuredClone(state.reservationBudget);
+    const data=structuredClone(reservationExecutions.data(filters?.mode));
     const report=budgetReservations.report(data,{...filters,task:reservationTask});
     for(const line of report.lines){
       if(privateReservationLine(line,data)){
@@ -156,29 +165,36 @@
   }
   function canEditReservation(dept) {
     const person=currentPerson();
-    return isRosterCurrent() && Boolean(person.manager || isOrganizationManager(person)) &&
+    return !rosterStale && Boolean(person.manager || isOrganizationManager(person)) &&
       (!dept || dept===person.dept || person.managedDepts?.includes(dept) || isOrganizationManager(person));
   }
   function mutateReservation(label, dept, change) {
-    if(!canEditReservation(dept))throw new Error('予算を編集する権限がありません');
-    if(!transact(label,()=>{change(state.reservationBudget);return true;}))throw new Error('予算を保存できませんでした');
+    if(!isRosterCurrent()||!canEditReservation(dept))throw new Error('予算を編集する権限がありません');
+    if(!transactReservation(label,()=>{change(state.reservationBudget);return true;}))throw new Error('予算を保存できませんでした');
   }
+  const reservationExecutions = createBudgetExecutionStore({
+    state:()=>state,canEdit:canEditReservation,privateLine:privateReservationLine,task:reservationTask,
+    canEditProject,insertIssue,transact:transactReservation,
+  });
   const reservationBudget = {
     get year() { return state.reservationBudget.year; },
     get closedUntil() { return state.reservationBudget.closedUntil; },
     canEdit:canEditReservation,
+    executions:{
+      add:reservationExecutions.add,change:reservationExecutions.change,
+      importRows:reservationExecutions.importRows,bundle:reservationExecutions.bundle,
+    },
     report: readReservation,
     obicActual: (cardId, closedUntil) => budgetReservations.obicActual(state.reservationBudget, cardId, closedUntil, reservationTask),
     put(type, fields) {
-      if(!['cards','items','lines','executions'].includes(type))throw new Error('予算データの種類を選択してください');
+      if(!['cards','items','lines'].includes(type))throw new Error('予算データの種類を選択してください');
       const data=state.reservationBudget;
       const old=data[type].find(record=>record.id===fields.id);
       const scope=value=>{
         if(type==='cards'||type==='items')return value.dept;
-        const cardId=type==='lines'?value.cardId:data.lines.find(line=>line.id===value.lineId)?.cardId;
-        return data.cards.find(card=>card.id===cardId)?.dept;
+        return data.cards.find(card=>card.id===value.cardId)?.dept;
       };
-      const targetLine=type==='lines'?{...old,...fields}:type==='executions'?data.lines.find(line=>line.id===(fields.lineId??old?.lineId)):null;
+      const targetLine=type==='lines'?{...old,...fields}:null;
       if(privateReservationLine(type==='lines'?old:null,data)||privateReservationLine(targetLine,data)||(old&&!canEditReservation(scope(old))))throw new Error('予算を編集する権限がありません');
       return mutateReservation('予算の更新',scope({...old,...fields}),value=>{
         budgetReservations.put(value,type,fields);
@@ -263,9 +279,16 @@
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('別のタブでメンバーが変わりました。再読込してください'));
       return false;
     }
+    if(!isReservationCurrent()){
+      document.getElementById('save-label')?.replaceChildren(document.createTextNode(newerBudgetMessage));
+      return false;
+    }
     state.schema='municipal240-v1';
     try{
-      localStorage.setItem(KEY,JSON.stringify(state));
+      const serialized=JSON.stringify(state);
+      localStorage.setItem(KEY,serialized);
+      savedStateText=serialized;
+      savedReservationRevision=state.reservationRevision??null;
       savedRosterRevision=state.projectRosterRevision??null;
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('このブラウザに保存'));
     }
@@ -294,6 +317,14 @@
     }finally{
       if(!saved){state=before;undo=previousUndo;}
     }
+  }
+  function transactReservation(label,change){
+    if(!designOriginal && localStorage.getItem(KEY)!==savedStateText)throw new Error(newerBudgetMessage);
+    return transact(label,()=>{
+      const result=change();
+      if(result)state.reservationRevision=crypto.randomUUID();
+      return result;
+    });
   }
   function toast(message){
     const t=document.getElementById('hub-toast');if(!t)return;
@@ -538,6 +569,7 @@
     const record=undo.at(-1);
     if(!record)return toast('取り消せる操作がありません');
     if(!isRosterCurrent())return toast('別のタブでメンバーが変わりました。再読込してください');
+    if(!isReservationCurrent())return toast(newerBudgetMessage);
     const before=JSON.parse(record.json), current=state;
     if(before.projectRosterRevision!==current.projectRosterRevision){
       const previous=new Map(before.projects.map(project=>[project.id,project]));
@@ -546,6 +578,10 @@
       if(changed.length&&(before.actor!==current.actor||changed.some(project=>!isProjectManager(project.id))))
         return toast('メンバー変更は操作したプロジェクト管理者が取り消してください');
       before.projectRosterRevision=changed.length?crypto.randomUUID():current.projectRosterRevision;
+    }
+    if(before.reservationRevision!==current.reservationRevision){
+      if(before.actor!==current.actor||!canEditReservation())return toast('予算の変更は操作した編集者が取り消してください');
+      before.reservationRevision=crypto.randomUUID();
     }
     state=before;
     if(notify('取り消し')===false){state=current;return toast('取り消しを保存できませんでした');}
