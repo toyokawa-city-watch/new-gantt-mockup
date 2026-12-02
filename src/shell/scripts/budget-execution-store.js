@@ -150,9 +150,10 @@ function createBudgetExecutionStore({ state, canEdit, privateLine, task, canEdit
     });
   }
 
-  function importRows(input, mode) {
+  function importRows(input, mode, lineIds) {
     const source = data(mode);
-    const parsed = budgetExecutionInput.parse(input, lineId => context(source, lineId)?.card);
+    const parsed = budgetExecutionInput.parse(input, lineId =>
+      (!lineIds || lineIds.has(lineId)) ? context(source, lineId)?.card : null);
     if (!parsed.records.length) return { count:0, errors:parsed.errors };
     return commit(mode, '執行の一括登録', target => {
       for (const row of parsed.records) {

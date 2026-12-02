@@ -2127,9 +2127,10 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
     });
   }
 
-  function importRows(input, mode) {
+  function importRows(input, mode, lineIds) {
     const source = data(mode);
-    const parsed = budgetExecutionInput.parse(input, lineId => context(source, lineId)?.card);
+    const parsed = budgetExecutionInput.parse(input, lineId =>
+      (!lineIds || lineIds.has(lineId)) ? context(source, lineId)?.card : null);
     if (!parsed.records.length) return { count:0, errors:parsed.errors };
     return commit(mode, '執行の一括登録', target => {
       for (const row of parsed.records) {
@@ -6808,7 +6809,8 @@ function sheetDialogOutside(dialog, event) {
       event.preventDefault();
       const result = content.querySelector('[data-exec-import-result]');
       try {
-        const summary = store.importRows(form.elements.text.value, options.mode);
+        const lineIds=options.scoped?new Set(data.lines.map(line=>line.id)):undefined;
+        const summary = store.importRows(form.elements.text.value, options.mode, lineIds);
         result.textContent = [summary.count + '件を登録、' + summary.errors.length + '件の入力エラー', ...summary.errors].join('\n');
         if (summary.count) form.elements.text.value = '';
       } catch (error) { result.textContent = error.message; }
@@ -7058,7 +7060,7 @@ function mountBudgetCalendar(root, hub, scope) {
     table.hidden = !renderTable;
     table.setAttribute('aria-label', title[view]);
     table.innerHTML = renderTable?.(report, axis, { ...config, unit, editable, closedUntil:model.closedUntil, cell, reconciled,
-      readOnly:scope?.readOnly?.(),taskOnly:Boolean(scope?.taskOnly),taskScoped:Boolean(scope?.taskIds),
+      readOnly:scope?.readOnly?.(),taskOnly:Boolean(scope?.taskOnly),taskScoped:Boolean(scope?.taskIds),scoped:Boolean(scope),
       openTask:scope?.openTask,differences:view==='history'?model.compare(config):[] }) ?? '';
     renderAuxiliary(config, reconciled, unit);
     message.hidden = !!renderTable && report[axis].length > 0;

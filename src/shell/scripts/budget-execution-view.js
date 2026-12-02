@@ -135,7 +135,8 @@ function mountBudgetExecution(root, hub, refresh) {
       event.preventDefault();
       const result = content.querySelector('[data-exec-import-result]');
       try {
-        const summary = store.importRows(form.elements.text.value, options.mode);
+        const lineIds=options.scoped?new Set(data.lines.map(line=>line.id)):undefined;
+        const summary = store.importRows(form.elements.text.value, options.mode, lineIds);
         result.textContent = [summary.count + '件を登録、' + summary.errors.length + '件の入力エラー', ...summary.errors].join('\n');
         if (summary.count) form.elements.text.value = '';
       } catch (error) { result.textContent = error.message; }

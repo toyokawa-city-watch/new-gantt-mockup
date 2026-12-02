@@ -28,6 +28,12 @@ test('all five sheets share the same budget views, financial scope and frame',as
   await button(sheet(page),'月次予実').click();
   await expect(sheet(page).getByRole('columnheader',{name:'年度計'})).toBeVisible();
   await button(sheet(page),'執行一覧').click();
+  await button(sheet(page),'Excel / CSV一括登録').click();
+  const csv=sheet(page).locator('dialog[open]');
+  await csv.getByLabel('CSVまたはExcelから貼り付け').fill('L-141,対象カード外,,,2');
+  await button(csv,'一括登録').click();
+  await expect(csv.getByRole('status')).toContainText('0件を登録、1件の入力エラー');
+  await close(csv);
   const december=sheet(page).locator('[data-exec-id="E-011:2027-12"]');
   await button(december,'タスク作成').click();
   const created=await december.locator('[data-exec-task]').getAttribute('data-exec-task');
