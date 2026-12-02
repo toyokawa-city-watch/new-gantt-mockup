@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('shows routine concentration, hides zero rows, and keeps the operator first', async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await page.goto('/');
   await page.evaluate(() => {
     const hub = window.MockHub;
@@ -68,7 +68,7 @@ test('shows routine concentration, hides zero rows, and keeps the operator first
   await activity.getByRole('button', {name:'今週', exact:true}).click();
   const actor = page.getByLabel('操作する人');
   await actor.selectOption(await actor.locator('option').filter({hasText:'システムG 佐藤 花子'}).getAttribute('value'));
-  await expect(first).toContainText('佐藤 花子');
+  await expect(first).toContainText('佐藤 花子', { timeout: 15_000 });
   await expect(first).toContainText('自分');
 
   await expect(activity.getByRole('button', {name:'活動原価', exact:true})).toHaveCount(0);

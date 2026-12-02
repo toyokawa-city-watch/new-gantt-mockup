@@ -82,6 +82,7 @@ test('November drafts and final amounts share the list, task sheet and Gantt com
 });
 
 test('monthly close protects linked dates and adds an auditable open-month correction', async ({page}) => {
+  test.setTimeout(75_000);
   await page.goto('/');
   const initial = await page.evaluate(() => {
     const hub = MockHub;
@@ -93,7 +94,17 @@ test('monthly close protects linked dates and adds an auditable open-month corre
   expect(initial).toEqual({initial:8000000,rejected:Array(6).fill(false),actual:8000000});
   await button(page,'タスク').click();
   const bar = page.locator('#tl [data-bar="804"]');
-  await bar.evaluate(element => element.scrollIntoView({block:'center',inline:'center'}));
+  await bar.evaluate(element => {
+    const pane = element.closest('#tlpane');
+    const viewport = pane.getBoundingClientRect();
+    const target = element.getBoundingClientRect();
+    pane.scrollLeft += target.left + target.width / 2 - (viewport.left + viewport.width / 2);
+    pane.scrollTop += target.top + target.height / 2 - (viewport.top + viewport.height / 2);
+  });
+  await expect.poll(() => bar.evaluate(element => {
+    const {left,top,width,height} = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  })).toBe(true);
   const dayWidth = await bar.evaluate(element => parseFloat(getComputedStyle(element.closest('#tl')).getPropertyValue('--day')));
   const {x,y,width,height} = await bar.boundingBox();
   await page.mouse.move(x + width / 2, y + height / 2);

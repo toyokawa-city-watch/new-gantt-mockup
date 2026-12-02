@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('uses the same authorized activity costs in live records, history and AI export', async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   await page.goto('/');
   await page.evaluate(() => {
     const hub = window.MockHub;

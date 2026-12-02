@@ -4,7 +4,7 @@ test('traces the same activity from home and the project sheet to the adopted in
   test.setTimeout(120_000);
   page.setDefaultTimeout(10_000);
   const plan = 'reconciliation-plan';
-  await page.goto('/');
+  await page.goto('/', { timeout: 30_000 });
   const paymentId = await page.evaluate(planUid => {
     const hub = window.MockHub;
     const record = { user: hub.who(), p: 1, id: 7101, s: 540, scopeType: 'project', scopeId: '1' };

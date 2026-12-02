@@ -133,7 +133,16 @@ test('日常活動とタスクを同じ時間軸へドラッグし、実績と�
       wrapper.scrollTop += node.getBoundingClientRect().top + y - (visible.top + visible.height * 0.75);
       return y + 2;
     }, minute);
-    await source.dragTo(track, { targetPosition: { x: 40, y } });
+    const sourceBox = await source.boundingBox();
+    const trackBox = await track.boundingBox();
+    const x = trackBox.x + 40;
+    const targetY = trackBox.y + y;
+    await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, targetY, { steps: 8 });
+    await page.mouse.move(x + 1, targetY);
+    await expect(track.locator('.v68-aligned')).toBeVisible();
+    await page.mouse.up();
   }
   await dropAt(cal.locator('[data-calendar-routine]').first(), 735);
   await expect.poll(async () => (await routine(page))[0]?.s).toBe(735);
