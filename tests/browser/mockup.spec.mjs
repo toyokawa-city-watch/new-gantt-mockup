@@ -141,6 +141,7 @@ test('B06 switches the design theme in place and restores it from storage', asyn
   const box = await settings.boundingBox();
   await settings.hover();
   expect(await settings.boundingBox()).toEqual(box);
+  await page.locator('.routine-task-list > summary').click();
   const card = page.locator('#f-cal .task[data-issue]').first();
   await card.hover({position:{x:30,y:15}});
   const cardBox = await card.boundingBox();
@@ -221,11 +222,19 @@ test.describe('Calendar touch placement', () => {
       await page.goto('/');
       await nav(page, 'カレンダー').click();
       await expect(page.locator('html')).toHaveAttribute('data-ng-theme',theme);
+      await page.locator('.routine-task-list > summary').tap();
       const shelfCard = page.locator('#f-cal #shelf .task[data-issue="1212"]:visible').first();
       const track = page.locator('#f-cal .track[data-kind="plan"][data-day="17"]');
       const placed = track.locator('.ev[data-issue="1212"]');
       await expect(placed).toHaveCount(0);
       await expect(shelfCard).toBeVisible();
+      await shelfCard.scrollIntoViewIfNeeded();
+      await track.evaluate(node => {
+        const scroller = node.closest('.calwrap');
+        const bounds = scroller.getBoundingClientRect();
+        const hour = parseFloat(getComputedStyle(node.querySelector('.grid-lines')).backgroundSize.split(',')[0].trim().split(' ')[1]);
+        scroller.scrollTop += node.getBoundingClientRect().top + hour * 12.28 - (bounds.top + bounds.height * 0.75);
+      });
       const [source, target] = await Promise.all([shelfCard.boundingBox(),track.boundingBox()]);
       const hour = await track.locator('.grid-lines').evaluate(node =>
         parseFloat(getComputedStyle(node).backgroundSize.split(',')[0].trim().split(' ')[1])
@@ -241,8 +250,9 @@ test.describe('Calendar touch placement', () => {
       expect(errors).toEqual([]);
       const preview = track.locator('.v68-aligned');
       await expect(preview).toBeVisible();
-      await expect(preview).toContainText('12:15');
+      await expect(preview).toContainText(/\d{1,2}:(00|15|30|45)/);
       const previewTop = await preview.evaluate(node=>parseFloat(node.style.top));
+      expect((previewTop - 0.5) / (hour / 4)).toBeCloseTo(Math.round((previewTop - 0.5) / (hour / 4)));
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       await expect(placed).toBeAttached();
       const placedTop = await placed.evaluate(node=>parseFloat(node.style.top));

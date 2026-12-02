@@ -57,16 +57,16 @@
         "instruction": ".agents/project/plans/2026-12-02_1/004_home-calendar-single-column-and-instant-actuals.md",
         "revision": "d07860aa048f3ea28c1f32dfb6b2f5c11dc867e9",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体85件。Chromium・Edge・WebKitで週5日、8:30、30分罫線・15分刻み、実績の保存とUndo、Outlook原本保持と比較を確認。CDPタッチはChromium/Edge、820pxタップは3ブラウザ。Edge目視・業務分担の実績1.83→2.33h、累積Chromium6件成功。iPad実機は未使用。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "e38e5926466dd3e368041298026958d9ea118afc",
+        "review": "/root/review001。7045aebから3720472までの全差分とe38e592の追加修正を独立確認。関連モデル12件、Chromium/WebKitで8:30と即実績、Chromiumのタッチ配置を確認。阻害指摘なし。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "004",
+    "nextTask": null,
     "stop": null
   }
 }

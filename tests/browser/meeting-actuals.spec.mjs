@@ -1,66 +1,27 @@
 import { expect, test } from '@playwright/test';
 
-test('confirms two attendees and an absence, and preserves actuals when Outlook candidates are reimported', async ({ page }) => {
-  test.setTimeout(90_000);
+test('会議候補を撤去した後も保存済みの会議実績をカレンダーで開ける', async ({ page }) => {
   await page.goto('/');
-  const panel = page.locator('#hub-mask');
-  const open = () => page.getByRole('button', { name: '会議候補', exact: true }).click();
-  const close = () => panel.locator('[data-hub-close]').click();
-  const row = (name, date = '2026-11-10') => panel.locator('[data-meeting-row]').filter({ hasText: date })
-    .filter({ has: page.getByRole('cell', { name, exact: true }) });
-  const edit = name => row(name).getByRole('button', { name: '参加実績を入力' }).click();
-  const confirm = () => panel.getByRole('button', { name: '参加実績を確定' }).click();
-  const switchTo = name => page.locator('#actor').selectOption(name);
-
-  await open();
-  await panel.getByRole('button', { name: 'サンプルを取り込む' }).click();
-  await expect(panel.locator('[data-meeting-row]')).toHaveCount(7);
-  await expect(panel.getByText('識別情報を要確認')).toBeVisible();
-  await expect(row('佐藤 花子').getByRole('button')).toHaveCount(0);
-  await edit('山田 太郎');
-  await confirm();
-  await expect(row('山田 太郎').filter({ hasText: '参加実績を確定' })).toContainText('09:00〜10:00 · 1時間');
-  await close();
-
-  await switchTo('佐藤 花子');
-  await open();
-  await expect(panel.locator('[data-meeting-row]')).toHaveCount(2);
-  await edit('佐藤 花子');
-  await panel.getByLabel('参加開始').fill('09:30');
-  await confirm();
-  await expect(row('佐藤 花子')).toContainText('09:30〜10:00 · 0.5時間');
-  await close();
-
-  await switchTo('岡田 航');
-  await open();
-  await edit('岡田 航');
-  await panel.getByLabel('欠席').check();
-  await expect(panel.getByLabel('参加開始')).toBeDisabled();
-  await confirm();
-  await expect(row('岡田 航')).toContainText('欠席を確定');
-  await close();
-
-  await switchTo('山田 太郎');
-  await page.getByRole('button', { name: 'Outlook予定を更新' }).click();
-  await page.reload();
-  await open();
-  await expect(panel.locator('[data-meeting-row]')).toHaveCount(7);
-  await expect(row('佐藤 花子')).toContainText('09:15〜10:15');
-  await expect(row('佐藤 花子')).toContainText('09:30〜10:00 · 0.5時間');
-  await expect(row('山田 太郎', '2026-11-17')).toContainText('未確定');
-  await expect(row('岡田 航')).toContainText('欠席を確定');
-  await row('山田 太郎', '2026-11-17').getByRole('button', { name: '参加実績を入力' }).click();
-  await panel.getByLabel('参加終了').fill('11:00');
-  await confirm();
-  await expect(panel.locator('#meeting-error')).toHaveText('現在より前の参加時間を入力してください');
-  await panel.getByRole('button', { name: '候補に戻る' }).click();
-  await row('佐藤 花子').getByRole('button', { name: '実績を開く' }).click();
-  await expect(page.locator('#eT')).toHaveValue('庁舎改修 定例会議');
-  const totals = await page.evaluate(() => {
-    const view = window.MockHub.costs.read({ type: 'live' });
-    const uids = new Set(Object.values(window.MockHub.state.meetingAttendance).map(row => row.uid));
-    return view.details.filter(row => uids.has(row.uid)).reduce((result, row) =>
-      [result[0] + row.hours, result[1] + row.yen], [0, 0]);
+  const saved = await page.evaluate(() => {
+    const hub = window.MockHub;
+    const user = hub.who();
+    const entries = hub.state.entries.filter(entry => entry.user === user);
+    const uid = 'legacy-meeting-actual';
+    const added = hub.setEntries(user, [...entries, {
+      uid, user, date: hub.state.today, kind: 'act', granularity: 'time', p: 1,
+      scopeType: 'project', scopeId: '1', cat: '打合せ・会議', t: '保存済み定例会議', s: 540, e: 600
+    }]);
+    hub.state.meetingAttendance = { 'legacy:meeting': { uid } };
+    hub.save();
+    return added;
   });
-  expect(totals).toEqual([1.5, 6000]);
+  expect(saved).toBe(true);
+  await page.reload();
+  await page.getByRole('navigation', { name: 'ホームの表示' }).getByRole('button', { name: 'カレンダー', exact: true }).click();
+  const cal = page.locator('#f-cal');
+  await expect(cal.getByRole('button', { name: '会議候補', exact: true })).toHaveCount(0);
+  await cal.getByRole('button', { name: 'Outlook予定を更新' }).click();
+  await cal.locator('[data-entry-uid="legacy-meeting-actual"]').dblclick();
+  await expect(cal.locator('#eT')).toHaveValue('保存済み定例会議');
+  expect(await page.evaluate(() => window.MockHub.state.meetingAttendance['legacy:meeting'].uid)).toBe('legacy-meeting-actual');
 });

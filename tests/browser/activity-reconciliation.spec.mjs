@@ -19,10 +19,8 @@ test('traces the same activity from home and the project sheet to the adopted in
   await expect(copy).toBeVisible();
   await copy.click();
   const entry = page.locator('#entryDlg');
-  await expect(entry.getByText('予定から実績を登録')).toBeVisible();
-  await entry.locator('#eSave').click();
-  const actual = await page.evaluate(planUid => window.MockHub.state.entries.find(row => row.kind === 'act' && row.sourceUid === planUid)?.uid, plan);
-  expect(actual).toBeTruthy();
+  const actual = await page.evaluate(planUid => window.MockHub.state.entries.find(row => row.kind === 'act' && row.uid === planUid)?.uid, plan);
+  expect(actual).toBe(plan);
   await calendar.locator(`.ev[data-entry-uid="${actual}"]`).dblclick();
   await entry.getByRole('button', { name: '活動原価' }).click();
   await expect(panel).toContainText(actual);
@@ -69,19 +67,23 @@ test('traces the same activity from home and the project sheet to the adopted in
   await expect(linkDialog.getByRole('combobox', { name: '活動', exact: true })).toHaveValue(plan);
   await linkDialog.getByRole('button', { name: 'キャンセル' }).click();
   await expect(linkDialog).toBeHidden();
-  await page.evaluate(uid => {
+  const replacement = await page.evaluate(uid => {
     const hub = window.MockHub;
-    hub.setEntries(hub.who(), hub.state.entries.filter(row => row.user === hub.who() && row.uid !== uid));
-  }, plan);
+    const user = hub.who();
+    const entries = hub.state.entries.filter(row => row.user === user);
+    const next = { ...entries.find(row => row.uid === uid), uid: 'activity-reconciliation-replacement' };
+    return hub.setEntries(user, [...entries.filter(row => row.uid !== uid), next]) ? next.uid : null;
+  }, actual);
+  expect(replacement).toBeTruthy();
   await payment.getByRole('button', { name: '外注請求と活動を照合' }).click();
   await expect(linkDialog.getByRole('combobox', { name: '活動', exact: true })).toHaveValue('keep-existing-link');
   await linkDialog.getByRole('button', { name: '照合を保存' }).click();
   await expect(linkDialog).toBeHidden();
   expect(await page.evaluate(() => window.MockHub.state.payments.find(payment => payment.issueId === 8821).activityLinks[0].activityUid)).toBe(plan);
   await payment.getByRole('button', { name: '外注請求と活動を照合' }).click();
-  await linkDialog.getByRole('combobox', { name: '活動', exact: true }).selectOption(actual);
+  await linkDialog.getByRole('combobox', { name: '活動', exact: true }).selectOption(replacement);
   await linkDialog.getByRole('button', { name: '照合を保存' }).click();
   await expect(linkDialog).toBeHidden();
-  expect(await page.evaluate(() => window.MockHub.state.payments.find(payment => payment.issueId === 8821).activityLinks[0].activityUid)).toBe(actual);
+  expect(await page.evaluate(() => window.MockHub.state.payments.find(payment => payment.issueId === 8821).activityLinks[0].activityUid)).toBe(replacement);
   expect(errors).toEqual([]);
 });
