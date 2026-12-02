@@ -22,11 +22,15 @@ test('task save commits attributes, status and the reason in one journal', async
   await expect(sheet.getByRole('alert')).toContainText('差し戻し理由');
   expect(await read()).toEqual(before);
   await comment.fill('資料を追加してください');
-  await sheet.getByLabel('非公開',{exact:true}).check();
+  const privateBox=sheet.getByLabel('非公開',{exact:true});
+  const privateLabel=sheet.locator('label.ck').filter({has:privateBox});
+  await privateLabel.click();
+  await expect(privateBox).toBeChecked();
   await save.click();
   await expect(sheet.getByRole('alert')).toContainText('公開コメント');
   expect(await read()).toEqual(before);
-  await sheet.getByLabel('非公開',{exact:true}).uncheck();
+  await privateLabel.click();
+  await expect(privateBox).not.toBeChecked();
   await page.evaluate(() => {
     window.originalSetItem = Storage.prototype.setItem;
     Storage.prototype.setItem = () => { throw new Error('fixture-save-failure'); };
