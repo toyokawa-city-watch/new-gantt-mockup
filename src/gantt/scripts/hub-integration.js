@@ -177,12 +177,11 @@ function mgRefreshImportTargets(){
   if(parent){const previous=parent.value;parent.innerHTML='<option value="">親なし</option>'+liveRows.filter(r=>r.p===p&&Hub.canViewIssue(r.id)).map(r=>`<option value="${r.id}">#${r.id} ${escHtml(r.subject)}</option>`).join('');if([...parent.options].some(o=>o.value===previous))parent.value=previous;}
 }
 function mgUpdateFilterData(){
-  FP_PROJECTS.splice(0,FP_PROJECTS.length,...projects.map(p=>({id:p.id,name:p.name,parent:p.parent&&projects.some(q=>q.id===p.parent)?p.parent:null})));
   FDEF.assigned_to_id.options=opt([['me','<< 自分 >>'],...Object.keys(people).map(n=>[n,n]),['','未割当']]);
   FDEF.requester_id.options=opt([['me','<< 自分 >>'],...Object.keys(people).map(n=>[n,n])]);
   FDEF.fixed_version_id.options=opt(versions.map(v=>[v.id,v.name]));
   FDEF.status_id.options=opt(Object.keys(statuses));
-  const allowed=new Set(projects.map(p=>p.id));fst.p=fst.p.filter(id=>allowed.has(id));
+  syncSelectedProjects();
   const ip=document.getElementById('impProj');if(ip){const current=ip.value;ip.innerHTML=projects.filter(p=>Hub.canViewProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('');if(Hub.canViewProject(Number(current)))ip.value=current;ip.onchange=mgRefreshImportTargets;mgRefreshImportTargets();}
 }
 function mgReceive(reason){
@@ -190,16 +189,17 @@ function mgReceive(reason){
   try{
     const actorChanged=mgActor!==Hub.who();
     if(actorChanged){if(modalId)closeIssue();mgActor=Hub.who();ME=mgActor;world='live';overlay='none';modalId=null;mdl.classList.remove('open');mdl.setAttribute('aria-hidden','true');checked.clear();}
+    if (actorChanged) restoreFilterViews();
     const st=mgState();
     const avatar=document.querySelector('header.app .avatar');if(avatar){avatar.textContent=Hub.who().split(' ')[0];avatar.title=Hub.who();}
     Object.keys(people).forEach(k=>delete people[k]);(st.people||[]).forEach(p=>people[p.name]=p.color||'#64748b');
-    projects.splice(0,projects.length,...mgVisibleProjectCatalog(st));
+    projectCatalog = ganttProjectCatalog(st.projects || [], Hub.canViewProject);
+    projects.splice(0,projects.length,...projectCatalog.filter(project => !project.organizingFolder));
     (st.rows||[]).filter(mgPermitted).forEach(r=>{if(r.tracker&&!TRACKERS.includes(r.tracker))TRACKERS.push(r.tracker);if(r.category&&!CATEGORIES.includes(r.category))CATEGORIES.push(r.category);});
     FDEF.tracker_id.options=opt(TRACKERS);
     liveRows.splice(0,liveRows.length,...(st.rows||[]).filter(mgPermitted).map(r=>({...r,est:r.est==null?null:Number(r.est),done:Number(r.done||0)})));
     LIVE_RELS.splice(0,LIVE_RELS.length,...(st.relations||[]).map(r=>Array.isArray(r)?[...r]:[r.from,r.to]));
     mgRestoreWorking();mgRebuildSnapshots();mgReadWork();mgReadJournals();
-    if(actorChanged){fst.p=projects.map(p=>p.id);FPV.views.filter(v=>[1,4,5,6].includes(v.id)).forEach(v=>v.st.p=[...fst.p]);}
     mgRebuildChanges();
     if(world==='draft'&&!mgEnsureWorking()){world='live';toast(MG_DRAFT_SAVE_ERROR);}
     if(world==='draft'){rows=mgWorkingRows;rels=LIVE_RELS;}
@@ -646,8 +646,6 @@ document.addEventListener('click',e=>{
 
 // Actor-aware initial filter and persistent shared state.
 mgState().workingPlans=mgState().workingPlans||{};mgState().drafts=mgState().drafts||[];mgState().histories=mgState().histories||[];
-fst.p=projects.map(p=>p.id);FPV.views[0]={id:1,name:'すべての閲覧可能プロジェクト',st:{p:[...fst.p],f:{},anc:true}};
-FPV.views.push({id:4,name:'自分の依頼',st:{p:[...fst.p],f:{requester_id:{op:'=',v:['me']},status_id:{op:'o',v:[]}},anc:true}},{id:5,name:'自分の検収待ち',st:{p:[...fst.p],f:{requester_id:{op:'=',v:['me']},status_id:{op:'=',v:['承認待ち']}},anc:true}},{id:6,name:'未割当のバックログ',st:{p:[...fst.p],f:{assigned_to_id:{op:'=',v:['']},status_id:{op:'o',v:[]}},anc:true}});
 let mgActivated=false,mgActivationQueued=false,mgInitialObserver=null;
 let mgScrollBookmark={left:0,top:0,gridLeft:0};
 function mgFrameVisible(){

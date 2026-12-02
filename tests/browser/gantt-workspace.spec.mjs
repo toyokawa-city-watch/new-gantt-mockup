@@ -25,9 +25,9 @@ test('quick filters count the matching tasks and restore the original set', asyn
   await page.goto('/');
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
   const gantt = page.locator('#f-gantt');
-  await gantt.locator('#projectFilterBtn').click();
+  await gantt.locator('#fpCollapse').click();
   await expect(gantt.locator('#fpBody')).not.toContainText('進捗率');
-  await gantt.locator('#projectFilterBtn').click();
+  await gantt.locator('#fpCollapse').click();
   const total = await gantt.locator('#cnt').textContent();
   const project = gantt.locator('[data-tw="p1"]');
   await project.click();

@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-12-02_2/006_gantt-folder-transparent-project-filter.md",
         "revision": "375cf2212187b84bcc6bc01b8f3e4d46118f2ba9",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体87件。Chromium/Edge各2件で4スコープ、フォルダと検索、選択済み、月次追加、保存ビューの再読込、操作者切替、非公開PJ除外、旧保存の部署直下ユニットを確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "f178709a854e0a35b3c81979219dfe86dd19bd09",
+        "review": "/root/review005 が5ff4ef3からf178709の全差分を独立確認。組込みビュー範囲と旧保存移行を修正後、Chromiumで権限外の祖先、詳細条件AND、旧保存の直下タスクを確認して阻害指摘なし。",
+        "highImpact": true
       },
       {
         "id": "007",
@@ -66,7 +66,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "006",
+    "nextTask": "007",
     "stop": null
   }
 }

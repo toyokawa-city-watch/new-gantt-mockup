@@ -87,7 +87,17 @@
   state.inputTemplates=state.inputTemplates||state.templates||clone(defaults.inputTemplates);
   state.preferences=state.preferences||{};
   // Project roles are explicit and independent of department management and membership.
-  state.projects.forEach(p=>{if(!Array.isArray(p.managers))p.managers=clone(seed.projects.find(s=>+s.id===+p.id)?.managers||[]);});
+  const directProjectIds = new Set();
+  for (const source of [state, ...Object.values(state.workingPlans), ...(state.drafts || []), ...(state.histories || [])]) {
+    for (const item of [...(source.rows || []), ...(source.versions || [])]) directProjectIds.add(Number(item.p));
+  }
+  state.projects.forEach(project => {
+    const original = seed.projects.find(item => +item.id === +project.id);
+    if (!Array.isArray(project.managers)) project.managers = clone(original?.managers || []);
+    if (!Object.hasOwn(project, 'organizingFolder') && original?.organizingFolder && project.name === original.name) {
+      project.organizingFolder = !directProjectIds.has(Number(project.id));
+    }
+  });
   state.issueWatchers=state.issueWatchers||clone(defaults.issueWatchers);
   state.inboxViews=state.inboxViews||{};
   // Apply the new default once to an older saved mock, then retain later user choices.
@@ -686,7 +696,20 @@
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  const ganttViews = {
+    read: () => state.ganttFilterViews?.[state.actor] ? clone(state.ganttFilterViews[state.actor]) : null,
+    write(value) {
+      const actor = state.actor;
+      const views = state.ganttFilterViews ??= {};
+      const before = views[actor];
+      views[actor] = clone(value);
+      if (save() !== false) return true;
+      if (before) views[actor] = before;
+      else delete views[actor];
+      return false;
+    },
+  };
+  window.MockHub={ganttViews,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);

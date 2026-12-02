@@ -39,7 +39,20 @@
     <div class="toolbar">
       <button class="btn solid" type="button" id="addBtn" aria-haspopup="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>追加<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="width:12px;height:12px;margin-left:-2px"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="seg mode" role="group" aria-label="編集モード"><button type="button" data-mode="immediate" class="on">即時反映</button><button type="button" data-mode="draft">仮登録<span class="mbadge num" id="modeBadge" hidden>0</span></button></div>
-      <button class="btn sm" type="button" id="projectFilterBtn" aria-controls="fpBody" aria-expanded="false">PJ</button>
+      <details class="gantt-project-picker" id="projectPicker">
+        <summary class="btn sm" id="projectFilterBtn" aria-controls="projectFilterPanel">PJ</summary>
+        <div id="projectFilterPanel" class="gantt-project-panel">
+          <div id="projectScopes" class="gantt-project-scopes" role="group" aria-label="プロジェクトの範囲">
+            <button type="button" class="btn sm" data-project-scope="all">全社</button>
+            <button type="button" class="btn sm" data-project-scope="mine">自部署</button>
+            <button type="button" class="btn sm" data-project-scope="member">自分が参加</button>
+            <button type="button" class="btn sm" data-project-scope="managed">自分が管理</button>
+          </div>
+          <label>検索 <input type="search" class="fp-in" id="fpPq" placeholder="フォルダ名・プロジェクト名"></label>
+          <label><input type="checkbox" id="projectSelectedOnly"> 選択済みのみ</label>
+          <div id="fpPres"></div>
+        </div>
+      </details>
       <div class="gantt-quick" role="group" aria-label="クイックフィルタ">
         <button class="btn sm" type="button" data-gantt-quick="overdue" aria-pressed="false">超過</button>
         <button class="btn sm" type="button" data-gantt-quick="review" aria-pressed="false">承認待</button>
@@ -129,7 +142,8 @@
 <div class="dragtip" id="dragtip"></div>
 <div class="toast" id="gantt-toast" role="status"><span class="ic"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.3 4.8 9 10 3.2"/></svg></span><span id="toastText"></span><button type="button" class="toast-act" id="toastAct" hidden>元に戻す</button></div>
 
-<script>@@FILE:src/gantt/scripts/core.js@@</script>
+<script>@@FILE:src/gantt/scripts/project-scope.js@@
+@@FILE:src/gantt/scripts/core.js@@</script>
 <script>@@FILE:src/gantt/scripts/navigation.js@@</script>
 <dialog id="mgDialog" class="mg-dialog"></dialog>
 <script>@@FILE:src/gantt/scripts/todo-tasks.js@@
