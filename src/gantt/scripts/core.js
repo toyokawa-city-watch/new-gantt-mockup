@@ -191,22 +191,11 @@
 
 
   // The parent owns the registered data. The frame edits clones, never aliases.
-  function mgVisibleProjectCatalog(st=Hub.getState()) {
-    const all=st.projects||[], by=new Map(all.map(p=>[Number(p.id),p])), included=new Set();
-    all.filter(p=>Hub.canViewProject(p.id)).forEach(p=>{
-      const seen=new Set();let current=p;
-      while(current&&!seen.has(Number(current.id))){const id=Number(current.id);seen.add(id);included.add(id);current=current.parent==null?null:by.get(Number(current.parent));}
-    });
-    const out=[],visited=new Set();
-    const walk=(p,level)=>{const id=Number(p.id);if(visited.has(id))return;visited.add(id);out.push({...p,parent:p.parent==null?null:Number(p.parent),metadataOnly:!Hub.canViewProject(p.id),treeDepth:level});all.filter(c=>c.parent!=null&&Number(c.parent)===id&&included.has(Number(c.id))).forEach(c=>walk(c,level+1));};
-    all.filter(p=>included.has(Number(p.id))&&(p.parent==null||!included.has(Number(p.parent)))).forEach(p=>walk(p,0));
-    all.filter(p=>included.has(Number(p.id))&&!visited.has(Number(p.id))).forEach(p=>walk(p,0));
-    return out;
-  }
+  let projectCatalog = ganttProjectCatalog(Hub.getState().projects || [], Hub.canViewProject);
 
   Object.keys(people).forEach(k=>delete people[k]);
   (Hub.getState().people || []).forEach(p=>{people[p.name]=p.color || '#64748b';});
-  projects.splice(0,projects.length,...mgVisibleProjectCatalog());
+  projects.splice(0,projects.length,...projectCatalog.filter(project => !project.organizingFolder));
   versions.splice(0,versions.length,...(Hub.getState().versions || []).map(v=>({...v})));
   liveRows.splice(0,liveRows.length,...(Hub.getState().rows || []).filter(r=>Hub.canViewIssue(r.id)).map(r=>({...r,est:r.est==null?null:Number(r.est),done:Number(r.done||0),requester:r.requester || Hub.who()})));
   LIVE_RELS.splice(0,LIVE_RELS.length,...(Hub.getState().relations || []).map(r=>Array.isArray(r)?[...r]:[r.from,r.to]));
@@ -459,7 +448,7 @@
     for (const x of vr) {
       if (x.kind === 'project') {
         const summary = summaries.get(x.key);
-        h += `<tr class="project ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span>${escHtml(x.p.name)}<span class="meta num">${ganttGroupLabel(summary)}</span></td></tr>`;
+        h += `<tr class="project ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span><span class="gantt-project-path" title="${escHtml(x.p.path)}">${escHtml(x.p.path || x.p.name)}</span><span class="meta num">${ganttGroupLabel(summary)}</span></td></tr>`;
       } else if (x.kind === 'version') {
         const budgetButton=budgetVersions.has(x.v.id)?` <button class="btn sm ghost" type="button" data-budget-rollup-version="${x.v.id}" aria-label="${escHtml(x.v.name)}の予算集計">予算</button>`:'';
         h += `<tr class="version ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth ?? 0} * var(--lab-indent,20px))"></span>${tw(x.key)}<button type="button" class="vlabel mg-version-link" data-gantt-version="${x.v.id}"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</button><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}<span class="meta num">${ganttGroupLabel(summaries.get(x.key))}</span></td></tr>`;
@@ -1652,12 +1641,6 @@
   // 文言・演算子・既定の条件・よく使う条件は filter_view_selector.js / filter_conditions.js / filter_summary.js / filter/project_tree.js の日本語のまま。
   // データは架空。保存ビュー・Redmine フィルタ・既定（★）はモックの中だけで動く。
   let ME = Hub.who();
-  const FP_PROJECTS = [
-    { id: 90, name: '施設管理', parent: null },
-    { id: 1, name: '庁舎改修プロジェクト', parent: 90 },
-    { id: 3, name: '公園 再整備', parent: 90 },
-    { id: 2, name: '上下水道 更新', parent: null },
-  ];
   const opt = a => a.map(x => Array.isArray(x) ? { id: String(x[0]), name: x[1] } : { id: x, name: x });
   const FIELDS = [
     { field: 'my_relation', name: '自分との関係', kind: 'self_relation', group: 'basic', options: opt([['assignee','自分が担当者'],['requester','自分が依頼者'],['project_manager','自分が管理者であるプロジェクト']]) },
@@ -1693,17 +1676,21 @@
   ];
   const FPV = {
     views: [
-      { id: 1, name: '庁舎改修と上下水道（すべて）', st: { p: [1, 2], f: {}, anc: true } },
+      { id: 1, name: '自部署のプロジェクト', st: { projectScope: 'mine', p: [], f: {}, anc: true } },
       { id: 2, name: '自分の未完了', st: { p: [1, 2], f: { status_id: { op: 'o', v: [] }, assigned_to_id: { op: '=', v: ['me'] } }, anc: true } },
       { id: 3, name: '契約・検査・支払（伊藤・渡辺・佐藤）', st: { p: [1], f: { assigned_to_id: { op: '=', v: [I, W, S] } }, anc: true } },
+      { id: 4, name:'自分の依頼', st:{projectScope:'all', p:[], f:{requester_id:{op:'=',v:['me']},status_id:{op:'o',v:[]}}, anc:true} },
+      { id: 5, name:'自分の検収待ち', st:{projectScope:'all', p:[], f:{requester_id:{op:'=',v:['me']},status_id:{op:'=',v:['承認待ち']}}, anc:true} },
+      { id: 6, name:'未割当のバックログ', st:{projectScope:'all', p:[], f:{assigned_to_id:{op:'=',v:['']},status_id:{op:'o',v:[]}}, anc:true} },
     ],
     queries: [{ id: 41, name: '工事中のタスク', st: { p: [1], f: { status_id: { op: 'o', v: [] }, fixed_version_id: { op: '=', v: ['12'] } }, anc: true },
       warnings: ['並び順（優先度）は反映されません', '表示する列は反映されません'] }],
     def: 'v:1',
   };
   const clone = o => JSON.parse(JSON.stringify(o));
+  const defaultFilterViews = clone(FPV.views);
   let fst = clone(FPV.views[0].st), fsrc = { t: 'v', id: 1 };
-  let fpViewOpen = false, fpCreate = false, fpPq = '', fpFs = '', fpPop = null, nextView = 10;
+  let fpViewOpen = false, fpCreate = false, fpFs = '', fpPop = null, nextView = 10;
   let drafts = {}, lastFS = null;
   const quickFilters = {
     overdue: {label: '超過', matches: row => Boolean(isLate(row))},
@@ -1720,10 +1707,34 @@
     render();
     renderFP();
   });
-  const normSt = s => ({ p: [...s.p].sort((a, b) => a - b), f: Object.fromEntries(Object.keys(s.f).sort().map(k => [k, { op: s.f[k].op, v: s.f[k].v.map(String).sort() }])), anc: s.anc !== false });
+  const normSt = s => ({ projectScope: s.projectScope || 'custom', p: s.projectScope && s.projectScope !== 'custom' ? [] : [...(s.customProjectIds || s.p)].sort((a, b) => a - b), f: Object.fromEntries(Object.keys(s.f).sort().map(k => [k, { op: s.f[k].op, v: s.f[k].v.map(String).sort() }])), anc: s.anc !== false });
   const sameSt = (a, b) => JSON.stringify(normSt(a)) === JSON.stringify(normSt(b));
   const sameCond = (a, b) => !!a && !!b && a.op === b.op && JSON.stringify(a.v.map(String).sort()) === JSON.stringify(b.v.map(String).sort());
   const srcObj = () => fsrc ? (fsrc.t === 'v' ? FPV.views : FPV.queries).find(x => x.id === fsrc.id) : null;
+  function restoreFilterViews() {
+    const saved = Hub.ganttViews.read();
+    FPV.views = saved?.views?.length ? saved.views : clone(defaultFilterViews);
+    FPV.def = saved ? saved.def : 'v:1';
+    const [type, id] = (FPV.def || 'v:1').split(':');
+    const favorite = (type === 'q' ? FPV.queries : FPV.views).find(view => view.id === Number(id));
+    fsrc = favorite ? {t: type, id: favorite.id} : {t:'v', id:1};
+    fst = clone(favorite?.st || defaultFilterViews[0].st);
+    fst.f = Object.fromEntries(Object.entries(fst.f).filter(([key]) => Object.hasOwn(FDEF, key)));
+    nextView = Math.max(9, ...FPV.views.map(view => view.id)) + 1;
+    drafts = {};
+    fpPop = null;
+    fpViewOpen = false;
+    fpCreate = false;
+  }
+  function saveFilterViews(views, def = FPV.def) {
+    if (!Hub.ganttViews.write({views, def})) {
+      toast('保存ビューを保存できませんでした');
+      return false;
+    }
+    FPV.views = views;
+    FPV.def = def;
+    return true;
+  }
   const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
   // 日付の範囲（今日 = TODAY。週は月曜はじまり）
@@ -1800,6 +1811,7 @@
   // 状態を変える（URL と再読込は現物では application.refreshFromState。モックはその場で描き直す）
   function applyF(next) {
     fst = {...next, f: Object.fromEntries(Object.entries(next.f).filter(([key]) => Object.hasOwn(FDEF, key)))};
+    syncSelectedProjects();
     render();
     renderFP();
   }
@@ -1823,24 +1835,82 @@
     else { commit(field, next); focusFk(field + ':operator'); }
   }
   const quickPressed = q => Object.keys(q.f).every(k => sameCond(fst.f[k], q.f[k]));
-  function projState(p) {
-    const ids = [p.id, ...descIds(p.id)], n = ids.filter(id => fst.p.includes(id)).length;
-    return n === 0 ? 'false' : n === ids.length ? 'true' : 'mixed';
+  // Project-scope controls share the current filter state with detailed filters and saved views.
+  const projectScopeLabels = {all:'全社', mine:'自部署', member:'自分が参加', managed:'自分が管理', custom:'カスタム'};
+  const projectPicker = document.getElementById('projectPicker');
+  const projectSearch = document.getElementById('fpPq');
+  const selectedOnly = document.getElementById('projectSelectedOnly');
+  const projectResults = document.getElementById('fpPres');
+  let effectiveProjectScope = 'mine';
+
+  function syncSelectedProjects() {
+    fst.projectScope ||= 'custom';
+    if (fst.projectScope === 'custom') fst.customProjectIds ??= [...fst.p];
+    const state = Hub.getState(), actor = state.people.find(person => person.name === Hub.who());
+    const selection = ganttProjectSelection(projectCatalog, actor, fst.projectScope, fst.customProjectIds);
+    fst.p = selection.ids;
+    effectiveProjectScope = selection.scope;
   }
-  const descIds = id => FP_PROJECTS.filter(p => p.parent === id).flatMap(p => [p.id, ...descIds(p.id)]);
-  const projLevel = p => { let n = 1; for (let q = p; q.parent != null; q = FP_PROJECTS.find(x => x.id === q.parent)) n++; return n; };
-  function visibleProjects() {
-    const q = fpPq.trim().toLowerCase(); if (!q) return FP_PROJECTS;
-    const ok = new Set(); FP_PROJECTS.filter(p => p.name.toLowerCase().includes(q)).forEach(p => { for (let c = p; c; c = FP_PROJECTS.find(x => x.id === c.parent)) ok.add(c.id); });
-    return FP_PROJECTS.filter(p => ok.has(p.id));
+
+  function renderProjectPicker() {
+    document.getElementById('projectFilterBtn').textContent = `PJ：${projectScopeLabels[effectiveProjectScope]}（${fst.p.length}件）`;
+    projectPicker.querySelectorAll('[data-project-scope]').forEach(button => {
+      button.setAttribute('aria-pressed', button.dataset.projectScope === fst.projectScope);
+    });
+    const focus = projectResults.contains(document.activeElement) ? document.activeElement.dataset : null;
+    const selection = new Set(fst.p);
+    const query = projectSearch.value.trim().toLowerCase();
+    const matching = projects.filter(project => (!selectedOnly.checked || selection.has(project.id)) && project.path.toLowerCase().includes(query));
+    function branch(folderIds) {
+      const parentId = folderIds.at(-1);
+      const depth = folderIds.length;
+      const choices = matching.filter(project => project.folderIds.length === depth && project.folderIds.at(-1) === parentId);
+      const childFolders = projectCatalog.filter(project => project.organizingFolder && project.folderIds.length === depth &&
+        project.folderIds.at(-1) === parentId && matching.some(item => item.folderIds.includes(project.id)));
+      const folders = childFolders.map(folder => {
+        const descendants = projects.filter(project => project.folderIds.includes(folder.id));
+        const checked = descendants.filter(project => selection.has(project.id)).length;
+        return `<label class="project-choice project-folder" style="--folder-depth:${depth}"><input type="checkbox" data-project-folder="${folder.id}" ${checked === descendants.length ? 'checked' : ''} ${checked > 0 && checked < descendants.length ? 'data-mixed' : ''}>${esc(folder.name)} (${checked}/${descendants.length})</label>${branch([...folderIds, folder.id])}`;
+      });
+      return folders.join('') + choices.map(project =>
+        `<label class="project-choice" style="--folder-depth:${depth}"><input type="checkbox" data-project-choice="${project.id}" ${selection.has(project.id) ? 'checked' : ''}>${esc(project.name)}</label>`
+      ).join('');
+    }
+    projectResults.innerHTML = `<p class="fp-psum" aria-live="polite">${fst.p.length}件選択</p>${branch([]) || '<p>該当するプロジェクトはありません。</p>'}`;
+    projectResults.querySelectorAll('[data-mixed]').forEach(input => { input.indeterminate = true; });
+    if (focus) {
+      const selector = focus.projectFolder ? `[data-project-folder="${focus.projectFolder}"]` : `[data-project-choice="${focus.projectChoice}"]`;
+      (projectResults.querySelector(selector) || selectedOnly).focus();
+    }
   }
-  function projectResults() {
-    const list = visibleProjects(), sel = list.filter(p => fst.p.includes(p.id)).length;
-    return `<div class="fp-psum">選択 ${sel} / 全 ${list.length}</div><div class="fp-tree" role="tree" aria-label="プロジェクト">` + list.map(p => {
-      const sib = list.filter(c => c.parent === p.parent), has = list.some(c => c.parent === p.id), lv = projLevel(p);
-      return `<button type="button" class="fp-titem" role="treeitem" data-fpj="${p.id}" data-fk="proj:${p.id}" aria-level="${lv}" style="--depth:${lv - 1}" aria-posinset="${sib.indexOf(p) + 1}" aria-setsize="${sib.length}" aria-checked="${projState(p)}" ${has ? 'aria-expanded="true"' : ''}>${esc(p.name)}</button>`;
-    }).join('') + '</div>';
-  }
+
+  projectPicker.addEventListener('click', event => {
+    const button = event.target.closest('[data-project-scope]');
+    if (button) applyF({...fst, projectScope: button.dataset.projectScope});
+  });
+  projectPicker.addEventListener('change', event => {
+    const input = event.target;
+    if (input === selectedOnly) return renderProjectPicker();
+    const folder = Number(input.dataset.projectFolder), projectId = Number(input.dataset.projectChoice);
+    if (!folder && !projectId) return;
+    const ids = folder ? projects.filter(project => project.folderIds.includes(folder)).map(project => project.id) : [projectId];
+    const selection = new Set(fst.p);
+    for (const id of ids) {
+      if (input.checked) selection.add(id);
+      else selection.delete(id);
+    }
+    applyF({...fst, projectScope: 'custom', customProjectIds: [...selection]});
+  });
+  projectSearch.addEventListener('input', renderProjectPicker);
+  projectPicker.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !projectPicker.open) return;
+    event.stopPropagation();
+    projectPicker.open = false;
+    projectPicker.querySelector('summary').focus();
+  });
+  document.addEventListener('pointerdown', event => {
+    if (projectPicker.open && !projectPicker.contains(event.target)) projectPicker.open = false;
+  });
   function fieldList() {
     const labels = { basic: '基本', date: '日付', relation: '親子', custom: 'カスタムフィールド' }, q = fpFs.toLowerCase();
     return ['basic', 'date', 'relation', 'custom'].map(g => {
@@ -1898,7 +1968,6 @@
     if (fpCreate) h += `<form class="fp-create" id="fpCreate"><input class="fp-in" id="fpVname" data-fk="vname" aria-label="保存ビュー名" placeholder="保存名を入力"><button type="submit" class="fp-act">保存</button><button type="button" class="fp-act" data-fa="cancel">キャンセル</button></form>`;
     h += '</section>';
     h += `<section class="fp-quick" aria-label="よく使う条件"><div class="fp-h">よく使う条件</div>${QUICK.map(q => `<button type="button" class="fp-qbtn" data-fq="${q.id}" data-fk="quick:${q.id}" aria-pressed="${quickPressed(q)}">${q.name}</button>`).join('')}</section>`;
-    h += `<section class="fp-proj"><input type="search" class="fp-in" id="fpPq" data-fk="pq" aria-label="プロジェクトを絞り込み" placeholder="プロジェクトを絞り込み" value="${esc(fpPq)}"><div class="fp-pres" id="fpPres">${projectResults()}</div></section>`;
     h += '<section class="fp-rows">' + FIELDS.map(d => { const x = drafts[d.field] || fst.f[d.field]; return x ? condRow(d, x) : ''; }).join('')
       + `<button type="button" class="fp-add" data-fk="add" aria-haspopup="dialog" aria-expanded="${fpPop?.kind === 'field'}">＋ 条件を追加</button>`
       + (fpPop?.kind === 'field' ? `<div class="fp-pop fp-fpop" role="dialog" aria-label="条件を追加"><input type="search" class="fp-in" id="fpFs" data-fk="fs" aria-label="項目名を検索" value="${esc(fpFs)}"><div class="fp-flist" id="fpFlist" role="listbox" aria-label="追加する条件">${fieldList()}</div></div>` : '') + '</section>';
@@ -1912,7 +1981,7 @@
   function renderFsum() {
     const el = document.getElementById('fsum'); if (!el) return;
     el.innerHTML = Object.entries(fst.f).map(([k, x]) => `<button type="button" class="chip" data-fpopen title="${FDEF[k].name}: ${esc(describeVal(k, x))}">${FDEF[k].name} <b>${esc(describeVal(k, x))}</b></button>`).join('');
-    document.getElementById('projectFilterBtn').textContent = `PJ (${fst.p.length})`;
+    renderProjectPicker();
     for (const button of quickButtons) {
       const key = button.dataset.ganttQuick;
       button.textContent = `${quickFilters[key].label} ${lastFS.quickCounts[key]}`;
@@ -1923,7 +1992,6 @@
   function setPane(open) {
     const p = document.getElementById('fpane'); p.classList.toggle('collapsed', !open); document.body.classList.toggle('fp-collapsed', !open);
     const t = document.getElementById('fpCollapse'); t.setAttribute('aria-expanded', open); t.setAttribute('aria-label', open ? 'フィルターペインを折り畳む' : 'フィルターペインを展開する'); t.title = t.getAttribute('aria-label');
-    document.getElementById('projectFilterBtn').setAttribute('aria-expanded', open);
     layout(); render();
   }
   function toastUndo(msg, undo) {
@@ -1932,7 +2000,6 @@
     clearTimeout(t._t); t._t = setTimeout(() => { t.classList.remove('show'); b.hidden = true; }, 5000); b.focus();
   }
   document.getElementById('fpCollapse').onclick = () => setPane(document.getElementById('fpane').classList.contains('collapsed'));
-  document.getElementById('projectFilterBtn').onclick = document.getElementById('fpCollapse').onclick;
   document.getElementById('fsum').addEventListener('click', e => { if (e.target.closest('[data-fpopen]') && document.getElementById('fpane').classList.contains('collapsed')) setPane(true); });
   const fpb = document.getElementById('fpBody');
   fpb.addEventListener('click', e => {
@@ -1940,12 +2007,12 @@
     let n;
     if (g('[data-fk="view"]')) { fpViewOpen = !fpViewOpen; renderFP(); if (fpViewOpen) (fpb.querySelector('.fp-vopt[aria-selected="true"]') || fpb.querySelector('.fp-vopt'))?.focus(); return; }
     if ((n = g('[data-fv]'))) { const [t, id] = n.dataset.fv.split(':'); fsrc = { t, id: +id }; fpViewOpen = false; drafts = {}; applyF(clone(srcObj().st)); focusFk('view'); return; }
-    if ((n = g('[data-fstar]'))) { const k = n.dataset.fstar, on = FPV.def === k; FPV.def = on ? null : k; renderFP(); focusFk('view'); fpb.querySelector(`[data-fstar="${k}"]`)?.focus(); return toast(on ? '既定フィルタを解除しました' : '既定フィルタを設定しました'); }
+    if ((n = g('[data-fstar]'))) { const k = n.dataset.fstar, on = FPV.def === k; if (!saveFilterViews(FPV.views, on ? null : k)) return; renderFP(); focusFk('view'); fpb.querySelector(`[data-fstar="${k}"]`)?.focus(); return toast(on ? '既定フィルタを解除しました' : '既定フィルタを設定しました'); }
     if ((n = g('[data-fa]'))) {
       const a = n.dataset.fa, src = srcObj();
       if (a === 'create' || a === 'new') { fpViewOpen = false; fpCreate = true; renderFP(); return document.getElementById('fpVname').focus(); }
       if (a === 'cancel') { fpCreate = false; return renderFP(); }
-      if (a === 'update') { src.st = clone(fst); renderFP(); return toast('保存ビューを上書きしました'); }
+      if (a === 'update') { if (!saveFilterViews(FPV.views.map(view => view === src ? {...view, st:clone(fst)} : view))) return; renderFP(); return toast('保存ビューを上書きしました'); }
       if (a === 'restore') { drafts = {}; return applyF(clone(src.st)); }
       if (a === 'clear') {
         const keys = Object.keys(fst.f);
@@ -1970,11 +2037,6 @@
       }
       return focusFk('quick:' + q.id);
     }
-    if ((n = g('[data-fpj]'))) {
-      const p = FP_PROJECTS.find(x => x.id === +n.dataset.fpj), ids = [p.id, ...descIds(p.id)], on = projState(p) !== 'false';
-      const next = on ? fst.p.filter(id => !ids.includes(id)) : [...new Set([...fst.p, ...ids])];
-      applyF({ ...fst, p: next.sort((a, b) => a - b) }); return focusFk('proj:' + p.id);
-    }
     if ((n = g('[data-frm]'))) { const f = n.dataset.frm; return removeFields([f], `${FDEF[f].name}の条件を外しました`); }
     if ((n = g('[data-fopv]'))) { const [f, op] = n.dataset.fopv.split('|'); return setOperator(f, op); }
     if ((n = g('[data-fop]'))) { const f = n.dataset.fop; fpPop = fpPop?.kind === 'op' && fpPop.field === f ? null : { kind: 'op', field: f }; renderFP(); return fpb.querySelector('.fp-pop .fp-popt')?.focus(); }
@@ -1989,7 +2051,6 @@
     if ((n = g('[data-fadd]'))) { if (n.disabled) return; const d = FDEF[n.dataset.fadd]; fpPop = null; commit(d.field, defaultFilter(d)); return focusFk(d.field + ':operator'); }
   });
   fpb.addEventListener('input', e => {
-    if (e.target.id === 'fpPq') { fpPq = e.target.value; document.getElementById('fpPres').innerHTML = projectResults(); }
     if (e.target.id === 'fpFs') { fpFs = e.target.value; document.getElementById('fpFlist').innerHTML = fieldList(); }
   });
   fpb.addEventListener('change', e => {
@@ -2003,7 +2064,10 @@
   });
   fpb.addEventListener('submit', e => {
     e.preventDefault(); const name = document.getElementById('fpVname').value.trim(); if (!name) return document.getElementById('fpVname').focus();
-    const v = { id: nextView++, name, st: clone(fst) }; FPV.views.push(v); fsrc = { t: 'v', id: v.id }; fpCreate = false; renderFP(); focusFk('view'); toast('保存ビューを作成しました');
+    const v = { id:nextView, name, st:clone(fst) };
+    if (!saveFilterViews([...FPV.views, v])) return;
+    nextView++;
+    fsrc = { t: 'v', id: v.id }; fpCreate = false; renderFP(); focusFk('view'); toast('保存ビューを作成しました');
   });
   fpb.addEventListener('keydown', e => {
     if (e.isComposing || e.keyCode === 229) return;
@@ -2012,6 +2076,8 @@
     const opts = [...pop.querySelectorAll('.fp-popt:not([disabled]), .fp-vopt')], i = opts.indexOf(document.activeElement); if (!opts.length) return;
     e.preventDefault(); opts[e.key === 'Home' ? 0 : e.key === 'End' ? opts.length - 1 : e.key === 'ArrowDown' ? (i + 1) % opts.length : (i - 1 + opts.length) % opts.length].focus();
   });
+  restoreFilterViews();
+  syncSelectedProjects();
   renderFP();
 
   setPane(false);
