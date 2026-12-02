@@ -1,11 +1,66 @@
-function createBudgetExecutionStore({ state, canEdit, privateLine, task, canEditProject, insertIssue, transact }) {
+function createBudgetExecutionStore({ state, canEdit, privateLine, task, canEditProject, insertIssue, transact, trialActive = () => false }) {
   const live = () => state().reservationBudget;
   const trial = () => state().reservationTrials?.[state().actor];
-  const data = mode => mode === 'trial' && trial() ? { ...live(), ...trial() } : live();
   const nextId = () => 'E-' + crypto.randomUUID();
   const trialFields = ['pm', 'pa', 'memo'];
   const editableFields = ['name', 'vendor', 'pm', 'pa', 'am', 'aa', 'memo'];
   const confirmedFields = ['am', 'aa', 'memo'];
+  const isCompleted = row => row.excluded || budgetReservations.execution(row,task).confirmed;
+  const sourceKey = row => row.sourceId || (row.routineMonth && row.lineId + ':' + row.routineMonth);
+  const projectFields = row => Object.fromEntries((row.sourceFields ?? trialFields)
+    .filter(field=>Object.hasOwn(row,field)).map(field=>[field,row[field]]));
+
+  function changesFor(executions) {
+    const baseline = new Map(live().executions.map(row => [row.id,row]));
+    const additions = [], edits = {};
+    for (const row of executions) {
+      const base = baseline.get(row.id);
+      if (!base) additions.push(row);
+      else if (!isCompleted(base)) {
+        const fields = trialFields.filter(field => (base[field] ?? null) !== (row[field] ?? null));
+        if (fields.length) edits[row.id] = Object.fromEntries(fields.map(field => [field,row[field]]));
+      }
+    }
+    return { additions, edits };
+  }
+
+  function trialChanges() {
+    const saved = trial();
+    if (!saved) return { additions:[], edits:{}, history:[] };
+    if (!saved.executions) return saved;
+    const known = new Set(live().executions.map(row=>row.id));
+    const additions = saved.executions.filter(row=>!known.has(row.id) && row.taskId == null && !row.adjustment);
+    const patches = {};
+    for (const entry of saved.history ?? []) {
+      if (known.has(entry.id) && trialFields.includes(entry.field)) (patches[entry.id] ??= {})[entry.field] = entry.after;
+    }
+    for (const row of saved.executions) {
+      const base = live().executions.find(entry=>entry.id===row.id);
+      if (base && !isCompleted(base) && (row.memo ?? '') !== (base.memo ?? '')) (patches[row.id] ??= {}).memo=row.memo ?? '';
+    }
+    return { additions, edits:patches, history:saved.history ?? [] };
+  }
+
+  function data(mode) {
+    const source = live();
+    if (mode !== 'trial') return source;
+    const { additions, edits, history } = trialChanges();
+    const byOrigin = new Map(additions.filter(sourceKey).map(row=>[sourceKey(row),row]));
+    const byId = new Map(additions.map(row=>[row.id,row]));
+    const materialized = new Set(source.executions.filter(row=>!row.excluded).map(sourceKey).filter(Boolean));
+    const executions = source.executions.map(row => {
+      const inferred = byOrigin.get(sourceKey(row));
+      return isCompleted(row) ? { ...row } : {
+        ...row, ...(inferred && projectFields(inferred)), ...edits[row.id],
+      };
+    });
+    const timeline = history.map(entry=>{
+      const addition = byId.get(entry.id);
+      return addition && !entry.sourceId ? {...entry,sourceId:sourceKey(addition),lineId:addition.lineId} : {...entry};
+    });
+    return { ...source, executions:[...executions,...structuredClone(additions.filter(row=>!materialized.has(sourceKey(row))))],
+      history:timeline };
+  }
 
   function context(source, lineId) {
     const line = source.lines.find(record => record.id === lineId);
@@ -17,13 +72,22 @@ function createBudgetExecutionStore({ state, canEdit, privateLine, task, canEdit
   function commit(mode, label, change) {
     if (!['live', 'trial'].includes(mode) || !canEdit()) throw new Error('執行を編集する権限がありません');
     const result = transact(label, () => {
-      if (mode === 'trial') {
-        const trials = state().reservationTrials ??= {};
-        trials[state().actor] ??= { executions: structuredClone(live().executions), history: [] };
-      }
       const source = data(mode);
       const changed = change(source);
       budgetReservations.report(source, { task });
+      if (mode === 'trial') {
+        const trials = state().reservationTrials ??= {};
+        const previous = trialChanges();
+        const next = changesFor(source.executions);
+        for (const row of live().executions) {
+          if (!isCompleted(row)) continue;
+          const inferred = sourceKey(row) && previous.additions.find(candidate=>sourceKey(candidate)===sourceKey(row));
+          if (inferred || previous.edits[row.id]) next.edits[row.id] = {
+            ...(inferred && projectFields(inferred)), ...previous.edits[row.id],
+          };
+        }
+        trials[state().actor] = { ...next, history:source.history };
+      }
       return changed;
     });
     if (!result) throw new Error('執行を保存できませんでした');
@@ -46,7 +110,8 @@ function createBudgetExecutionStore({ state, canEdit, privateLine, task, canEdit
 
   function persist(source, row, fields) {
     const existing = source.executions.find(record => record.id === row.id);
-    const initial = { id:nextId(), lineId:row.lineId, name:row.name, vendor:row.vendor, pm:row.pm, pa:row.pa, routineMonth:row.pm };
+    const initial = { id:nextId(), lineId:row.lineId, name:row.name, vendor:row.vendor, pm:row.pm, pa:row.pa,
+      routineMonth:row.pm, sourceId:row.id };
     return budgetReservations.put(source, 'executions', { ...(existing ? { id:row.id } : initial), ...fields });
   }
 
@@ -63,9 +128,12 @@ function createBudgetExecutionStore({ state, canEdit, privateLine, task, canEdit
       if (field === 'am' && row.taskId == null && !execution.confirmed) throw new Error('先に執行タスクを設定してください');
       const next = { ...row, [field]:value };
       if (mode === 'live') budgetExecutionInput.enforceChange(source, row, next);
-      const result = persist(source, row, field === 'am' ? { am:value, amExplicit:Boolean(value), frozenMonth:false } : { [field]:value });
+      const fields = field === 'am' ? { am:value, amExplicit:Boolean(value), frozenMonth:false } : { [field]:value };
+      if (mode === 'trial' && (row.inferred || row.sourceFields)) fields.sourceFields = [...new Set([...(row.sourceFields ?? []),field])];
+      const result = persist(source, row, fields);
       if (['pa','pm','am','aa','memo'].includes(field)) budgetReservations.recordHistory(source, state().actor, {
         id:result.id, field, before:row[field] ?? null, after:result[field] ?? null,
+        sourceId:sourceKey(result),lineId:result.lineId,
       });
       return result.id;
     });
@@ -101,7 +169,7 @@ function createBudgetExecutionStore({ state, canEdit, privateLine, task, canEdit
   }
 
   function bundle(ids, fields, mode) {
-    if (mode !== 'live') throw new Error('タスク作成は本登録で実行してください');
+    if (mode !== 'live' || trialActive()) throw new Error('タスク作成は本登録で実行してください');
     const selection = [...new Set(ids)];
     if (!selection.length) throw new Error('執行を選択してください');
     return commit(mode, '執行タスクの作成・ひも付け', source => {
@@ -133,7 +201,7 @@ function createBudgetExecutionStore({ state, canEdit, privateLine, task, canEdit
   }
 
   function correct(id, reason, mode) {
-    if (mode !== 'live') throw new Error('赤黒訂正は本登録で実行してください');
+    if (mode !== 'live' || trialActive()) throw new Error('赤黒訂正は本登録で実行してください');
     const memo = String(reason ?? '').trim();
     if (!memo) throw new Error('訂正理由を入力してください');
     return commit(mode, '執行の赤黒訂正', source => {

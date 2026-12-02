@@ -113,7 +113,8 @@ function mountBudgetExecution(root, hub, refresh) {
         ${rows.length}件 ｜ 予定計 ${format(planned)} ｜ 執行計 ${format(execution)} ｜ 着地見込 ${format(forecast)}（${options.unit}）</td></tr>${rows.map(entry).join('')}</tbody>`;
     }).join('');
     return `<thead><tr>${columns.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>${bodies}
-      <tfoot><tr><th scope="row">表示件数</th><td colspan="9" class="budget-exec-group">${visible.length}件</td></tr></tfoot>`;
+      <tfoot><tr><th scope="row">表示件数</th><td colspan="9" class="budget-exec-group">${visible.length}件
+      ${config.mode==='trial'?' · 試算モード（本登録へ影響なし・タスク作成と検収は本登録で実行）':''}</td></tr></tfoot>`;
   }
 
   function status(text) {

@@ -40,6 +40,14 @@
 }
 .budget-calendar-filters select { margin-inline-start: 3px; max-width: 45vw; }
 .budget-calendar-filters [data-budget-year], .budget-view-legend { color: var(--muted); }
+.budget-mode-note { margin: 0; color: var(--blue); font-weight: 600; }
+[data-budget-aux] .hbtn + .hbtn { margin-inline-start: 8px; }
+.budget-calendar-scroll caption { padding: 8px 12px; text-align: start; font-weight: 650; }
+.budget-calendar-scroll .budget-obic-difference :is(th,td) { background: var(--warning-bg, #fff4ce); }
+.budget-obic-input { margin-inline-start: 8px; font-size: .9em; }
+.budget-obic-input input { width: 100px; }
+.budget-version-records { padding: 8px 12px; }
+.budget-version-records details + details { margin-block-start: 8px; }
 
 .budget-calendar-scroll {
   --budget-row-heading-width: clamp(168px, 24vw, 278px);
