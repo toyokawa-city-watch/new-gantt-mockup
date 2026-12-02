@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-12-02_5/015_budget-obic-reconciliation-and-simulation-compare.md",
         "revision": "afb5e6ea75bcf3b5fca1741a6f3e8ed0efb37aea",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体110件、Chromium/EdgeでOBIC差異の未締め除外・調整の冪等性、試算・CSV・スナップショット・履歴・権限と再読込を確認。執行一覧回帰各3件成功。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "90c4b006f003c2994f939ca16959d2b179741736",
+        "review": "/root/review が実base e55388c から全差分を確認。定常推計二重計上、履歴キー継続、試算スナップショットの操作者分離、編集不可・未登録の内訳を修正し、90c4b00の最終差分に阻害指摘なし。",
+        "highImpact": true
       },
       {
         "id": "016",
@@ -53,7 +53,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "015",
+    "nextTask": "016",
     "stop": null
   }
 }
