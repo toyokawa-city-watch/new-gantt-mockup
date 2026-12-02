@@ -155,7 +155,6 @@
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),
     canViewProject, transact, normalize: entry => normalizeActivityEntry(state, entry)
   });
-  const refreshMeetingCandidates = () => meetings.importCandidates(meetingSamples(Boolean(state.meetingCandidates?.length)));
   function save(){
     if(designOriginal){
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('シナリオ内の一時作業'));
@@ -321,8 +320,10 @@
   function setEntries(user,entries,label='予定・実績を保存'){
     if(user!==state.actor){toast('他の職員の予定・実績は閲覧用です');return false;}
     if(entries.some(e=>!(+e.e>+e.s) && e.duration==null)){toast('開始と終了の時刻を確認してください');return false;}
-    const normalized=entries.map(x=>{const e=normalizeActivityEntry(state,{...x,user});e.uid=e.uid||('e-'+Date.now()+'-'+Math.random().toString(36).slice(2,8));return e;});
-    const previous=new Map(state.entries.filter(e=>e.user===user).map(e=>[e.uid,e]));
+    const previous=new Map(state.entries.filter(entry=>entry.user===user).map(entry=>[entry.uid,entry]));
+    const outlook=Array.from(previous.values()).filter(entry=>entry.outlook);
+    const editable=entries.filter(entry=>!previous.get(entry.uid)?.outlook);
+    const normalized=editable.map(x=>{const e=normalizeActivityEntry(state,{...x,user});e.uid=e.uid||('e-'+Date.now()+'-'+Math.random().toString(36).slice(2,8));return e;});
     if(normalized.some(e=>e.scopeType==='project'&&!canViewProject(e.p)&&+previous.get(e.uid)?.p!==+e.p)){toast('登録先プロジェクトの権限を確認してください');return false;}
     const invalid=normalized.some(e=>{
       if(e.id || e.outlook)return false;
@@ -333,7 +334,10 @@
     });
     if(invalid){toast('帰属先で使用できる活動カテゴリを選択してください');return false;}
     if(!meetings.canSaveEntries(normalized)){toast('同じ参加者・開催回の実績は一件だけ登録できます');return false;}
-    checkpoint(label);state.entries=state.entries.filter(e=>e.user!==user).concat(normalized);notify(label);return true;
+    return transact(label,()=>{
+      state.entries=state.entries.filter(entry=>entry.user!==user).concat(normalized,outlook);
+      return true;
+    });
   }
   function setTodo(user,data,label='やる仕事を保存'){
     if(user!==state.actor)return false;
@@ -683,7 +687,6 @@
     notify('デザインシナリオを切替');
   }
   window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
-  window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);
@@ -715,9 +718,7 @@
   function openPanel(kind,opts={}){
     if(kind==='export')return exportPanel(opts);
     if(kind==='workload')return workloadPanel(opts);
-    if(kind==='meeting-candidates')return mountMeetingPanel({
-      dialog, closePanel, meetings, refresh: refreshMeetingCandidates, projectName, openWorkEntry, esc
-    });
+
     if(kind==='activity-cost')return mountActivityCostPanel({
       dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope, initialUid: opts.uid,
       projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user),

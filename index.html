@@ -3152,80 +3152,6 @@ function createActivityStore({state, canViewProject, isProjectManager, currentPe
   return { createStore };
 })();
 </script>
-<script>function meetingSamples(reimport = false) {
-  const people = ['山田 太郎', '佐藤 花子', '岡田 航'];
-  const series = '庁舎改修・定例';
-  const first = { occurrence: 'renovation-2026-11-10', date: '2026-11-10',
-    start: reimport ? 555 : 540, end: reimport ? 615 : 600 };
-  const next = { occurrence: 'renovation-2026-11-17', date: '2026-11-17', start: 540, end: 600 };
-  const rows = [first, next].flatMap(occasion => people.map((participant, index) => ({
-    series, ...occasion, projectId: 1, title: '庁舎改修 定例会議', participant,
-    sourceId: occasion.occurrence + '-mailbox-' + index + (reimport ? '-updated' : '')
-  })));
-  rows.push({ ...first, series, occurrence: '', sourceId: 'meeting-without-occurrence', projectId: 1,
-    title: '庁舎改修 定例会議', participant: people[0] });
-  return rows;
-}
-</script>
-<script>function mountMeetingPanel({ dialog, closePanel, meetings, refresh, projectName, openWorkEntry, esc }) {
-  const at = minutes => String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
-  const toMinutes = value => {
-    const [hour, minute] = value.split(':').map(Number);
-    return hour * 60 + minute;
-  };
-  const stateName = { unresolved: '識別情報を要確認', pending: '未確定', absent: '欠席を確定',
-    confirmed: '参加実績を確定', scheduled: 'ホームで予定に変更済み' };
-  const host = () => document.getElementById('hub-mask');
-
-  function list(message = '') {
-    const rows = meetings.list().sort((a, b) => a.date.localeCompare(b.date));
-    const table = rows.length ? `<div><table class="htable"><thead><tr><th>開催回・会議</th><th>参加者</th><th>招待時刻</th><th>確定した実績</th><th>操作</th></tr></thead>
-      <tbody>${rows.map((row, index) => `<tr data-meeting-row><td>${esc(row.date)} · ${esc(row.title)}<br>${esc(projectName(row.projectId))}</td>
-      <td>${esc(row.participant || '未照合')}</td><td>${at(row.start)}〜${at(row.end)}</td>
-      <td>${stateName[row.status]}${row.actual ? ` · ${row.actual.start == null ? '' : at(row.actual.start) + '〜' + at(row.actual.end) + ' · '}${Number(row.actual.hours.toFixed(2))}時間` : ''}</td>
-      <td>${row.editable ? `<button type="button" class="hbtn" data-meeting-confirm="${index}">参加実績を入力</button>`
-        : row.entryUid ? `<button type="button" class="hlink" data-meeting-actual="${index}">${row.actual ? '実績' : '予定'}を開く</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-      : '<p class="hempty">表示できる会議候補はありません</p>';
-    dialog('Outlookの会議候補', `<div class="hrow"><button type="button" class="hbtn" id="meeting-refresh">サンプルを取り込む</button><span role="status">${esc(message)}</span></div>${table}`);
-    const root = host();
-    root.querySelector('#meeting-refresh').onclick = () => list(refresh() ? 'サンプルを取り込みました' : 'サンプルを保存できませんでした');
-    root.querySelectorAll('[data-meeting-confirm]').forEach(button => {
-      button.onclick = () => edit(rows[Number(button.dataset.meetingConfirm)]);
-    });
-    root.querySelectorAll('[data-meeting-actual]').forEach(button => {
-      button.onclick = () => {
-        const selected = rows[Number(button.dataset.meetingActual)];
-        const uid = meetings.list().find(row => row.key === selected.key)?.entryUid;
-        if (!uid) return list();
-        closePanel();
-        openWorkEntry(uid);
-      };
-    });
-  }
-
-  function edit(row) {
-    dialog('会議の参加実績', `<p>${esc(row.date)} · ${esc(row.title)} · ${esc(row.participant)}</p><form id="meeting-form">
-      <label class="hcheck"><input type="checkbox" name="absent"> 欠席</label>
-      <div class="hrow"><label class="hfield">参加開始<input type="time" name="start" step="900" value="${at(row.start)}" required></label>
-      <label class="hfield">参加終了<input type="time" name="end" step="900" value="${at(row.end)}" required></label></div>
-      <p id="meeting-error" role="alert"></p></form>`, '<button type="button" class="hbtn" id="meeting-back">候補に戻る</button><button type="submit" class="hbtn primary" form="meeting-form">参加実績を確定</button>', 'small');
-    const root = host(), form = root.querySelector('#meeting-form');
-    root.querySelector('#meeting-back').onclick = () => list();
-    form.elements.absent.onchange = () => {
-      form.elements.start.disabled = form.elements.end.disabled = form.elements.absent.checked;
-    };
-    form.onsubmit = event => {
-      event.preventDefault();
-      const absent = form.elements.absent.checked;
-      const result = meetings.confirm(row.key, { absent, start: toMinutes(form.elements.start.value), end: toMinutes(form.elements.end.value) });
-      if (result.ok) list(absent ? '欠席を確定しました' : '参加実績を確定しました');
-      else root.querySelector('#meeting-error').textContent = result.error;
-    };
-  }
-
-  list();
-}
-</script>
 <script>function seedBudgetVerificationSamples(state) {
   const prefix = 'sample-budget-verification-';
   const actor = '山田 太郎', projectId = 1;
@@ -3956,7 +3882,6 @@ function createUserDirectory(getState, transact) {
     state: () => state, managedPeople: () => managedPeople().map(person => person.name),
     canViewProject, transact, normalize: entry => normalizeActivityEntry(state, entry)
   });
-  const refreshMeetingCandidates = () => meetings.importCandidates(meetingSamples(Boolean(state.meetingCandidates?.length)));
   function save(){
     if(designOriginal){
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('シナリオ内の一時作業'));
@@ -4122,8 +4047,10 @@ function createUserDirectory(getState, transact) {
   function setEntries(user,entries,label='予定・実績を保存'){
     if(user!==state.actor){toast('他の職員の予定・実績は閲覧用です');return false;}
     if(entries.some(e=>!(+e.e>+e.s) && e.duration==null)){toast('開始と終了の時刻を確認してください');return false;}
-    const normalized=entries.map(x=>{const e=normalizeActivityEntry(state,{...x,user});e.uid=e.uid||('e-'+Date.now()+'-'+Math.random().toString(36).slice(2,8));return e;});
-    const previous=new Map(state.entries.filter(e=>e.user===user).map(e=>[e.uid,e]));
+    const previous=new Map(state.entries.filter(entry=>entry.user===user).map(entry=>[entry.uid,entry]));
+    const outlook=Array.from(previous.values()).filter(entry=>entry.outlook);
+    const editable=entries.filter(entry=>!previous.get(entry.uid)?.outlook);
+    const normalized=editable.map(x=>{const e=normalizeActivityEntry(state,{...x,user});e.uid=e.uid||('e-'+Date.now()+'-'+Math.random().toString(36).slice(2,8));return e;});
     if(normalized.some(e=>e.scopeType==='project'&&!canViewProject(e.p)&&+previous.get(e.uid)?.p!==+e.p)){toast('登録先プロジェクトの権限を確認してください');return false;}
     const invalid=normalized.some(e=>{
       if(e.id || e.outlook)return false;
@@ -4134,7 +4061,10 @@ function createUserDirectory(getState, transact) {
     });
     if(invalid){toast('帰属先で使用できる活動カテゴリを選択してください');return false;}
     if(!meetings.canSaveEntries(normalized)){toast('同じ参加者・開催回の実績は一件だけ登録できます');return false;}
-    checkpoint(label);state.entries=state.entries.filter(e=>e.user!==user).concat(normalized);notify(label);return true;
+    return transact(label,()=>{
+      state.entries=state.entries.filter(entry=>entry.user!==user).concat(normalized,outlook);
+      return true;
+    });
   }
   function setTodo(user,data,label='やる仕事を保存'){
     if(user!==state.actor)return false;
@@ -4484,7 +4414,6 @@ function createUserDirectory(getState, transact) {
     notify('デザインシナリオを切替');
   }
   window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
-  window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);
@@ -4516,9 +4445,7 @@ function createUserDirectory(getState, transact) {
   function openPanel(kind,opts={}){
     if(kind==='export')return exportPanel(opts);
     if(kind==='workload')return workloadPanel(opts);
-    if(kind==='meeting-candidates')return mountMeetingPanel({
-      dialog, closePanel, meetings, refresh: refreshMeetingCandidates, projectName, openWorkEntry, esc
-    });
+
     if(kind==='activity-cost')return mountActivityCostPanel({
       dialog, closePanel, costs, source: opts.source ?? { type:'live' }, scope: opts.scope, initialUid: opts.uid,
       projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user),
@@ -13111,6 +13038,38 @@ document.addEventListener('change',event=>{
   background-position:0 0,0 0!important;
 }
 
+.ng-view-body:has(.home-calendar-main) { min-width: 0; }
+.embed-cal .calendar-home-control { display: none; }
+.calendar-option { display: inline-flex; align-items: center; gap:calc(3px * var(--ng-style-spacing-scale, 1)); font-size:calc(11px * var(--ng-style-font-scale, 1)); white-space: nowrap; }
+.calendar-option input { margin: 0; }
+.ng-view-body.ng-inbox-calendar :is(#modernView,[data-view-id="modernView"]) > main.v59-main.home-calendar-main {
+  grid-template-columns: minmax(0, 1fr) 248px !important;
+  gap:calc(8px * var(--ng-style-spacing-scale, 1)) !important;
+}
+.home-calendar-main.v59-main > .calcard { grid-column: 1; }
+.home-calendar-main.v59-main > .v59-panel { grid-column: 2; }
+.home-calendar-main .v59-panel { min-height: 0; overflow: auto; }
+.home-calendar-main .v59-panel h2 { margin: 0; font-size:calc(14px * var(--ng-style-font-scale, 1)); }
+.routine-palette-content { padding: 10px; }
+.routine-palette-content > section { border-block-end: 1px solid var(--line); padding-block-end: 7px; }
+.routine-palette-content .v59-pal-scroll { padding: 0; }
+.routine-palette-content .v59-pal-controls { padding-inline: 0; }
+.routine-palette-content button[data-routine-add] { color: var(--ng-accent-text, var(--accent)); padding: 4px 6px; min-width: 28px; }
+.routine-task-list { border-block-start: 1px solid var(--line); padding: 10px; min-width: 0; }
+.routine-task-list > summary { cursor: pointer; font-weight: 600; }
+.routine-task-list .shelfpane { width: auto !important; min-width: 0; height: 315px; margin: 8px 0 0 !important; overflow: auto !important; }
+.home-calendar-main .cal .tracks:has(.unified-track) { grid-template-columns: minmax(0, 1fr); }
+.home-calendar-main .calendar-view-controls { flex-wrap: wrap; }
+.timeline-day { min-width: 0; width: 100%; border: 0; border-bottom: 1px solid var(--line); color: inherit; cursor: pointer; }
+.timeline-day[aria-pressed="true"] { box-shadow: inset 0 -2px var(--ng-accent, var(--accent)); }
+.outlook-key i { background: transparent; border: 1px dashed var(--sub); }
+.unified-track .ev[data-timeline-entry="outlook"] { border-style: dashed; }
+.unified-track .routine-highlight { outline: 2px solid var(--ng-accent, #2b6fca); outline-offset: -2px; }
+.unified-track .plan-copy { width: auto; min-width: 18px; max-width: calc(100% - 8px); font-size:calc(9px * var(--ng-style-font-scale, 1)); padding-inline: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.timeline-actual-only :is(:is(#v59-week,[data-view-id="v59-week"]), .v70-week-rail) { display: none; }
+.timeline-actual-only .col .lanes > .lh:first-child { display: none; }
+.timeline-actual-only .col .lanes { grid-template-columns: 1fr; }
+
 .ni-recipient{display:none!important}
 /* タスクカードは2行：題名／番号・期日・やるバッジ */
 .task .ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:44px}
@@ -13280,7 +13239,7 @@ section.do-zone.drop-ok{box-shadow:none}
 
 }</style>
 <script>
-registerMockView("calendar", "\n\u003cdiv class=\"mockbar\">\n  \u003cb>モック v24\u003c/b>\n  \u003cspan class=\"hint\">今日表現\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"今日の列の表現\">\n    \u003cbutton type=\"button\" data-today=\"today-frame\">現行 (青枠)\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-tint\" class=\"on\">A: 面ティント\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-elev\">B: 浮遊\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-min\">C: ミニマル\u003c/button>\n  \u003c/div>\n  \u003cspan class=\"sep\" aria-hidden=\"true\">\u003c/span>\n  \u003cspan class=\"hint\">フォント\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"フォント切替\">\n    \u003cbutton type=\"button\" data-font=\"font-orig\">Yu Gothic\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-os\">Segoe+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-biz\">Inter+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-ibm\" class=\"on\">Inter+IBM Plex\u003c/button>\n  \u003c/div>\n  \u003cdiv class=\"sw\" role=\"group\" aria-label=\"表示切替\">\n    \u003cbutton type=\"button\" data-mode=\"legacy\">現行（実画面）\u003c/button>\n    \u003cbutton type=\"button\" data-mode=\"modern\" class=\"on\">モダン案\u003c/button>\n  \u003c/div>\n\u003c/div>\n\n\n\u003cdiv id=\"modernView\">\n\n  \u003cmain>\n    \u003csection class=\"card calcard\">\n      \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"calendarSettings\" data-calendar-settings aria-label=\"ホームの設定\" title=\"ホームの設定\">\n        \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M10 3h4l.55 2.3 1.55.9 2.28-.7 2 3.46-1.74 1.63v1.82l1.74 1.63-2 3.46-2.28-.7-1.55.9L14 20h-4l-.55-2.3-1.55-.9-2.28.7-2-3.46 1.74-1.63v-1.82L3.62 8.96l2-3.46 2.28.7 1.55-.9Z\" transform=\"translate(0 .5)\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"3\"/>\u003c/svg>\n      \u003c/button>\n        \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\n          \u003cbutton type=\"button\" aria-label=\"前の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m15 6-6 6 6 6\"/>\u003c/svg>\u003c/button>\n          \u003cbutton type=\"button\" class=\"mid\">今週\u003c/button>\n          \u003cbutton type=\"button\" aria-label=\"次の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m9 6 6 6-6 6\"/>\u003c/svg>\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"vsep\">\u003c/div>\n        \u003cdiv class=\"range num\">2026年11月16日 – 22日\u003csmall>第47週\u003c/small>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cdiv class=\"feed\">\n          \u003cspan class=\"pill gray\" id=\"outlookStatus\">\u003cspan class=\"dot\">\u003c/span>Outlook 予定を表示\u003c/span>\n          \u003cbutton class=\"btn sm embedded-calendar-action\" type=\"button\" id=\"outlookSettings\">Outlook\u003c/button>\n          \u003cbutton class=\"btn sm ghost embedded-calendar-action\" type=\"button\" data-calendar-settings aria-label=\"ホームの設定\">設定\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"calendar-view-controls\">\n          \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\">\u003cbutton type=\"button\" class=\"on\">日\u003c/button>\u003cbutton type=\"button\">週\u003c/button>\u003c/div>\n          \u003cbutton class=\"btn sm\" type=\"button\" id=\"meetingCandidates\">会議候補\u003c/button>\n          \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"outlookRefresh\" aria-label=\"Outlook予定を更新\" title=\"Outlook予定を更新\">\n            \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M20 4v6h-6M4 20v-6h6M4.9 9a7.7 7.7 0 0 1 12.7-3.1L20 10M4 14l2.4 4.1A7.7 7.7 0 0 0 19.1 15\"/>\u003c/svg>\n          \u003c/button>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"cbody\">\n        \u003caside class=\"shelf\" id=\"shelf\" aria-label=\"表示する人のタスク\">\u003c/aside>\n        \u003cdiv class=\"divider\">\u003c/div>\n        \u003cdiv class=\"rightpane\">\n          \u003cdiv class=\"drop-dock\" id=\"dropDock\" aria-label=\"やるタブへの振り分け\">\n            \u003cdiv class=\"drop-slot today\" data-do-drop=\"today\">\u003cb>今日やる に入れる（11/17 火）\u003c/b>\u003cspan>時刻は決めず「やる」タブの今日やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot week\" data-do-drop=\"week\">\u003cb>今週やる に入れる\u003c/b>\u003cspan>時刻は決めず「やる」タブの今週やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot fav\" data-do-drop=\"fav\">\u003cb>☆ お気に入り に追加\u003c/b>\u003cspan>長期対応などよく工数入力するタスクを常駐\u003c/span>\u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"calwrap\">\u003cdiv class=\"cal\" id=\"cal\">\u003c/div>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"foot\">\n        \u003cspan>今週の予定 \u003cb class=\"num\">9.5h\u003c/b> / 容量 \u003cb class=\"num\">37.5h\u003c/b>\u003c/span>\u003cspan>実績 \u003cb class=\"num\">4.5h\u003c/b>\u003c/span>\u003cbutton class=\"btn sm\" id=\"workloadBtn\" type=\"button\">工数内訳\u003c/button>\u003cbutton class=\"btn sm ghost\" id=\"reflectionBtn\" type=\"button\">振り返り\u003c/button>\u003cspan>期日超過 \u003cb class=\"num\" style=\"color:var(--error-text)\">1\u003c/b> 件\u003c/span>\n        \u003cdiv class=\"legend\">\u003cspan>\u003ci style=\"background:var(--plan-line)\">\u003c/i>予定\u003c/span>\u003cspan>\u003ci style=\"background:var(--act-line)\">\u003c/i>実績\u003c/span>\u003cspan>\u003ci style=\"background:var(--ind-line)\">\u003c/i>間接作業\u003c/span>\u003cspan>\u003ci style=\"background:var(--error)\">\u003c/i>期日超過\u003c/span>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cspan class=\"cal-help\">15分刻み ／ 予定から実績へドラッグ・枠をダブルクリックで編集\u003c/span>\n      \u003c/div>\n    \u003c/section>\n  \u003c/main>\n\n  \u003cdiv class=\"notes\">\n    \u003ch3>v22：カレンダー＆タスクUIの定石 5 点を統合（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>左ペイン 4 セクションの折りたたみ＋密度調整\u003c/b>：今日やる／今週やる／今週締め切り／☆ お気に入りの見出しをクリックで開閉（状態保存）。カード余白もわずかに整え、Full HD で「☆ お気に入り」まで視界に入りやすくした。\u003c/li>\n      \u003cli>\u003cb>過去日（昨日以前）をほんのり静かに\u003c/b>：昨日のブロックの彩度・コントラストをわずかに落とし（ホバーで鮮明に復元）、今日とこれからの予定へ視線が自然に集まるようにした。\u003c/li>\n      \u003cli>\u003cb>左時間軸に現在時刻ピル（\u003ccode>10:40\u003c/code>）\u003c/b>：赤い現在時刻線と同じ高さに時刻ピルを重ね、現在位置を一目で把握可能。\u003c/li>\n      \u003cli>\u003cb>未来実績レーンの斜線を繊細化\u003c/b>：入力不可の意味を保ったまま斜線濃度を半分程度へ落とし、画面右半分のノイズを軽減。\u003c/li>\n      \u003cli>\u003cb>「元に戻す（Undo）」付きトースト ＋ \u003ccode>Ctrl+Z\u003c/code>\u003c/b>：枠の削除・移動・編集や「今日へ／今週へ／✕／★」の直後にワンクリック（または \u003ccode>Ctrl+Z\u003c/code>）で即座に元へ戻せる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v21：「今日の列」の表現比較（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>現行（青枠）\u003c/b>：2px の青い枠線で今日列全体を囲う。\u003c/li>\n      \u003cli>\u003cb>A: 面ティント（既定・推奨）\u003c/b>：太い枠線を外し、日付見出し上辺の 3px 青バー＋今日列全体のごく淡い青ティント（\u003ccode>rgba(36,111,196,.036)\u003c/code>）＋繊細な境界線で示す（Fantastical / Notion Calendar 流）。\u003c/li>\n      \u003cli>\u003cb>B: 浮遊\u003c/b>：他の平日をごく淡いグレー白にし、今日列だけ真っ白＋1px 淡青線＋柔らかい青影で 1 段手前に浮かす（Tactile UI 流）。\u003c/li>\n      \u003cli>\u003cb>C: ミニマル\u003c/b>：列の背景も枠線も他日と揃え、青丸日付と赤い現在時刻線だけで示す（Apple / Google Calendar 流）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v20：酔わない穏やかな出現モーション＆既定フォント Inter + IBM Plex Sans JP（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>出現モーションの抑制\u003c/b>：拡大バウンド（\u003ccode>scale(1.015)\u003c/code>）と強い全面フラッシュを廃止し、4px だけの静かな着地＋ごく淡いティントと細い枠線ハイライト（0.78秒で自然に引く）へ調整。\u003c/li>\n      \u003cli>\u003cb>既定フォント\u003c/b>：\u003ccode>Inter + IBM Plex Sans JP\u003c/code> を既定に設定（上部バーで他プリセットとの比較も可能）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v19：フォント比較スイッチ＆タイポグラフィ微調整（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>上部バーで 4 種類のフォント構成を即時切替\u003c/b>：現行（\u003ccode>Yu Gothic UI\u003c/code>）／ OS標準（\u003ccode>Segoe UI Variable + BIZ UDPGothic\u003c/code>）／ 推奨（\u003ccode>Inter + BIZ UDPGothic\u003c/code>、英数字のみ軽量ローカル同梱想定）／ フル Web フォント（\u003ccode>Inter + IBM Plex Sans JP\u003c/code>）。\u003c/li>\n      \u003cli>\u003cb>タイポグラフィ微調整\u003c/b>：現行以外の 3 パターンでは、見出し・題名の字間詰め（\u003ccode>-0.015em\u003c/code>）、小ラベルの字間広げ（\u003ccode>+0.015em\u003c/code>）、数字の等幅＋判別性向上（\u003ccode>tnum / cv05 / ss01\u003c/code>）も合わせて適用。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v18：カード移動の「消滅 → 出現」モーション強化（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>元の位置での消滅\u003c/b>：「今日へ」「今週へ」「✕」「★外す」を押したカードが、移動方向（上・下・右）へ縮みながらフェードアウトし、スペースが滑らかに詰まる（220ms）。\u003c/li>\n      \u003cli>\u003cb>移動先での出現＋ハイライト余韻\u003c/b>：新しい区分にふわっと展開しながら色付きリング＆淡い背景フラッシュで着地し、約1秒かけて落ち着くため、どこへ移ったか視線が自然に追える。画面外なら自動でスムーズスクロール。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v17：手触り（粘り気・質量感）チューニング（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>セグメントの滑るピル\u003c/b>：「やる｜期日｜プロジェクト」「予定｜実績」「週｜日」の選択背景が瞬間移動せず、減衰カーブで横へ滑らかに移動。\u003c/li>\n      \u003cli>\u003cb>跳ねないホバー＋押し込み沈み感＋面の厚み\u003c/b>：カードや予定枠の上辺ハイライト・多層シャドウで質量感を持たせ、ホバーで跳ねずに影が締まり、クリックでわずかに沈む手触りに調整。\u003c/li>\n      \u003cli>\u003cb>カード移動の着地アニメーション\u003c/b>：「今日へ」「今週へ」「☆ お気に入り」へ移したカードが新しい居場所でふわりと収まり、左ペインのスクロール位置も維持。\u003c/li>\n      \u003cli>\u003cb>予定枠ドラッグの滑らか追従＋磁気スナップ着地\u003c/b>：ドラッグ中は 1px 単位で追従しつつ 15 分枠への弱い吸い付きと着地ガイドを表示し、離した瞬間にコトッと吸い付いて収まる。\u003c/li>\n      \u003cli>\u003cb>すりガラス（Vibrancy）と奥行き\u003c/b>：モーダル・ポップアップ・ドロップ帯・固定ヘッダ・トーストに半透明ぼかしと深い影を追加。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v16：「今週やる」の下に「今週締め切り」（自動抽出）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>未振り分けの今週締め切りを自動で可視化\u003c/b>：「今日やる」「今週やる」に入っていないタスクのうち、公式期日が今週の終わり（11/22）まで（期日超過・本日・今週）のものを \u003cb>「今週締め切り」\u003c/b> に自動で並べる。\u003c/li>\n      \u003cli>\u003cb>ワンクリック／ドラッグで即振り分け\u003c/b>：カードにホバーすると \u003cb>「今日へ」「今週へ」「☆」\u003c/b> が出て、「今日やる」「今週やる」に入れた瞬間に「今週締め切り」から自動で消えて重複しない。逆に「今日やる」「今週やる」から ✕ で外した今週期日タスクは自動でここへ戻るため見落とさない。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v15：定常活動時の新規作成・Full HD 8:30〜20:00表示・ドロップ帯修正（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>定常活動でも単票モーダルで新規作成\u003c/b>：予定・実績ポップアップで「なし（タスク外）」を選んでいるとき、右のボタンが \u003cb>「＋ 新規タスク」\u003c/b> に変わり、押すとタスク単票モーダルが新規作成モードで開く（入力済みのタイトルを引き継ぎ）。作成すると自動でその予定・実績に紐づく。\u003c/li>\n      \u003cli>\u003cb>Full HD（縦1080px）で 8:30〜20:00 程度を表示\u003c/b>：1時間の高さを 56px（15分=14px）に調整し、日付・予定/実績合計ヘッダを上部固定したまま 8:30〜20:00 がちょうど収まり、前後は縦スクロールで確認できるようにした。\u003c/li>\n      \u003cli>\u003cb>ドロップ帯が消えなくなる不具合を修正\u003c/b>：カードをドロップして左ペインを再描画した際に \u003ccode>dragend\u003c/code> が取りこぼされて「今日やる に入れる」等のドロップ帯が残る問題を修正。ドロップ完了時・キャンセル時・Esc キーで確実に閉じる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v14：「☆ お気に入り」（長期対応の常駐枠）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」の下に「☆ お気に入り」\u003c/b>：長期対応でちょくちょく工数入力するタスクを常駐表示。「今日やる／今週やる」とは独立した星フラグのため、お気に入りに入れたまま今日やる・今週やるに一時的に入れることも可能。\u003c/li>\n      \u003cli>\u003cb>付け外しの方法\u003c/b>：どのタブのカードでも右上の \u003cb>☆ / ★\u003c/b> をワンクリック、またはドラッグ時にカレンダー上端へ出るドロップ帯の \u003cb>「☆ お気に入り に追加」\u003c/b>（もしくはお気に入り欄）へドロップで追加。\u003c/li>\n      \u003cli>\u003cb>登録ポップアップとの連動\u003c/b>：予定・実績登録ポップアップのタスク選択プルダウンでも、お気に入りタスクを先頭グループ（★ お気に入り）に並べて素早く選べるようにした。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v13：予定→実績ドラッグ・進捗率更新＆タスク単票・プロジェクト名表示（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>予定からドラッグで実績登録\u003c/b>：予定枠（Outlook 予定を含む）を今日までの日の実績レーンへドラッグすると、緑色の実績仮枠が追従し、離すとタイトル・カテゴリ・タスク・長さを引き継いだ実績登録ポップアップが開く（元の予定枠はそのまま残る。登録すると Outlook 枠には ✓ 印、通常予定には紐づく実績が反映）。\u003c/li>\n      \u003cli>\u003cb>実績モーダルで進捗率も同時更新 ＋ タスク単票モーダルを呼べる\u003c/b>：種類が「実績」かつタスク選択時は、保存ボタンでタスク進捗率（既定は「変更しない（現在 ○○%）」、10%刻み＋「100% 完了」ボタン）もまとめて更新可能。さらにタスク欄の横の \u003cb>「単票を開く ↗」\u003c/b> から New Gantt のタスク単票モーダルも直接開ける（ステータス・進捗・詳細を確認・編集して戻れる）。\u003c/li>\n      \u003cli>\u003cb>「やる」「期日」タブのカードにプロジェクト名も表示\u003c/b>：プロジェクトの色ドット＋プロジェクト名をカード上段に表示し、下段に期日と配置時刻印を表示（「プロジェクト」タブでは見出しと重複するため非表示）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v12：「やる」タブ内のクイック作成・左ペイン拡張・期日表示（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブ順と名前\u003c/b>：\u003cb>やる（既定・一番左）｜ 期日 ｜ プロジェクト\u003c/b> に変更。\u003c/li>\n      \u003cli>\u003cb>左ペイン幅を 1.3 倍（377px）に拡大\u003c/b>：タスク題名や期日・クイック作成フォームがゆったり読める幅に調整。\u003c/li>\n      \u003cli>\u003cb>各タスクカードに期日を表示\u003c/b>：「やる」「期日」「プロジェクト」のどのタブでもカード下段に期日を表示（v2 のタイトルのみから利用者指示で変更）。また今日（11/17）の時間割に配置済みのタスクには時刻印を添えて未配置の残りが分かるようにした。\u003c/li>\n      \u003cli>\u003cb>「やる」タブ内でのクイックタスク作成\u003c/b>：「今日やる」「今週やる」の見出し右の \u003cb>＋ 追加\u003c/b> から、題名・期日（今日／明日／金曜／なし／日付指定）・プロジェクト（既定記憶）だけで簡単なタスクをその場で作成（担当＝自分）。問合せ対応など「外部確認待ち・○日までに返答」の軽いタスクを Outlook の終日予定代わりに即起票できる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v11：「やる」タブ統合と時刻なし廃止（利用者 2026-11-20 案A）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」トレイと「時刻なし」行を廃止\u003c/b>：時刻なし実績も作らない前提にし、カレンダー上部の固定見出しを「日付＋予定/実績合計」の2段（84px）だけに絞って時間割を広く表示。\u003c/li>\n      \u003cli>\u003cb>左ペインの一番右に既定の「やる」タブ\u003c/b>：タブは \u003cb>期日 ｜ PJ・Ver ｜ やる（既定）\u003c/b>。「やる」タブには\u003cb>タスクのみ\u003c/b>が入り、\u003cb>今日やる／今週やる\u003c/b> の2区分で管理。他のタスクは普段視界から外し、必要な時だけ期日／PJ・Verタブから探す（期日超過は期日タブの赤い点で気付ける）。\u003c/li>\n      \u003cli>\u003cb>ドラッグ一発で振り分け\u003c/b>：期日／PJ・Verタブ（または「やる」タブ内）からタスクをドラッグし始めると、カレンダー上端の見出し位置に \u003cb>「今日やる に入れる」「今週やる に入れる」\u003c/b> のドロップ帯がオーバーレイ表示（下の時間割は隠さない）。そこへ落とせば即振り分け、下の時間割の空きに落とせば時刻つき予定、既存予定枠に落とせばひもづけ。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v10：15分刻み・タイムラインペイント・0〜24時縦スクロール（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>0:00〜24:00 の縦スクロールとヘッダー固定\u003c/b>：時間軸を 0:00〜24:00 に広げ、日付見出し・予定/実績の合計行・\u003cb>時刻なし行まで\u003c/b>を上部に固定（sticky）。初期スクロール位置を \u003cb>8:30\u003c/b> に合わせ、Full HD で \u003cb>8:30〜19:00\u003c/b> がスクロールなしで収まる高さに調整（1時間 48px を維持）。\u003c/li>\n      \u003cli>\u003cb>15分刻み\u003c/b>：タイムラインの補助線・ドラッグ塗り・クリック登録・枠の移動と下端伸縮・ポップアップの時刻選択をすべて15分単位に統一。時間数も \u003ccode>0.25h / 0.75h / 1.25h\u003c/code> のように丸めず表示。\u003c/li>\n      \u003cli>\u003cb>タイムラインペイント\u003c/b>：予定レーン／実績レーンの空いた時間帯を上下にドラッグして塗ると、15分刻みの半透明枠と時刻・長さのバッジが追従。マウスを離すと塗った時間帯がセットされた登録ポップアップが開き、確定まで仮枠が残る（ポップアップで時刻を変えると仮枠も連動）。単クリックでも従来どおり登録可能。\u003c/li>\n      \u003cli>\u003cb>枠の直接調整\u003c/b>：登録済みの予定・実績の枠を上下ドラッグで15分刻み移動、下端ハンドルで15分刻み伸縮できる（Outlookの予定は読み取り専用）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>ヘッダーと表示する人（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブはガント・稼働日の2つだけ\u003c/b>（比較・テンプレートはガントに統合済み）。タブの行のプロジェクト名は消した（複数のプロジェクトを選べるため）。\u003c/li>\n      \u003cli>「\u003cb>表示する人\u003c/b>」はツールバーから左のタスクの一覧の上へ移し、\u003cb>「自分のタスク」の見出しは消した\u003c/b>（ここで誰のタスクを出すか選ぶため）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v9：予定・実績の1件ずつのタイトル（利用者 2026-11-20 決定）\u003c/h3>\n    \u003cp>タスクは復命の単位のまま大きく持ち、細かい作業は予定・実績の1件ずつで表す。\u003c/p>\n    \u003cul>\n      \u003cli>予定・実績の1件ずつに\u003cb>カテゴリ（Redmine の作業分類）とタイトル\u003c/b>を付けられる。実績は作業時間の作業分類・コメントをそのまま使う。予定にはタイトルの項目を足す（仕様の変更。2026-11-20 承認）。\u003c/li>\n      \u003cli>枠には\u003cb>タイトル\u003c/b>を出し、\u003cb>タスクの題名は小さく\u003c/b>添える。タイトルが空ならタスクの題名を出す（今までどおり）。タスクの無い予定は灰色の枠。\u003c/li>\n      \u003cli>タイトルは予定も実績も\u003cb>公開\u003c/b>。実績のタイトルは Redmine の作業時間のコメントに持ち、予定のタイトルは予定に足す項目に持つ。タスクを見られる人に見える（利用者 2026-11-20 決定。最初の「本人だけ」から変更）。\u003c/li>\n      \u003cli>自分のタスク・今週やるのタスクを\u003cb>予定の枠へドロップするとひもづく\u003c/b>（別のタスクが付いていれば付け替え）。空いた所へドロップすると、そのタスクを入れた登録のポップアップが開く。\u003c/li>\n      \u003cli>空いた所をクリックすると\u003cb>登録のポップアップ\u003c/b>（種類・開始/終了・タスク・カテゴリ・タイトル）。枠をダブルクリックすると変更・削除。未来の日に実績は付けられない。\u003c/li>\n      \u003cli>タスクの単票（New Gantt のタスクのポップアップ）の「作業の記録」は gantt-table-unified-v3.html（表の番号をクリック）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v7：一体化モックの雰囲気に合わせた点\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>カード1枚にまとめる。上端のツールバー（週の移動・期間・Outlook・週/日。表示する人は 2026-11-21 に自分のタスクの見出しへ移した）、左の自分のタスク、右のカレンダー、下端の合計（ガントの表とタイムラインと同じ並び）\u003c/li>\n      \u003cli>タブはガント／稼働日／比較／テンプレート（表タブはガントへ統合）→ 2026-11-21 にガント／稼働日の2つへ。ヘッダーの高さ 52px\u003c/li>\n      \u003cli>ボタンは小さい型（28px）に揃え、区切り線でまとまりを分ける\u003c/li>\n      \u003cli>日付の見出し（40px、表の見出しと同じ地の色）とレーンの見出しは、縦にスクロールしても上に残す\u003c/li>\n    \u003c/ul>\n    \u003ch3>決定事項（2026-11-17 時点）\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>ボックスはタイトルだけ。期日超過は色だけで示す。その他の属性はホバー／フォーカス時のティップ\u003c/li>\n      \u003cli>期日超過は公式の期日だけで判定する\u003c/li>\n      \u003cli>「公式の期日より後」の警告はティップだけ（ボックスには色も文字も出さない）\u003c/li>\n      \u003cli>予定の重なりは警告を出さない（ボックスの重なりで見て分かるため。ティップにも出さない）\u003c/li>\n      \u003cli>自分のタスクは「期日」「プロジェクト・ユニット」のタブで切り替える\u003c/li>\n      \u003cli>期日タブ：公式の期日だけで 期日超過／本日／今週／来週以降／期日なし。今週の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）\u003c/li>\n      \u003cli>プロジェクト・ユニットタブ：並び順はガントと同じ（Redmine の階層順。ユニットも期日順）。サブプロジェクトは親の下に入れ子。終了したユニットのタスクも出す（「終了」の札を付けて淡く表示）\u003c/li>\n      \u003cli>日付は同じ年なら「11/14」のように短く表示する（別の年は「2027/1/29」）\u003c/li>\n      \u003cli>カレンダーの1時間の高さは 48px\u003c/li>\n      \u003cli>今日の列は青い枠で囲み、見出しを淡い青にする（v6）\u003c/li>\n      \u003cli>角丸は 4 / 6 / 10 / 12px（共通の見た目と同じ。v6）\u003c/li>\n    \u003c/ul>\n    \u003ch3>v3：自分のタスクのタブ\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>タブ\u003c/th>\u003cth>分け方\u003c/th>\u003cth>並び順・操作\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>期日（既定）\u003c/td>\u003ctd>\u003cb>公式の期日だけ\u003c/b>で判定：期日超過（今日より前）／本日（今日）／今週（明日〜今週の終わり。Redmine の週の始まりの設定に合わせ、モックは日曜まで）／来週以降／期日なし（期日のないタスク）\u003c/td>\u003ctd>各区分の中は期日の早い順。自分の締め切りや予定の有無は区分に使わない（ティップで確認）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>プロジェクト・ユニット\u003c/td>\u003ctd>プロジェクト → ユニットの段。並びはガントと同じ（階層順）で、サブプロジェクトは親の中に入れ子。ユニットなしは各プロジェクトの最後。終了したユニットも出す\u003c/td>\u003ctd>各段は折りたたみ可（開閉状態を保存）。期日超過を含むプロジェクトは見出しに赤い点。ユニットの期日などはティップ\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>選んだタブは保存し、次に開いた時も同じタブで表示する。どちらのタブでもタスクは同じ見た目（タイトルだけ・期日超過は色）で、カレンダーへのドラッグも同じ。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：⑦期日のないタスクは最後の「期日なし」に置く。⑧「今週」の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）。\u003c/p>\n    \u003ch3 style=\"margin-top:14px\">v2 の表示ルール（v1 からの変更）\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>ボックス\u003c/th>\u003cth>ボックスに出すもの\u003c/th>\u003cth>ティップに移したもの\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>自分のタスク\u003c/td>\u003ctd>タイトルだけ（2行まで、文節で改行し「…」で止める）\u003c/td>\u003ctd>プロジェクト・番号・期日・自分の締め切り・予定／実績／工数・「公式の期日より後」\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>予定・実績の枠\u003c/td>\u003ctd>タイトルだけ（枠の高さに入る行数まで。低い枠は1行）\u003c/td>\u003ctd>時刻・予定／実績の別・紐づく実績・プロジェクト・期日（重なりは v5 で警告なしに決定）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>時刻なし・今週やる\u003c/td>\u003ctd>タイトルだけ（1行で「…」止め）\u003c/td>\u003ctd>時間・実績・期日\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>期日超過\u003c/td>\u003ctd colspan=\"2\">文字ではなく色で示す。タスク・予定・実績・チップのどこでも、期日を過ぎたタスクは赤系の背景・左線・赤い文字。ツールバーに凡例を置く\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>ティップはマウスを乗せた時と、Tab でフォーカスした時に出す。読み上げ用の名前（aria-label）には従来どおり全属性を入れる想定。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：①期日超過は公式の期日だけで判定する。\u003cbr>決定（2026-11-17）：②「公式の期日より後」はティップだけ。③重なりは警告を出さない。\u003c/p>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"tip\" id=\"tip\">\u003c/div>\n\u003cdiv class=\"entry-backdrop\" id=\"entryBackdrop\" hidden aria-hidden=\"true\">\u003c/div>\n\u003cdiv class=\"edlg\" id=\"entryDlg\" role=\"dialog\" aria-modal=\"true\" aria-label=\"予定・実績\" aria-hidden=\"true\" tabindex=\"-1\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"toast\" role=\"status\">\u003c/div>\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
+registerMockView("calendar", "\n\u003cdiv class=\"mockbar\">\n  \u003cb>モック v24\u003c/b>\n  \u003cspan class=\"hint\">今日表現\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"今日の列の表現\">\n    \u003cbutton type=\"button\" data-today=\"today-frame\">現行 (青枠)\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-tint\" class=\"on\">A: 面ティント\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-elev\">B: 浮遊\u003c/button>\n    \u003cbutton type=\"button\" data-today=\"today-min\">C: ミニマル\u003c/button>\n  \u003c/div>\n  \u003cspan class=\"sep\" aria-hidden=\"true\">\u003c/span>\n  \u003cspan class=\"hint\">フォント\u003c/span>\n  \u003cdiv class=\"fsw\" role=\"group\" aria-label=\"フォント切替\">\n    \u003cbutton type=\"button\" data-font=\"font-orig\">Yu Gothic\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-os\">Segoe+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-biz\">Inter+BIZ\u003c/button>\n    \u003cbutton type=\"button\" data-font=\"font-inter-ibm\" class=\"on\">Inter+IBM Plex\u003c/button>\n  \u003c/div>\n  \u003cdiv class=\"sw\" role=\"group\" aria-label=\"表示切替\">\n    \u003cbutton type=\"button\" data-mode=\"legacy\">現行（実画面）\u003c/button>\n    \u003cbutton type=\"button\" data-mode=\"modern\" class=\"on\">モダン案\u003c/button>\n  \u003c/div>\n\u003c/div>\n\n\n\u003cdiv id=\"modernView\">\n\n  \u003cmain>\n    \u003csection class=\"card calcard\">\n      \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"calendarSettings\" data-calendar-settings aria-label=\"ホームの設定\" title=\"ホームの設定\">\n        \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M10 3h4l.55 2.3 1.55.9 2.28-.7 2 3.46-1.74 1.63v1.82l1.74 1.63-2 3.46-2.28-.7-1.55.9L14 20h-4l-.55-2.3-1.55-.9-2.28.7-2-3.46 1.74-1.63v-1.82L3.62 8.96l2-3.46 2.28.7 1.55-.9Z\" transform=\"translate(0 .5)\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"3\"/>\u003c/svg>\n      \u003c/button>\n        \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\n          \u003cbutton type=\"button\" aria-label=\"前の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m15 6-6 6 6 6\"/>\u003c/svg>\u003c/button>\n          \u003cbutton type=\"button\" class=\"mid\">今週\u003c/button>\n          \u003cbutton type=\"button\" aria-label=\"次の週\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"m9 6 6 6-6 6\"/>\u003c/svg>\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"vsep\">\u003c/div>\n        \u003cdiv class=\"range num\">2026年11月16日 – 22日\u003csmall>第47週\u003c/small>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cdiv class=\"feed\">\n          \u003cspan class=\"pill gray\" id=\"outlookStatus\">\u003cspan class=\"dot\">\u003c/span>Outlook 予定を表示\u003c/span>\n          \u003cbutton class=\"btn sm embedded-calendar-action\" type=\"button\" id=\"outlookSettings\">Outlook\u003c/button>\n          \u003cbutton class=\"btn sm ghost embedded-calendar-action\" type=\"button\" data-calendar-settings aria-label=\"ホームの設定\">設定\u003c/button>\n        \u003c/div>\n        \u003cdiv class=\"calendar-view-controls\">\n          \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\">\u003cbutton type=\"button\" class=\"on\">日\u003c/button>\u003cbutton type=\"button\">週\u003c/button>\u003c/div>\n          \u003cdiv class=\"seg calendar-home-control\" role=\"group\" aria-label=\"カレンダーの表示内容\">\n            \u003cbutton type=\"button\" data-timeline-mode=\"combined\" class=\"on\" aria-pressed=\"true\">1列統合\u003c/button>\n            \u003cbutton type=\"button\" data-timeline-mode=\"actual\" aria-pressed=\"false\">実績のみ\u003c/button>\n          \u003c/div>\n          \u003clabel class=\"calendar-home-control calendar-option\">\u003cinput type=\"checkbox\" id=\"calendar-weekends\">土日\u003c/label>\n          \u003clabel class=\"calendar-home-control calendar-option\">\u003cinput type=\"checkbox\" id=\"calendar-outlook-overlay\">実績化済みOutlookを重ねる\u003c/label>\n          \u003cbutton class=\"btn sm calendar-icon\" type=\"button\" id=\"outlookRefresh\" aria-label=\"Outlook予定を更新\" title=\"Outlook予定を更新\">\n            \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M20 4v6h-6M4 20v-6h6M4.9 9a7.7 7.7 0 0 1 12.7-3.1L20 10M4 14l2.4 4.1A7.7 7.7 0 0 0 19.1 15\"/>\u003c/svg>\n          \u003c/button>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"cbody\">\n        \u003caside class=\"shelf\" id=\"shelf\" aria-label=\"表示する人のタスク\">\u003c/aside>\n        \u003cdiv class=\"divider\">\u003c/div>\n        \u003cdiv class=\"rightpane\">\n          \u003cdiv class=\"drop-dock\" id=\"dropDock\" aria-label=\"やるタブへの振り分け\">\n            \u003cdiv class=\"drop-slot today\" data-do-drop=\"today\">\u003cb>今日やる に入れる（11/17 火）\u003c/b>\u003cspan>時刻は決めず「やる」タブの今日やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot week\" data-do-drop=\"week\">\u003cb>今週やる に入れる\u003c/b>\u003cspan>時刻は決めず「やる」タブの今週やるへ追加\u003c/span>\u003c/div>\n            \u003cdiv class=\"drop-slot fav\" data-do-drop=\"fav\">\u003cb>☆ お気に入り に追加\u003c/b>\u003cspan>長期対応などよく工数入力するタスクを常駐\u003c/span>\u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"calwrap\">\u003cdiv class=\"cal\" id=\"cal\">\u003c/div>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"foot\">\n        \u003cspan>今週の予定 \u003cb class=\"num\">9.5h\u003c/b> / 容量 \u003cb class=\"num\">37.5h\u003c/b>\u003c/span>\u003cspan>実績 \u003cb class=\"num\">4.5h\u003c/b>\u003c/span>\u003cbutton class=\"btn sm\" id=\"workloadBtn\" type=\"button\">工数内訳\u003c/button>\u003cbutton class=\"btn sm ghost\" id=\"reflectionBtn\" type=\"button\">振り返り\u003c/button>\u003cspan>期日超過 \u003cb class=\"num\" style=\"color:var(--error-text)\">1\u003c/b> 件\u003c/span>\n        \u003cdiv class=\"legend\">\u003cspan>\u003ci style=\"background:var(--act-line)\">\u003c/i>実績（確定）\u003c/span>\u003cspan>\u003ci style=\"background:var(--plan-line)\">\u003c/i>自分の作業予定\u003c/span>\u003cspan class=\"outlook-key\">\u003ci>\u003c/i>Outlook予定（参照専用・不変）\u003c/span>\u003c/div>\n        \u003cspan class=\"sp\">\u003c/span>\n        \u003cspan class=\"cal-help\">15分刻み ／ 枠をダブルクリックして編集\u003c/span>\n      \u003c/div>\n    \u003c/section>\n  \u003c/main>\n\n  \u003cdiv class=\"notes\">\n    \u003ch3>v22：カレンダー＆タスクUIの定石 5 点を統合（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>左ペイン 4 セクションの折りたたみ＋密度調整\u003c/b>：今日やる／今週やる／今週締め切り／☆ お気に入りの見出しをクリックで開閉（状態保存）。カード余白もわずかに整え、Full HD で「☆ お気に入り」まで視界に入りやすくした。\u003c/li>\n      \u003cli>\u003cb>過去日（昨日以前）をほんのり静かに\u003c/b>：昨日のブロックの彩度・コントラストをわずかに落とし（ホバーで鮮明に復元）、今日とこれからの予定へ視線が自然に集まるようにした。\u003c/li>\n      \u003cli>\u003cb>左時間軸に現在時刻ピル（\u003ccode>10:40\u003c/code>）\u003c/b>：赤い現在時刻線と同じ高さに時刻ピルを重ね、現在位置を一目で把握可能。\u003c/li>\n      \u003cli>\u003cb>未来実績レーンの斜線を繊細化\u003c/b>：入力不可の意味を保ったまま斜線濃度を半分程度へ落とし、画面右半分のノイズを軽減。\u003c/li>\n      \u003cli>\u003cb>「元に戻す（Undo）」付きトースト ＋ \u003ccode>Ctrl+Z\u003c/code>\u003c/b>：枠の削除・移動・編集や「今日へ／今週へ／✕／★」の直後にワンクリック（または \u003ccode>Ctrl+Z\u003c/code>）で即座に元へ戻せる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v21：「今日の列」の表現比較（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>現行（青枠）\u003c/b>：2px の青い枠線で今日列全体を囲う。\u003c/li>\n      \u003cli>\u003cb>A: 面ティント（既定・推奨）\u003c/b>：太い枠線を外し、日付見出し上辺の 3px 青バー＋今日列全体のごく淡い青ティント（\u003ccode>rgba(36,111,196,.036)\u003c/code>）＋繊細な境界線で示す（Fantastical / Notion Calendar 流）。\u003c/li>\n      \u003cli>\u003cb>B: 浮遊\u003c/b>：他の平日をごく淡いグレー白にし、今日列だけ真っ白＋1px 淡青線＋柔らかい青影で 1 段手前に浮かす（Tactile UI 流）。\u003c/li>\n      \u003cli>\u003cb>C: ミニマル\u003c/b>：列の背景も枠線も他日と揃え、青丸日付と赤い現在時刻線だけで示す（Apple / Google Calendar 流）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v20：酔わない穏やかな出現モーション＆既定フォント Inter + IBM Plex Sans JP（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>出現モーションの抑制\u003c/b>：拡大バウンド（\u003ccode>scale(1.015)\u003c/code>）と強い全面フラッシュを廃止し、4px だけの静かな着地＋ごく淡いティントと細い枠線ハイライト（0.78秒で自然に引く）へ調整。\u003c/li>\n      \u003cli>\u003cb>既定フォント\u003c/b>：\u003ccode>Inter + IBM Plex Sans JP\u003c/code> を既定に設定（上部バーで他プリセットとの比較も可能）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v19：フォント比較スイッチ＆タイポグラフィ微調整（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>上部バーで 4 種類のフォント構成を即時切替\u003c/b>：現行（\u003ccode>Yu Gothic UI\u003c/code>）／ OS標準（\u003ccode>Segoe UI Variable + BIZ UDPGothic\u003c/code>）／ 推奨（\u003ccode>Inter + BIZ UDPGothic\u003c/code>、英数字のみ軽量ローカル同梱想定）／ フル Web フォント（\u003ccode>Inter + IBM Plex Sans JP\u003c/code>）。\u003c/li>\n      \u003cli>\u003cb>タイポグラフィ微調整\u003c/b>：現行以外の 3 パターンでは、見出し・題名の字間詰め（\u003ccode>-0.015em\u003c/code>）、小ラベルの字間広げ（\u003ccode>+0.015em\u003c/code>）、数字の等幅＋判別性向上（\u003ccode>tnum / cv05 / ss01\u003c/code>）も合わせて適用。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v18：カード移動の「消滅 → 出現」モーション強化（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>元の位置での消滅\u003c/b>：「今日へ」「今週へ」「✕」「★外す」を押したカードが、移動方向（上・下・右）へ縮みながらフェードアウトし、スペースが滑らかに詰まる（220ms）。\u003c/li>\n      \u003cli>\u003cb>移動先での出現＋ハイライト余韻\u003c/b>：新しい区分にふわっと展開しながら色付きリング＆淡い背景フラッシュで着地し、約1秒かけて落ち着くため、どこへ移ったか視線が自然に追える。画面外なら自動でスムーズスクロール。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v17：手触り（粘り気・質量感）チューニング（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>セグメントの滑るピル\u003c/b>：「やる｜期日｜プロジェクト」「予定｜実績」「週｜日」の選択背景が瞬間移動せず、減衰カーブで横へ滑らかに移動。\u003c/li>\n      \u003cli>\u003cb>跳ねないホバー＋押し込み沈み感＋面の厚み\u003c/b>：カードや予定枠の上辺ハイライト・多層シャドウで質量感を持たせ、ホバーで跳ねずに影が締まり、クリックでわずかに沈む手触りに調整。\u003c/li>\n      \u003cli>\u003cb>カード移動の着地アニメーション\u003c/b>：「今日へ」「今週へ」「☆ お気に入り」へ移したカードが新しい居場所でふわりと収まり、左ペインのスクロール位置も維持。\u003c/li>\n      \u003cli>\u003cb>予定枠ドラッグの滑らか追従＋磁気スナップ着地\u003c/b>：ドラッグ中は 1px 単位で追従しつつ 15 分枠への弱い吸い付きと着地ガイドを表示し、離した瞬間にコトッと吸い付いて収まる。\u003c/li>\n      \u003cli>\u003cb>すりガラス（Vibrancy）と奥行き\u003c/b>：モーダル・ポップアップ・ドロップ帯・固定ヘッダ・トーストに半透明ぼかしと深い影を追加。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v16：「今週やる」の下に「今週締め切り」（自動抽出）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>未振り分けの今週締め切りを自動で可視化\u003c/b>：「今日やる」「今週やる」に入っていないタスクのうち、公式期日が今週の終わり（11/22）まで（期日超過・本日・今週）のものを \u003cb>「今週締め切り」\u003c/b> に自動で並べる。\u003c/li>\n      \u003cli>\u003cb>ワンクリック／ドラッグで即振り分け\u003c/b>：カードにホバーすると \u003cb>「今日へ」「今週へ」「☆」\u003c/b> が出て、「今日やる」「今週やる」に入れた瞬間に「今週締め切り」から自動で消えて重複しない。逆に「今日やる」「今週やる」から ✕ で外した今週期日タスクは自動でここへ戻るため見落とさない。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v15：定常活動時の新規作成・Full HD 8:30〜20:00表示・ドロップ帯修正（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>定常活動でも単票モーダルで新規作成\u003c/b>：予定・実績ポップアップで「なし（タスク外）」を選んでいるとき、右のボタンが \u003cb>「＋ 新規タスク」\u003c/b> に変わり、押すとタスク単票モーダルが新規作成モードで開く（入力済みのタイトルを引き継ぎ）。作成すると自動でその予定・実績に紐づく。\u003c/li>\n      \u003cli>\u003cb>Full HD（縦1080px）で 8:30〜20:00 程度を表示\u003c/b>：1時間の高さを 56px（15分=14px）に調整し、日付・予定/実績合計ヘッダを上部固定したまま 8:30〜20:00 がちょうど収まり、前後は縦スクロールで確認できるようにした。\u003c/li>\n      \u003cli>\u003cb>ドロップ帯が消えなくなる不具合を修正\u003c/b>：カードをドロップして左ペインを再描画した際に \u003ccode>dragend\u003c/code> が取りこぼされて「今日やる に入れる」等のドロップ帯が残る問題を修正。ドロップ完了時・キャンセル時・Esc キーで確実に閉じる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v14：「☆ お気に入り」（長期対応の常駐枠）を追加（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」の下に「☆ お気に入り」\u003c/b>：長期対応でちょくちょく工数入力するタスクを常駐表示。「今日やる／今週やる」とは独立した星フラグのため、お気に入りに入れたまま今日やる・今週やるに一時的に入れることも可能。\u003c/li>\n      \u003cli>\u003cb>付け外しの方法\u003c/b>：どのタブのカードでも右上の \u003cb>☆ / ★\u003c/b> をワンクリック、またはドラッグ時にカレンダー上端へ出るドロップ帯の \u003cb>「☆ お気に入り に追加」\u003c/b>（もしくはお気に入り欄）へドロップで追加。\u003c/li>\n      \u003cli>\u003cb>登録ポップアップとの連動\u003c/b>：予定・実績登録ポップアップのタスク選択プルダウンでも、お気に入りタスクを先頭グループ（★ お気に入り）に並べて素早く選べるようにした。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v13：予定→実績ドラッグ・進捗率更新＆タスク単票・プロジェクト名表示（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>予定からドラッグで実績登録\u003c/b>：予定枠（Outlook 予定を含む）を今日までの日の実績レーンへドラッグすると、緑色の実績仮枠が追従し、離すとタイトル・カテゴリ・タスク・長さを引き継いだ実績登録ポップアップが開く（元の予定枠はそのまま残る。登録すると Outlook 枠には ✓ 印、通常予定には紐づく実績が反映）。\u003c/li>\n      \u003cli>\u003cb>実績モーダルで進捗率も同時更新 ＋ タスク単票モーダルを呼べる\u003c/b>：種類が「実績」かつタスク選択時は、保存ボタンでタスク進捗率（既定は「変更しない（現在 ○○%）」、10%刻み＋「100% 完了」ボタン）もまとめて更新可能。さらにタスク欄の横の \u003cb>「単票を開く ↗」\u003c/b> から New Gantt のタスク単票モーダルも直接開ける（ステータス・進捗・詳細を確認・編集して戻れる）。\u003c/li>\n      \u003cli>\u003cb>「やる」「期日」タブのカードにプロジェクト名も表示\u003c/b>：プロジェクトの色ドット＋プロジェクト名をカード上段に表示し、下段に期日と配置時刻印を表示（「プロジェクト」タブでは見出しと重複するため非表示）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v12：「やる」タブ内のクイック作成・左ペイン拡張・期日表示（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブ順と名前\u003c/b>：\u003cb>やる（既定・一番左）｜ 期日 ｜ プロジェクト\u003c/b> に変更。\u003c/li>\n      \u003cli>\u003cb>左ペイン幅を 1.3 倍（377px）に拡大\u003c/b>：タスク題名や期日・クイック作成フォームがゆったり読める幅に調整。\u003c/li>\n      \u003cli>\u003cb>各タスクカードに期日を表示\u003c/b>：「やる」「期日」「プロジェクト」のどのタブでもカード下段に期日を表示（v2 のタイトルのみから利用者指示で変更）。また今日（11/17）の時間割に配置済みのタスクには時刻印を添えて未配置の残りが分かるようにした。\u003c/li>\n      \u003cli>\u003cb>「やる」タブ内でのクイックタスク作成\u003c/b>：「今日やる」「今週やる」の見出し右の \u003cb>＋ 追加\u003c/b> から、題名・期日（今日／明日／金曜／なし／日付指定）・プロジェクト（既定記憶）だけで簡単なタスクをその場で作成（担当＝自分）。問合せ対応など「外部確認待ち・○日までに返答」の軽いタスクを Outlook の終日予定代わりに即起票できる。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v11：「やる」タブ統合と時刻なし廃止（利用者 2026-11-20 案A）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>「今週やる」トレイと「時刻なし」行を廃止\u003c/b>：時刻なし実績も作らない前提にし、カレンダー上部の固定見出しを「日付＋予定/実績合計」の2段（84px）だけに絞って時間割を広く表示。\u003c/li>\n      \u003cli>\u003cb>左ペインの一番右に既定の「やる」タブ\u003c/b>：タブは \u003cb>期日 ｜ PJ・Ver ｜ やる（既定）\u003c/b>。「やる」タブには\u003cb>タスクのみ\u003c/b>が入り、\u003cb>今日やる／今週やる\u003c/b> の2区分で管理。他のタスクは普段視界から外し、必要な時だけ期日／PJ・Verタブから探す（期日超過は期日タブの赤い点で気付ける）。\u003c/li>\n      \u003cli>\u003cb>ドラッグ一発で振り分け\u003c/b>：期日／PJ・Verタブ（または「やる」タブ内）からタスクをドラッグし始めると、カレンダー上端の見出し位置に \u003cb>「今日やる に入れる」「今週やる に入れる」\u003c/b> のドロップ帯がオーバーレイ表示（下の時間割は隠さない）。そこへ落とせば即振り分け、下の時間割の空きに落とせば時刻つき予定、既存予定枠に落とせばひもづけ。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v10：15分刻み・タイムラインペイント・0〜24時縦スクロール（利用者 2026-11-20 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>0:00〜24:00 の縦スクロールとヘッダー固定\u003c/b>：時間軸を 0:00〜24:00 に広げ、日付見出し・予定/実績の合計行・\u003cb>時刻なし行まで\u003c/b>を上部に固定（sticky）。初期スクロール位置を \u003cb>8:30\u003c/b> に合わせ、Full HD で \u003cb>8:30〜19:00\u003c/b> がスクロールなしで収まる高さに調整（1時間 48px を維持）。\u003c/li>\n      \u003cli>\u003cb>15分刻み\u003c/b>：タイムラインの補助線・ドラッグ塗り・クリック登録・枠の移動と下端伸縮・ポップアップの時刻選択をすべて15分単位に統一。時間数も \u003ccode>0.25h / 0.75h / 1.25h\u003c/code> のように丸めず表示。\u003c/li>\n      \u003cli>\u003cb>タイムラインペイント\u003c/b>：予定レーン／実績レーンの空いた時間帯を上下にドラッグして塗ると、15分刻みの半透明枠と時刻・長さのバッジが追従。マウスを離すと塗った時間帯がセットされた登録ポップアップが開き、確定まで仮枠が残る（ポップアップで時刻を変えると仮枠も連動）。単クリックでも従来どおり登録可能。\u003c/li>\n      \u003cli>\u003cb>枠の直接調整\u003c/b>：登録済みの予定・実績の枠を上下ドラッグで15分刻み移動、下端ハンドルで15分刻み伸縮できる（Outlookの予定は読み取り専用）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>ヘッダーと表示する人（利用者 2026-11-21 指示）\u003c/h3>\n    \u003cul>\n      \u003cli>\u003cb>タブはガント・稼働日の2つだけ\u003c/b>（比較・テンプレートはガントに統合済み）。タブの行のプロジェクト名は消した（複数のプロジェクトを選べるため）。\u003c/li>\n      \u003cli>「\u003cb>表示する人\u003c/b>」はツールバーから左のタスクの一覧の上へ移し、\u003cb>「自分のタスク」の見出しは消した\u003c/b>（ここで誰のタスクを出すか選ぶため）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v9：予定・実績の1件ずつのタイトル（利用者 2026-11-20 決定）\u003c/h3>\n    \u003cp>タスクは復命の単位のまま大きく持ち、細かい作業は予定・実績の1件ずつで表す。\u003c/p>\n    \u003cul>\n      \u003cli>予定・実績の1件ずつに\u003cb>カテゴリ（Redmine の作業分類）とタイトル\u003c/b>を付けられる。実績は作業時間の作業分類・コメントをそのまま使う。予定にはタイトルの項目を足す（仕様の変更。2026-11-20 承認）。\u003c/li>\n      \u003cli>枠には\u003cb>タイトル\u003c/b>を出し、\u003cb>タスクの題名は小さく\u003c/b>添える。タイトルが空ならタスクの題名を出す（今までどおり）。タスクの無い予定は灰色の枠。\u003c/li>\n      \u003cli>タイトルは予定も実績も\u003cb>公開\u003c/b>。実績のタイトルは Redmine の作業時間のコメントに持ち、予定のタイトルは予定に足す項目に持つ。タスクを見られる人に見える（利用者 2026-11-20 決定。最初の「本人だけ」から変更）。\u003c/li>\n      \u003cli>自分のタスク・今週やるのタスクを\u003cb>予定の枠へドロップするとひもづく\u003c/b>（別のタスクが付いていれば付け替え）。空いた所へドロップすると、そのタスクを入れた登録のポップアップが開く。\u003c/li>\n      \u003cli>空いた所をクリックすると\u003cb>登録のポップアップ\u003c/b>（種類・開始/終了・タスク・カテゴリ・タイトル）。枠をダブルクリックすると変更・削除。未来の日に実績は付けられない。\u003c/li>\n      \u003cli>タスクの単票（New Gantt のタスクのポップアップ）の「作業の記録」は gantt-table-unified-v3.html（表の番号をクリック）。\u003c/li>\n    \u003c/ul>\n    \u003ch3>v7：一体化モックの雰囲気に合わせた点\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>カード1枚にまとめる。上端のツールバー（週の移動・期間・Outlook・週/日。表示する人は 2026-11-21 に自分のタスクの見出しへ移した）、左の自分のタスク、右のカレンダー、下端の合計（ガントの表とタイムラインと同じ並び）\u003c/li>\n      \u003cli>タブはガント／稼働日／比較／テンプレート（表タブはガントへ統合）→ 2026-11-21 にガント／稼働日の2つへ。ヘッダーの高さ 52px\u003c/li>\n      \u003cli>ボタンは小さい型（28px）に揃え、区切り線でまとまりを分ける\u003c/li>\n      \u003cli>日付の見出し（40px、表の見出しと同じ地の色）とレーンの見出しは、縦にスクロールしても上に残す\u003c/li>\n    \u003c/ul>\n    \u003ch3>決定事項（2026-11-17 時点）\u003c/h3>\n    \u003cul style=\"margin:0 0 12px;padding-left:18px;line-height:1.8\">\n      \u003cli>ボックスはタイトルだけ。期日超過は色だけで示す。その他の属性はホバー／フォーカス時のティップ\u003c/li>\n      \u003cli>期日超過は公式の期日だけで判定する\u003c/li>\n      \u003cli>「公式の期日より後」の警告はティップだけ（ボックスには色も文字も出さない）\u003c/li>\n      \u003cli>予定の重なりは警告を出さない（ボックスの重なりで見て分かるため。ティップにも出さない）\u003c/li>\n      \u003cli>自分のタスクは「期日」「プロジェクト・ユニット」のタブで切り替える\u003c/li>\n      \u003cli>期日タブ：公式の期日だけで 期日超過／本日／今週／来週以降／期日なし。今週の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）\u003c/li>\n      \u003cli>プロジェクト・ユニットタブ：並び順はガントと同じ（Redmine の階層順。ユニットも期日順）。サブプロジェクトは親の下に入れ子。終了したユニットのタスクも出す（「終了」の札を付けて淡く表示）\u003c/li>\n      \u003cli>日付は同じ年なら「11/14」のように短く表示する（別の年は「2027/1/29」）\u003c/li>\n      \u003cli>カレンダーの1時間の高さは 48px\u003c/li>\n      \u003cli>今日の列は青い枠で囲み、見出しを淡い青にする（v6）\u003c/li>\n      \u003cli>角丸は 4 / 6 / 10 / 12px（共通の見た目と同じ。v6）\u003c/li>\n    \u003c/ul>\n    \u003ch3>v3：自分のタスクのタブ\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>タブ\u003c/th>\u003cth>分け方\u003c/th>\u003cth>並び順・操作\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>期日（既定）\u003c/td>\u003ctd>\u003cb>公式の期日だけ\u003c/b>で判定：期日超過（今日より前）／本日（今日）／今週（明日〜今週の終わり。Redmine の週の始まりの設定に合わせ、モックは日曜まで）／来週以降／期日なし（期日のないタスク）\u003c/td>\u003ctd>各区分の中は期日の早い順。自分の締め切りや予定の有無は区分に使わない（ティップで確認）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>プロジェクト・ユニット\u003c/td>\u003ctd>プロジェクト → ユニットの段。並びはガントと同じ（階層順）で、サブプロジェクトは親の中に入れ子。ユニットなしは各プロジェクトの最後。終了したユニットも出す\u003c/td>\u003ctd>各段は折りたたみ可（開閉状態を保存）。期日超過を含むプロジェクトは見出しに赤い点。ユニットの期日などはティップ\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>選んだタブは保存し、次に開いた時も同じタブで表示する。どちらのタブでもタスクは同じ見た目（タイトルだけ・期日超過は色）で、カレンダーへのドラッグも同じ。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：⑦期日のないタスクは最後の「期日なし」に置く。⑧「今週」の終わりは Redmine の週の始まりの設定に合わせる（モックは日曜）。\u003c/p>\n    \u003ch3 style=\"margin-top:14px\">v2 の表示ルール（v1 からの変更）\u003c/h3>\n    \u003ctable>\n      \u003ctr>\u003cth>ボックス\u003c/th>\u003cth>ボックスに出すもの\u003c/th>\u003cth>ティップに移したもの\u003c/th>\u003c/tr>\n      \u003ctr>\u003ctd>自分のタスク\u003c/td>\u003ctd>タイトルだけ（2行まで、文節で改行し「…」で止める）\u003c/td>\u003ctd>プロジェクト・番号・期日・自分の締め切り・予定／実績／工数・「公式の期日より後」\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>予定・実績の枠\u003c/td>\u003ctd>タイトルだけ（枠の高さに入る行数まで。低い枠は1行）\u003c/td>\u003ctd>時刻・予定／実績の別・紐づく実績・プロジェクト・期日（重なりは v5 で警告なしに決定）\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>時刻なし・今週やる\u003c/td>\u003ctd>タイトルだけ（1行で「…」止め）\u003c/td>\u003ctd>時間・実績・期日\u003c/td>\u003c/tr>\n      \u003ctr>\u003ctd>期日超過\u003c/td>\u003ctd colspan=\"2\">文字ではなく色で示す。タスク・予定・実績・チップのどこでも、期日を過ぎたタスクは赤系の背景・左線・赤い文字。ツールバーに凡例を置く\u003c/td>\u003c/tr>\n    \u003c/table>\n    \u003cp>ティップはマウスを乗せた時と、Tab でフォーカスした時に出す。読み上げ用の名前（aria-label）には従来どおり全属性を入れる想定。\u003c/p>\n    \u003cp class=\"ask\">決定（2026-11-17）：①期日超過は公式の期日だけで判定する。\u003cbr>決定（2026-11-17）：②「公式の期日より後」はティップだけ。③重なりは警告を出さない。\u003c/p>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"tip\" id=\"tip\">\u003c/div>\n\u003cdiv class=\"entry-backdrop\" id=\"entryBackdrop\" hidden aria-hidden=\"true\">\u003c/div>\n\u003cdiv class=\"edlg\" id=\"entryDlg\" role=\"dialog\" aria-modal=\"true\" aria-label=\"予定・実績\" aria-hidden=\"true\" tabindex=\"-1\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"toast\" role=\"status\">\u003c/div>\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 // The caller supplies the displayed entry and edit permission. The view does
 // not need to know whether entries came from mock storage or a Redmine API.
@@ -13306,6 +13265,41 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
   return {start:from, end:Math.min(end, from + minutes)};
 }
 
+function calendarRoutineTime(entries, { date, today, now, minutes, open = 510, close = 1200, step = 15 }) {
+  const blocks = entries.filter(entry => entry.date === date && entry.s != null && entry.e > entry.s);
+  const lastActual = Math.max(0, ...blocks.filter(entry => entry.kind === 'act').map(entry => entry.e));
+  const anchor = date === today ? now : lastActual;
+  const first = anchor >= open && anchor < close ? Math.ceil(anchor / step) * step : open;
+  for (let start = first; start + minutes <= close; start += step) {
+    const end = start + minutes;
+    if (blocks.every(entry => entry.e <= start || entry.s >= end)) return { start, end };
+  }
+  return null;
+}
+
+function calendarCardSlots(items) {
+  const sorted = items.toSorted((left, right) => left.entry.s - right.entry.s || right.entry.e - left.entry.e);
+  const result = [];
+  let local = [];
+  let laneEnds = [];
+  let end = 0;
+  function finishGroup() {
+    for (const item of local) result.push({ ...item, width: laneEnds.length });
+    local = [];
+    laneEnds = [];
+  }
+  for (const item of sorted) {
+    if (item.entry.s >= end) finishGroup();
+    const available = laneEnds.findIndex(laneEnd => laneEnd <= item.entry.s);
+    const lane = available < 0 ? laneEnds.length : available;
+    local.push({ ...item, lane });
+    laneEnds[lane] = item.entry.e;
+    end = Math.max(end, item.entry.e);
+  }
+  finishGroup();
+  return result;
+}
+
 ;
 
   const START = 0, END = 1440, DEFAULT_VIEW_START = 510;
@@ -13313,6 +13307,7 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
   const HUB = window.parent !== window ? window.parent.MockHub : null;
   const FIXED_TODAY = HUB?.state.today || '2026-11-17';
   const TODAY = FIXED_TODAY.slice(5).replace('-', '/').replace(/\b0/g,'');
+  const HOME_TIMELINE = !window.__EMBED_CAL;
   if (window.__EMBED_CAL) { document.body.classList.add('embed-cal'); }
   // One stored comment; the first line is the display title, the rest is its content.
   const splitWorkComment = text => {
@@ -13327,6 +13322,9 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
   };
   let bridgeReady = false, hubApplying = false, hubWriting = 0;
   let currentWeekStart, selectedDayISO = FIXED_TODAY, calendarUnit = 'day';
+  let timelineMode = 'combined', showWeekends = false, showCompletedOutlook = false;
+  let highlightedRoutine = null;
+  const onlyActual = () => HOME_TIMELINE && timelineMode === 'actual';
   let lastHubActor = '', issueQuery = '';
   let calendarActivated = false, calendarActivateQueued = false, calendarScrollPosition = DEFAULT_VIEW_START * PPM;
   const isoAdd = (iso, delta) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + delta); return d.toISOString().slice(0,10); };
@@ -13844,16 +13842,17 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
     const date = f.date || dateForDay(dd);
     if (!editableViewer()) return {blocked:true, label:'他の職員の予定は実績へコピーできません'};
     if (!canReadEntry(f)) return {blocked:true, label:'この予定を実績へコピーする権限がありません'};
-    if (f.logged) return {blocked:false, registered:true, label:'コピー済みの実績を開く'};
+    if (f.logged) return {blocked:false, registered:true, label:f.outlook?'別レコードの実績を開く':'コピー済みの実績を開く'};
     if (date > FIXED_TODAY) return {blocked:true, label:'未来の日の予定は実績へコピーできません'};
     if (date === FIXED_TODAY && +f.e > NOW) return {blocked:true, label:'終了時刻を過ぎると同じ時間で実績へコピーできます'};
+    if(HOME_TIMELINE)return {blocked:false,label:f.outlook?'別レコードで実績化':'実績へ昇格'};
     return {blocked:false, label:`${fm(f.s)}–${fm(f.e)}の実績入力を開く（保存で確定）`};
   }
 
   function frameTip(f, kind) {
     const k = f.id ? issues[f.id] : null;
     if (!canReadEntry(f)) return {t:'詳細の閲覧権限なし',sub:projectName(f.p),rows:[['時刻',`${fm(f.s)}–${fm(f.e)}`],['工数',fh((f.e-f.s)/60)]],flags:[]};
-    const kindLabel = f.outlook ? 'Outlook の予定' : f.ind ? '実績（間接作業）' : kind === 'act' ? '実績' : '予定';
+    const kindLabel = f.outlook ? 'Outlook予定（参照専用）' : f.ind ? '実績（定常活動）' : kind === 'act' ? '実績（確定）' : '自分の作業予定';
     const rows = [['時刻', `${fm(f.s)}–${fm(f.e)}（${fh((f.e - f.s) / 60)}）`], ['種類', kindLabel]];
     if (f.cat) rows.push(['カテゴリ', f.cat]);
     if (f.scopeType==='group') rows.push(['帰属', f.scopeId]);
@@ -13863,15 +13862,20 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
     if (k) rows.push(...issueRows(f.id));
     return { t: boxTitle(f), sub: k ? k.proj : f.p != null ? projectName(f.p) : f.outlook ? 'Outlook' : '登録先未指定', rows, flags: k ? issueFlags(f.id) : [], late: k?.late };
   }
-  function ev(f, kind, dd, i) {
+  function ev(f, kind, dd, i, slot=null) {
     const k = f.id && canReadEntry(f) ? issues[f.id] : null, title = boxTitle(f), sub = f.t && k && canReadEntry(f) ? issueLine(f) : '';
     const top = y(f.s), rawH = (f.e - f.s) * PPM, tiny = rawH <= 15, h = tiny ? Math.max(12, rawH - 1) : rawH - 2;
     const compact = !tiny && h < 22, showSub = sub && h >= 34;
     const lines = Math.max(1, Math.floor((h - 6 - (showSub ? 12 : 0)) / 13));
     const copyState = kind === 'plan' ? planCopyState(f, dd) : null;
-    const copy = copyState ? `<button type="button" class="plan-copy${copyState.registered?' registered':''}" data-copy-plan="${esc(f.uid||'')}" title="${esc(copyState.label)}" aria-label="${esc(copyState.label)}${canReadEntry(f)?'：'+esc(title):''}" ${copyState.blocked?'disabled':''}>＞</button>` : '';
-    const cls = ['ev', kind === 'act' ? (f.ind ? 'ind' : 'act') : 'plan-with-copy', f.outlook ? 'outlook' : '', f.logged ? 'done-logged' : '', tiny ? 'tiny' : compact ? 'compact' : '', f.stack ? 'stack' : '', k?.late ? 'late' : '', !f.id && !f.outlook && !f.ind ? 'noissue' : ''].join(' ');
-    return `<div class="${cls}" data-ev="${kind}:${dd}:${i}" data-issue="${canReadEntry(f)?esc(f.id||''):''}" data-lab-state="${({完了:'done',承認待ち:'pending',差し戻し:'returned'})[k?.status]||''}" data-entry-uid="${esc(f.uid||'')}" data-entry-date="${esc(f.date||dateForDay(dd))}" data-project="${esc(f.p??k?.p??'')}" style="top:${top + (tiny ? 0.5 : 1)}px;height:${h}px;--lines:${lines};${f.stack && lab.overlap !== 'stack' ? 'left:42%;' : ''}" ${tip(frameTip(f, kind))}>
+    const copy = copyState ? `<button type="button" class="plan-copy${copyState.registered?' registered':''}" data-copy-plan="${esc(f.uid||'')}" title="${esc(copyState.label)}" aria-label="${esc(copyState.label)}${canReadEntry(f)?'：'+esc(title):''}" ${copyState.blocked?'disabled':''}>${HOME_TIMELINE?(copyState.registered?'登録済みの実績':f.outlook?'別レコードで実績化':'✓ 実績へ昇格'):'＞'}</button>` : '';
+    const cls = ['ev', kind === 'act' ? (f.ind ? 'ind' : 'act') : 'plan-with-copy', f.outlook ? 'outlook' : '', f.logged ? 'done-logged' : '', f.uid && f.uid === highlightedRoutine ? 'routine-highlight' : '', tiny ? 'tiny' : compact ? 'compact' : '', f.stack ? 'stack' : '', k?.late ? 'late' : '', !f.id && !f.outlook && !f.ind ? 'noissue' : ''].join(' ');
+    const laneStyle = slot
+      ? 'left:calc(' + (slot.lane * 100 / slot.width) + '% + 2px);right:calc(' +
+        ((slot.width - slot.lane - 1) * 100 / slot.width) + '% + 2px);'
+      : f.stack && lab.overlap !== 'stack' ? 'left:42%;' : '';
+    const category = f.outlook ? 'outlook' : kind;
+    return `<div class="${cls}" data-timeline-entry="${category}" data-ev="${kind}:${dd}:${i}" data-issue="${canReadEntry(f)?esc(f.id||''):''}" data-lab-state="${({完了:'done',承認待ち:'pending',差し戻し:'returned'})[k?.status]||''}" data-entry-uid="${esc(f.uid||'')}" data-entry-date="${esc(f.date||dateForDay(dd))}" data-project="${esc(f.p??k?.p??'')}" style="top:${top + (tiny ? 0.5 : 1)}px;height:${h}px;--lines:${lines};${laneStyle}" ${tip(frameTip(f, kind))}>
       <span class="tt" data-lab-title>${k?calendarBlockBadge(f.id):''}${esc(title)}</span><span class="lab-card-meta" data-lab-detail="card-time">${fm(f.s)}–${fm(f.e)}</span>${k?.status?`<span class="lab-card-meta" data-lab-detail="card-status">${k.status}</span>`:''}${k?.proj?`<span class="lab-card-meta" data-lab-detail="card-project">${esc(k.proj)}</span>`:''}${showSub ? `<span class="iss">${esc(sub)}</span>` : ''}${f.outlook || !editableViewer() || !canReadEntry(f) ? '' : '<span class="rs" aria-hidden="true"></span>'}${copy}</div>`;
   }
   const grid = '<div class="grid-lines"></div>';
@@ -13886,7 +13890,7 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
       project:canReadEntry(entry)?activityScopeLabel(entry):'', status:canReadEntry(entry)?issues[entry.id]?.status:''
     }, esc);
   }
-  function v59Day(d){return `<div class="v59-day"><div data-v59-drop="day" data-date="${d.date}" data-kind="plan" title="この日のどこかで作業する予定">${v59Unscheduled('day',d.date,'plan').map(v59Card).join('')}</div></div>`;}
+  function v59Day(d){return `<div class="v59-day"><div data-v59-drop="day" data-date="${d.date}" data-kind="plan" title="この日のどこかで作業する予定">${v59Unscheduled('day',d.date,onlyActual()?'act':'plan').map(v59Card).join('')}</div></div>`;}
   function v59Rail(){return '<div class="v59-day v59-rail">今日やる</div>';}
   function syncPlanningHeights() {
     measurePlanningHeaders(document.getElementById('cal'), document.getElementById('v59-week'), calwrap);
@@ -13936,8 +13940,76 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
   }
   const activityAttribution = entry => ({scopeType:entry.scopeType,scopeId:entry.scopeId,activityId:entry.activityId});
   const activityScopeLabel = entry => entry.scopeType==='group' ? entry.scopeId : projectName(entry.p);
-  function v59Place(obj,g,date,kind='plan',start=null){if(!HUB||!editableViewer())return false;if(kind==='act'&&(g==='week'||date>FIXED_TODAY))return toast('実績は今日以前の日付に登録してください');const old=obj.uid?HUB.state.entries.find(f=>f.uid===obj.uid&&f.user===activeUser()):null;if(old?.outlook)return toast('Outlook予定は移動できません');const mins=Math.max(STEP,Math.round((obj.minutes||((obj.duration||0)*60)||((obj.e||0)-(obj.s||0))||60)/STEP)*STEP);let end=start==null?null:Math.min(1440,start+mins);if(kind==='act'&&g==='time'&&date===FIXED_TODAY){end=Math.min(end,Math.floor(NOW/STEP)*STEP);if(end<=start)return toast('実績は現在時刻より前に登録してください');}const isMove=!!old&&old.kind===kind;const item={...(old||{}),...activityAttribution(obj),uid:isMove?old.uid:uid(),kind,date:g==='week'?weekOf(date):date,user:activeUser(),p:obj.p||defaultProject(),id:obj.id||null,cat:obj.cat||CATS[0],t:obj.t||'',granularity:g,s:g==='time'?start:null,e:g==='time'?end:null};if(g!=='time')item.duration=mins/60;else delete item.duration;if(obj.quantity!=null&&kind==='act'){item.quantity=obj.quantity;item.unit='件';}else if(kind==='plan'){delete item.quantity;delete item.unit;}if(old&&old.kind!==kind){item.sourceUid=old.uid;const prior=HUB.state.entries.find(f=>f.sourceUid===old.uid&&f.kind==='act'&&f.user===activeUser());if(prior)return openEntryByUid(prior.uid);}
-  const all=HUB.state.entries.filter(f=>f.user===activeUser()&&(!isMove||f.uid!==old.uid));if(!HUB.setEntries(activeUser(),[...all,item],'カレンダーに工数を配置'))return false;receiveHub();toast('工数を'+(isMove?'移動':'登録')+'しました',{undo:true});return true;}
+  function timelineDropKind(target, item){
+    return HOME_TIMELINE&&target.classList.contains('track')
+      ? (item.instantRoutine || item.kind === 'act' ? 'act' : 'plan')
+      : target.dataset.kind || 'plan';
+  }
+
+  function placementMinutes(item){
+    const duration=item.minutes || item.duration*60 || item.e-item.s || 60;
+    return Math.max(STEP,Math.round(duration/STEP)*STEP);
+  }
+
+  function v59Place(obj, granularity, date, kind='plan', start=null){
+    if(!HUB||!editableViewer())return false;
+    const routine=!!obj.instantRoutine;
+    if(routine&&granularity!=='time')return toast('時間軸へドロップしてください');
+    if(onlyActual()&&kind==='plan')return toast('作業予定は「1列統合」で配置できます');
+    if(!routine&&kind==='act'&&(granularity==='week'||date>FIXED_TODAY))return toast('実績は今日以前の日付に登録してください');
+    const user=activeUser();
+    const old=obj.uid?HUB.state.entries.find(entry=>entry.uid===obj.uid&&entry.user===user):null;
+    if(old?.outlook)return toast('Outlook予定は移動できません');
+    const mins=placementMinutes(obj);
+    let end=start==null?null:Math.min(END,start+mins);
+    if(kind==='act'&&granularity==='time'&&date===FIXED_TODAY&&!routine){
+      end=Math.min(end,Math.floor(NOW/STEP)*STEP);
+      if(end<=start)return toast('実績は現在時刻より前に登録してください');
+    }
+    const isMove=!!old&&old.kind===kind;
+    const item={...(old||{}),...activityAttribution(obj),uid:isMove?old.uid:uid(),kind,
+      date:granularity==='week'?weekOf(date):date,user,p:obj.p||defaultProject(),id:obj.id||null,
+      cat:obj.cat||CATS[0],t:obj.t||'',granularity,s:granularity==='time'?start:null,e:granularity==='time'?end:null};
+    if(granularity!=='time')item.duration=mins/60;
+    else delete item.duration;
+    if(obj.quantity!=null&&kind==='act'){item.quantity=obj.quantity;item.unit='件';}
+    else if(kind==='plan'){delete item.quantity;delete item.unit;}
+    if(old&&old.kind!==kind){
+      item.sourceUid=old.uid;
+      const prior=HUB.state.entries.find(entry=>entry.sourceUid===old.uid&&entry.kind==='act'&&entry.user===user);
+      if(prior)return openEntryByUid(prior.uid);
+    }
+    if(routine){item.calendarRoutine=true;item.ind=true;}
+    const all=HUB.state.entries.filter(entry=>entry.user===user&&(!isMove||entry.uid!==old.uid));
+    const label=routine?'定常活動を登録':'カレンダーに工数を配置';
+    pushUndo(label,false);
+    if(!HUB.setEntries(user,[...all,item],label)){undoStack.pop();return false;}
+    if(routine)highlightedRoutine=item.uid;
+    receiveHub();
+    toast(routine ? `${date.slice(5).replace('-','/')} ${fm(start)}–${fm(end)} に定常活動を登録しました`
+      : '工数を'+(isMove?'移動':'登録')+'しました',{undo:true});
+    return true;
+  }
+
+  function addRoutineActivity(key){
+    if(!editableViewer())return false;
+    const item=v59Default(key);
+    if(!item)return false;
+    const slot=calendarRoutineTime(currentEntries(),{date:selectedDayISO,today:FIXED_TODAY,now:NOW,
+      minutes:placementMinutes(item),step:STEP});
+    if(!slot)return toast('選択した日には定常活動を配置できる空き時間がありません');
+    const saved=v59Place({...item,instantRoutine:true},'time',selectedDayISO,'act',slot.start);
+    if(saved){
+      const card=cal.querySelector('.routine-highlight');
+      if(card){
+        const bounds=calwrap.getBoundingClientRect(), target=card.getBoundingClientRect();
+        const headerBottom=card.closest('.col').querySelector('.lanes').getBoundingClientRect().bottom;
+        if(target.top<headerBottom||target.bottom>bounds.bottom)calwrap.scrollTop+=target.top-(headerBottom+bounds.bottom)/2;
+        if(target.left<bounds.left||target.right>bounds.right)calwrap.scrollLeft+=target.left-(bounds.left+bounds.right)/2;
+      }
+    }
+    return saved;
+  }
 
   // Direct touch path for external cards. No synthetic HTML drag events or DataTransfer.
   function v71TouchInstall(){
@@ -13951,16 +14023,15 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
     function cleanup(){stopDragScroll();clearActivityReorder();document.querySelectorAll('.v59-drop-on').forEach(n=>n.classList.remove('v59-drop-on'));clearGhost();active?.float?.remove();active=null;}
     function hit(t){return document.elementFromPoint(t.clientX,t.clientY)?.closest('[data-v59-drop],.track[data-kind]')||trackAtPoint(t.clientX,t.clientY);}
     function slot(t, element, item) {
-      const kind = element.dataset.kind || 'plan';
+      const kind = timelineDropKind(element,item);
       const day = +element.dataset.day;
       const date = element.dataset.date || dateForDay(day);
       const g = element.dataset.v59Drop || 'time';
       if (g !== 'time') return {kind,date,g,start:null,end:null};
-      const duration = item.minutes || ((item.duration || 0) * 60) || ((item.e || 0) - (item.s || 0)) || 60;
       const time = planningDropTime({
         y:t.clientY, top:element.getBoundingClientRect().top,
-        minutes:Math.max(STEP, Math.round(duration / STEP) * STEP),
-        start:START, end:maxEndFor(kind, day), step:STEP, pixelsPerMinute:PPM, snap:snapFloor
+        minutes:placementMinutes(item),
+        start:START, end:maxEndFor(kind, day,item.instantRoutine), step:STEP, pixelsPerMinute:PPM, snap:snapFloor
       });
       return {kind,date,g,...time};
     }
@@ -13968,7 +14039,10 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
       if(active||e.touches.length!==1||!editableViewer()||document.documentElement.dataset.labInput==='mouse')return;
       const el=sourceAt(e.target);if(!el)return;
       const t=e.changedTouches[0];let obj;
-      if(el.dataset.v59Cat)obj=v59Default(el.dataset.v59Cat);
+      if(el.dataset.v59Cat){
+        const item=v59Default(el.dataset.v59Cat);
+        if(item)obj={...item,instantRoutine:el.hasAttribute('data-calendar-routine')};
+      }
       else if(el.dataset.v59Entry)obj=HUB.state.entries.find(f=>f.uid===el.dataset.v59Entry);
       else {const id=+el.dataset.issue,r=issues[id];if(r)obj={id,p:r.p,t:r.t,cat:CATS[0],minutes:60};}
       if(!obj)return;
@@ -14013,82 +14087,61 @@ function planningDropTime({y, top, minutes, start, end, step, pixelsPerMinute, s
     },{capture:true});
     document.addEventListener('click',e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
   }
-function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||document.getElementById('v59-palette'))return;const main=document.querySelector('#modernView>main'), left=main.querySelector('.shelfpane'), center=main.querySelector('.calcard');if(!left||!center)return;const old=main.querySelector('.ng-inbox-host');if(old)old.hidden=true;const panel=document.createElement('aside');const activityPaneIcon='<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3.4" y="4.4" width="5" height="11.2" rx="1" fill="currentColor" opacity=".55"/></svg>';panel.id='v59-palette';panel.className='v59-panel';main.append(panel);
-  const resizers = [document.createElement('div'), document.createElement('div')];
-  for (const resizer of resizers) resizer.className = 'v59-resizer';
-  main.append(...resizers);
-
-  function layout() {
-    const {left, right, leftHide, rightHide, swap} = v59Pref().layout;
-    main.classList.add('v59-main');
-    main.style.setProperty('--v59-left', (leftHide ? 44 : left) + 'px');
-    main.style.setProperty('--v59-right', (rightHide ? 44 : right) + 'px');
-    main.classList.toggle('v59-swapped', !!swap);
-    main.classList.toggle('v59-left-hidden', !!leftHide);
-    main.classList.toggle('v59-right-hidden', !!rightHide);
-    const moveButton = panel.querySelector('[data-v59-move]');
-    if (moveButton) moveButton.textContent = swap ? '右に移動' : '左に移動';
-    const activityToggle = panel.querySelector('[data-v59-panel]');
-    if (activityToggle) {
-      const label = '活動カテゴリを' + (rightHide ? '開く' : '畳む');
-      activityToggle.setAttribute('aria-expanded', String(!rightHide));
-      activityToggle.setAttribute('aria-label', label);
-      activityToggle.title = label;
+  function v59Mount(){
+    if(!HUB||!HOME_TIMELINE||document.getElementById('v59-palette'))return;
+    const main=document.querySelector('#modernView>main'), left=main.querySelector('.shelfpane');
+    if(!left)return;
+    const old=main.querySelector('.ng-inbox-host');
+    if(old)old.hidden=true;
+    const panel=document.createElement('aside');
+    panel.id='v59-palette';
+    panel.className='v59-panel';
+    panel.setAttribute('aria-label','日常活動パレット');
+    const paletteContent=document.createElement('div');
+    paletteContent.className='routine-palette-content';
+    const taskPane=document.createElement('details');
+    taskPane.className='routine-task-list';
+    const taskTitle=document.createElement('summary');
+    taskPane.append(taskTitle,left);
+    panel.append(paletteContent,taskPane);
+    main.append(panel);
+    main.classList.add('v59-main','home-calendar-main');
+    function layout(){
+      const count=visibleIssueIds().filter(id=>issues[id].status!=='完了').length;
+      taskTitle.textContent='未了タスクからドロップ ('+count+'件)';
     }
-  }
+    shelfPaneLayout={collapsed:()=>false,render:layout,toggle:()=>{taskPane.open=!taskPane.open;}};
 
-  function toggleTaskPane() {
-    const preferences = v59Pref().layout;
-    preferences.leftHide = !preferences.leftHide;
-    HUB.save();
-    renderShelf();
-  }
-  shelfPaneLayout = {collapsed: () => !!v59Pref().layout.leftHide, render: layout, toggle: toggleTaskPane};
-  panel.addEventListener('click', event => {
-    if (!event.target.closest('[data-v59-move]')) return;
-    const preferences = v59Pref().layout;
-    preferences.swap = !preferences.swap;
-    HUB.save();
-    layout();
-  });
-  resizers.forEach((resizer, index) => resizer.addEventListener('pointerdown', event => {
-    const preferences = v59Pref().layout, key = index === 0 ? 'left' : 'right';
-    const start = event.clientX, width = preferences[key];
-    resizer.setPointerCapture(event.pointerId);
-    const move = next => {
-      preferences[key] = Math.max(180, Math.min(470, width + (next.clientX - start) * (index === 0 || preferences.swap ? 1 : -1)));
-      layout();
-    };
-    resizer.addEventListener('pointermove', move);
-    resizer.addEventListener('lostpointercapture', () => {
-      resizer.removeEventListener('pointermove', move);
-      HUB.save();
-    }, {once:true});
-  }));
   let query='',filter='all',ctx=null,drag=null,dragCategory=null;
   const v68DragPixel=document.createElement('canvas');v68DragPixel.width=v68DragPixel.height=1;v68DragPixel.style.cssText='position:fixed;left:0;top:0;pointer-events:none';document.body.appendChild(v68DragPixel);
   function v68HideNative(e){try{e.dataTransfer.setDragImage(v68DragPixel,0,0);}catch(_){} }
   function v68Preview(track,kind,start,end,obj){const g=renderGhost(track,kind,start,end,false);if(!g)return;g.classList.add('v68-aligned');const card=document.createElement('div');card.className='v68-drag-card';card.textContent=obj.t||obj.cat||'工数';g.appendChild(card);return g;}
-  function card(item){
+  function card(item,routine=false){
     const favorite=HUB.activity.favorites().includes(item.key);
-    return `<div class="v59-pal-card" draggable="true" data-v59-cat="${esc(item.key)}" tabindex="0">
+    return `<div class="v59-pal-card" draggable="true" data-v59-cat="${esc(item.key)}" ${routine?'data-calendar-routine':''} tabindex="0">
       <span class="v59-grip">⠿</span><span class="v59-pal-title">${esc(item.cat)}<small>${esc(item.scope)} · ${v59Default(item.key).minutes}分</small></span>
-      <button type="button" data-v59-star="${esc(item.key)}" aria-pressed="${favorite}" title="個人のお気に入り">${favorite?'★':'☆'}</button></div>`;
+      ${routine?`<button type="button" data-routine-add="${esc(item.key)}" aria-label="${esc(item.cat)}を即実績に登録" ${editableViewer()?'':'disabled'}>＋</button>`:
+      `<button type="button" data-v59-star="${esc(item.key)}" aria-pressed="${favorite}" title="個人のお気に入り">${favorite?'★':'☆'}</button>`}</div>`;
   }
   function palette(){
-    const pref=v59Pref(), all=HUB.activity.available(), opened=new Set([...panel.querySelectorAll('details[open]')].map(node=>node.dataset.v59List));
+    const all=HUB.activity.available();
+    const opened=new Set([...paletteContent.querySelectorAll('details[open]')].map(node=>node.dataset.v59List));
     const matches=item=>item.cat.includes(query)||item.scope.includes(query);
     const visible=all.filter(item=>matches(item)&&(filter==='all'||(filter==='group'?item.scopeType==='group':item.scopeType==='project'&&item.scopeId===String(filter))));
-    const favorites=HUB.activity.favorites().map(key=>all.find(item=>item.key===key)).filter(item=>item&&matches(item));
+    const favorites=HUB.activity.favorites().map(key=>all.find(item=>item.key===key)).filter(Boolean);
+    const favoritesInScope=favorites.filter(matches);
     const departments=visible.filter(item=>item.scopeType==='group'), projects=visible.filter(item=>item.scopeType==='project');
-    panel.innerHTML=`<div class="sbc-head activity-pane-head"><button type="button" class="sp-toggle" data-v59-panel="settings" aria-expanded="${!pref.layout.rightHide}" aria-label="活動カテゴリを${pref.layout.rightHide?'開く':'畳む'}">${activityPaneIcon}</button><h2>活動カテゴリ</h2><button type="button" data-v59-move>${pref.layout.swap?'右に移動':'左に移動'}</button></div>
-    <div class="v59-pal-controls"><input id="v59-search" placeholder="活動カテゴリを検索" value="${esc(query)}">
-    <select id="v59-scope"><option value="all">利用可能なカテゴリ</option><option value="group" ${filter==='group'?'selected':''}>所属グループ</option>${allProjects().filter(p=>canReadProject(p.id)).map(p=>`<option value="${p.id}" ${String(filter)===String(p.id)?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
-    <div class="v59-pal-scroll">
-      <details data-v59-list="personal" ${opened.has('personal')||!panel.childElementCount||query?'open':''}><summary>★ 個人のお気に入り</summary>${favorites.map(card).join('')||'<p class="v59-empty">利用可能なカテゴリの星で追加できます</p>'}</details>
-      <details data-v59-list="group" ${opened.has('group')||query?'open':''}><summary>所属グループのカテゴリ</summary>${departments.map(card).join('')}</details>
-      <details data-v59-list="projects" ${opened.has('projects')||query?'open':''}><summary>プロジェクトのカテゴリ</summary>${projects.map(card).join('')}</details>
-    </div><footer>ドラッグで配置・お気に入りを並べ替え<br>ダブルクリックで既定値・右クリックで操作</footer>`;
+    const routine=[...new Map([...favorites,...all.filter(item=>item.scopeType==='group')].map(item=>[item.key,item])).values()].slice(0,5);
+    paletteContent.innerHTML=`<section><h2>★ 日常活動（常設）</h2>
+      ${routine.map(item=>card(item,true)).join('')||'<p class="v59-empty">利用できる活動カテゴリがありません。</p>'}</section>
+      <details data-v59-list="categories" ${opened.has('categories')||query?'open':''}><summary>活動カテゴリとお気に入り</summary>
+      <div class="v59-pal-controls"><input id="v59-search" placeholder="活動カテゴリを検索" value="${esc(query)}">
+      <select id="v59-scope"><option value="all">利用可能なカテゴリ</option><option value="group" ${filter==='group'?'selected':''}>所属グループ</option>${allProjects().filter(p=>canReadProject(p.id)).map(p=>`<option value="${p.id}" ${String(filter)===String(p.id)?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+      <div class="v59-pal-scroll">
+      <details data-v59-list="personal" ${opened.has('personal')||query?'open':''}><summary>個人のお気に入り</summary>${favoritesInScope.map(item=>card(item)).join('')||'<p class="v59-empty">利用可能なカテゴリの星で追加できます</p>'}</details>
+      <details data-v59-list="group" ${opened.has('group')||query?'open':''}><summary>所属グループのカテゴリ</summary>${departments.map(item=>card(item)).join('')}</details>
+      <details data-v59-list="projects" ${opened.has('projects')||query?'open':''}><summary>プロジェクトのカテゴリ</summary>${projects.map(item=>card(item)).join('')}</details>
+      </div></details>`;
   }
   function defaults(key){
     const d=v59Default(key);if(!d)return;
@@ -14113,9 +14166,10 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   });
   panel.addEventListener('change',e=>{if(e.target.id==='v59-scope'){filter=e.target.value;palette();}});
   panel.addEventListener('click',e=>{
+    const add=e.target.closest('[data-routine-add]');
+    if(add)return addRoutineActivity(add.dataset.routineAdd);
     const star=e.target.closest('[data-v59-star]');
     if(star){HUB.activity.toggleFavorite(star.dataset.v59Star);palette();}
-    if(e.target.closest('[data-v59-panel]')){const layoutPref=v59Pref().layout;layoutPref.rightHide=!layoutPref.rightHide;HUB.save();layout();}
   });
   panel.addEventListener('dblclick',e=>{
     const item=e.target.closest('[data-v59-cat]');if(item&&!e.target.closest('button'))defaults(item.dataset.v59Cat);
@@ -14149,13 +14203,19 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if(!category&&!chip)return;
     if(!editableViewer()){e.preventDefault();return;}
     dragCategory=category;
-    drag=category?v59Default(category.dataset.v59Cat):HUB.state.entries.find(f=>f.uid===chip.dataset.v59Entry);
+    const item=category?v59Default(category.dataset.v59Cat):null;
+    drag=category?(item&&{...item,instantRoutine:category.hasAttribute('data-calendar-routine')}):HUB.state.entries.find(f=>f.uid===chip.dataset.v59Entry);
     if(!drag)return;
     v68HideNative(e);
     e.dataTransfer.setData('application/x-v59',JSON.stringify(drag));
     e.dataTransfer.effectAllowed='all';
   },true);
   function target(e){return e.target.closest('[data-v59-drop]')||e.target.closest('.track[data-kind]')||trackAtPoint(e.clientX,e.clientY);}
+  function issueDrop(event,target){
+    const issue=dragId!=null?issues[dragId]:null;
+    if(!issue||(!target.dataset.v59Drop&&event.target.closest('.ev[data-timeline-entry="plan"]')))return null;
+    return {id:dragId,p:issue.p,cat:CATS[0],t:issue.t,minutes:60};
+  }
   function clear(){document.querySelectorAll('.v59-drop-on').forEach(n=>n.classList.remove('v59-drop-on'));}
   document.addEventListener('dragover',e=>{
     clearActivityReorder();
@@ -14168,9 +14228,20 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       return;
     }
     if(drag||dragId!=null)updateDragScroll(e.clientY);
-    const t=target(e);if(!t){if(drag){clear();clearGhost();}return;}if(!drag&&!(dragId!=null&&t.dataset.v59Drop))return;
+    const t=target(e);
+    if(!t){if(drag){clear();clearGhost();}return;}
+    const obj=drag||issueDrop(e,t);
+    if(!obj)return;
     if(dragId!=null&&issueDragFloat)issueDragFloat.hidden=true;
-    e.preventDefault();e.stopImmediatePropagation();clear();t.classList.add('v59-drop-on');if(drag&&t.classList.contains('track')){const dd=+t.dataset.day,kind=t.dataset.kind,m=drag.minutes||((drag.duration||0)*60)||((drag.e||0)-(drag.s||0))||60;const time=planningDropTime({y:e.clientY,top:t.getBoundingClientRect().top,minutes:Math.max(STEP,Math.round(m/STEP)*STEP),start:START,end:maxEndFor(kind,dd),step:STEP,pixelsPerMinute:PPM,snap:snapFloor});v68Preview(t,kind,time.start,time.end,drag);}if(drag&&!t.classList.contains('track'))clearGhost();e.dataTransfer.dropEffect='move';},true);
+    e.preventDefault();e.stopImmediatePropagation();clear();t.classList.add('v59-drop-on');
+    if(t.classList.contains('track')){
+      const day=+t.dataset.day, kind=timelineDropKind(t,obj);
+      const time=planningDropTime({y:e.clientY,top:t.getBoundingClientRect().top,minutes:placementMinutes(obj),
+        start:START,end:maxEndFor(kind,day,obj.instantRoutine),step:STEP,pixelsPerMinute:PPM,snap:snapFloor});
+      v68Preview(t,kind,time.start,time.end,obj);
+    }else clearGhost();
+    e.dataTransfer.dropEffect='move';
+  },true);
   document.addEventListener('drop',e=>{
     const reorder=activityReorderTarget(dragCategory,e.target,e.clientY);
     if(reorder){
@@ -14180,9 +14251,17 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       dragCategory=null;drag=null;
       return;
     }
-    const t=target(e);if(!t)return;const custom=drag;const issue=dragId!=null?issues[dragId]:null;if(!custom&&!(issue&&t.dataset.v59Drop))return;e.preventDefault();e.stopImmediatePropagation();const obj=custom||{id:dragId,p:issue.p,cat:CATS[0],t:issue.t,minutes:60};const kind=t.dataset.kind||'plan';const date=t.dataset.date||dateForDay(+t.dataset.day);const g=t.dataset.v59Drop||'time';const start=g==='time'?planningDropTime({y:e.clientY,top:t.getBoundingClientRect().top,
-      minutes:Math.max(STEP,Math.round((obj.minutes||((obj.duration||0)*60)||((obj.e||0)-(obj.s||0))||60)/STEP)*STEP),
-      start:START,end:maxEndFor(kind,+t.dataset.day),step:STEP,pixelsPerMinute:PPM,snap:snapFloor}).start:null;drag=null;clear();clearGhost();endIssueDrag();v59Place(obj,g,date,kind,start);},true);
+    const t=target(e);
+    if(!t)return;
+    const obj=drag||issueDrop(e,t);
+    if(!obj)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    const kind=timelineDropKind(t,obj),date=t.dataset.date||dateForDay(+t.dataset.day),granularity=t.dataset.v59Drop||'time';
+    const start=granularity==='time'?planningDropTime({y:e.clientY,top:t.getBoundingClientRect().top,
+      minutes:placementMinutes(obj),
+      start:START,end:maxEndFor(kind,+t.dataset.day,obj.instantRoutine),step:STEP,pixelsPerMinute:PPM,snap:snapFloor}).start:null;
+    drag=null;clear();clearGhost();endIssueDrag();v59Place(obj,granularity,date,kind,start);
+  },true);
   document.addEventListener('dragend',()=>{stopDragScroll();if(drag&&lab['drop-feedback']==='notice')toast('配置をキャンセルしました');dragCategory=null;drag=null;clearActivityReorder();clear();clearGhost();},true);
   document.addEventListener('dblclick',e=>{const chip=e.target.closest('[data-v59-entry]');if(chip){e.stopImmediatePropagation();const f=HUB.state.entries.find(f=>f.uid===chip.dataset.v59Entry);if(f)openEntry({...f,day:+f.date.slice(-2),edit:{kind:f.kind,day:+f.date.slice(-2),uid:f.uid}});}},true);
   // Drag existing timed records into upper buckets without replacing native time-grid interactions.
@@ -14196,6 +14275,24 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   HUB.subscribe(()=>{layout();palette();v59AfterRender();handles();});let lastWidth=0;new ResizeObserver(()=>{const w=calwrap.clientWidth;if(w!==lastWidth){lastWidth=w;syncPlanningHeights();}}).observe(calwrap);renderShelf();palette();v59AfterRender();handles();}
 
   window.v59Mount=v59Mount;v71TouchInstall();
+  function shownCalendarDays(){
+    if(calendarUnit==='day') return days.filter(day=>day.date===selectedDayISO);
+    return HOME_TIMELINE&&!showWeekends ? days.slice(0,5) : days;
+  }
+
+  function dailyTimeline(d){
+    const day=d.d;
+    const planned=(plans[day]||[]).map((entry,index)=>({entry,index,kind:'plan'}));
+    const actual=(acts[day]||[]).map((entry,index)=>({entry,index,kind:'act'}));
+    if(!HOME_TIMELINE) return `
+      <div class="track" data-kind="plan" data-day="${day}">${grid}${planned.map(card=>ev(card.entry,card.kind,day,card.index)).join('')}</div>
+      <div class="track ${d.future?'future':''}" data-kind="act" data-day="${day}">${grid}${actual.map(card=>ev(card.entry,card.kind,day,card.index)).join('')}</div>`;
+    const visiblePlans=onlyActual() ? [] : planned.filter(({entry})=>!entry.outlook||!entry.logged||showCompletedOutlook);
+    const cards=calendarCardSlots([...visiblePlans,...actual]);
+    return `<div class="track unified-track" data-kind="${onlyActual()?'act':'plan'}" data-date="${d.date}" data-day="${day}">${grid}
+      ${cards.map(card=>ev(card.entry,card.kind,day,card.index,card)).join('')}</div>`;
+  }
+
   function renderCal() {
     const prevTop = calInited ? (calwrap.clientHeight > 0 ? calwrap.scrollTop : calendarScrollPosition) : y(DEFAULT_VIEW_START);
     const hourMarks = [...Array(25)].map((_, i) => i * 60).map(m =>
@@ -14204,22 +14301,28 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     const nowPill = days.some(d=>d.today) && (calendarUnit==='week'||selectedDayISO===FIXED_TODAY) ? `<span class="now-pill num" style="top:${y(NOW)}px" title="現在時刻">${fm(NOW)}</span>` : '';
     let html = `<div class="v70-week-rail">今週やる</div><div id="v59-week" data-v59-drop="week" data-kind="plan"></div><div class="col rail"><div class="dh"></div>${v59Rail()}<div class="lh"></div>
       <div class="hours" style="height:${y(END)}px">${hourMarks}${nowPill}</div></div>`;
-    const shownDays = calendarUnit === 'day' ? days.filter(d => d.date === selectedDayISO) : days;
+    const shownDays = shownCalendarDays();
+    if(HOME_TIMELINE&&calendarUnit==='week'&&!shownDays.some(day=>day.date===selectedDayISO)){
+      selectedDayISO=shownDays.find(day=>day.today)?.date ?? shownDays[0]?.date ?? currentWeekStart;
+    }
     for (const d of shownDays) {
-      const head = `<div class="dh ${d.today ? 'today' : ''}"><span class="d num">${d.d}</span><span class="w">${d.w}</span></div>`;
+      const selected=d.date===selectedDayISO;
+      const head = HOME_TIMELINE
+        ? `<button type="button" class="dh timeline-day ${d.today?'today':''}" data-timeline-day="${d.date}" aria-label="${dateLabel(d.date)}" aria-pressed="${selected}"><span class="d num">${d.d}</span><span class="w">${d.w}</span></button>`
+        : `<div class="dh ${d.today?'today':''}"><span class="d num">${d.d}</span><span class="w">${d.w}</span></div>`;
       if (false && d.off && !(plans[d.d]?.length || acts[d.d]?.length)) { html += `<div class="col off">${head}${v59Day(d)}<div class="lh"></div><div class="body" style="height:${y(END)}px;flex:none"><span class="tot num" style="position:sticky;top:${84 + 10}px">0.0h</span><span class="lbl" style="position:sticky;top:${84 + 36}px">非稼働日</span></div></div>`; continue; }
       const plan = dayPlan(d), act = dayAct(d);
       const pct = Math.min(100, plan / 7.5 * 100), over = plan > 7.5;
       const lh = `<div class="lanes"><div class="lh ${over ? 'over' : ''}"><div class="top num">予定 <b>${fh(plan).replace('h', '')}</b><span class="of">/ 7.5h</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>
-        <div class="lh ${d.future ? 'future' : ''}" title="${d.future ? '未来の日' : ''}"><div class="top num">実績 <b>${d.future ? '—' : fh(act)}</b></div></div></div>`;
+        <div class="lh ${d.future ? 'future' : ''}" title="${d.future ? '未来の日' : ''}"><div class="top num">実績 <b>${d.future && !act ? '—' : fh(act)}</b></div></div></div>`;
       const now = d.today ? `<div class="now" style="top:${y(NOW)}px"></div>` : '';
       const away = d.away ? `<div class="away" style="top:${y(d.away[0])}px;height:${(d.away[1] - d.away[0]) * PPM}px" ${tip({ t: '不在', rows: [['時刻', `${fm(d.away[0])}–${fm(d.away[1])}`]] })}><b>不在</b></div>` : '';
       html += `<div class="col ${d.today ? 'today' : d.date < FIXED_TODAY ? 'past' : ''}">${head}${v59Day(d)}${lh}<div class="tracks" style="height:${y(END)}px">
-        <div class="track" data-kind="plan" data-day="${d.d}">${grid}${(plans[d.d] || []).map((f, i) => ev(f, 'plan', d.d, i)).join('')}</div>
-        <div class="track ${d.future ? 'future' : ''}" data-kind="act" data-day="${d.d}">${grid}${(acts[d.d] || []).map((f, i) => ev(f, 'act', d.d, i)).join('')}</div>${away}${now}</div></div>`;
+        ${dailyTimeline(d)}${away}${now}</div></div>`;
     }
     morphHtml(document.getElementById('cal'), html);
-    document.getElementById('cal').style.gridTemplateColumns = calendarUnit === 'day' ? 'var(--calendar-rail-width) minmax(320px,1fr)' : 'var(--calendar-rail-width) ' + shownDays.map(d => 'minmax(190px,1fr)').join(' ');
+    document.body.classList.toggle('timeline-actual-only', onlyActual());
+    document.getElementById('cal').style.gridTemplateColumns = calendarUnit === 'day' ? 'var(--calendar-rail-width) minmax(320px,1fr)' : 'var(--calendar-rail-width) ' + shownDays.map(() => HOME_TIMELINE ? 'minmax(105px,1fr)' : 'minmax(190px,1fr)').join(' ');
     calwrap.scrollTo({top:prevTop,behavior:'instant'});
     if(calendarActivated && calwrap.clientHeight > 0) calendarScrollPosition = calwrap.scrollTop;
     calInited = true;
@@ -14235,7 +14338,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   const toastEl = document.getElementById('toast');
   const undoStack = [];
   function cloneObj(o) { return JSON.parse(JSON.stringify(o)); }
-  function pushUndo(label) {
+  function pushUndo(label, checkpoint=true) {
     undoStack.push({
       label, user: activeUser(), week: currentWeekStart,
       entries: HUB ? cloneObj((hubState().entries || []).filter(f => f.user === activeUser())) : null,
@@ -14246,7 +14349,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       favList: [...favList],
     });
     if (undoStack.length > 25) undoStack.shift();
-    if (bridgeReady && !hubApplying) withHubWrite(()=>HUB?.checkpoint?.(label));
+    if (checkpoint && bridgeReady && !hubApplying) withHubWrite(()=>HUB?.checkpoint?.(label));
   }
   function performUndo() {
     if(HUB){undoStack.pop();HUB.undo();closeEntry();receiveHub();return;}
@@ -14298,7 +14401,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   let entry = null; // 開いているポップアップの中身 { kind, day, s, e, id, cat, t, edit: { kind, day, i } | null }
   let pinnedGhost = null; // ポップアップ表示中に残す仮枠
 
-  const maxEndFor = (kind, dd) => (kind === 'act' && isTodayDay(dd)) ? Math.floor(NOW / STEP) * STEP : END;
+  const maxEndFor = (kind, dd, routine=false) => (kind === 'act' && !routine && isTodayDay(dd)) ? Math.floor(NOW / STEP) * STEP : END;
   const snapFloor = (m, maxM = END - STEP) => Math.max(START, Math.min(maxM, START + Math.floor((m - START) / STEP) * STEP));
   const snapCeil = (m, maxM = END) => Math.max(START + STEP, Math.min(maxM, START + Math.ceil((m - START) / STEP) * STEP));
   const snap = m => snapFloor(m);
@@ -14327,7 +14430,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if (durEl) durEl.textContent = en > s ? fdur(en - s) : '時刻を確認';
     if(entry.edit)return;
     const date=document.getElementById('eDate')?.value||entry.date;if(!days.some(d=>d.date===date)){clearGhost();return;}
-    const tr = document.querySelector(`.track[data-kind="${entry.kind}"][data-day="${entry.day}"]`);
+    const tr = document.querySelector(`.track[data-day="${entry.day}"]${HOME_TIMELINE?'':`[data-kind="${entry.kind}"]`}`);
     if (tr && en > s) renderGhost(tr, entry.kind, s, en, true); else clearGhost();
   }
 
@@ -14362,7 +14465,8 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       data: {...entry, ...values,
         edit:entry.edit ? {...entry.edit, ...(original?.uid ? {uid:original.uid} : {})} : null},
       originalUid: original?.uid || null,
-      progress: document.getElementById('eP')?.value ?? '',
+      linkedStatus: document.getElementById('eStatus')?.value ?? '',
+      linkedComment: document.getElementById('eIssueComment')?.value ?? '',
       returnFocus:entryReturnFocus
     };
   }
@@ -14374,12 +14478,10 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     data.day = day?.d || +data.date.slice(-2);
     openEntry(data);
     entryReturnFocus=snapshot.returnFocus||entryReturnFocus;
-    if (!row) {
-      const progress = document.getElementById('eP');
-      if (progress && [...progress.options].some(o=>o.value===snapshot.progress)) {
-        progress.value = snapshot.progress;
-        document.getElementById('eP100')?.classList.toggle('on', snapshot.progress==='100');
-      }
+    if(!row){
+      const status=document.getElementById('eStatus'), comment=document.getElementById('eIssueComment');
+      if(status&&[...status.options].some(option=>option.value===snapshot.linkedStatus))status.value=snapshot.linkedStatus;
+      if(comment)comment.value=snapshot.linkedComment;
     }
     syncEntryProject(); syncOpenIssueBtn(); syncGhostFromDlg();
   }
@@ -14470,7 +14572,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     btn.title = hasIssue ? `#${id} のタスク単票モーダルを開く` : 'タスク単票モーダルで新規タスクを作成して紐づける';
   }
 
-  function renderProgressBox(resetSelection = false) {
+  function renderIssueUpdateFields(resetSelection = false) {
     const box = document.getElementById('eProgBox');
     if (!box || !entry) return;
     const id = +document.getElementById('eI')?.value || 0;
@@ -14478,15 +14580,8 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     box.hidden = !show;
     dlg.querySelector('.v59-task')?.classList.toggle('inactive',!show);
     if (!show) return;
-    const cur = issues[id].done ?? 0;
-    const sel = document.getElementById('eP');
-    const prevVal = (!resetSelection && sel && sel.dataset.issue === String(id)) ? sel.value : '';
-    const opts = [`<option value="" ${prevVal === '' ? 'selected' : ''}>変更しない（現在 ${cur}%）</option>`];
-    for (let p = 0; p <= 100; p += 10) opts.push(`<option value="${p}" ${prevVal === String(p) ? 'selected' : ''}>${p}%${p === 100 ? '（作業完了・承認は別）' : ''}</option>`);
     const row=hubState().rows?.find(r=>+r.id===id)||issues[id]; const actor=HUB?.who?.()||activeUser();const statusPrev=(!resetSelection&&document.getElementById('eStatus')?.dataset.issue===String(id))?document.getElementById('eStatus').value:'';const choices=['新規','進行中','確認待ち','承認待ち','差し戻し','完了'].filter(s=>s===row.status||(s==='承認待ち'?row.who===actor:s==='完了'?row.requester===actor&&(row.status==='承認待ち'||row.who===actor):s==='差し戻し'?row.status==='承認待ち'&&row.requester===actor:true));
-    box.innerHTML = `<div class="prog-head"><span>作業進捗の更新（復命・承認とは別）</span><b class="num">現在 ${cur}%</b></div>
-      <div class="prog-row"><select id="eP" data-issue="${id}" aria-label="タスク進捗率">${opts.join('')}</select>
-      <button type="button" class="prog-done ${prevVal === '100' ? 'on' : ''}" id="eP100">作業100%</button></div><label class="ef">状態<select id="eStatus" data-issue="${id}" ${!editableViewer()?'disabled':''}><option value="">変更しない（${esc(row.status)}）</option>${choices.map(s=>`<option ${s===statusPrev?'selected':''}>${esc(s)}</option>`).join('')}</select></label><p class="source-note">復命先：${esc(row.requester||'未設定')}</p><label class="ef">タスクへのコメント（任意）<textarea id="eIssueComment" rows="3" ${!editableViewer()?'readonly':''}></textarea></label>`;
+    box.innerHTML = `<label class="ef">状態<select id="eStatus" data-issue="${id}" ${!editableViewer()?'disabled':''}><option value="">変更しない（${esc(row.status)}）</option>${choices.map(s=>`<option ${s===statusPrev?'selected':''}>${esc(s)}</option>`).join('')}</select></label><p class="source-note">復命先：${esc(row.requester||'未設定')}</p><label class="ef">タスクへのコメント（任意）<textarea id="eIssueComment" rows="3" ${!editableViewer()?'readonly':''}></textarea></label>`;
   }
 
   function openEntry(o) {
@@ -14500,7 +14595,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     }
     entry={...o,date:o.date||dateForDay(o.day)};
     announceCalendarIssue(entry, entry.kind);
-    const edit=!!entry.edit, readOnly=!editableViewer()||!canReadEntry(entry);
+    const edit=!!entry.edit, readOnly=!!o.outlook||!editableViewer()||!canReadEntry(entry);
     const titleLabel=readOnly?'記録を確認':edit?(o.existingSource?'登録済みの実績':'予定・実績を変更'):(o.fromPlan?'予定から実績を登録':o.copied?'コピーを確認して登録':'予定・実績を登録');
     const pi=issues[o.id]?.p??o.p??defaultProject();
     const source=o.sourceUid||o.fromPlan?.uid;
@@ -14527,12 +14622,12 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
         <p class="e-content-help" id="eContentHelp">${!canReadEntry(entry)?'この記録の内容を閲覧する権限がありません。':readOnly?'内容は閲覧のみです。':'経緯・対応・結果・未確認事項を、改行して記録できます。'}</p>
       </div>
       ${!readOnly?`<div class="entry-tools"><select id="eTemplate" aria-label="入力定型を適用"><option value="">入力定型を使う…</option>${templates.map(t=>`<option value="${esc(t.uid)}">${esc(t.name)}</option>`).join('')}</select><button type="button" class="btn sm" id="eSaveTemplate">定型に保存</button></div>`:''}
-      </section><section class="v59-form-section v59-task"><h3>タスクの履行</h3><div class="prog-box" id="eProgBox" hidden></div><p class="v59-task-note">タスクに紐づく実績のみ変更できます。</p></section></div><p class="ehint">${readOnly?'他の人の記録は閲覧のみです。プロジェクトへの参加権限がない場合、名称と時間のみ確認できます。':'作業100%と依頼者の承認は別です。状態を選択すると工数と一緒に更新します。'}</p>
+      </section><section class="v59-form-section v59-task"><h3>タスクの履行</h3><div class="prog-box" id="eProgBox" hidden></div><p class="v59-task-note">タスクに紐づく実績のみ変更できます。</p></section></div><p class="ehint">${readOnly?(o.outlook?'Outlook予定は参照専用です。':'他の人の記録は閲覧のみです。プロジェクトへの参加権限がない場合、名称と時間のみ確認できます。'):'状態を選択すると工数と一緒に更新します。'}</p>
       <div class="ef2">${edit&&!readOnly?'<button type="button" class="btn sm ghost danger" id="eDel">削除</button><button type="button" class="btn sm" id="eCopy">コピー</button>':''}${costButton}<span class="sp"></span>${!readOnly?'<span class="e-save-key">Ctrl＋Enter</span>':''}<button type="button" class="btn sm" data-close>${readOnly?'閉じる':'キャンセル'}</button>${!readOnly?`<button type="button" class="btn sm solid" id="eSave">${edit||o.fromPlan?'保存':'登録'}</button>`:''}</div>`;
     document.getElementById('eContent').value=safeText.body;
-    setEntryLayerVisible(true);dlg.scrollTop=0;showTip(null);syncSegThumb(dlg.querySelector('.ekind'));syncOpenIssueBtn();syncEntryProject();syncActivityCategory(o.cat);renderProgressBox(true);syncContentCount();v59Gran();v59Qty();
-    if(readOnly){dlg.querySelectorAll('#eP,#eP100').forEach(el=>el.disabled=true);const ob=document.getElementById('eOpenIssue');if(ob&&!canReadEntry(entry))ob.disabled=true;}
-    if(!edit && !readOnly&&gran==='time'){const tr=cal.querySelector(`.track[data-kind="${o.kind}"][data-day="${o.day}"]`);if(tr)renderGhost(tr,o.kind,o.s,o.e,true);}
+    setEntryLayerVisible(true);dlg.scrollTop=0;showTip(null);syncSegThumb(dlg.querySelector('.ekind'));syncOpenIssueBtn();syncEntryProject();syncActivityCategory(o.cat);renderIssueUpdateFields(true);syncContentCount();v59Gran();v59Qty();
+    if(readOnly){const ob=document.getElementById('eOpenIssue');if(ob&&!canReadEntry(entry))ob.disabled=true;}
+    if(!edit && !readOnly&&gran==='time'){const tr=cal.querySelector(`.track[data-day="${o.day}"]${HOME_TIMELINE?'':`[data-kind="${o.kind}"]`}`);if(tr)renderGhost(tr,o.kind,o.s,o.e,true);}
     setTimeout(()=>{if(dlg.classList.contains('show')&&!document.body.classList.contains('entry-ticket-covered'))(document.getElementById('eT')||dlg).focus({preventScroll:true});},30);
   }
 
@@ -14574,11 +14669,10 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if(e.target.id==='eGran'){v59Gran();syncGhostFromDlg();}
     if(e.target.id==='eC')v59Qty();
     if (e.target.id === 'eS' || e.target.id === 'eE') syncGhostFromDlg();
-    if (e.target.id === 'eI') { syncOpenIssueBtn(); syncEntryProject(); syncActivityCategory(); renderProgressBox(); announceCalendarIssue({...entry,id:+e.target.value||null,p:document.getElementById('eProj')?.value||entry.p},entry.kind); }
+    if (e.target.id === 'eI') { syncOpenIssueBtn(); syncEntryProject(); syncActivityCategory(); renderIssueUpdateFields(); announceCalendarIssue({...entry,id:+e.target.value||null,p:document.getElementById('eProj')?.value||entry.p},entry.kind); }
     if (e.target.id === 'eProj' || e.target.id === 'eScope') { syncEntryProject(); syncActivityCategory(); }
     if (e.target.id === 'eDate') { entry.date=e.target.value; syncEntryKind(); }
     if (e.target.id === 'eTemplate' && e.target.value) applyEntryTemplate(e.target.value);
-    if (e.target.id === 'eP') { const btn = document.getElementById('eP100'); if (btn) btn.classList.toggle('on', e.target.value === '100'); }
   });
   dlg.addEventListener('click', e => {
     if (e.target.closest('[data-close]')) return closeEntry();
@@ -14591,18 +14685,13 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       }
       return;
     }
-    if (e.target.id === 'eP100') {
-      const sel = document.getElementById('eP');
-      if (sel) { sel.value = sel.value === '100' ? '' : '100'; e.target.classList.toggle('on', sel.value === '100'); }
-      return;
-    }
     if (e.target.id === 'eCopy') return copyEntry();
     if (e.target.id === 'eActivityCost') {
       e.target.focus();
       return HUB.openPanel('activity-cost',{uid:entry.uid});
     }
     if (e.target.id === 'eSaveTemplate') return saveEntryTemplate();
-    const kb = e.target.closest('[data-k]'); if (kb && !kb.disabled) { entry.kind = kb.dataset.k; dlg.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === kb)); syncSegThumb(dlg.querySelector('.ekind')); syncGhostFromDlg(); renderProgressBox(); return; }
+    const kb = e.target.closest('[data-k]'); if (kb && !kb.disabled) { entry.kind = kb.dataset.k; dlg.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === kb)); syncSegThumb(dlg.querySelector('.ekind')); syncGhostFromDlg(); renderIssueUpdateFields(); return; }
     if (e.target.id === 'eDel') return deleteEntry();
     if (e.target.id === 'eSave') return saveEntry();
 
@@ -14636,7 +14725,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
 
   const cal = document.getElementById('cal');
 
-  function copyPlanToActual(box, button) {
+  function copyPlanToActual(box) {
     const [kind, dayValue, indexValue] = box.dataset.ev.split(':'), dd = Number(dayValue);
     if (kind !== 'plan') return;
     const local = listOf('plan', dd)[Number(indexValue)];
@@ -14656,7 +14745,15 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     const date = source.date || dateForDay(dd), project = source.p ?? issues[source.id]?.p ?? defaultProject();
     if (!Number.isFinite(+source.s) || !Number.isFinite(+source.e) || +source.s<0 || +source.e>1440 || +source.e<=+source.s) return toast('予定の開始・終了時刻を確認してください');
     if (project==null || project==='' || !canReadProject(project)) return toast('工数の登録先プロジェクトを確認してください');
-    // Open a draft only. The common Save action is the sole write point.
+    if(HUB&&HOME_TIMELINE&&!source.outlook){
+      pushUndo('作業予定を実績へ昇格',false);
+      const entries=all.map(item=>item.uid===source.uid?{...item,kind:'act'}:item);
+      if(!HUB.setEntries(activeUser(),entries,'作業予定を実績へ昇格')){undoStack.pop();return;}
+      receiveHub();
+      return toast('作業予定を実績へ昇格しました',{undo:true});
+    }
+    // An Outlook actual uses a separate record linked to the immutable source.
+
     openEntry({kind:'act',date,day:dd,user:activeUser(),p:project,...activityAttribution(source),id:source.id||null,s:+source.s,e:+source.e,cat:source.cat||'',t:source.t||'',sourceUid,fromPlan:{...source,uid:sourceUid},edit:null});
   }
 
@@ -14666,7 +14763,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   cal.addEventListener('click', e=>{
     const box=e.target.closest('.ev[data-ev]');if(!box)return;
     const button=e.target.closest('[data-copy-plan]');
-    if(button){e.preventDefault();e.stopPropagation();if(!button.disabled)copyPlanToActual(box,button);return;}
+    if(button){e.preventDefault();e.stopPropagation();if(!button.disabled)copyPlanToActual(box);return;}
     const [kind,dd,i]=box.dataset.ev.split(':'), f=listOf(kind,+dd)[+i];
     if(f)announceCalendarIssue(f,kind);
   });
@@ -14716,7 +14813,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     const isRs = !!e.target.closest('.rs');
     if (f.outlook && isRs) return;
     const mode = isRs ? 'resize' : 'move';
-    evDrag = { mode, box, tr, kind, dd, i, f, origS: f.s, origE: f.e, curS: f.s, curE: f.e, maxEnd: maxEndFor(kind, dd), startX: e.clientX, startY: e.clientY, grabOffsetY: e.clientY - box.getBoundingClientRect().top, moved: false, badge: null, guide: null, convert: null };
+    evDrag = { mode, box, tr, kind, dd, i, f, origS: f.s, origE: f.e, curS: f.s, curE: f.e, maxEnd: maxEndFor(kind, dd, f.calendarRoutine), startX: e.clientX, startY: e.clientY, grabOffsetY: e.clientY - box.getBoundingClientRect().top, moved: false, badge: null, guide: null, convert: null };
     if (mode === 'resize') { e.preventDefault(); showTip(null); }
   });
 
@@ -14780,7 +14877,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       // 予定枠を実績レーンへドラッグ → 実績登録（コピー変換）
       if (evDrag.mode === 'move' && evDrag.kind === 'plan') {
         const hoverTr = trackAtPoint(e.clientX, e.clientY);
-        if (hoverTr && hoverTr.dataset.kind === 'act') {
+        if (hoverTr && (hoverTr.dataset.kind === 'act' || HOME_TIMELINE && evDrag.f.outlook)) {
           resetBoxVisual(evDrag);
           evDrag.box.classList.add('converting');
           document.body.classList.remove('dragging-ev', 'resizing-ev');
@@ -14875,9 +14972,13 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       }
       if (d.moved && !d.f.outlook) {
         const changed = d.curS !== d.origS || d.curE !== d.origE;
-        if (changed) pushUndo('時間の変更');
+        if (changed) pushUndo('時間の変更',false);
         d.f.s = d.curS; d.f.e = d.curE;
-        if (changed) persistEntries('時間の変更');
+        if(changed&&persistEntries('時間の変更')===false){
+          undoStack.pop();
+          receiveHub();
+          return;
+        }
         clearSnapGuide(d);
         if (d.badge) { d.badge.remove(); d.badge = null; d.box.style.overflow = ''; }
         d.box.classList.remove('moving', 'resizing');
@@ -14901,7 +15002,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if (e.target.closest('[data-copy-plan]')) return;
     const b = e.target.closest('.ev[data-ev]'); if (!b) return;
     const [kind, dd, i] = b.dataset.ev.split(':'), f = listOf(kind, +dd)[+i];
-    if (f.outlook) return toast('Outlook の予定は読み取り専用です。実績レーンへドラッグして登録できます');
+    if (f.outlook) return toast('Outlook予定は参照専用です。「別レコードで実績化」で登録できます');
     openEntry({ ...f, kind, day: +dd, edit: { kind, day: +dd, i: +i, uid:f.uid } });
   });
 
@@ -15017,7 +15118,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   });
   const dropTarget = e => { const b = e.target.closest('.ev[data-ev]'); if (b) return { box: b }; const tr = e.target.closest('.track[data-kind]'); return tr ? { track: tr } : null; };
   cal.addEventListener('dragover', e => {
-    if (dragId == null) return; const t = dropTarget(e); document.querySelectorAll('.drop-ok').forEach(x => x.classList.remove('drop-ok'));
+    if (dragId == null || onlyActual()) return; const t = dropTarget(e); document.querySelectorAll('.drop-ok').forEach(x => x.classList.remove('drop-ok'));
     if (!t) { clearGhost(); window.__calDrop = null; return; }
     if (t.box) { const [kind, dd, i] = t.box.dataset.ev.split(':'); const f = listOf(kind, +dd)[+i]; if (kind !== 'plan' || f.outlook) return; t.box.classList.add('drop-ok'); }
     else {
@@ -15037,10 +15138,14 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   });
   cal.addEventListener('drop', e => {
     const id = +(e.dataTransfer.getData('text/plain') || dragId); const t = dropTarget(e); e.preventDefault(); endIssueDrag(); if (!id || !t || !editableViewer() || !issues[id]) return;
+    if(onlyActual())return toast('作業予定は「1列統合」で配置できます');
     if (t.box) {
       const [kind, dd, i] = t.box.dataset.ev.split(':'), f = listOf(kind, +dd)[+i];
       if(kind !== 'plan' || f.outlook) return;
-      pushUndo('予定のタスク変更'); const before = f.id; f.id = id; f.p=issues[id].p; persistEntries('予定のタスク変更'); renderCal(); renderShelf();
+      pushUndo('予定のタスク変更',false);
+      const before=f.id;f.id=id;f.p=issues[id].p;
+      if(persistEntries('予定のタスク変更')===false){undoStack.pop();receiveHub();return;}
+      renderCal();renderShelf();
       return toast(before && before !== id ? `予定「${boxTitle(f)}」のひもづけを #${before} から #${id} に変えました` : `予定「${boxTitle(f)}」を #${id} ${issues[id].t} にひもづけました`);
     }
     const dd = +t.track.dataset.day, kind = t.track.dataset.kind;
@@ -15159,9 +15264,11 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   }
   function availableViewers(){
     const people=peopleList();if(!HUB||!people.length)return[{name:activeUser(),dept:''}];
-    const actor=people.find(p=>p.name===HUB.who()), managed=new Set(actor?.managedDepts||[]);
-    if(actor?.manager&&!managed.size&&actor.dept)managed.add(actor.dept);
-    return people.filter(p=>p.name===HUB.who()||managed.has(p.dept));
+    const actor=people.find(person=>person.name===HUB.who());
+    if(actor?.manager&&!actor.managedDepts?.length&&actor.dept){
+      return people.filter(person=>person.name===HUB.who()||person.dept===actor.dept);
+    }
+    return HUB.managedPeople();
   }
   function viewerOptionsHtml(){
     const ps=availableViewers(), actor=HUB?.who?.()||activeUser();
@@ -15225,13 +15332,14 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       document.body.classList.toggle('read-only-view',!editableViewer());
       renderCal();renderShelf();
       const av=document.querySelector('header.app .avatar');if(av){av.textContent=actor.split(' ')[0];av.title=actor;}
-      if(entry&&dlg.classList.contains('show')){const selected=document.getElementById('eI')?.value;const sel=document.getElementById('eI');if(sel&&canReadEntry(entry)){sel.innerHTML=issueSelectOptionsHtml(selected);sel.value=selected;}syncOpenIssueBtn();renderProgressBox();}
+      if(entry&&dlg.classList.contains('show')){const selected=document.getElementById('eI')?.value;const sel=document.getElementById('eI');if(sel&&canReadEntry(entry)){sel.innerHTML=issueSelectOptionsHtml(selected);sel.value=selected;}syncOpenIssueBtn();renderIssueUpdateFields();}
     }finally{hubApplying=false;}
   }
   function currentEntries(){
     const out=[];
+    const saved=new Map((hubState().entries||[]).filter(entry=>entry.user===activeUser()).map(entry=>[entry.uid,entry]));
     for(const d of days)for(const kind of ['plan','act'])for(const f of (kind==='plan'?plans:acts)[d.d]||[]){
-      out.push({uid:f.uid||(f.uid=uid()),kind,date:d.date||dateForDay(d.d),user:activeUser(),p:f.id?issues[f.id]?.p??f.p:f.p,id:f.id||null,s:+f.s,e:+f.e,cat:f.cat||'',...activityAttribution(f),t:f.t||'',...(f.outlook?{outlook:true}:{}),...(f.sourceUid?{sourceUid:f.sourceUid}:{}),...(f.ind?{ind:true}:{}),...(f.quantity!=null?{quantity:f.quantity,unit:f.unit}:{})});
+      out.push({...saved.get(f.uid),uid:f.uid||(f.uid=uid()),kind,date:d.date||dateForDay(d.d),user:activeUser(),p:f.id?issues[f.id]?.p??f.p:f.p,id:f.id||null,s:+f.s,e:+f.e,cat:f.cat||'',...activityAttribution(f),t:f.t||'',...(f.outlook?{outlook:true}:{}),...(f.calendarRoutine?{calendarRoutine:true}:{}),...(f.sourceUid?{sourceUid:f.sourceUid}:{}),...(f.ind?{ind:true}:{}),...(f.quantity!=null?{quantity:f.quantity,unit:f.unit}:{})});
     }
     return out;
   }
@@ -15239,7 +15347,9 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     if(!HUB||!bridgeReady||hubApplying||!editableViewer())return;
     const dates=new Set(days.map(d=>d.date));
     const outside=(hubState().entries||[]).filter(f=>f.user===activeUser()&&(!dates.has(f.date)||f.granularity==='day'||f.granularity==='week'));
-    withHubWrite(()=>HUB.setEntries(activeUser(),[...outside,...currentEntries()],label));refreshEntryMarks();
+    const saved=withHubWrite(()=>HUB.setEntries(activeUser(),[...outside,...currentEntries()],label));
+    if(saved!==false)refreshEntryMarks();
+    return saved;
   }
   function persistTodo(label){
     if(!HUB||!bridgeReady||hubApplying||!editableViewer())return;
@@ -15299,13 +15409,14 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       cat:category?.selectedOptions[0]?.textContent||'',t:joinWorkComment(document.getElementById('eT')?.value||'',document.getElementById('eContent')?.value||'')};
   }
   function saveEntry(){
-    if(!entry||!editableViewer())return;
+    if(!entry||entry.outlook||!editableViewer())return;
     const f=formValues();
     const gran=document.getElementById('eGran')?.value||'time';f.granularity=gran;const q=document.getElementById('eQty')?.value;if(q!==''&&q!=null&&!document.getElementById('eQtyWrap').hidden){f.quantity=+q;f.unit='件';}
     if(gran!=='time'){f.duration=+document.getElementById('eHours').value;f.s=null;f.e=null;if(!(f.duration>0))return toast('工数を入力してください');if(gran==='week'){if(f.kind==='act')return toast('実績は日付を指定してください');f.date=weekOf(f.date);}}
     if(!f.date)return toast('日付を指定してください');
     if(gran==='time'&&(!Number.isFinite(f.s)||!Number.isFinite(f.e)||f.s<0||f.e>1440||f.e<=f.s))return toast('開始・終了時刻を確認してください');
-    if(f.kind==='act'&&(f.date>FIXED_TODAY||(gran==='time'&&f.date===FIXED_TODAY&&f.e>NOW)))return toast(`実績は${FIXED_TODAY} ${fm(NOW)}までの時刻に登録してください`);
+    const stillRoutine=entry.calendarRoutine&&f.kind==='act'&&!f.id;
+    if(f.kind==='act'&&!stillRoutine&&(f.date>FIXED_TODAY||(gran==='time'&&f.date===FIXED_TODAY&&f.e>NOW)))return toast(`実績は${FIXED_TODAY} ${fm(NOW)}までの時刻に登録してください`);
     if(f.p==null||f.p===''){document.getElementById('eProj')?.focus();return toast('工数の登録先プロジェクトを選択してください');}
     if(f.scopeType==='project'&&!canReadProject(f.p))return toast('このプロジェクトへの登録権限がありません');
     if(!f.id&&!splitWorkComment(f.t).title.trim()){document.getElementById('eT')?.focus();return toast('定常活動にはタイトルを入力してください');}
@@ -15324,29 +15435,36 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
       }
       f.sourceUid=source;
     }
-    if(old?.ind)f.ind=true;
-    const label=old?'予定・実績の変更':'予定・実績の登録';pushUndo(label);
-    const pVal=document.getElementById('eP')?.value, stVal=document.getElementById('eStatus')?.value, comment=document.getElementById('eIssueComment')?.value;
+    if(old?.ind&&!f.id)f.ind=true;
+    if(stillRoutine)f.calendarRoutine=true;
+    const label=old?'予定・実績の変更':'予定・実績の登録';pushUndo(label,false);
+    const stVal=document.getElementById('eStatus')?.value, comment=document.getElementById('eIssueComment')?.value;
     if(HUB){
       const all=(hubState().entries||[]).filter(x=>x.user===activeUser()&&x.uid!==f.uid);all.push(f);
-      const saved=withHubWrite(()=>{
+      const saved=withHubWrite(()=>HUB.batch(label,()=>{
         if(HUB.setEntries(activeUser(),all,label)===false)return false;
-        if(f.kind==='act'&&f.id){const prev=issues[f.id]?.done||0,oldStatus=issues[f.id]?.status;const patch={};if(pVal!==''&&pVal!=null)patch.done=+pVal;if(stVal)patch.status=stVal;const updated=Object.keys(patch).length?HUB.updateIssue(f.id,patch,'実績登録時のタスク更新'):null;if(comment?.trim())HUB.addComment(f.id,comment);if(undoStack.length)undoStack[undoStack.length-1].issueProgress={id:f.id,before:prev,after:updated?.done??prev,statusBefore:oldStatus,statusAfter:updated?.status??oldStatus};}
+        if(f.kind==='act'&&f.id){
+          if(stVal)HUB.updateIssue(f.id,{status:stVal},'実績登録時のタスク更新');
+          if(comment?.trim())HUB.addComment(f.id,comment);
+        }
         return true;
-      });
+      }));
       if(saved===false){undoStack.pop();return;}
     }else{
       if(old){const l=listOf(entry.edit.kind,entry.edit.day),i=l.indexOf(old);if(i>=0)l.splice(i,1);}listOf(f.kind,+f.date.slice(-2)).push(f);
-      if(f.id&&pVal!==''&&pVal!=null)issues[f.id].done=+pVal;
     }
     const title=boxTitle(f);closeEntry();if(HUB)receiveHub();else{renderCal();renderShelf();}
     toast(`${dateLabel(f.date)} の${f.kind==='act'?'実績':'予定'}「${title}」を${old?'保存':'登録'}しました`,{undo:true});
   }
   function deleteEntry(){
-    if(!editableViewer())return;const old=findEditedEntry();if(!old)return;
-    pushUndo('予定・実績の削除');
-    if(HUB)withHubWrite(()=>HUB.setEntries(activeUser(),(hubState().entries||[]).filter(f=>f.user===activeUser()&&f.uid!==old.uid),'予定・実績の削除'));
-    else{const l=listOf(entry.edit.kind,entry.edit.day),i=l.indexOf(old);if(i>=0)l.splice(i,1);}
+    if(!editableViewer())return;
+    const old=findEditedEntry();
+    if(!old||old.outlook)return;
+    pushUndo('予定・実績の削除',false);
+    if(HUB){
+      const entries=(hubState().entries||[]).filter(entry=>entry.user===activeUser()&&entry.uid!==old.uid);
+      if(!withHubWrite(()=>HUB.setEntries(activeUser(),entries,'予定・実績の削除'))){undoStack.pop();return;}
+    }else{const l=listOf(entry.edit.kind,entry.edit.day),i=l.indexOf(old);if(i>=0)l.splice(i,1);}
     closeEntry();if(HUB)receiveHub();else{renderCal();renderShelf();}toast('削除しました',{undo:true});
   }
   function copyEntry(){
@@ -15369,7 +15487,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     document.getElementById('eScope').value=t.scopeType || (+t.p===+defaultProject()?'group':'project');
     syncActivityCategory(t.cat);setEntryComment(t.t);
     const start=+document.getElementById('eS').value, end=Math.min(1440,start+t.minutes);document.getElementById('eE').innerHTML=timeOpts(end,STEP);
-    syncEntryProject();syncOpenIssueBtn();renderProgressBox();syncGhostFromDlg();
+    syncEntryProject();syncOpenIssueBtn();renderIssueUpdateFields();syncGhostFromDlg();
   }
   function saveEntryTemplate(){
     if(!entry||!HUB||!editableViewer())return;const f=formValues();
@@ -15385,8 +15503,8 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   function updateCalendarChrome(){
     const range=document.querySelector('.toolbar .range');if(range)range.innerHTML=calendarUnit==='day'?`${dateLabel(selectedDayISO)}<small>${selectedDayISO.slice(0,4)}年</small>`:`${dateLabel(currentWeekStart).replace(/（.*）/,'')} – ${dateLabel(isoAdd(currentWeekStart,6))}<small>${currentWeekStart.slice(0,4)}年</small>`;
     const mid=document.querySelector('.seg.nav .mid');if(mid)mid.textContent=calendarUnit==='day'?'今日':'今週';
-    const unit=document.querySelector('.toolbar .seg[aria-label="表示単位"]');if(unit){unit.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.textContent.trim()===(calendarUnit==='day'?'日':'週')));syncSegThumb(unit);}
-    const ds=calendarUnit==='day'?days.filter(d=>d.date===selectedDayISO):days;
+    const unit=document.querySelector('.toolbar .seg[aria-label="表示単位"]');if(unit){unit.querySelectorAll('button').forEach(b=>{const selected=b.textContent.trim()===(calendarUnit==='day'?'日':'週');b.classList.toggle('on',selected);b.setAttribute('aria-pressed',String(selected));});syncSegThumb(unit);}
+    const ds=shownCalendarDays();
     const foot=document.querySelector('.foot');const spans=[...foot.querySelectorAll(':scope > span')];
     const planH=ds.reduce((n,d)=>n+dayPlan(d),0)+(calendarUnit==='week'?v59Unscheduled('week',currentWeekStart,'plan').reduce((n,f)=>n+(+f.duration||0),0):0),actH=ds.reduce((n,d)=>n+dayAct(d),0),capacity=ds.filter(d=>!d.off).length*7.5;
     if(spans[0])spans[0].innerHTML=`${calendarUnit==='day'?'この日の':'この週の'}予定 <b class="num">${fh(planH)}</b> / 容量 <b class="num">${fh(capacity)}</b>`;
@@ -15397,7 +15515,7 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
     closeEntry();
     if(!delta){currentWeekStart=weekOf(FIXED_TODAY);selectedDayISO=FIXED_TODAY;}
     else if(calendarUnit==='day'){selectedDayISO=isoAdd(selectedDayISO,delta);currentWeekStart=weekOf(selectedDayISO);}
-    else{currentWeekStart=isoAdd(currentWeekStart,delta*7);selectedDayISO=currentWeekStart;}
+    else{currentWeekStart=isoAdd(currentWeekStart,delta*7);selectedDayISO=currentWeekStart===weekOf(FIXED_TODAY)?FIXED_TODAY:currentWeekStart;}
     receiveHub();
   }
   function activateCalendar(){
@@ -15424,18 +15542,43 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   });
   document.querySelector('.seg.nav')?.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const btns=[...b.parentElement.querySelectorAll('button')];movePeriod(b.classList.contains('mid')?0:btns.indexOf(b)===0?-1:1);});
   document.querySelector('.toolbar .seg[aria-label="表示単位"]')?.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;calendarUnit=b.textContent.trim()==='日'?'day':'week';if(!days.some(d=>d.date===selectedDayISO))selectedDayISO=currentWeekStart;renderCal();});
-  cal.addEventListener('click',e=>{const h=e.target.closest('.dh');if(!h||h.closest('.rail'))return;const col=h.closest('.col'),idx=[...cal.querySelectorAll(':scope > .col')].indexOf(col)-1;if(calendarUnit==='week'&&days[idx]){selectedDayISO=days[idx].date;calendarUnit='day';renderCal();}});
+  document.querySelector('[aria-label="カレンダーの表示内容"]')?.addEventListener('click',event=>{
+    const button=event.target.closest('[data-timeline-mode]');
+    if(!button)return;
+    timelineMode=button.dataset.timelineMode;
+    for(const option of button.parentElement.querySelectorAll('button')){
+      const selected=option===button;
+      option.classList.toggle('on',selected);
+      option.setAttribute('aria-pressed',String(selected));
+    }
+    renderCal();
+  });
+  document.getElementById('calendar-weekends')?.addEventListener('change',event=>{
+    showWeekends=event.target.checked;
+    renderCal();
+  });
+  document.getElementById('calendar-outlook-overlay')?.addEventListener('change',event=>{
+    showCompletedOutlook=event.target.checked;
+    renderCal();
+  });
+  cal.addEventListener('click',e=>{
+    const day=e.target.closest('[data-timeline-day]');
+    if(day){
+      selectedDayISO=day.dataset.timelineDay;
+      renderCal();
+      cal.querySelector('[aria-pressed="true"][data-timeline-day]')?.focus({preventScroll:true});
+      return;
+    }
+    const h=e.target.closest('.dh');if(!h||h.closest('.rail'))return;const col=h.closest('.col'),idx=[...cal.querySelectorAll(':scope > .col')].indexOf(col)-1;if(calendarUnit==='week'&&days[idx]){selectedDayISO=days[idx].date;calendarUnit='day';renderCal();}});
   const rangeOptions=()=>({user:activeUser(),viewer:activeUser(),from:calendarUnit==='day'?selectedDayISO:currentWeekStart,to:calendarUnit==='day'?selectedDayISO:isoAdd(currentWeekStart,6),date:FIXED_TODAY});
   document.getElementById('workloadBtn')?.addEventListener('click',()=>HUB?.openPanel('workload',rangeOptions()));
   document.getElementById('reflectionBtn')?.addEventListener('click',()=>HUB?.openPanel('reflection',rangeOptions()));
   document.querySelectorAll('[data-calendar-settings]').forEach(button =>
     button.addEventListener('click', () => HUB?.openPanel('settings', {tab:'calendar'})));
   document.getElementById('outlookRefresh')?.addEventListener('click', () => {
-    const saved = HUB?.refreshMeetingCandidates();
     receiveHub();
-    toast(saved === false ? 'Outlookのサンプルを保存できませんでした' : 'Outlookのサンプル予定を更新しました');
+    toast('Outlookのサンプル予定を再表示しました');
   });
-  document.getElementById('meetingCandidates')?.addEventListener('click', () => HUB?.openPanel('meeting-candidates'));
   document.getElementById('outlookSettings')?.addEventListener('click',()=>HUB?.openPanel('settings',{tab:'outlook'}));
   window.addEventListener('message',e=>{
     if(e.source!==parent)return;
@@ -15510,8 +15653,6 @@ function v59Mount(){if(!HUB||document.body.classList.contains('embed-cal')||docu
   window.MockCalendar={openEntryByUid,showPerson,clearEntryOnly:()=>document.body.classList.remove('entry-only'),receive:receiveHub,activate:activateCalendar,setTicketCovered,getViewer:activeUser,getEntries:()=>currentEntries().filter(f=>calendarUnit!=='day'||f.date===selectedDayISO),getRange:()=>({...rangeOptions(),unit:calendarUnit}),setViewer:switchViewer,openEntry:(o)=>openEntry(o),getSummary:()=>({user:activeUser(),plans:sumH(Object.values(plans).flat()),actuals:sumH(Object.values(acts).flat()),today:[...doLists.today],week:[...doLists.week],fav:[...favList]}),goToDate:(date,unit='week')=>{currentWeekStart=weekOf(date);selectedDayISO=date;calendarUnit=unit;receiveHub();}};
   bridgeReady=true;
   if(HUB){HUB.subscribe(()=>{if(!hubWriting)receiveHub();});receiveHub();}
-
-
 
 ;
 

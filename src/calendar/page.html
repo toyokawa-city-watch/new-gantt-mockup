@@ -38,7 +38,8 @@
 <style>@@FILE:src/calendar/styles/style-05.css@@</style>
 <style id="work-comment-fields">@@FILE:src/calendar/styles/work-comment-fields.css@@</style>
 <style id="shared-inbox-style">@@FILE:src/calendar/styles/shared-inbox-style.css@@</style>
-<style id="v68-drag-alignment">@@FILE:src/calendar/styles/v68-drag-alignment.css@@</style><style id="v69-touch">@@FILE:src/calendar/styles/v69-touch.css@@</style><style id="v70-week-header">@@FILE:src/calendar/styles/v70-week-header.css@@</style><style id="v71-touch-float">@@FILE:src/calendar/styles/v71-touch-float.css@@</style><style id="v72-grid-display">@@FILE:src/calendar/styles/v72-grid-display.css@@</style></head>
+<style id="v68-drag-alignment">@@FILE:src/calendar/styles/v68-drag-alignment.css@@</style><style id="v69-touch">@@FILE:src/calendar/styles/v69-touch.css@@</style><style id="v70-week-header">@@FILE:src/calendar/styles/v70-week-header.css@@</style><style id="v71-touch-float">@@FILE:src/calendar/styles/v71-touch-float.css@@</style><style id="v72-grid-display">@@FILE:src/calendar/styles/v72-grid-display.css@@</style>
+<style>@@FILE:src/calendar/styles/home-timeline.css@@</style></head>
 <body>
 <div class="mockbar">
   <b>モック v24</b>
@@ -87,7 +88,12 @@
         </div>
         <div class="calendar-view-controls">
           <div class="seg" role="group" aria-label="表示単位"><button type="button" class="on">日</button><button type="button">週</button></div>
-          <button class="btn sm" type="button" id="meetingCandidates">会議候補</button>
+          <div class="seg calendar-home-control" role="group" aria-label="カレンダーの表示内容">
+            <button type="button" data-timeline-mode="combined" class="on" aria-pressed="true">1列統合</button>
+            <button type="button" data-timeline-mode="actual" aria-pressed="false">実績のみ</button>
+          </div>
+          <label class="calendar-home-control calendar-option"><input type="checkbox" id="calendar-weekends">土日</label>
+          <label class="calendar-home-control calendar-option"><input type="checkbox" id="calendar-outlook-overlay">実績化済みOutlookを重ねる</label>
           <button class="btn sm calendar-icon" type="button" id="outlookRefresh" aria-label="Outlook予定を更新" title="Outlook予定を更新">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4v6h-6M4 20v-6h6M4.9 9a7.7 7.7 0 0 1 12.7-3.1L20 10M4 14l2.4 4.1A7.7 7.7 0 0 0 19.1 15"/></svg>
           </button>
@@ -107,9 +113,9 @@
       </div>
       <div class="foot">
         <span>今週の予定 <b class="num">9.5h</b> / 容量 <b class="num">37.5h</b></span><span>実績 <b class="num">4.5h</b></span><button class="btn sm" id="workloadBtn" type="button">工数内訳</button><button class="btn sm ghost" id="reflectionBtn" type="button">振り返り</button><span>期日超過 <b class="num" style="color:var(--error-text)">1</b> 件</span>
-        <div class="legend"><span><i style="background:var(--plan-line)"></i>予定</span><span><i style="background:var(--act-line)"></i>実績</span><span><i style="background:var(--ind-line)"></i>間接作業</span><span><i style="background:var(--error)"></i>期日超過</span></div>
+        <div class="legend"><span><i style="background:var(--act-line)"></i>実績（確定）</span><span><i style="background:var(--plan-line)"></i>自分の作業予定</span><span class="outlook-key"><i></i>Outlook予定（参照専用・不変）</span></div>
         <span class="sp"></span>
-        <span class="cal-help">15分刻み ／ 予定から実績へドラッグ・枠をダブルクリックで編集</span>
+        <span class="cal-help">15分刻み ／ 枠をダブルクリックして編集</span>
       </div>
     </section>
   </main>
