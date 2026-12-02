@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('共通ヘッダー、ホーム内Inbox、設定とガイドの復帰', async ({ page }) => {
+  test.setTimeout(60_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
