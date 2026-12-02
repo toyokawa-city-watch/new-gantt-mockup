@@ -31,7 +31,7 @@
         "instruction": ".agents/project/plans/2026-12-02_4/012_budget-overview-and-monthly-matrix-views.md",
         "revision": "4a6809e7e063560269cf690e46ff9458bb52dfb8",
         "authorization": null,
-        "status": "planned",
+        "status": "in_progress",
         "summary": null,
         "unverified": [],
         "verifiedRevision": null,
@@ -52,7 +52,7 @@
         "highImpact": false
       }
     ],
-    "currentTask": null,
+    "currentTask": "012",
     "nextTask": "012",
     "stop": null
   }
