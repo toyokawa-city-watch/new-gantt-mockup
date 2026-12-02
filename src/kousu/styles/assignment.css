@@ -24,3 +24,9 @@
 .assignment-ratio { min-width:105px; }
 .assignment-bar { display:inline-block; width:52px; height:6px; margin-inline-start:6px; border-radius:4px; background:#e1e8f1; vertical-align:middle; }
 .assignment-bar i { display:block; height:100%; border-radius:inherit; background:#4786c6; }
+.assignment-distribution,.assignment-concentration { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:8px 14px; color:var(--sub); font-size:12px; }
+.assignment-distribution-bar { display:block; width:min(240px,45vw); height:8px; border-radius:4px; background:var(--ind-bg,#c8d6f1); overflow:hidden; }
+.assignment-distribution-bar.empty { background:var(--line-soft); }
+.assignment-distribution-bar i { display:block; height:100%; background:var(--accent,#246fc4); }
+.assignment-kind { padding:1px 5px; border-radius:3px; background:var(--panel-2); color:var(--sub); font-size:11px; }
+.assignment-table td.assignment-concentrated { background:var(--warn-tint,#fff0d1); color:var(--warn,#804a0b); font-weight:600; }

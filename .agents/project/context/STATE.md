@@ -44,12 +44,12 @@
         "instruction": ".agents/project/plans/2026-12-02_2/007_activity-routine-heatmap-and-remove-cost-link.md",
         "revision": "f5c8c9c0eca2c60c74b10d9ca147c893ec757473",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体89件。Chromium/Edgeで定常活動、0h表示件数、課全体比率、集中、本人先頭、週移動、個人カレンダー、非公開伏せ、Activity起点の原価非表示とB04を確認。Chromiumで従来の原価履歴・支払照合の回帰2件も成功。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "49d75c9c9fb2623e09bd087153bc809ad7e3359c",
+        "review": "/root/review005 が2c86e88から49d75c9の全差分を独立確認。実績順と設定順の両立、閾値の丸め、個別記録の原価導線を修正し、独立Chromiumの再受入で阻害なし。",
+        "highImpact": true
       },
       {
         "id": "008",
@@ -66,7 +66,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "007",
+    "nextTask": "008",
     "stop": null
   }
 }

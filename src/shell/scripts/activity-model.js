@@ -3,6 +3,31 @@ const COMPANY_ACTIVITY = '全社';
 const ACTIVITY_DEMO_NOW = 640; // 10:40
 const activityHours = entry => entry.duration != null ? +entry.duration : (+entry.e - +entry.s) / 60;
 const activityKey = (type,id) => type + ':' + id;
+const ACTIVITY_DAY_HOURS = 7.75;
+const ACTIVITY_ROUTINE_THRESHOLD = 0.6;
+const ACTIVITY_HOUR_EPSILON = 1e-9;
+
+function activityLoadSummary(entries) {
+  const days = new Map();
+  let total = 0, routine = 0;
+  for (const entry of entries) {
+    const hours = activityHours(entry);
+    if (!Number.isFinite(hours) || hours <= 0) continue;
+    total += hours;
+    if (!entry.id) routine += hours;
+    days.set(entry.date, (days.get(entry.date) || 0) + hours);
+  }
+  const longDays = [...days].filter(([, hours]) => hours > ACTIVITY_DAY_HOURS + ACTIVITY_HOUR_EPSILON).map(([day]) => day).sort();
+  const routineRatio = total ? routine / total : 0;
+  return {total, routine, routineRatio, highRoutine: routineRatio + ACTIVITY_HOUR_EPSILON >= ACTIVITY_ROUTINE_THRESHOLD, longDays};
+}
+
+function activityConcentration(values) {
+  const total = values.reduce((sum, hours) => sum + hours, 0);
+  if (total + ACTIVITY_HOUR_EPSILON < 3) return null;
+  const index = values.findIndex(hours => hours + ACTIVITY_HOUR_EPSILON >= total * 0.7);
+  return index < 0 ? null : {index, total, ratio:values[index] / total};
+}
 
 function activityModel(state) {
   if (state.activityModel) return state.activityModel;
@@ -99,11 +124,13 @@ function activityTreeEdit(tree, id, parent) {
 function activityMatrix(state, {group,people,start,end,kind}) {
   const model=activityModel(state), columns=new Map(people.map((name,i)=>[name,i]));
   const zeros=()=>people.map(()=>0), totals=zeros(), buckets=new Map();
+  let caseHours = 0;
   for (const entry of state.entries) {
     const index=columns.get(entry.user);
     if (index===undefined || entry.kind!==kind || entry.date<start || entry.date>end) continue;
     const hours=activityHours(entry);
     if (!Number.isFinite(hours) || hours<=0) continue;
+    if (entry.id) caseHours += hours;
     const type = entry.id ? 'project' : entry.scopeType;
     const scope = type==='group' && group===COMPANY_ACTIVITY ? group : type==='project' && entry.id ? entry.p : entry.scopeId;
     const key=activityKey(type,scope);
@@ -137,7 +164,8 @@ function activityMatrix(state, {group,people,start,end,kind}) {
     if (key.startsWith('project:')) projects.push(build(key,state.projects.find(project=>+project.id===+id)?.name || '所属不明のプロジェクト',false));
     else groups.push(build(key,'他グループ業務 › '+(id||'所属不明'),false));
   }
-  return {groups,projects,totals,total:totals.reduce((sum,value)=>sum+value,0)};
+  const total = totals.reduce((sum,value)=>sum+value,0);
+  return {groups,projects,totals,total,caseHours,routineHours:total-caseHours};
 }
 
 function createActivityStore({state, canViewProject, isProjectManager, currentPerson, checkpoint, notify, save, toast,
