@@ -1,9 +1,9 @@
 
 /* Completed integration for the interactive mock; the parent is the source of truth. */
-const MG_FIELDS = ['id','p','v','subject','status','who','requester','s','d','est','done','parent','tracker','category','priority','desc'];
+const MG_FIELDS = ['id','p','v','subject','status','who','requester','s','d','est','parent','tracker','category','priority','desc'];
 // Save recorded timestamps with snapshots, but never treat them as editable plan changes.
 const MG_READONLY_FIELDS = ['created_on','status_updated_on'];
-const MG_LABELS = {subject:'題名',status:'状態',who:'担当者',requester:'依頼者',s:'開始日',d:'期日',est:'予定工数',done:'進捗率',v:'ユニット',parent:'親タスク',tracker:'トラッカー',category:'カテゴリ',priority:'優先度',desc:'説明',p:'プロジェクト'};
+const MG_LABELS = {subject:'題名',status:'状態',who:'担当者',requester:'依頼者',s:'開始日',d:'期日',est:'予定工数',v:'ユニット',parent:'親タスク',tracker:'トラッカー',category:'カテゴリ',priority:'優先度',desc:'説明',p:'プロジェクト'};
 const MG_VERSION_FIELDS = ['name','due','closed','description','parentVersionId'];
 let mgActor = Hub.who(), mgWorkingRows = null, mgBaseRows = null, mgWorkingVersions = null, mgBaseVersions = null, mgWorkingName = '', mgBaseAt = '', mgReceiving = false;
 const mgDeep = o => JSON.parse(JSON.stringify(o));
@@ -144,7 +144,7 @@ function mgVersionChangeCount(){const base=new Map((mgBaseVersions||[]).map(v=>[
 function mgRebuildChanges(){
   changed.clear();if(!mgWorkingRows)return;
   const bas=new Map((mgBaseRows||[]).map(r=>[r.id,r]));
-  for(const r of mgWorkingRows){const b=bas.get(r.id);if(!b)continue;for(const f of MG_FIELDS){if(f==='id')continue;if(JSON.stringify(r[f]??null)!==JSON.stringify(b[f]??null)){const col=NAMES[f]||({est:'estimated_hours',done:'done_ratio',v:'fixed_version'})[f]||f;changed.set(r.id+':'+col,{id:r.id,f,raw:b[f]??null,label:String(b[f]??'未設定')});}}}
+  for(const r of mgWorkingRows){const b=bas.get(r.id);if(!b)continue;for(const f of MG_FIELDS){if(f==='id')continue;if(JSON.stringify(r[f]??null)!==JSON.stringify(b[f]??null)){const col=NAMES[f]||({est:'estimated_hours',v:'fixed_version'})[f]||f;changed.set(r.id+':'+col,{id:r.id,f,raw:b[f]??null,label:String(b[f]??'未設定')});}}}
 }
 function mgReadJournals(){
   Object.keys(JOURNALS).forEach(k=>delete JOURNALS[k]);
@@ -288,15 +288,32 @@ visibleRows=function(){
   for(const p of projects.filter(p=>fst.p.includes(p.id)&&(!isSnap(world)||SNAPS[world].p.includes(p.id)))){
     let current=p;const seen=new Set();while(current&&!seen.has(current.id)){seen.add(current.id);included.add(current.id);current=pmap.get(current.parent);}
   }
-  const walkIssue=(r,hidden)=>{const show=visible(r.id);if(!hidden&&show)out.push({kind:'issue',r,key:'i'+r.id,ctx:FS.ctx.has(r.id)});kids(r.id).forEach(k=>walkIssue(k,hidden||(show&&collapsed.has('i'+r.id))));};
+  const parentInProject = row => byId[row.parent]?.p === row.p ? byId[row.parent] : null;
+  const matchedPaths = new Set();
+  for (const row of rows) {
+    if (!visible(row.id)) continue;
+    for (let current = row; current && !matchedPaths.has(current.id); current = parentInProject(current)) {
+      matchedPaths.add(current.id);
+    }
+  }
+  const walkIssue=(r,hidden)=>{const show=visible(r.id);if(!hidden&&show)out.push({kind:'issue',r,key:'i'+r.id,ctx:FS.ctx.has(r.id)});kids(r.id).filter(child=>child.p===r.p).forEach(k=>walkIssue(k,hidden||(show&&isRowCollapsed('i'+r.id))));};
   const visited=new Set();
   const walkProject=(p,hidden)=>{
     if(visited.has(p.id)||!included.has(p.id))return;visited.add(p.id);
     const key='p'+p.id;if(!hidden)out.push({kind:'project',p,key});
-    const folded=hidden||collapsed.has(key);
+    const folded=hidden||isRowCollapsed(key);
     if(!folded&&fst.p.includes(p.id)){
-      for(const v of versions.filter(v=>v.p===p.id&&(FS.all||!rows.some(r=>r.v===v.id)||rows.some(r=>r.v===v.id&&visible(r.id))))){out.push({kind:'version',v,key:'v'+v.id});if(!collapsed.has('v'+v.id))rows.filter(r=>r.v===v.id&&!r.parent).forEach(r=>walkIssue(r,false));}
-      rows.filter(r=>r.p===p.id&&!r.v&&!r.parent).forEach(r=>walkIssue(r,false));
+      const projectRows = rows.filter(row => row.p === p.id);
+      const roots = projectRows.filter(row => !parentInProject(row));
+      const projectVersions = versions.filter(version => version.p === p.id);
+      for (const version of projectVersions) {
+        const versionRoots = roots.filter(row => row.v === version.id);
+        if (!FS.all && projectRows.some(row => row.v === version.id) && !versionRoots.some(row => matchedPaths.has(row.id))) continue;
+        const versionKey = 'v' + version.id;
+        out.push({kind:'version', v:version, key:versionKey});
+        if (!isRowCollapsed(versionKey)) versionRoots.forEach(row => walkIssue(row, false));
+      }
+      roots.filter(row => !projectVersions.some(version => version.id === row.v)).forEach(row => walkIssue(row, false));
     }
     projects.filter(c=>c.parent===p.id).forEach(c=>walkProject(c,folded));
   };
@@ -346,7 +363,7 @@ renderIssue=function(){
 saveIssueModal=function(){
   if(imNewContext)return mgCreateIssueFromModal();
   const r=byId[modalId];if(!r||!imDraft||isSnap(world))return false;
-  const patch={subject:String(imDraft.subject||'').trim(),tracker:imDraft.tracker||r.tracker,category:imDraft.category||'',status:imDraft.status,who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||r.requester,est:imDraft.est===''?null:Number(imDraft.est),done:Number(imDraft.done),v:imDraft.v?Number(imDraft.v):null,desc:imDraft.desc||''};
+  const patch={subject:String(imDraft.subject||'').trim(),tracker:imDraft.tracker||r.tracker,category:imDraft.category||'',status:imDraft.status,who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||r.requester,est:imDraft.est===''?null:Number(imDraft.est),v:imDraft.v?Number(imDraft.v):null,desc:imDraft.desc||''};
   if(!patch.subject){toast('題名を入力してください');return false;}
   if(!kids(r.id).length){patch.s=imDraft.s||null;patch.d=imDraft.d||null;}
   const oldDirty=imDirty;imDirty=false;
@@ -406,7 +423,7 @@ function mgWorkflowButtons(r,ro){
     :'<span class="mg-flow-note">復命・差し戻しは現在のタスクで行います</span>';
   if(r.status==='完了')return '<span class="mg-flow-note">✓ 検収完了</span>';
   if(r.status==='承認待ち')return r.requester===Hub.who()?'<button type="button" class="btn sm mg-approve" data-mg-workflow="approve">成果を承認</button><button type="button" class="btn sm mg-return" data-mg-workflow="return">差し戻し</button>':`<span class="mg-flow-note">${escHtml(r.requester||'依頼者')}の検収待ち</span>`;
-  return r.who===Hub.who()?'<button type="button" class="btn sm mg-report" data-mg-workflow="report">承認依頼</button><span class="mg-flow-note">進捗100%と検収完了は別です</span>':'<span class="mg-flow-note">担当者が復命し、依頼者が成果を検収します</span>';
+  return r.who===Hub.who()?'<button type="button" class="btn sm mg-report" data-mg-workflow="report">承認依頼</button>':'<span class="mg-flow-note">担当者が復命し、依頼者が成果を検収します</span>';
 }
 function mgWorkflow(action){
   const r=byId[modalId];if(imNewContext||!r||(world!=='live'&&!(world==='draft'&&action==='approve')))return;
@@ -419,13 +436,13 @@ function mgWorkflow(action){
     const error=mgValidatePatch(r,{status},true);
     if(error)return toast(error);
     Hub.checkpoint('検収を仮登録');
-    Object.assign(r,{status,done:100});
+    Object.assign(r,{status});
     mgRebuildChanges();if(!mgStoreWorking())return false;render();openIssue(r.id);
     return toast('検収を仮登録しました',true);
   }
-  mgDialog(label,`<p class="mg-hint">#${r.id} ${escHtml(r.subject)}<br>担当者：${escHtml(r.who||'未割当')} ／ 依頼者：${escHtml(r.requester||'未設定')}</p><label class="mg-field">${action==='report'?'成果・対応内容':action==='return'?'差し戻し理由':'検収コメント（任意）'}<textarea name="comment" ${action==='approve'?'':'required'} placeholder="${action==='return'?'再対応してほしい点を記入':'成果と確認事項を記入'}"></textarea></label><p class="mg-flow-note">${action==='report'?'進捗を100%にし、検収待ちへ進めます。完了は依頼者の承認時です。':action==='return'?'担当者に再対応を依頼し、理由を会話に残します。':'成果を受け入れ、タスクを完了にします。'}</p>`,label,fd=>{
+  mgDialog(label,`<p class="mg-hint">#${r.id} ${escHtml(r.subject)}<br>担当者：${escHtml(r.who||'未割当')} ／ 依頼者：${escHtml(r.requester||'未設定')}</p><label class="mg-field">${action==='report'?'成果・対応内容':action==='return'?'差し戻し理由':'検収コメント（任意）'}<textarea name="comment" ${action==='approve'?'':'required'} placeholder="${action==='return'?'再対応してほしい点を記入':'成果と確認事項を記入'}"></textarea></label><p class="mg-flow-note">${action==='report'?'検収待ちへ進めます。完了は依頼者の承認時です。':action==='return'?'担当者に再対応を依頼し、理由を会話に残します。':'成果を受け入れ、タスクを完了にします。'}</p>`,label,fd=>{
     const text=String(fd.get('comment')||'').trim();if(action!=='approve'&&!text)return mgDialogError('コメントを入力してください');
-    const result=mgBatch(label,()=>{const changed=Hub.updateIssue(r.id,{status,...(action==='report'||action==='approve'?{done:100}:{})},label);if(changed===false)return false;mgAppendJournal(r.id,text||'成果を確認し、検収しました。',action==='report'?'復命':action==='approve'?'検収':'差し戻し');return changed;});
+    const result=mgBatch(label,()=>{const changed=Hub.updateIssue(r.id,{status},label);if(changed===false)return false;mgAppendJournal(r.id,text||'成果を確認し、検収しました。',action==='report'?'復命':action==='approve'?'検収':'差し戻し');return changed;});
     if(result===false)return mgDialogError('現在の状態または操作権限が変わりました。タスクを確認してください。');
     imDirty=false;mgReceive('workflow');toast(label+'しました');
   });
@@ -549,13 +566,12 @@ function mgNewIssue(parentId=null){
 function mgCreateIssueFromModal(){
   const pending=imNewContext;if(!pending||pending.saving||pending.completed||!imDraft)return false;
   if(world!==pending.targetWorld||isSnap(world)){toast('作成先の状態が変わりました。もう一度開いてください');return false;}
-  const fields={p:Number(imDraft.p),v:imDraft.v?Number(imDraft.v):null,parent:imDraft.parent?Number(imDraft.parent):null,subject:String(imDraft.subject||'').trim(),who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||Hub.who(),s:imDraft.s||null,d:imDraft.d||null,est:imDraft.est===''?null:Number(imDraft.est),done:Number(imDraft.done||0),status:['新規','進行中'].includes(imDraft.status)?imDraft.status:'新規',tracker:imDraft.tracker||TRACKERS[0],category:imDraft.category||'',priority:imDraft.priority||'通常',desc:imDraft.desc||''};
+  const fields={p:Number(imDraft.p),v:imDraft.v?Number(imDraft.v):null,parent:imDraft.parent?Number(imDraft.parent):null,subject:String(imDraft.subject||'').trim(),who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||Hub.who(),s:imDraft.s||null,d:imDraft.d||null,est:imDraft.est===''?null:Number(imDraft.est),status:['新規','進行中'].includes(imDraft.status)?imDraft.status:'新規',tracker:imDraft.tracker||TRACKERS[0],category:imDraft.category||'',priority:imDraft.priority||'通常',desc:imDraft.desc||''};
   if(!fields.subject){toast('題名を入力してください');document.getElementById('imTitle')?.focus();return false;}
   if(!fields.p||!Hub.canViewProject(fields.p)){toast('登録先プロジェクトを選択してください');return false;}
   if(fields.v&&!versions.some(v=>v.id===fields.v&&v.p===fields.p)){toast('プロジェクトに属するユニットを選択してください');return false;}
   if(fields.parent&&(!byId[fields.parent]||byId[fields.parent].p!==fields.p)){toast('親タスクと同じプロジェクトを選択してください');return false;}
   if(fields.est!==null&&(!Number.isFinite(fields.est)||fields.est<0)){toast('予定工数は0以上で入力してください');return false;}
-  if(!Number.isFinite(fields.done)||fields.done<0||fields.done>100){toast('進捗率は0〜100で入力してください');return false;}
   const validation=mgValidatePatch({...fields,isNew:true},fields);if(validation){toast(validation);return false;}
   pending.saving=true;let created;
   if(world==='draft'){

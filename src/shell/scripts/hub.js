@@ -775,10 +775,10 @@
       if(!opts.workload){rows=document.getElementById('ex-scope').value==='visible'?(getGantt()?.getVisibleRows?.()||current.rows||state.rows):(current.rows||state.rows);rows=rows.filter(r=>canViewProject(r.p));}
       const limit=+state.settings.aiLimit||2000,allCount=rows.length;rows=rows.slice(0,limit);const ids=new Set(rows.map(r=>+r.id));
       const from=opts.workload?(opts.from||'2026-11-01'):document.getElementById('ex-from').value,to=opts.workload?(opts.to||'2026-11-30'):document.getElementById('ex-to').value;
-      const exportedRows=rows.map(r=>({id:r.id,project_id:r.p,project:projectName(r.p),subject:r.subject,requester:r.requester,assignee:r.who,official_start:r.s,official_due:r.d,estimate_hours:r.est,work_progress:r.done,status:r.status,tracker:r.tracker,issue_category:r.category,parent_id:r.parent,description:r.desc}));
+      const exportedRows=rows.map(r=>({id:r.id,project_id:r.p,project:projectName(r.p),subject:r.subject,requester:r.requester,assignee:r.who,official_start:r.s,official_due:r.d,estimate_hours:r.est,status:r.status,tracker:r.tracker,issue_category:r.category,parent_id:r.parent,description:r.desc}));
       const history=[];
       if(!savedSource)for(const id of ids){for(const j of state.journals[id]||[]){const isChange=j.action==='変更';if(isChange?!document.getElementById('ex-journal').checked:!document.getElementById('ex-notes').checked)continue;if(j.private&&j.by!==state.actor)continue;const jd=String(j.at||'').replace(/\//g,'-').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(jd)&&(jd<from||jd>to))continue;history.push({issue_id:id,...j});}}
-      const data={source:{kind:opts.workload?'actuals':current.type,name:opts.workload?'登録工数の内訳':current.name,exported_by:state.actor,exported_at:stamp(),demo_date:state.today,available_fields:current.availableFields||'このモックで保持する属性',missing_policy:'未保存・非公開・対象外は、ゼロや存在なしとは扱わない'},scope:{items_before_limit:allCount,items_exported:rows.length,limit,truncated:allCount>limit,from,to},issues:exportedRows};
+      const data={source:{kind:opts.workload?'actuals':current.type,name:opts.workload?'登録工数の内訳':current.name,exported_by:state.actor,exported_at:stamp(),demo_date:state.today,available_fields:current.availableFields?.filter(field=>!['done','done_ratio'].includes(field))||'このモックで保持する属性',missing_policy:'未保存・非公開・対象外は、ゼロや存在なしとは扱わない'},scope:{items_before_limit:allCount,items_exported:rows.length,limit,truncated:allCount>limit,from,to},issues:exportedRows};
       if(!opts.workload)data.relations=savedSource&&!current.availableFields?.includes?.('relations')?{availability:'not_recorded',value:null}:(current.relations||state.relations).filter(pair=>pair.every(id=>ids.has(+id)));
       if(!opts.workload){
         const edges=current.blockRelations??(savedSource?null:state.blockRelations);
@@ -807,7 +807,7 @@
         if(includeRecords)data.work_records={source:'current',items:(opts.workRecords||[]).filter(e=>canViewProject(e.p)&&e.date>=from&&e.date<=to),comment_format:'t は1つのコメント。1行目がタイトル、2行目以降が内容。改行を含めて全文を保持。'};
         data.source.available_fields=['user','project','hours','count','detail_access',...(includeRecords?['work_records']:[])];data.scope.items_before_limit=opts.workload.length;data.scope.items_exported=opts.workload.length;
       }
-      const semantics='- 依頼者：結果を受け入れる責任者。担当者：遂行責任者。作業者：各実績を登録した人。\n- 公式期日と本人の今日／今週の選択、具体的な作業予定は別の情報。\n- 予定工数はタスク全体の見積。日別の負荷へ均等配賦しない。\n- 作業進捗100%と依頼者の検収完了は異なる。\n- ドラフトは仮登録のスナップショット。履歴は本登録のスナップショット。\n- 未保存・未設定・非公開・対象外を区別する。過去の欠落を現在の値で補わない。\n- 工数は登録された実績のみ。未登録の時間を空き時間と断定しない。\n- 作業記録の t は工数コメント全文。1行目はタイトル、2行目以降は内容。分類・整理では内容も読み、元の記録を根拠にする。';
+      const semantics='- 依頼者：結果を受け入れる責任者。担当者：遂行責任者。作業者：各実績を登録した人。\n- 公式期日と本人の今日／今週の選択、具体的な作業予定は別の情報。\n- 予定工数はタスク全体の見積。日別の負荷へ均等配賦しない。\n- 状態の「承認待ち」は依頼者の検収を待つ段階。\n- ドラフトは仮登録のスナップショット。履歴は本登録のスナップショット。\n- 未保存・未設定・非公開・対象外を区別する。過去の欠落を現在の値で補わない。\n- 工数は登録された実績のみ。未登録の時間を空き時間と断定しない。\n- 作業記録の t は工数コメント全文。1行目はタイトル、2行目以降は内容。分類・整理では内容も読み、元の記録を根拠にする。';
       output='# New Gantt データ出力\n\n## AIへの依頼\n'+document.getElementById('ex-prompt-text').value+'\n\n## 用語と読取り方\n'+semantics+'\n\n## データ\n```json\n'+JSON.stringify(data,null,2)+'\n```\n\nこの出力は操作用モックの架空データです。';
       document.getElementById('ex-preview').value=output;document.getElementById('ex-count').textContent=(opts.workload?opts.workload.length:rows.length)+'件';
     }

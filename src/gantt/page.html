@@ -39,7 +39,12 @@
     <div class="toolbar">
       <button class="btn solid" type="button" id="addBtn" aria-haspopup="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>追加<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="width:12px;height:12px;margin-left:-2px"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="seg mode" role="group" aria-label="編集モード"><button type="button" data-mode="immediate" class="on">即時反映</button><button type="button" data-mode="draft">仮登録<span class="mbadge num" id="modeBadge" hidden>0</span></button></div>
-      <div class="vsep"></div>
+      <button class="btn sm" type="button" id="projectFilterBtn" aria-controls="fpBody" aria-expanded="false">PJ</button>
+      <div class="gantt-quick" role="group" aria-label="クイックフィルタ">
+        <button class="btn sm" type="button" data-gantt-quick="overdue" aria-pressed="false">超過</button>
+        <button class="btn sm" type="button" data-gantt-quick="review" aria-pressed="false">承認待</button>
+        <button class="btn sm" type="button" data-gantt-quick="unassigned" aria-pressed="false">未割当</button>
+      </div>
       <span class="fsum" id="fsum"></span>
       <button class="selmark" type="button" id="selBtn" aria-haspopup="menu" hidden><b id="selcount" class="num">0</b>件を選択中<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
       <span class="sp"></span>
@@ -47,7 +52,7 @@
       <div class="seg" role="group" aria-label="表示単位" id="scale"><button type="button">日</button><button type="button" class="on">週</button><button type="button">月</button></div>
       <button class="btn sm" type="button" id="todayBtn">今日</button>
       <label class="tg"><input type="checkbox" id="tlToggle" checked><span class="track"></span>タイムライン</label>
-      <button class="btn sm" type="button" id="colBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>列</button>
+      <button class="btn sm" type="button" id="colBtn" aria-haspopup="true">列 (4)</button>
       <button class="btn sm" type="button" id="mgBudgetSheet">予実表</button>
       <button class="btn sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>書き出し</button>
     </div>
@@ -144,7 +149,6 @@
 <style id="no-comment-pane">@@FILE:src/gantt/styles/no-comment-pane.css@@</style>
 <script>@@FILE:src/gantt/scripts/sticky-project.js@@</script>
 <style>@@FILE:src/gantt/styles/style-10.css@@</style>
-<script>@@FILE:src/gantt/scripts/toolbar.js@@</script>
 <style>@@FILE:src/gantt/styles/style-11.css@@</style>
 <script>@@FILE:src/gantt/scripts/today.js@@</script>
 <style>@@FILE:src/gantt/styles/style-12.css@@</style>

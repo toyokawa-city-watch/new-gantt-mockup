@@ -139,11 +139,6 @@
   td.late { color: var(--error-text); font-weight: 600; background: var(--error-tint); }
   .muted { color: var(--faint); }
   .agg { color: var(--sub); } .agg em { font-style: normal; color: var(--faint); margin-right: 3px; }
-  .prog { display: flex; align-items: center; gap: 8px; }
-  .prog span { width: 34px; text-align: right; font-size: 12px; color: var(--sub); }
-  .prog .bar { flex: 1; height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
-  .prog .bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
-  .prog .bar i.full { background: var(--success); }
   td.cell { cursor: cell; position: relative; }
   td.sel { box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--r-sm); background: #fff !important; overflow: visible; }
   td.sel::after { content: ""; position: absolute; right: -4px; bottom: -4px; width: 7px; height: 7px; border-radius: 2px; background: var(--accent); border: 1.5px solid #fff; z-index: 2; }
@@ -172,8 +167,6 @@
   .gbar { position: absolute; z-index: 2; top: 8px; height: 20px; border-radius: 999px; background: linear-gradient(180deg, #5b95db, #3a7fcc); box-shadow: 0 1px 2px rgba(36,111,196,.25), inset 0 1px 0 rgba(255,255,255,.25); overflow: hidden; cursor: grab; transition: box-shadow .15s, transform .15s var(--ease); touch-action: none; }
   .gbar:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(36,111,196,.28), inset 0 1px 0 rgba(255,255,255,.25); }
   .gbar.drag { cursor: grabbing; transition: none; box-shadow: 0 6px 16px rgba(36,111,196,.35); transform: translateY(-1px); z-index: 5; }
-  .gbar .rem { position: absolute; top: 0; bottom: 0; right: 0; background: rgba(255,255,255,.55); }
-  .gbar .lbl { position: absolute; inset: 0; padding: 0 9px; font-size: 11px; line-height: 20px; color: #fff; font-weight: 600; white-space: nowrap; text-shadow: 0 1px 1px rgba(0,0,0,.15); }
   .gbar.late { background: linear-gradient(180deg, #e8735f, #d9533d); box-shadow: 0 1px 2px rgba(217,72,72,.25); }
   .gbar.done { background: linear-gradient(180deg, #4fb67b, #2e9e5c); }
   .gbar.parent { top: 13px; height: 10px; background: linear-gradient(180deg, rgba(43,124,216,.32), rgba(43,124,216,.22)); box-shadow: inset 0 0 0 1px rgba(43,124,216,.3); cursor: default; }
@@ -226,7 +219,6 @@
   .gbar.parent { cursor: grab; }
   .gbar.follow { outline: 2px dashed #7aa2d6; outline-offset: 2px; transition: none; }
   .gbar.picked { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent); }
-  .gbar.newbar { background: linear-gradient(180deg, #f0b35a, #d99a3a); box-shadow: 0 1px 2px rgba(194,122,26,.3); }
   tr.newrow td { background: var(--draft-cell); }
   tr.newrow td.ckcol { box-shadow: inset 3px 0 0 var(--draft); }
   .newtag { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px; background: var(--draft-tint); color: var(--draft-text); border: 1px solid var(--draft-line); font-weight: 600; }
@@ -352,7 +344,6 @@
   .pop .lockrow { display: flex; align-items: center; gap: 8px; margin: 2px 6px 6px; padding: 6px 8px; border-radius: var(--r-sm); background: var(--draft-tint); color: var(--draft-text); font-size: 12px; white-space: nowrap; }
   .pop .opt .more { margin-left: auto; color: var(--faint); }
   /* 日・週・月（v3 で動くようにした。1年半を見渡すため） */
-  .gbar[data-nolbl] .lbl { display: none; }
   .tl.sc-w .tlhead div, .tl.sc-m .tlhead div { overflow: visible; }
   .tl.sc-w .tlhead div span { position: absolute; left: 1px; top: 15px; font-size: 10px; }
   .tl.sc-w .tlhead div:not(.edge), .tl.sc-w .tlgrid div:not(.edge), .tl.sc-m .tlhead div:not(.edge), .tl.sc-m .tlgrid div:not(.edge) { border-right-color: transparent; }
@@ -563,7 +554,7 @@
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1, "cv05" 1, "ss01" 1;
   }
-  .subj .t, .gbar .lbl, .dialog h2, .im-head h2 { letter-spacing: -0.015em; }
+  .subj .t, .dialog h2, .im-head h2 { letter-spacing: -0.015em; }
   thead th, .tlhead div, .status, .ev, .wlabel { letter-spacing: 0.015em; }
 
   /* セグメント＆タブの「滑るピル」 */

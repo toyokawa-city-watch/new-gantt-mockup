@@ -1,6 +1,13 @@
 
-.toolbar .wlabel{color:var(--faint);font-weight:600;font-size:12px;white-space:nowrap}
-.toolbar .sp{flex:1}
-.toolbar .prov{font-size:12px;color:var(--sub)}
-.toolbar .dgroup,.toolbar .ro{font-size:12px}
-.worldbar.mg-viewbar{height:auto;min-height:44px;padding:6px 12px;gap:8px;font-size:13px}
+.toolbar{gap:4px;padding:6px 8px}
+.toolbar > .fsum:empty,.toolbar > .sp{display:none}
+.toolbar > .fsum{flex:1 1 0;min-width:0}
+.toolbar .btn.sm{padding-inline:6px;white-space:nowrap}
+.gantt-quick{display:flex;align-items:center;gap:3px}
+.gantt-quick button[aria-pressed="true"]{background:var(--fluent-selected,#e8edfb);border-color:var(--accent);color:var(--accent)}
+.worldbar{min-height:32px;padding-block:3px;gap:5px}
+.worldbar #ovBtn{flex:0 1 auto}
+.gantt-issue-number{flex:none;color:var(--sub);font-variant-numeric:tabular-nums}
+.gantt-rollup{position:absolute;top:13px;height:10px;border-radius:2px;background:var(--ng-gantt-bar-parent,#d0dce8);border:1px solid var(--ng-gantt-bar-border,#bcc9d7);pointer-events:none}
+#gantt-toast{inset:12px 16px auto auto;max-width:calc(100vw - 32px);transform:translateY(-8px)}
+#gantt-toast.show{transform:none}
