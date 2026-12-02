@@ -36,7 +36,7 @@ test('グループ・ユーザー登録と所属・管理者の変更を保存�
   await users.getByRole('button', { name: '架空の検算班', exact: true }).click();
   const person = users.locator('[data-directory-sheet]').getByRole('row', { name: /佐藤 花子/ });
   await expect(person).toContainText('管理者');
-  await expect(users.getByRole('button', { name: '検証担当 花', exact: true })).toBeVisible();
+  await expect(users.locator('[data-directory-sheet]').getByRole('button', { name: '検証担当 花', exact: true })).toBeVisible();
   await users.getByRole('button',{name:'閉じる',exact:true}).click();
   await page.locator('#actor').selectOption('佐藤 花子');
   await expect(users.getByRole('button', { name: /グループ登録/ })).toHaveCount(0);
