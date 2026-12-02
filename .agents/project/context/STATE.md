@@ -31,16 +31,16 @@
         "instruction": ".agents/project/plans/2026-12-02_3/010_unit-and-project-sheets-fullwidth-gantt-and-members.md",
         "revision": "e05a71703998554621e1e20e0075da50ce217dbe",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体95件。Chromium・Edge・WebKitのPC/820px、メンバー追加・除外・ロールと役割メモ、再読込、閲覧拒否、二タブ上書きの拒否。右クリック編集と子追加、B02/B03、予算カードと資料、WebKitタップを回帰確認。Edgeでガントとユーザー表を目視。iPad実機は未使用。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "d9d4a70f6a3ec4f49fd2316f81e3c040a77d4510",
+        "review": "/root/review009。実base 3381dc4 から全差分を確認。別タブの名簿競合、別操作者のUndo、閲覧ロール、旧所属タスクを修正して独立再現。最終CSS差分を含め阻害指摘なし。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "010",
+    "nextTask": null,
     "stop": null
   }
 }

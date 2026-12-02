@@ -7,6 +7,7 @@ const closeDialog = page => dialogFor(page).locator('footer').getByRole('button'
 const taskTab = page => page.getByRole('button', { name: 'タスク', exact: true }).click();
 const versionName = (page, name) => page.locator('#tbl').getByRole('button', { name, exact: true });
 const marker = (page, name) => page.locator('#tl').getByRole('button', { name: name + 'のユニット単票を開く', exact: true });
+const unitBudget=dialog=>dialog.getByRole('button',{name:'予算カード・集計'}).click();
 const metric = (dialog, column) => dialog.getByRole('row', { name: /^配下合計/ }).locator('td').nth(column);
 
 async function budgetSheet(page, name) {
@@ -22,6 +23,7 @@ test('sample comparison opens current, saved draft, approval and legacy from the
   await taskTab(page);
   const dialog = dialogFor(page);
   await marker(page, '庁舎改修・予算比較').click();
+  await unitBudget(dialog);
   await expect(metric(dialog, 0)).toHaveText('5,000,000円');
   await expect(metric(dialog, 1)).toHaveText('4,800,000円');
   await closeDialog(page);
@@ -36,10 +38,12 @@ test('sample comparison opens current, saved draft, approval and legacy from the
   }
   await world(/ドラフト「庁舎改修・内装190万円案」/);
   await marker(page, '庁舎改修・予算比較').click();
+  await unitBudget(dialog);
   await expect(metric(dialog, 1)).toHaveText('4,900,000円');
   await closeDialog(page);
   await world(/履歴「承認・庁舎改修」/);
   await marker(page, '庁舎改修・当初予算比較').click();
+  await unitBudget(dialog);
   await expect(metric(dialog, 1)).toHaveText('5,000,000円');
   await dialog.getByRole('button', { name: '内装の概算', exact: true }).click();
   await expect(dialog.getByRole('link', { name: '外部資料' })).toHaveAttribute('href', 'https://example.invalid/verification-budget/interior-approval');
@@ -48,6 +52,7 @@ test('sample comparison opens current, saved draft, approval and legacy from the
   await closeDialog(page);
   await world(/履歴「旧履歴・庁舎改修/);
   await versionName(page, '庁舎改修・当初予算比較').click();
+  await unitBudget(dialog);
   await expect(metric(dialog, 1)).toHaveText('記録なし');
   await closeDialog(page);
   await page.locator('#actor').selectOption('田中 直樹');
@@ -154,15 +159,17 @@ test('sample payment is linked to the existing ticket and the empty child accept
   for (const [id, title] of [[8870, '改修作業の親'], [8871, '設備取り付けの子']]) {
     await dialog.locator(`.mg-summary-task-bar[data-gantt-issue="${id}"]`).click();
     await expect(page.locator('#imTitle')).toHaveValue('【支払紐づけ】' + title);
-    await page.locator('#imCloseFoot').click();
+    await page.locator('#issueModal').getByRole('button',{name:'← 戻る'}).click();
   }
   await dialog.locator('[data-summary-link="8872"]').click();
   const editor = dialog.locator('[data-summary-payment-editor]');
   await editor.getByLabel(/カードA・設備支払/).check();
   await editor.getByLabel(/カードB・内装支払/).check();
   await editor.getByRole('button', { name: '紐づけを保存' }).click();
+  await unitBudget(dialog);
   await expect(metric(dialog, 2)).toHaveText('0円');
   await dialog.getByRole('button', { name: '支払紐づけ・期日なしの子', exact: true }).first().click();
+  await unitBudget(dialog);
   await dialog.getByRole('button', { name: '予算カードを追加', exact: true }).click();
   await dialog.getByLabel('カード名').fill('期日なしの確認用カード');
   await dialog.getByLabel('直接見込額（円）').fill('0');

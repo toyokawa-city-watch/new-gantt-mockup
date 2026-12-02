@@ -8,7 +8,9 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
   const children=budgetModel.versionChildren(catalog);
   const branch=new Set([root.id]);
   for(const id of branch)for(const child of children.get(id)??[])branch.add(child.id);
-  const items=issues.filter(issue=>branch.has(issue.v)&&mgPermitted(issue));
+  const known=new Set(catalog.map(unit=>unit.id));
+  const membership=issue=>root.id===null&&!known.has(issue.v)?null:issue.v??null;
+  const items=issues.filter(issue=>branch.has(membership(issue))&&mgPermitted(issue));
   const allChildren=new Map();
   for(const issue of items){
     if(!allChildren.has(issue.parent))allChildren.set(issue.parent,[]);
@@ -33,7 +35,7 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
     return [starts[0],ends.at(-1)];
   }
   function issueRows(version,depth){
-    const local=items.filter(issue=>issue.v===version.id);
+    const local=items.filter(issue=>membership(issue)===version.id);
     const localIds=new Set(local.map(issue=>issue.id));
     const byParent=new Map();
     for(const issue of local){
@@ -47,10 +49,10 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
       seen.add(issue.id);
       const [start,end]=range(issue);
       const label=escHtml(issue.subject);
-      const bar=start&&end?`<button class="mg-summary-task-bar" type="button" data-gantt-issue="${issue.id}"
+      const bar=start&&end?`<button class="mg-summary-task-bar" type="button" data-status="${escHtml(issue.status)}" data-gantt-issue="${issue.id}"
         aria-label="${label}のバーからタスクを開く" style="${preferred(start,dayOffset(end)-dayOffset(start)+1)}"></button>`:'';
-      return `<tr><td><div class="mg-summary-indent" style="--depth:${level}">
-        <button class="btn sm ghost" type="button" data-gantt-issue="${issue.id}">#${issue.id} ${label}</button>
+      return `<tr data-schedule-issue="${issue.id}"><td><div class="mg-summary-indent" style="--depth:${level}">
+        <button class="btn sm ghost" type="button" data-gantt-issue="${issue.id}">#${issue.id} ${label} ↘</button>
         ${linkable?`<button class="btn sm ghost" type="button" data-summary-link="${issue.id}">予算カードを支払いとして紐づける</button>`:''}
         </div></td><td>${escHtml(issue.status??'記録なし')}</td><td>${escHtml(end||'未設定')}</td>
         <td><div class="mg-summary-rail">${bar}</div></td></tr>`+
@@ -65,7 +67,7 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
       const label=escHtml(child.name);
       const marker=child.due?`<button class="mg-summary-milestone" type="button" style="--start:${(dayOffset(child.due)+0.5)*100/days}%"
         data-gantt-version="${child.id}" aria-label="${label}の菱形からユニット単票を開く"></button>`:'';
-      return `<tr><td><div class="mg-summary-indent" style="--depth:${depth}">
+      return `<tr data-schedule-unit="${child.id}"><td><div class="mg-summary-indent" style="--depth:${depth}">
         <button class="btn sm" type="button" data-summary-expand="${child.id}" aria-expanded="${open}" aria-label="${label}を${open?'折り畳む':'展開'}">${open?'▾':'▸'}</button>
         <button class="btn sm ghost" type="button" data-gantt-version="${child.id}">${label}</button>
         </div></td><td>${child.closed?'終了':'オープン'}</td><td>${escHtml(child.due||'未設定')}</td>
@@ -92,7 +94,7 @@ function mgVersionBudgetContent(summary){
         `<button class="btn sm ghost" type="button" data-gantt-version="${child.version.id}">${escHtml(child.version.name)}</button>`}</th>${numbers(child)}</tr>`).join('')}</tbody></table>`;
 }
 
-function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単票へ戻る',expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,scrollTop=0,returnScroll=scrollTop}={}){
+function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単票へ戻る',expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,tab='tasks',scrollTop=0,returnScroll=scrollTop}={}){
   if(world!==openedWorld||Hub.who()!==openedActor)return false;
   const source=mgBudgetSource();
   const catalog=Hub.budgets.read(source).versions;
@@ -105,9 +107,11 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   if(edit&&!editor)return false;
   const linkable=world==='live'&&writable;
   const context={back,backLabel,expanded,openedWorld,openedActor};
-  const execution=world==='live'?Hub.unitPaymentTotals(versionId):null;
+  const scope=world==='live'?Hub.sheetScope(version.p,version.id):null;
+  const branch=portalUnitVersions(catalog,version);
+  const metrics=portalTaskMetrics(rows.filter(row=>branch.has(row.v)&&mgPermitted(row)),TODAY);
   let viewScroll=returnScroll;
-  const reopen=()=>mgOpenVersionSummary(versionId,{...context,scrollTop:viewScroll});
+  const reopen=()=>mgOpenVersionSummary(versionId,{...context,tab,scrollTop:viewScroll});
   const sameContext=()=>world===openedWorld&&Hub.who()===openedActor;
   mgDialog(version.name,`<div data-version-summary>
     <p class="mg-flow-note">${escHtml(WORLD[world].name)}</p>
@@ -115,20 +119,23 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
       ／ ${version.closed?'終了':'オープン'} ／ 期日 ${escHtml(version.due||'未設定')}</p>
     ${version.description?`<p class="mg-summary-description">${escHtml(version.description)}</p>`:''}
     ${writable?'<button class="btn sm" type="button" data-summary-edit>ユニットを編集</button>':''}`}
-    <section aria-label="配下のガント"><h3>配下のガント</h3><div data-summary-gantt></div></section>
-    ${execution?`<section aria-label="配下タスクの執行"><h3>配下タスクの執行</h3><p>実績 ${execution.actual} ／ 着地見込 ${execution.forecast}</p></section>`:''}
-    <section aria-label="予算"><h3>予算</h3>
-      ${writable?'<button class="btn sm" type="button" data-summary-add-card>予算カードを追加</button>':''}
-      <div data-summary-payment-editor></div>
-      ${mgVersionBudgetContent(summary)}
-      <div data-summary-cards>${mgBudgetTable(Hub.budgets.rollup(source,{versionId}))}</div>
-    </section></div>`,editor?.submit,editor?fields=>{
+    <dl class="mg-sheet-metrics"><div><dt>責任者</dt><dd>${escHtml(version.owner||'未設定')}</dd></div>
+      <div><dt>未完了 / 期日超過</dt><dd>${metrics.unfinished} / ${metrics.late}</dd></div>
+      <div><dt>確定実績 / 着地見込</dt><dd>${escHtml(scope?.payment.actual??'—')} / ${escHtml(scope?.payment.forecast??'—')}</dd></div></dl>
+    <button class="btn sm" type="button" data-summary-budget-workspace>予算カード・集計</button>
+    ${mgScopeTabMarkup({
+      tasks:'<div data-summary-payment-editor></div><div data-summary-gantt></div>',
+      activity:scope?mgScopeActivity(scope.activity):'<p class="mg-empty">この保存には活動の記録がありません</p>',
+      budget:mgScopeBudget(scope?.payment),
+    },tab)}
+    </div>`,editor?.submit,editor?fields=>{
       if(editor.save(fields)!=null)reopen();
       return false;
     }:null,{versionSheet:true,kind:'ユニット',icon:'◇',back,reopen,crumbs:mgSheetCrumbs(version.p,parent?.id),onCancelEdit:editor?()=>reopen():null});
   const root=mgDialogEl.querySelector('[data-version-summary]');
   const body=root.closest('.mg-dbody');
   if(!editor)body.addEventListener('scroll',()=>{viewScroll=body.scrollTop;});
+  mgBindScopeTabs(root,key=>{tab=key;body.scrollTop=0;});
   const gantt=root.querySelector('[data-summary-gantt]');
   const draw=()=>{gantt.innerHTML=mgVersionSchedule(version,catalog,rows,expanded,linkable);};
   mgVersionActivation=node=>{
@@ -144,7 +151,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   root.addEventListener('click',event=>{
     if(!sameContext())return;
     const button=event.target.closest('button');
-    if(!button)return;
+    if(!button)return mgScopeRowLink(event,mgVersionActivation);
     if(button.dataset.summaryExpand!=null){
       const id=Number(button.dataset.summaryExpand);
       expanded.has(id)?expanded.delete(id):expanded.add(id);
@@ -153,10 +160,10 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
       return;
     }
     if(button.hasAttribute('data-summary-edit')){
-      return mgOpenVersionSummary(versionId,{...context,edit:true,returnScroll:body.scrollTop});
+      return mgOpenVersionSummary(versionId,{...context,tab,edit:true,returnScroll:body.scrollTop});
     }
-    if(button.hasAttribute('data-summary-add-card'))return mgOpenBudgetCard(versionId,null,reopen,{returnToSummary:true});
-    if(button.dataset.budgetCard!=null)return mgOpenBudgetCard(Number(button.dataset.budgetVersion),button.dataset.budgetCard,reopen,{returnToSummary:true});
+    if(button.hasAttribute('data-summary-budget-workspace'))return mgOpenUnitBudgetWorkspace(versionId,reopen);
+    if(button.dataset.scopeTask!=null)return openIssue(Number(button.dataset.scopeTask),'todo',undefined,reopen);
     if(button.dataset.summaryLink!=null&&linkable){
       const issue=byId[Number(button.dataset.summaryLink)];
       if(!issue||!mgPermitted(issue))return;
@@ -166,6 +173,34 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   });
   draw();
   body.scrollTop=scrollTop;
+  return true;
+}
+
+function mgOpenUnitBudgetWorkspace(versionId,back){
+  const source=mgBudgetSource();
+  const summary=Hub.budgets.summarize(source,{versionId});
+  if(!summary)return false;
+  const version=summary.total.version;
+  const reopen=()=>mgOpenUnitBudgetWorkspace(versionId,back);
+  const writable=!isSnap(world)&&Hub.canManageVersions(version.p);
+  mgDialog(version.name,`<div data-version-summary data-unit-budget-workspace>
+    ${writable?'<button class="btn sm" type="button" data-summary-add-card>予算カードを追加</button>':''}
+    ${mgVersionBudgetContent(summary)}
+    <div data-summary-cards>${mgBudgetTable(Hub.budgets.rollup(source,{versionId}))}</div>
+    </div>`,null,null,{versionSheet:true,kind:'予算カード管理',icon:'▣',back,reopen,crumbs:mgSheetCrumbs(version.p,versionId)});
+  const root=mgDialogEl.querySelector('[data-unit-budget-workspace]');
+  const actor=Hub.who(), openedWorld=world;
+  mgVersionActivation=node=>{
+    if(!root.isConnected||actor!==Hub.who()||openedWorld!==world)return;
+    mgOpenVersionSummary(Number(node.dataset.ganttVersion),{back:reopen});
+  };
+  root.addEventListener('click',event=>{
+    if(actor!==Hub.who()||openedWorld!==world)return;
+    const button=event.target.closest('button');
+    if(!button)return;
+    if(button.hasAttribute('data-summary-add-card'))return mgOpenBudgetCard(versionId,null,reopen,{returnToSummary:true});
+    if(button.dataset.budgetCard!=null)return mgOpenBudgetCard(Number(button.dataset.budgetVersion),button.dataset.budgetCard,reopen,{returnToSummary:true});
+  });
   return true;
 }
 

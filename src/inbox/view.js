@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  function mountInbox(root, { inbox, who, canViewIssue, issueHistory, openIssue, issueHref, addComment }) {
+  function mountInbox(root, { inbox, who, canViewIssue, canEditIssue, issueHistory, openIssue, issueHref, addComment }) {
     const get = name => root.querySelector('#mock-inbox-' + name);
     const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
       '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -43,6 +43,7 @@
         return;
       }
       const same = rendered?.key === item.key;
+      const editable = canEditIssue(item.issueId);
       const review = item.pending === 'review';
       const oldReply = get('reply'), oldActive = document.activeElement;
       const active = same && panel.contains(oldActive) ? oldActive.id : null;
@@ -66,15 +67,12 @@
           <label><input type="checkbox" id="mock-inbox-showUpdates" aria-controls="mock-inbox-thread" ${showUpdates ? 'checked' : ''}> 更新履歴を表示</label>
         </div>
         <div id="mock-inbox-thread">${threadMarkup(item)}</div>
-        <section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
+        ${editable?`<section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
           <label id="mock-inbox-compose-title" for="mock-inbox-reply">${review ? '検収コメント・差し戻し理由' : 'コメントを追加'}</label>
           <textarea id="mock-inbox-reply" aria-describedby="mock-inbox-sent" aria-invalid="${Boolean(invalid)}"></textarea>
           <div class="toolbar inbox-actions">${actions}<button type="button" id="mock-inbox-viewIssue">単票で開く ↗</button></div>
           <p id="mock-inbox-sent" role="status"></p>
-        </section>`;
-      const reply = get('reply');
-      reply.value = draft;
-      get('sent').textContent = previousStatus;
+        </section>`:'<button type="button" id="mock-inbox-viewIssue">単票で開く ↗</button>'}`;
       get('openIssue').onclick = event => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
@@ -85,6 +83,10 @@
         showUpdates = event.target.checked;
         get('thread').innerHTML = threadMarkup(item);
       };
+      const reply = get('reply');
+      if(!reply)return;
+      reply.value = draft;
+      get('sent').textContent = previousStatus;
       reply.oninput = () => {
         reply.setAttribute('aria-invalid','false');
         get('sent').textContent = '';
@@ -191,6 +193,7 @@
     inbox:hub.inbox,
     who:hub.who,
     canViewIssue:hub.canViewIssue,
+    canEditIssue:hub.canEditIssue,
     issueHistory:hub.issueHistory,
     openIssue:hub.openIssue,
     issueHref:hub.issueHref,

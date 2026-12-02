@@ -8,7 +8,7 @@
   const opener = '[data-gantt-issue],[data-gantt-version]';
   const tip = document.getElementById('dragtip');
   const grabIcon = '<svg viewBox="0 0 10 16" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="8" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="3" cy="13" r="1.2"/><circle cx="7" cy="13" r="1.2"/></g></svg>';
-  const writable = r => !!r && !isSnap(world) && (r.isNew ? Hub.canViewProject(r.p) : Hub.canViewIssue(r.id));
+  const writable = r => !!r && !isSnap(world) && (r.isNew ? Hub.canEditProject(r.p) : Hub.canEditIssue(r.id));
   const closedVersion = v => !!v && (v.closed || v.locked || ['closed', 'locked'].includes(v.status));
   const versionInProject = (v, p) => !!v && (+v.p === +p || v.sharing === 'system' || (v.sharedWith || []).map(Number).includes(+p));
   const projectTitle = p => projects.find(x => +x.id === +p)?.name || 'プロジェクト';
@@ -161,7 +161,7 @@
       title = `#${issue.id} ${issue.subject} の子タスク`;
       if (closedVersion(versions.find(x => +x.id === +v))) return {allowed:false,reason:'終了・ロック済みのユニットへは移動できません'};
     } else return {allowed:false,reason:'プロジェクト・ユニット・タスクを移動先に指定してください'};
-    if (!Hub.canViewProject(p)) return {allowed:false,reason:'移動先プロジェクトの権限がありません'};
+    if (!Hub.canEditProject(p)) return {allowed:false,reason:'移動先プロジェクトの権限がありません'};
     if (+source.p === +p && (source.v || null) === v && (source.parent || null) === parent) return {allowed:false,reason:'現在と同じ所属です'};
     const patches = [[source.id,{p,v,parent}]];
     // Match Redmine: project changes cascade only through children in the old project.
@@ -409,6 +409,7 @@
 
   function activate(node) {
     if (node.closest('[data-version-summary]')) return mgVersionSummaryActivate(node);
+    if (node.closest('[data-project-sheet]')) return mgProjectActivation?.(node);
     if (node.dataset.ganttVersion != null) return mgOpenVersionSummary(Number(node.dataset.ganttVersion));
     const id=Number(node.dataset.ganttIssue);
     if (!byId[id] || !mgPermitted(byId[id])) return;

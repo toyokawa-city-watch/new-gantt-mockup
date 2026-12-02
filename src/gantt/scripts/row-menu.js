@@ -13,7 +13,7 @@
 
   function writableReason(projectId) {
     if (isSnap(world)) return '保存済みのドラフト・履歴は閲覧用です。仮登録へ読み込むと変更できます。';
-    return Hub.canViewProject(projectId) ? '' : 'このプロジェクトにタスクを追加する権限がありません。';
+    return Hub.canEditProject(projectId) ? '' : 'このプロジェクトにタスクを追加する権限がありません。';
   }
 
   function versionReason(projectId) {
