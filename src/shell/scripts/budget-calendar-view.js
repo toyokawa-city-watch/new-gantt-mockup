@@ -10,6 +10,8 @@ function mountBudgetCalendar(root, hub) {
   const message = get('[data-budget-message]');
   const legend = get('[data-budget-legend]');
   const executionTools = get('[data-budget-execution-tools]');
+  const auxiliary = get('[data-budget-aux]');
+  const history = get('[data-budget-history]');
   const executions = mountBudgetExecution(root, hub, render);
   const modes = {
     smart: '確定実績（締済）または着地見込 ／ 修正予算 ／ 予実差異',
@@ -23,6 +25,7 @@ function mountBudgetCalendar(root, hub) {
   let departments;
   let actorDepartment;
   let dialogOpener;
+  let auxiliaryMessage = '';
 
   function buttonKey(button) {
     if (!button) return null;
@@ -43,6 +46,7 @@ function mountBudgetCalendar(root, hub) {
       actorDepartment = hub.state.people.find(person => person.name === actor)?.dept ?? '';
       select('mode').value = 'live';
       dialogOpener = null;
+      auxiliaryMessage = '';
       if (dialog.open) dialog.close();
     }
     const all = model.report({ year: model.year });
@@ -70,14 +74,16 @@ function mountBudgetCalendar(root, hub) {
     const create = mode === 'live' && model.canEdit(department || actorDepartment);
     const editable = dept => mode === 'live' && model.canEdit(dept);
     report = model.report({ year: model.year, department, category, mode });
-    const differences = report.cards.filter(card => card.obicAct != null &&
-      card.obicAct !== (model.obicActual(card.id) ?? 0)).length;
+    const config = { year:model.year, department, category, mode };
+    const reconciled = model.reconciliation(report.cards.map(card=>card.id));
+    const differences = reconciled.filter(row=>row.difference).length;
     for (const button of root.querySelectorAll('[data-budget-view]')) {
       const key = button.dataset.budgetView;
       button.setAttribute('aria-pressed', String(view === key));
       if (key === 'obic') button.textContent = title.obic + (differences ? '（差異 ' + differences + '）' : '');
     }
     get('[data-budget-year]').textContent = model.year + '年度 · 税抜';
+    get('[data-budget-mode-note]').hidden = mode!=='trial';
     get('[data-monthly-only]').hidden = view !== 'monthly';
     get('[data-budget-create]').hidden = !create || !['overview', 'monthly'].includes(view);
     get('[data-budget-edit="lines"]').disabled = !report.cards.some(card => editable(card.dept));
@@ -89,7 +95,9 @@ function mountBudgetCalendar(root, hub) {
     const renderTable = view === 'execution' ? executions.render : budgetReportTables[view];
     table.hidden = !renderTable;
     table.setAttribute('aria-label', title[view]);
-    table.innerHTML = renderTable?.(report, axis, { unit, editable, year: model.year, closedUntil: model.closedUntil, cell, mode, department, category }) ?? '';
+    table.innerHTML = renderTable?.(report, axis, { ...config, unit, editable, closedUntil:model.closedUntil, cell, reconciled,
+      differences:view==='history'?model.compare(config):[] }) ?? '';
+    renderAuxiliary(config, reconciled, unit);
     message.hidden = !!renderTable && report[axis].length > 0;
     message.textContent = renderTable ? '条件に一致する予算はありません' : title[view] + 'は準備中です';
     scroll.scrollLeft = resetScope || actorChanged ? 0 : scrollLeft;
@@ -98,6 +106,32 @@ function mountBudgetCalendar(root, hub) {
       restoreButton(currentButton);
       if (!executionTools.hidden) executions.restoreFocus();
     }
+  }
+
+  function renderAuxiliary(config, reconciled, unit) {
+    const { mode, department } = config;
+    auxiliary.hidden = !['obic','history'].includes(view);
+    history.hidden = view!=='history';
+    const disabled = condition => condition ? '' : 'disabled';
+    const control = (action,label,enabled) =>
+      `<button type="button" class="hbtn" data-budget-aux-action="${action}" ${disabled(enabled)}>${label}</button>`;
+    if (view==='obic') {
+      const enabled = mode==='live' && reconciled.some(row=>model.canEdit(row.dept));
+      auxiliary.innerHTML = control('reflect','差異を突合調整行として反映',enabled);
+    } else if (view==='history') {
+      auxiliary.innerHTML = control('trial','試算モードで編集',model.canEdit(department||undefined)) +
+        control('snapshot','スナップショット保存',model.canEdit(department||undefined));
+      const open = new Set([...history.querySelectorAll('details[open]')].map(node=>node.dataset.budgetSnapshot));
+      history.innerHTML = budgetReportTables.records(model.snapshots(),model.history(config),unit);
+      for (const details of history.querySelectorAll('details')) details.open=open.has(details.dataset.budgetSnapshot);
+    }
+    if (!auxiliary.hidden) auxiliary.insertAdjacentHTML('beforeend',
+      ` <span role="status" data-budget-aux-status>${escape(auxiliaryMessage)}</span>`);
+  }
+
+  function auxiliaryStatus(text) {
+    auxiliaryMessage = text;
+    auxiliary.querySelector('[data-budget-aux-status]').textContent = text;
   }
 
   function openRecord(type, id) {
@@ -120,14 +154,56 @@ function mountBudgetCalendar(root, hub) {
     return true;
   }
 
-  filters.addEventListener('change', event => render(['category', 'axis', 'department'].includes(event.target.name)));
+  filters.addEventListener('change', event => {
+    auxiliaryMessage = '';
+    render(['category','axis','department'].includes(event.target.name));
+  });
+  table.addEventListener('change', event => {
+    const id = event.target.dataset.budgetObicValue;
+    if (!id) return;
+    try {
+      model.setObic(id,event.target.value);
+      auxiliaryStatus('OBIC会計実績を保存しました');
+    } catch (error) {
+      auxiliaryStatus(error.message);
+      render();
+    }
+  });
   root.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
     if (button.hasAttribute('data-close-detail')) dialog.close();
     if (button.dataset.budgetView) {
       view = button.dataset.budgetView;
+      auxiliaryMessage = '';
       render(true);
+    }
+    if (button.dataset.budgetAuxAction) {
+      const action = button.dataset.budgetAuxAction;
+      try {
+        if (action==='reflect') {
+          const ids = report.cards.filter(card=>model.canEdit(card.dept)).map(card=>card.id);
+          const count = model.reflectObic(ids);
+          const remaining = model.reconciliation(report.cards.map(card=>card.id));
+          auxiliaryStatus(count ? count + '件のOBIC突合調整を登録しました' :
+            remaining.some(row=>row.difference) ? '編集できる予算カードに差異はありません' :
+            remaining.some(row=>row.difference==null) ? 'OBIC実績の登録済みカードはすべて一致しています' :
+            'すでに全カードがOBIC実績と一致しています');
+        }
+        if (action==='trial') {
+          select('mode').value = 'trial';
+          view = 'execution';
+          auxiliaryMessage = '';
+          render(true);
+          get('[data-budget-view="execution"]').focus();
+        }
+        if (action==='snapshot') {
+          model.saveSnapshot({ year:model.year, mode:select('mode').value,
+            department:select('department').value, category:select('category').value });
+          auxiliaryStatus('スナップショットを保存しました');
+        }
+      } catch (error) { auxiliaryStatus(error.message); }
+      return;
     }
     const id = button.dataset.id;
     if (button.dataset.budgetOpen) {

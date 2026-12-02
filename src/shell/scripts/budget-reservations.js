@@ -109,9 +109,10 @@ const budgetReservations = (() => {
     return [];
   }
 
-  function recordHistory(data, actor, { id, field, before, after }) {
+  function recordHistory(data, actor, { id, field, before, after, sourceId, lineId }) {
     if (before === after) return;
-    (data.history ??= []).push({ id, field, before, after, actor, at:new Date().toISOString() });
+    (data.history ??= []).push({ id, field, before, after, actor, at:new Date().toISOString(),
+      ...(sourceId ? {sourceId} : {}), ...(lineId ? {lineId} : {}) });
   }
 
   function applyExecutionTransition(data, changes, actor) {
@@ -246,6 +247,54 @@ const budgetReservations = (() => {
       .reduce((sum, row) => add(sum, row.amount), undefined);
   }
 
+  function reconciliation(data, cardIds, task) {
+    return data.cards.filter(card => cardIds.has(card.id)).map(card => {
+      const actual = obicActual(data,card.id,data.closedUntil,task) ?? 0;
+      return { id:card.id, dept:card.dept, name:[card.acct,card.sub].filter(Boolean).join(' / '),
+        obic:card.obicAct, actual, difference:card.obicAct == null ? null : add(actual,-card.obicAct),
+        note:card.obicNote };
+    });
+  }
+
+  function reflectObic(data, rows, canUseLine, newId) {
+    const adjustments = rows.filter(row => row.difference).map(row => {
+      const card = data.cards.find(card => card.id === row.id);
+      if (!months(card.year).includes(data.closedUntil)) throw new Error('締め月が予算カードの会計年度外です');
+      const lines = data.lines.filter(line => line.cardId === row.id && canUseLine(line));
+      const line = lines.find(line => /その他/.test(line.name)) ?? lines.at(-1);
+      if (!line) throw new Error(row.id + 'に突合調整を登録できる予算明細がありません');
+      return { id:newId(), lineId:line.id, name:'OBIC突合調整', pm:data.closedUntil, am:data.closedUntil,
+        pa:null, aa:-row.difference, adjustment:'obic', memo:row.note || '月末OBIC会計実績との差異を調整' };
+    });
+    for (const adjustment of adjustments) put(data,'executions',adjustment);
+    return adjustments.length;
+  }
+
+  function compareTrials(live, trial) {
+    const baseline = new Map(live.executions.map(row => [row.id,row]));
+    const labels = new Map(trial.lines.map(line => [line.id,line]));
+    return trial.executions.flatMap(row => {
+      const before = baseline.get(row.id) ?? baseline.get(row.sourceId) ??
+        (row.routineMonth && baseline.get(row.lineId + ':' + row.routineMonth));
+      if (row.private || before?.private || row.excluded || row.confirmed ||
+          (before && before.pm === row.pm && before.amount === row.amount)) return [];
+      const line = labels.get(row.lineId);
+      const delta = row.amount == null || (before && before.amount == null)
+        ? null : add(row.amount,-(before?.amount ?? 0));
+      return [{ id:row.id, line:[line.id,line.card.id,line.item?.id].filter(Boolean).join(' / '),
+        name:row.name, before, after:row, delta }];
+    });
+  }
+
+  function captureSnapshot(report, metadata) {
+    const amount = totals => metadata.basis === 'original' ? totals.original : totals.landing;
+    return { ...metadata, landing:amount(report.total), lines:report.lines.map(line => ({
+      id:line.id, cardId:line.cardId, name:line.name, amount:amount(line.totals),
+      executions:metadata.basis === 'original' ? [] : line.executions.filter(row=>!row.excluded)
+        .map(({id,name,month,amount}) => ({id,name,month,amount})),
+    })) };
+  }
+
   function updateRecurring(data, lineId, { amount, from, task = () => null }) {
     const line = data.lines.find(row => row.id === lineId && row.mode === 'B');
     if (!line) throw new Error('定例の予算明細を選択してください');
@@ -327,5 +376,6 @@ const budgetReservations = (() => {
   }
 
   return { migrate, months, format, add, money, execution, completed, taskExecutions, isLocked, checkOpenMonth,
-    executionTransition, applyExecutionTransition, recordHistory, report, vendorGroups, obicActual, updateRecurring, put };
+    executionTransition, applyExecutionTransition, recordHistory, report, vendorGroups, obicActual,
+    reconciliation, reflectObic, compareTrials, captureSnapshot, updateRecurring, put };
 })();

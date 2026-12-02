@@ -18,16 +18,19 @@
       </select></label>
       <span data-budget-year></span>
     </div>
+    <p class="budget-mode-note" data-budget-mode-note hidden>試算モード（本登録へ影響なし・タスク作成と検収は本登録で実行）</p>
     <div class="budget-view-tabs" data-budget-create>
       <button type="button" class="hbtn" data-budget-edit="cards">＋ 予算カード</button>
       <button type="button" class="hbtn" data-budget-edit="items">＋ 件名</button>
       <button type="button" class="hbtn" data-budget-edit="lines">＋ 予算明細</button>
     </div>
     <div data-budget-execution-tools hidden></div>
+    <div data-budget-aux hidden></div>
   </header>
   <div class="budget-calendar-scroll" tabindex="0" role="region" aria-label="予算の表">
     <table aria-label="予実概観" data-budget-table></table>
     <p class="budget-view-message" data-budget-message hidden></p>
+    <div data-budget-history hidden></div>
   </div>
   <p class="budget-view-legend" data-budget-legend hidden></p>
   <dialog class="budget-calendar-detail" aria-labelledby="budget-calendar-detail-title">

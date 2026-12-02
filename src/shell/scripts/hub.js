@@ -174,10 +174,86 @@
   }
   const reservationExecutions = createBudgetExecutionStore({
     state:()=>state,canEdit:canEditReservation,privateLine:privateReservationLine,task:reservationTask,
-    canEditProject,insertIssue,transact:transactReservation,
+    canEditProject,insertIssue,transact:transactReservation,trialActive:()=>executionMode()==='trial',
   });
   let reservationMode = 'live', reservationModeActor;
   const executionMode = () => reservationModeActor === state.actor ? reservationMode : 'live';
+  function readObic(cardIds){
+    const source=state.reservationBudget;
+    const ids=new Set(cardIds ?? source.cards.map(card=>card.id));
+    return budgetReservations.reconciliation(source,ids,reservationTask);
+  }
+  function reflectObic(cardIds){
+    if(executionMode()!=='live'||!canEditReservation())throw new Error('OBIC突合は編集できる本登録で実行してください');
+    const rows=readObic(cardIds);
+    if(rows.some(row=>!canEditReservation(row.dept)))throw new Error('予算カードを編集する権限がありません');
+    if(!rows.some(row=>row.difference))return 0;
+    const result=transactReservation('OBIC差異を反映',()=>{
+      const data=state.reservationBudget;
+      const count=budgetReservations.reflectObic(data,readObic(cardIds),
+        line=>!privateReservationLine(line,data),()=> 'E-' + crypto.randomUUID());
+      budgetReservations.report(data,{task:reservationTask});
+      return {count};
+    });
+    if(!result)throw new Error('OBIC調整を保存できませんでした');
+    return result.count;
+  }
+  function setObic(id,value){
+    const card=state.reservationBudget.cards.find(card=>card.id===id);
+    if(executionMode()!=='live'||!card)throw new Error('本登録の予算カードを選択してください');
+    const amount=budgetExecutionInput.yen(value);
+    mutateReservation('OBIC会計実績を更新',card.dept,data=>{
+      budgetReservations.put(data,'cards',{id,obicAct:amount});
+      readObic([id]);
+    });
+  }
+  let initialBudgetSnapshots;
+  function budgetSnapshots(){
+    const data=state.reservationBudget;
+    if(!initialBudgetSnapshots){
+      const seed=freshState.reservationBudget;
+      const report=budgetReservations.report(seed,{year:seed.year,task:id=>freshState.rows.find(row=>+row.id===+id)});
+      initialBudgetSnapshots=[
+        budgetReservations.captureSnapshot(report,{id:'initial-approved',name:'期初承認版（当初予算）',
+          at:seed.year+'-04-01',mode:'live',basis:'original'}),
+        budgetReservations.captureSnapshot(report,{id:'initial-close',name:seed.closedUntil+' 月次締め時点',
+          at:seed.closedUntil,mode:'live'}),
+      ];
+    }
+    return [...initialBudgetSnapshots,...(data.snapshots??[])]
+      .filter(snapshot=>snapshot.mode!=='trial'||snapshot.actor===state.actor).map(snapshot=>({
+        ...snapshot,lines:snapshot.lines.map(line=>{
+          const current=data.lines.find(row=>row.id===line.id);
+          return !current||privateReservationLine(current,data)
+            ? {...line,name:'非公開の明細',executions:[]} : structuredClone(line);
+        }),
+      }));
+  }
+  function saveBudgetSnapshot(filters){
+    if(!canEditReservation(filters.department||undefined) || filters.mode!==executionMode())
+      throw new Error('この範囲のスナップショットを保存する権限がありません');
+    const snapshot=budgetReservations.captureSnapshot(readReservation(filters),{
+      id:crypto.randomUUID(),name:'スナップショット',at:new Date().toISOString(),mode:filters.mode,actor:state.actor,
+      department:filters.department,category:filters.category,
+    });
+    return mutateReservation('予算スナップショットを保存',filters.department||undefined,
+      data=>(data.snapshots??=[]).push(snapshot));
+  }
+  function reservationHistory(filters){
+    const source=reservationExecutions.data(filters.mode);
+    const report=readReservation(filters);
+    const visible=new Map();
+    for(const row of report.executions.filter(row=>!row.private)){
+      visible.set(row.id,row.name);
+      const sourceId=row.sourceId||(row.routineMonth&&row.lineId+':'+row.routineMonth);
+      if(sourceId)visible.set(sourceId,row.name);
+    }
+    const lines=new Map(report.lines.filter(line=>!line.private).map(line=>[line.id,line.name]));
+    return (source.history??[]).slice().reverse().flatMap(entry=>{
+      const name=visible.get(entry.id)??visible.get(entry.sourceId)??lines.get(entry.lineId);
+      return name?[{...entry,name}]:[];
+    });
+  }
   const reservationBudget = {
     get year() { return state.reservationBudget.year; },
     get closedUntil() { return state.reservationBudget.closedUntil; },
@@ -193,6 +269,9 @@
     },
     report: readReservation,
     obicActual: (cardId, closedUntil) => budgetReservations.obicActual(state.reservationBudget, cardId, closedUntil, reservationTask),
+    reconciliation:readObic,reflectObic,setObic,snapshots:budgetSnapshots,saveSnapshot:saveBudgetSnapshot,
+    history:reservationHistory,
+    compare:filters=>budgetReservations.compareTrials(readReservation({...filters,mode:'live'}),readReservation({...filters,mode:'trial'})),
     put(type, fields) {
       if(!['cards','items','lines'].includes(type))throw new Error('予算データの種類を選択してください');
       const data=state.reservationBudget;
