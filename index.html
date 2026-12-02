@@ -62,7 +62,7 @@ Use the data source for record identity, permissions and persistence. Keep fixtu
   .htemplate{display:flex;align-items:center;gap:9px;padding:14px 0;border-bottom:1px solid var(--line)}.htemplate>div{flex:1}.htemplate b{font-size:12px}.htemplate p{font-size:11px;color:#7a889b;line-height:1.8;margin:4px 0 0}.hprompt{padding:15px 0;border-bottom:1px solid var(--line)}.hprompt p{font-size:12px;line-height:1.8;color:#6a7a90;margin:8px 0 0}.hprompt .hrow{margin:0}.hprompt .hbadge{margin-left:8px}
   .hmetrics{display:flex;gap:12px;margin:18px 0}.hmetrics>div{flex:1;padding:16px 20px;border:1px solid #e0e7f0;border-radius:7px;background:#f9fbfe}.hmetrics span{display:block;font-size:11px;color:#7a8a9f}.hmetrics b{display:block;margin-top:5px;font-size:23px;font-weight:600;color:#35597f;font-variant-numeric:tabular-nums}.hsplit{display:grid;grid-template-columns:1fr 1fr;gap:20px}.hsplit .htable td{font-size:11px;padding:8px}.hsplit .htable th{padding:8px}.nowrap{white-space:nowrap;font-variant-numeric:tabular-nums}
   .hhero{border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:20px}.hhero h3{font-size:23px;letter-spacing:-.03em;margin:12px 0}.hhero p{font-size:12px;line-height:1.8;color:#74839a;margin:0}.hguide-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.hguide-grid article{border:1px solid #dfe6ef;background:#fbfcfe;border-radius:8px;padding:17px}.hguide-grid b{font-size:12px}.hguide-grid p{font-size:11px;line-height:1.9;color:#7a8799;margin:9px 0 14px;min-height:63px}
-  #hub-toast{position:fixed;z-index:150;left:50%;bottom:24px;transform:translate(-50%,12px);padding:12px 20px;border-radius:8px;color:white;background:#24374eee;font-size:12px;box-shadow:0 5px 25px #172a3d35;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;max-width:80vw}#hub-toast.show{opacity:1;transform:translate(-50%,0)}
+  #hub-toast{position:fixed;z-index:150;top:calc(var(--shell-bar-height) + 12px);right:16px;transform:translateY(-8px);padding:12px 20px;border-radius:8px;color:white;background:#24374eee;font-size:12px;box-shadow:0 5px 25px #172a3d35;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;max-width:80vw}#hub-toast.show{opacity:1;transform:none}
   @keyframes dialog-in{from{opacity:.1;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
   @media(max-width:1400px){#save-label{display:none}.mockbar{gap:7px}.mockbar select{max-width:230px}}
   @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
@@ -4502,10 +4502,10 @@ function createUserDirectory(getState, transact) {
       if(!opts.workload){rows=document.getElementById('ex-scope').value==='visible'?(getGantt()?.getVisibleRows?.()||current.rows||state.rows):(current.rows||state.rows);rows=rows.filter(r=>canViewProject(r.p));}
       const limit=+state.settings.aiLimit||2000,allCount=rows.length;rows=rows.slice(0,limit);const ids=new Set(rows.map(r=>+r.id));
       const from=opts.workload?(opts.from||'2026-11-01'):document.getElementById('ex-from').value,to=opts.workload?(opts.to||'2026-11-30'):document.getElementById('ex-to').value;
-      const exportedRows=rows.map(r=>({id:r.id,project_id:r.p,project:projectName(r.p),subject:r.subject,requester:r.requester,assignee:r.who,official_start:r.s,official_due:r.d,estimate_hours:r.est,work_progress:r.done,status:r.status,tracker:r.tracker,issue_category:r.category,parent_id:r.parent,description:r.desc}));
+      const exportedRows=rows.map(r=>({id:r.id,project_id:r.p,project:projectName(r.p),subject:r.subject,requester:r.requester,assignee:r.who,official_start:r.s,official_due:r.d,estimate_hours:r.est,status:r.status,tracker:r.tracker,issue_category:r.category,parent_id:r.parent,description:r.desc}));
       const history=[];
       if(!savedSource)for(const id of ids){for(const j of state.journals[id]||[]){const isChange=j.action==='変更';if(isChange?!document.getElementById('ex-journal').checked:!document.getElementById('ex-notes').checked)continue;if(j.private&&j.by!==state.actor)continue;const jd=String(j.at||'').replace(/\//g,'-').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(jd)&&(jd<from||jd>to))continue;history.push({issue_id:id,...j});}}
-      const data={source:{kind:opts.workload?'actuals':current.type,name:opts.workload?'登録工数の内訳':current.name,exported_by:state.actor,exported_at:stamp(),demo_date:state.today,available_fields:current.availableFields||'このモックで保持する属性',missing_policy:'未保存・非公開・対象外は、ゼロや存在なしとは扱わない'},scope:{items_before_limit:allCount,items_exported:rows.length,limit,truncated:allCount>limit,from,to},issues:exportedRows};
+      const data={source:{kind:opts.workload?'actuals':current.type,name:opts.workload?'登録工数の内訳':current.name,exported_by:state.actor,exported_at:stamp(),demo_date:state.today,available_fields:current.availableFields?.filter(field=>!['done','done_ratio'].includes(field))||'このモックで保持する属性',missing_policy:'未保存・非公開・対象外は、ゼロや存在なしとは扱わない'},scope:{items_before_limit:allCount,items_exported:rows.length,limit,truncated:allCount>limit,from,to},issues:exportedRows};
       if(!opts.workload)data.relations=savedSource&&!current.availableFields?.includes?.('relations')?{availability:'not_recorded',value:null}:(current.relations||state.relations).filter(pair=>pair.every(id=>ids.has(+id)));
       if(!opts.workload){
         const edges=current.blockRelations??(savedSource?null:state.blockRelations);
@@ -4534,7 +4534,7 @@ function createUserDirectory(getState, transact) {
         if(includeRecords)data.work_records={source:'current',items:(opts.workRecords||[]).filter(e=>canViewProject(e.p)&&e.date>=from&&e.date<=to),comment_format:'t は1つのコメント。1行目がタイトル、2行目以降が内容。改行を含めて全文を保持。'};
         data.source.available_fields=['user','project','hours','count','detail_access',...(includeRecords?['work_records']:[])];data.scope.items_before_limit=opts.workload.length;data.scope.items_exported=opts.workload.length;
       }
-      const semantics='- 依頼者：結果を受け入れる責任者。担当者：遂行責任者。作業者：各実績を登録した人。\n- 公式期日と本人の今日／今週の選択、具体的な作業予定は別の情報。\n- 予定工数はタスク全体の見積。日別の負荷へ均等配賦しない。\n- 作業進捗100%と依頼者の検収完了は異なる。\n- ドラフトは仮登録のスナップショット。履歴は本登録のスナップショット。\n- 未保存・未設定・非公開・対象外を区別する。過去の欠落を現在の値で補わない。\n- 工数は登録された実績のみ。未登録の時間を空き時間と断定しない。\n- 作業記録の t は工数コメント全文。1行目はタイトル、2行目以降は内容。分類・整理では内容も読み、元の記録を根拠にする。';
+      const semantics='- 依頼者：結果を受け入れる責任者。担当者：遂行責任者。作業者：各実績を登録した人。\n- 公式期日と本人の今日／今週の選択、具体的な作業予定は別の情報。\n- 予定工数はタスク全体の見積。日別の負荷へ均等配賦しない。\n- 状態の「承認待ち」は依頼者の検収を待つ段階。\n- ドラフトは仮登録のスナップショット。履歴は本登録のスナップショット。\n- 未保存・未設定・非公開・対象外を区別する。過去の欠落を現在の値で補わない。\n- 工数は登録された実績のみ。未登録の時間を空き時間と断定しない。\n- 作業記録の t は工数コメント全文。1行目はタイトル、2行目以降は内容。分類・整理では内容も読み、元の記録を根拠にする。';
       output='# New Gantt データ出力\n\n## AIへの依頼\n'+document.getElementById('ex-prompt-text').value+'\n\n## 用語と読取り方\n'+semantics+'\n\n## データ\n```json\n'+JSON.stringify(data,null,2)+'\n```\n\nこの出力は操作用モックの架空データです。';
       document.getElementById('ex-preview').value=output;document.getElementById('ex-count').textContent=(opts.workload?opts.workload.length:rows.length)+'件';
     }
@@ -5160,11 +5160,6 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   td.late { color: var(--error-text); font-weight: 600; background: var(--error-tint); }
   .muted { color: var(--faint); }
   .agg { color: var(--sub); } .agg em { font-style: normal; color: var(--faint); margin-right: 3px; }
-  .prog { display: flex; align-items: center; gap:calc(8px * var(--ng-style-spacing-scale, 1)); }
-  .prog span { width: 34px; text-align: right; font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--sub); }
-  .prog .bar { flex: 1; height: 6px; border-radius:calc(999px * var(--ng-style-radius-scale, 1)); background: var(--line-soft); overflow: hidden; }
-  .prog .bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
-  .prog .bar i.full { background: var(--success); }
   td.cell { cursor: cell; position: relative; }
   td.sel { box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--r-sm); background: #fff !important; overflow: visible; }
   td.sel::after { content: ""; position: absolute; right: -4px; bottom: -4px; width: 7px; height: 7px; border-radius:calc(2px * var(--ng-style-radius-scale, 1)); background: var(--accent); border: 1.5px solid #fff; z-index: 2; }
@@ -5193,8 +5188,6 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .gbar { position: absolute; z-index: 2; top: 8px; height: 20px; border-radius:calc(999px * var(--ng-style-radius-scale, 1)); background: linear-gradient(180deg, #5b95db, #3a7fcc); box-shadow: 0 1px 2px rgba(36,111,196,.25), inset 0 1px 0 rgba(255,255,255,.25); overflow: hidden; cursor: grab; transition: box-shadow .15s, transform .15s var(--ease); touch-action: none; }
   .gbar:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(36,111,196,.28), inset 0 1px 0 rgba(255,255,255,.25); }
   .gbar.drag { cursor: grabbing; transition: none; box-shadow: 0 6px 16px rgba(36,111,196,.35); transform: translateY(-1px); z-index: 5; }
-  .gbar .rem { position: absolute; top: 0; bottom: 0; right: 0; background: rgba(255,255,255,.55); }
-  .gbar .lbl { position: absolute; inset: 0; padding: 0 9px; font-size:calc(11px * var(--ng-style-font-scale, 1)); line-height: 20px; color: #fff; font-weight: 600; white-space: nowrap; text-shadow: 0 1px 1px rgba(0,0,0,.15); }
   .gbar.late { background: linear-gradient(180deg, #e8735f, #d9533d); box-shadow: 0 1px 2px rgba(217,72,72,.25); }
   .gbar.done { background: linear-gradient(180deg, #4fb67b, #2e9e5c); }
   .gbar.parent { top: 13px; height: 10px; background: linear-gradient(180deg, rgba(43,124,216,.32), rgba(43,124,216,.22)); box-shadow: inset 0 0 0 1px rgba(43,124,216,.3); cursor: default; }
@@ -5247,7 +5240,6 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .gbar.parent { cursor: grab; }
   .gbar.follow { outline: 2px dashed #7aa2d6; outline-offset: 2px; transition: none; }
   .gbar.picked { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent); }
-  .gbar.newbar { background: linear-gradient(180deg, #f0b35a, #d99a3a); box-shadow: 0 1px 2px rgba(194,122,26,.3); }
   tr.newrow td { background: var(--draft-cell); }
   tr.newrow td.ckcol { box-shadow: inset 3px 0 0 var(--draft); }
   .newtag { display: inline-block; padding: 0 7px; border-radius:calc(999px * var(--ng-style-radius-scale, 1)); font-size:calc(11px * var(--ng-style-font-scale, 1)); line-height: 18px; background: var(--draft-tint); color: var(--draft-text); border: 1px solid var(--draft-line); font-weight: 600; }
@@ -5373,7 +5365,6 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .pop .lockrow { display: flex; align-items: center; gap:calc(8px * var(--ng-style-spacing-scale, 1)); margin: 2px 6px 6px; padding: 6px 8px; border-radius: var(--r-sm); background: var(--draft-tint); color: var(--draft-text); font-size:calc(12px * var(--ng-style-font-scale, 1)); white-space: nowrap; }
   .pop .opt .more { margin-left: auto; color: var(--faint); }
   /* 日・週・月（v3 で動くようにした。1年半を見渡すため） */
-  .gbar[data-nolbl] .lbl { display: none; }
   .tl.sc-w .tlhead div, .tl.sc-m .tlhead div { overflow: visible; }
   .tl.sc-w .tlhead div span { position: absolute; left: 1px; top: 15px; font-size:calc(10px * var(--ng-style-font-scale, 1)); }
   .tl.sc-w .tlhead div:not(.edge), .tl.sc-w .tlgrid div:not(.edge), .tl.sc-m .tlhead div:not(.edge), .tl.sc-m .tlgrid div:not(.edge) { border-right-color: transparent; }
@@ -5584,7 +5575,7 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1, "cv05" 1, "ss01" 1;
   }
-  .subj .t, .gbar .lbl, .dialog h2, .im-head h2 { letter-spacing: -0.015em; }
+  .subj .t, .dialog h2, .im-head h2 { letter-spacing: -0.015em; }
   thead th, .tlhead div, .status, .ev, .wlabel { letter-spacing: 0.015em; }
 
   /* セグメント＆タブの「滑るピル」 */
@@ -6522,8 +6513,6 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
 .mg-version-link{border:0;background:transparent;padding:0;text-align:left;font:inherit;cursor:pointer}
 .ms[data-gantt-version]{border:0;padding:0;cursor:pointer}
 [data-gantt-version]:focus-visible,[data-gantt-issue]:focus-visible{outline:2px solid var(--ng-focus,#005fb8);outline-offset:2px}
-.gbar[data-mg-schedule] .rem{border-radius:inherit;pointer-events:none}
-.gbar[data-mg-schedule] .lbl{overflow:hidden;border-radius:inherit;pointer-events:none}
 .gbar.mg-schedule-readonly{cursor:default}
 .gbar.mg-schedule-readonly:hover{transform:none}
 .mg-bar-handle{position:absolute;top:-3px;bottom:-3px;width:8px;z-index:6;cursor:ew-resize;touch-action:none;border-radius:calc(4px * var(--ng-style-radius-scale, 1));opacity:0;background:rgba(255,255,255,.9);box-shadow:0 0 0 1px #3d7fbc;transition:opacity .12s}
@@ -6679,31 +6668,38 @@ main,.ng-view-body.ng-inbox-gantt main.ng-inbox-layout{grid-template-columns:280
 tr.project .subj .dot{display:none}
 
 
-.toolbar .wlabel{color:var(--faint);font-weight:600;font-size:calc(12px * var(--ng-style-font-scale, 1));white-space:nowrap}
-.toolbar .sp{flex:1}
-.toolbar .prov{font-size:calc(12px * var(--ng-style-font-scale, 1));color:var(--sub)}
-.toolbar .dgroup,.toolbar .ro{font-size:calc(12px * var(--ng-style-font-scale, 1))}
-.worldbar.mg-viewbar{height:auto;min-height:44px;padding:6px 12px;gap:calc(8px * var(--ng-style-spacing-scale, 1));font-size:calc(13px * var(--ng-style-font-scale, 1))}
+.toolbar{gap:calc(4px * var(--ng-style-spacing-scale, 1));padding:6px 8px}
+.toolbar > .fsum:empty,.toolbar > .sp{display:none}
+.toolbar > .fsum{flex:1 1 0;min-width:0}
+.toolbar .btn.sm{padding-inline:6px;white-space:nowrap}
+.gantt-quick{display:flex;align-items:center;gap:calc(3px * var(--ng-style-spacing-scale, 1))}
+.gantt-quick button[aria-pressed="true"]{background:var(--fluent-selected,#e8edfb);border-color:var(--accent);color:var(--accent)}
+.worldbar{min-height:32px;padding-block:3px;gap:calc(5px * var(--ng-style-spacing-scale, 1))}
+.worldbar :is(#ovBtn,[data-view-id="ovBtn"]){flex:0 1 auto}
+.gantt-issue-number{flex:none;color:var(--sub);font-variant-numeric:tabular-nums}
+.gantt-rollup{position:absolute;top:13px;height:10px;border-radius:calc(2px * var(--ng-style-radius-scale, 1));background:var(--ng-gantt-bar-parent,#d0dce8);border:1px solid var(--ng-gantt-bar-border,#bcc9d7);pointer-events:none}
+:is(#gantt-toast,[data-view-id="gantt-toast"]){inset:12px 16px auto auto;max-width:calc(100cqw - 32px);transform:translateY(-8px)}
+:is(#gantt-toast,[data-view-id="gantt-toast"]).show{transform:none}
 
 
 .mg-today{font-size:calc(17px * var(--ng-style-font-scale, 1));font-weight:600;color:var(--text,#1a1a2e);letter-spacing:.02em;white-space:nowrap;margin-right:14px;font-variant-numeric:tabular-nums}
 
 
 /* v61: quiet, square, flat Gantt bars */
-.gbar,.gbar.parent,.gbar.done,.gbar.late,.gbar.newbar{border-radius:var(--lab-bar-radius,var(--ng-gantt-bar-radius,0))!important;background:var(--lab-planned,var(--ng-gantt-bar-fill,#91adc9))!important;border:1px solid var(--ng-gantt-bar-border,#a9b9ca)!important;box-shadow:none!important;filter:none!important;transform:none!important;}
+.gbar{border-radius:var(--lab-bar-radius,var(--ng-gantt-bar-radius,0))!important;background:var(--lab-planned,var(--ng-gantt-bar-fill,#91adc9))!important;border:1px solid var(--ng-gantt-bar-border,#a9b9ca)!important;box-shadow:none!important;filter:none!important;transform:none!important;}
 .gbar.done{background:var(--ng-gantt-bar-done,#a1b9a8)!important;border-color:var(--ng-gantt-bar-done,#a7b9ab)!important;}
 .gbar.late{background:var(--ng-gantt-bar-late,#cba7a3)!important;border-color:var(--ng-gantt-bar-late,#c8b0ad)!important;}
-.gbar.newbar{background:#d4bd94!important;border-color:#cdbda4!important;}
+.gbar.review{background:var(--warning-tint,#f2d49b)!important;border-color:var(--warning,#9c641c)!important;}
+.gbar.returned{background:#e5bfd0!important;border-color:#96667d!important;}
+.gbar.unstarted{background:var(--panel-2,#e6e9ee)!important;border-color:var(--ng-gantt-bar-border,#a9b9ca)!important;}
 .gbar.parent{background:var(--ng-gantt-bar-parent,#d0dce8)!important;border-color:var(--ng-gantt-bar-border,#bcc9d7)!important;}
-.gbar .rem{background:rgba(255,255,255,.60)!important;border-radius:0!important;}
-.gbar .lbl{color:var(--ng-gantt-label-text,#34495e)!important;text-shadow:none!important;font-weight:500;line-height:18px;}
 .gbar:hover,.gbar.drag{border-color:#728ba8!important;box-shadow:none!important;transform:none!important;}
 .gbar.picked{outline:1px solid var(--accent);outline-offset:1px;}
 .dragghost{border-radius:0!important;}
 
 }</style>
 <script>
-registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでタスクのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\">\u003crect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/>\u003cpath d=\"M9 4v16M15 4v16\"/>\u003c/svg>列\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったタスク\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">ユニット\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\">\u003cdiv class=\"im-panel\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"imTitle\">\u003c/div>\u003c/div>\n\u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
+registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでタスクのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"projectFilterBtn\" aria-controls=\"fpBody\" aria-expanded=\"false\">PJ\u003c/button>\n      \u003cdiv class=\"gantt-quick\" role=\"group\" aria-label=\"クイックフィルタ\">\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"overdue\" aria-pressed=\"false\">超過\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"review\" aria-pressed=\"false\">承認待\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"unassigned\" aria-pressed=\"false\">未割当\u003c/button>\n      \u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\" aria-haspopup=\"true\">列 (4)\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったタスク\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003coption value=\"1\">庁舎改修プロジェクト\u003c/option>\u003coption value=\"2\">上下水道 更新\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">ユニット\u003cselect id=\"impVer\">\u003coption value=\"12\">第2期 施工\u003c/option>\u003coption value=\"11\">第1期 設計\u003c/option>\u003coption value=\"\">なし\u003c/option>\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\" value=\"2026-11-30\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdiv class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\">\u003cdiv class=\"im-panel\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"imTitle\">\u003c/div>\u003c/div>\n\u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 
   const Hub = window.parent.MockHub;
@@ -6714,13 +6710,13 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
   // 管財課（山田・佐藤）、営繕課（鈴木・高橋）、契約検査課（伊藤＝契約、渡辺＝検査員）
   const people = { '山田 太郎': '#5b8def', '佐藤 花子': '#e07a9b', '鈴木 一郎': '#3fae8a', '高橋 次郎': '#d99a3a', '伊藤 美咲': '#8e6bd8', '渡辺 健': '#6b7a8f' };
   const statuses = { '新規': 's-new', '進行中': 's-doing', '承認待ち': 's-review', '差し戻し': 's-return', '完了': 's-done' };
-  const COLS = { id: ['番号', 78], subject: ['題名', 317], description: ['説明', 300], status: ['状態', 100], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 124], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 88],
-    estimated_hours: ['予定工数', 86], done_ratio: ['進捗率', 124], project: ['プロジェクト名', 200], fixed_version: ['ユニット', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
+  const COLS = { id: ['番号', 78], subject: ['題名', 272], description: ['説明', 300], status: ['状態', 96], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 104], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 80],
+    estimated_hours: ['予定工数', 86], project: ['プロジェクト名', 200], fixed_version: ['ユニット', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
   const DEF_W = Object.fromEntries(Object.entries(COLS).map(([k, v]) => [k, v[1]]));
   const ORDER = Object.keys(COLS);
   const GANTT_PRIMARY_COLS = ['id', 'subject', 'status', 'start_date', 'status_updated_on', 'due_date', 'assigned_to', 'requester'];
   const GANTT_ORDER = [...GANTT_PRIMARY_COLS, ...ORDER.filter(k => !GANTT_PRIMARY_COLS.includes(k))];
-  const GANTT_DEFAULT = GANTT_PRIMARY_COLS.filter(k => k !== 'start_date');
+  const GANTT_DEFAULT = ['subject', 'status', 'due_date', 'assigned_to'];
   const colSets = { gantt: new Set(GANTT_DEFAULT), table: new Set(ORDER) };
   const cur = () => colSets[tlOn ? 'gantt' : 'table'];
   // ===== 庁舎改修プロジェクト（架空データ。市役所の実際の流れに沿って作った） =====
@@ -7006,7 +7002,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
   const isLate = r => r.d && r.d < refDay() && r.status !== '完了';
   const vdue = vid => isSnap(world) ? SNAPS[world].vdue[vid] : versions.find(v => v.id === vid)?.due;
   const depth = r => { let n = 0; const seen = new Set(); for(let p=r.parent; p && byId[p] && !seen.has(p); p=byId[p].parent){seen.add(p);n++;} return n; };
-  const tw = key => `<button type="button" class="tw" data-tw="${key}" aria-label="開閉"><svg viewBox="0 0 10 10"><path d="M3 2 7 5 3 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  const tw = key => `<button type="button" class="tw" data-tw="${key}" aria-label="開閉" aria-expanded="${!isRowCollapsed(key)}" ${quickSelected.size ? 'disabled' : ''}><svg viewBox="0 0 10 10"><path d="M3 2 7 5 3 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 
   // 動かすと一緒に動くもの：子（親を動かした時）と後続をたどった末端のタスク
   function affected(ids) {
@@ -7072,15 +7068,15 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
         if (!list.length) continue;
         const key = 'u' + (n || 'none');
         out.push({ kind: 'person', n, list, key });
-        if (!collapsed.has(key)) list.forEach(r => out.push({ kind: 'issue', r, key: 'i' + r.id, flat: true }));
+        if (!isRowCollapsed(key)) list.forEach(r => out.push({ kind: 'issue', r, key: 'i' + r.id, flat: true }));
       }
       return out;
     }
     // 条件に合わない親は出さない（「一致したタスクの親も表示する」の時は灰色の文脈行として出す）
-    const walk = (r, hidden, versionDepth=0) => { const show = vis(r.id); if (!hidden && show) out.push({ kind: 'issue', r, key: 'i' + r.id, ctx: FS.ctx.has(r.id), versionDepth }); kids(r.id).forEach(k => walk(k, hidden || (show && collapsed.has('i' + r.id)),versionDepth)); };
+    const walk = (r, hidden, versionDepth=0) => { const show = vis(r.id); if (!hidden && show) out.push({ kind: 'issue', r, key: 'i' + r.id, ctx: FS.ctx.has(r.id), versionDepth }); kids(r.id).forEach(k => walk(k, hidden || (show && isRowCollapsed('i' + r.id)),versionDepth)); };
     for (const p of projects.filter(p => fst.p.includes(p.id) && (!isSnap(world) || SNAPS[world].p.includes(p.id)))) {
       out.push({ kind: 'project', p, key: 'p' + p.id });
-      if (collapsed.has('p' + p.id)) continue;
+      if (isRowCollapsed('p' + p.id)) continue;
       const catalog=new Map(versions.filter(v=>v.p===p.id).map(v=>[v.id,v]));
       const shown=new Set(FS.all?catalog.keys():rows.filter(r=>r.p===p.id&&vis(r.id)&&catalog.has(r.v)).map(r=>r.v));
       for(const id of shown){const parent=catalog.get(id)?.parentVersionId;if(catalog.has(parent))shown.add(parent);}
@@ -7088,7 +7084,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
       function walkVersion(v,versionDepth){
         const key='v'+v.id;
         out.push({kind:'version',v,key,versionDepth});
-        if(collapsed.has(key))return;
+        if(isRowCollapsed(key))return;
         for(const child of children.get(v.id)??[])walkVersion(child,versionDepth+1);
         rows.filter(r=>r.v===v.id&&!r.parent).forEach(r=>walk(r,false,versionDepth));
       }
@@ -7099,7 +7095,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
   }
   const extFor = id => ext.filter(x => x.id === id && x.sinceDraft);
   function cellHtml(r, c) {
-    if (r.snap && SNAPS[world]?.availableFields && !SNAPS[world].availableFields.includes(({description:'desc',assigned_to:'who',start_date:'s',due_date:'d',estimated_hours:'est',done_ratio:'done',project:'p',fixed_version:'v'})[c] || c)) return '<span class="muted" title="記録には残していない項目です">記録なし</span>';
+    if (r.snap && SNAPS[world]?.availableFields && !SNAPS[world].availableFields.includes(({description:'desc',assigned_to:'who',start_date:'s',due_date:'d',estimated_hours:'est',project:'p',fixed_version:'v'})[c] || c)) return '<span class="muted" title="記録には残していない項目です">記録なし</span>';
     switch (c) {
       case 'id': { const ex = world === 'draft' ? extFor(r.id) : [];
         return r.isNew ? '<span class="newtag">新規</span>' : `<a class="idlink num" href="${escHtml(Hub.issueHref(r.id))}">#${r.id}</a>` + (ex.length ? `<span class="extdot" title="仮登録の作成後に Redmine で変更：${ex.map(x => `${x.at} ${x.who}`).join('、')}"></span>` : ''); }
@@ -7118,7 +7114,6 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
         if (o && d && o[1] !== d) { const n = idx(d) - idx(o[1]); dl = `<small class="dlt ${n > 0 ? 'up' : 'dn'}" title="${ovLabel(overlay)}では ${fdt(o[1])}">${n > 0 ? '+' : '−'}${Math.abs(n)}</small>`; }
         return `<span class="num">${fd(c === 'start_date' ? s : d)}</span>${dl}`; }
       case 'estimated_hours': return kids(r.id).length ? `<span class="agg num"><em>Σ</em>${(total(r) || 0).toFixed(1)}h</span>` : r.est == null ? '<span class="muted">—</span>' : `<span class="num">${r.est.toFixed(1)}h</span>`;
-      case 'done_ratio': return `<div class="prog"><span class="num">${r.done}%</span><div class="bar"><i class="${r.done === 100 ? 'full' : ''}" style="width:${r.done}%"></i></div></div>`;
       case 'description': return r.desc ? `<span class="desc" title="${r.desc.replace(/"/g, '&quot;')}">${r.desc.split('\n')[0]}</span>${r.desc.includes('\n') ? '<span class="more">…</span>' : ''}` : '<span class="muted">—</span>';
       case 'project': { const p = projects.find(p => Number(p.id) === Number(r.p)); return p ? `<span class="project-cell" title="${escHtml(p.name)}"><i style="background:${p.color || '#64748b'}"></i><span>${escHtml(p.name)}</span></span>` : '<span class="muted">未設定</span>'; }
       case 'fixed_version': return r.v ? escHtml(versions.find(v => v.id === r.v)?.name || '未設定') : '<span class="muted">—</span>';
@@ -7129,33 +7124,62 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
   const cols = () => columnOrder().filter(k => cur().has(k));
   const tableWidth = () => 44 + cols().reduce((a, k) => a + COLS[k][1], 0);
 
+  function ganttGroupSummaries(visible) {
+    const summaries = new Map(visible.filter(x => x.kind === 'project' || x.kind === 'version')
+      .map(x => [x.key, {open: 0, late: 0, start: null, due: null}]));
+    const projectParents = new Map(projects.map(p => [p.id, p.parent]));
+    const versionParents = new Map(versions.map(v => [v.id, v.parentVersionId]));
+    function include(row, prefix, id, parents) {
+      const visited = new Set();
+      for (; id && !visited.has(id); id = parents.get(id)) {
+        visited.add(id);
+        const summary = summaries.get(prefix + id);
+        if (!summary) continue;
+        summary.open += Number(row.status !== '完了');
+        summary.late += Number(Boolean(isLate(row)));
+        if (row.s && (!summary.start || row.s < summary.start)) summary.start = row.s;
+        if (row.d && (!summary.due || row.d > summary.due)) summary.due = row.d;
+      }
+    }
+    for (const row of rows) {
+      if (!lastFS.match.has(row.id)) continue;
+      include(row, 'p', row.p, projectParents);
+      include(row, 'v', row.v, versionParents);
+    }
+    return summaries;
+  }
+  const ganttGroupLabel = summary => `未完${summary.open}・超過${summary.late}`;
+
   function render() {
     if (!overlayOptions().some(([k]) => k === overlay)) overlay = 'none';
     buildOverlay();
     const cs = cols(), vr = visibleRows();
+    const summaries = ganttGroupSummaries(vr);
+    document.getElementById('colBtn').textContent = `列 (${cs.length})`;
     const budgetVersions=typeof mgBudgetMarkedVersions==='function'?mgBudgetMarkedVersions():new Set();
     let h = `<colgroup><col style="width:44px">${cs.map(k => `<col data-colw="${k}" style="width:${COLS[k][1]}px">`).join('')}</colgroup>
       <thead><tr><th class="ckcol"><label class="ck"><input type="checkbox" id="all" aria-label="すべて選択">${CK}</label></th>${cs.map(k => `<th class="${k === 'estimated_hours' ? 'r-est' : ''}">${COLS[k][0]}<span class="colrs" data-rs="${k}" title="ドラッグで幅を変更・ダブルクリックで初期の幅" aria-hidden="true"></span></th>`).join('')}</tr></thead><tbody>`;
     for (const x of vr) {
       if (x.kind === 'project') {
-        const related = new Set([x.p.id]); for(let pass=0;pass<projects.length;pass++) projects.forEach(p=>{if(related.has(p.parent))related.add(p.id);}); const n = rows.filter(r => related.has(r.p)).length;
-        h += `<tr class="project ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span>${x.p.name}<span class="meta num">${n}件</span></td></tr>`;
+        const summary = summaries.get(x.key);
+        h += `<tr class="project ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span>${escHtml(x.p.name)}<span class="meta num">${ganttGroupLabel(summary)}</span></td></tr>`;
       } else if (x.kind === 'version') {
         const budgetButton=budgetVersions.has(x.v.id)?` <button class="btn sm ghost" type="button" data-budget-rollup-version="${x.v.id}" aria-label="${escHtml(x.v.name)}の予算集計">予算</button>`:'';
-        h += `<tr class="version ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth} * var(--lab-indent,20px))"></span>${tw(x.key)}<button type="button" class="vlabel mg-version-link" data-gantt-version="${x.v.id}"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</button><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}</td></tr>`;
+        h += `<tr class="version ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth ?? 0} * var(--lab-indent,20px))"></span>${tw(x.key)}<button type="button" class="vlabel mg-version-link" data-gantt-version="${x.v.id}"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</button><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}<span class="meta num">${ganttGroupLabel(summaries.get(x.key))}</span></td></tr>`;
       } else if (x.kind === 'person') {
         const ov = overlapDays(x.list).length;
-        h += `<tr class="person ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}">${tw(x.key)}${x.n ? `<span class="who"><i style="background:${people[x.n]}">${x.n[0]}</i>${x.n}</span>` : '<span class="who none">未割当</span>'}<span class="meta num">${x.list.length}件${ov ? `・重なり ${ov}日` : ''}</span></td></tr>`;
+        h += `<tr class="person ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}">${tw(x.key)}${x.n ? `<span class="who"><i style="background:${people[x.n]}">${x.n[0]}</i>${x.n}</span>` : '<span class="who none">未割当</span>'}<span class="meta num">${x.list.length}件${ov ? `・重なり ${ov}日` : ''}</span></td></tr>`;
       } else {
         const r = x.r, parent = kids(r.id).length > 0;
-        h += `<tr data-key="${x.key}" class="${parent ? 'parent' : ''} ${collapsed.has(x.key) ? 'collapsed' : ''} ${r.status === '完了' ? 'done' : ''} ${checked.has(r.id) ? 'checked' : ''} ${r.isNew ? 'newrow' : ''} ${x.ctx ? 'fctx' : ''}">
+        h += `<tr data-key="${x.key}" class="${parent ? 'parent' : ''} ${isRowCollapsed(x.key) ? 'collapsed' : ''} ${r.status === '完了' ? 'done' : ''} ${checked.has(r.id) ? 'checked' : ''} ${r.isNew ? 'newrow' : ''} ${x.ctx ? 'fctx' : ''}">
           <td class="ckcol"><label class="ck"><input type="checkbox" data-ck="${r.id}" ${checked.has(r.id) ? 'checked' : ''} aria-label="${r.subject} を選択">${CK}</label></td>` +
           cs.map(c => { const k = r.id + ':' + c;
             const cls = ['cell', c === 'subject' ? 'subj' : '', c === 'estimated_hours' ? 'r-est' : '', c === 'due_date' && isLate(r) ? 'late' : '', changed.has(k) ? 'changed' : '', sel === k ? 'sel' : ''].join(' ');
             const lock=c==='subject'&&typeof mgBlockReason==='function'?mgBlockReason(r.id):'';
             const lockButton=lock?`<button type="button" class="gantt-block-lock" data-block-details="${r.id}" title="${escHtml(lock)}" aria-label="${escHtml(lock)}">🔒</button>`:'';
-            const inner = c === 'subject' ? (x.flat ? `<span style="padding-left:20px"></span><span class="sp18"></span>${lockButton}<span class="t">${r.subject}</span>${r.parent && byId[r.parent] ? `<span class="pp">（${byId[r.parent].subject}）</span>` : ''}`
-              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 + x.versionDepth : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したタスクの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
+            const number = cs.includes('id') ? '' : `<span class="gantt-issue-number">${cellHtml(r, 'id')}</span>`;
+            const inner = c === 'subject' ? (x.flat ? `<span style="padding-left:20px"></span><span class="sp18"></span>${lockButton}${number}<span class="t">${escHtml(r.subject)}</span>${r.parent && byId[r.parent] ? `<span class="pp">（${byId[r.parent].subject}）</span>` : ''}`
+              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 + (x.versionDepth ?? 0) : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}${number}<span class="t">${escHtml(r.subject)}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したタスクの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
             return `<td class="${cls}" data-cell="${k}" ${changed.has(k) ? `title="変更前: ${changed.get(k).label}"` : ''}>${inner}</td>`; }).join('') + '</tr>';
       }
     }
@@ -7175,7 +7199,13 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     const rowY = {};
     vr.forEach((x, i) => {
       let inner = '';
-      if (x.kind === 'version' && vdue(x.v.id)) inner = `<button type="button" class="ms" data-gantt-version="${x.v.id}" style="left:${idx(vdue(x.v.id)) * DW + DW / 2 - 7}px" title="${escHtml(x.v.name)} 期日 ${fdt(vdue(x.v.id))}" aria-label="${escHtml(x.v.name)}のユニット単票を開く"></button>`;
+      const summary = summaries.get(x.key);
+      if (summary?.start && summary.due && summary.start <= summary.due) {
+        const left = idx(summary.start) * DW;
+        const width = (idx(summary.due) - idx(summary.start) + 1) * DW;
+        inner = `<div class="gantt-rollup" style="left:${left}px;width:${width}px" title="${ganttGroupLabel(summary)}"></div>`;
+      }
+      if (x.kind === 'version' && vdue(x.v.id)) inner += `<button type="button" class="ms" data-gantt-version="${x.v.id}" style="left:${idx(vdue(x.v.id)) * DW + DW / 2 - 7}px" title="${escHtml(x.v.name)} 期日 ${fdt(vdue(x.v.id))}" aria-label="${escHtml(x.v.name)}のユニット単票を開く"></button>`;
       if (x.kind === 'person') {
         // 続いている重なりは1本の帯にまとめる（週末をはさんでも続きとみなす）。帯には最大の件数を出す
         const bands = [];
@@ -7192,7 +7222,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
         const ch = changed.has(r.id + ':start_date') || changed.has(r.id + ':due_date');
         const link = `data-bar="${r.id}" data-gantt-issue="${r.id}" role="button" tabindex="0" aria-label="${escHtml(r.subject)}のタスクを開く"`;
         inner = parent ? `<div class="gbar parent" ${link} style="left:${left}px;width:${w}px"></div>`
-          : `<div class="gbar ${r.status === '完了' ? 'done' : isLate(r) ? 'late' : ''} ${ch ? 'changed' : ''} ${r.isNew ? 'newbar' : ''} ${checked.has(r.id) ? 'picked' : ''}" ${link} style="left:${left}px;width:${w}px" ${w < 40 ? 'data-nolbl' : ''}><span class="lab-bar-title">${escHtml(r.subject)}</span><span class="rem" style="width:${100 - r.done}%"></span><span class="lbl">${r.done}%</span></div>`;
+          : `<div class="gbar ${r.status === '完了' ? 'done' : isLate(r) ? 'late' : r.status === '承認待ち' ? 'review' : r.status === '差し戻し' ? 'returned' : r.status === '新規' ? 'unstarted' : ''} ${ch ? 'changed' : ''} ${checked.has(r.id) ? 'picked' : ''}" ${link} style="left:${left}px;width:${w}px"><span class="lab-bar-title">${escHtml(r.subject)}</span></div>`;
         const o = oth.get(r.id);
         if (o && (o[0] !== s || o[1] !== d)) {
           const n = idx(d) - idx(o[1]);
@@ -7333,7 +7363,10 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
 
   function syncChecks() {
     const all = document.getElementById('all'), n = checked.size;
-    all.checked = n > 0 && n === rows.length; all.indeterminate = n > 0 && n < rows.length;
+    const visible = [...document.querySelectorAll('#tbl [data-ck]')];
+    const selected = visible.filter(input => checked.has(Number(input.dataset.ck))).length;
+    all.checked = selected > 0 && selected === visible.length;
+    all.indeterminate = selected > 0 && selected < visible.length;
     // 選択中はツールバーの空いた所に印だけを出す（帯は差し込まない。表とタイムラインは動かない）
     document.getElementById('selBtn').hidden = !(n > 0 && !isSnap(world));
     document.getElementById('selcount').textContent = n;
@@ -7555,7 +7588,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     if (ov) { closePop(); overlay = ov.dataset.ov; return render(); }
     if (!e.target.closest('.pop') && !e.target.closest('#colBtn,#addBtn,[data-bulkmenu],#worldBtn,#ovBtn,#staleBtn,#selBtn')) closePop();
     const t = e.target.closest('[data-tw]');
-    if (t) { const k = t.dataset.tw; collapsed.has(k) ? collapsed.delete(k) : collapsed.add(k); return render(); }
+    if (t && !quickSelected.size) { const k = t.dataset.tw; collapsed.has(k) ? collapsed.delete(k) : collapsed.add(k); return render(); }
     const td = e.target.closest('td.cell');
     if (td && !e.target.closest('a,input,label')) { document.querySelectorAll('td.sel').forEach(x => x.classList.remove('sel')); sel = td.dataset.cell; td.classList.add('sel'); pickedBar = null; drawDeps(); }
     else if (e.target.closest('#tlpane') && !e.target.closest('[data-bar]')) { pickedBar = null; sel = null; document.querySelectorAll('td.sel').forEach(x => x.classList.remove('sel')); drawDeps(); }
@@ -7577,14 +7610,20 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     if (e.key === 'Enter' && sel && !e.target.closest('input,button,textarea,select,[role=separator]')) { const td = document.querySelector(`[data-cell="${sel}"]`); if (td) { e.preventDefault(); edit(td); } }
   });
   document.addEventListener('change', e => {
-    if (e.target.id === 'all') { rows.forEach(r => e.target.checked ? checked.add(r.id) : checked.delete(r.id)); return render(); }
+    if (e.target.id === 'all') {
+      for (const input of document.querySelectorAll('#tbl [data-ck]')) {
+        const id = Number(input.dataset.ck);
+        if (e.target.checked) checked.add(id); else checked.delete(id);
+      }
+      return render();
+    }
     if (e.target.dataset.ck) { const id = +e.target.dataset.ck; e.target.checked ? checked.add(id) : checked.delete(id); return render(); }
     if (e.target.dataset.col) { e.target.checked ? cur().add(e.target.dataset.col) : cur().delete(e.target.dataset.col); gw = null; render(); }
     if (e.target.id === 'tlToggle') { tlOn = e.target.checked; closePop(); layout(); render(); toast(tlOn ? 'タイムラインあり：ガントで選んだ列に戻しました' : '表だけ：すべての列を表示しています'); }
   });
   document.getElementById('colBtn').onclick = e => {
     if (pop.classList.contains('show')) return closePop();
-    openPop(e.currentTarget, `<h5>表示する列（${tlOn ? 'タイムラインあり' : '表だけ'}）</h5>` + columnOrder().map(k => `<label class="ck"><input type="checkbox" data-col="${k}" ${cur().has(k) ? 'checked' : ''} ${k === 'id' || k === 'subject' ? 'disabled' : ''}>${CK}<span>${COLS[k][0]}</span>${(tlOn ? GANTT_DEFAULT.includes(k) : true) ? '<small>初期</small>' : ''}</label>`).join('') +
+    openPop(e.currentTarget, `<h5>表示する列（${tlOn ? 'タイムラインあり' : '表だけ'}）</h5>` + columnOrder().map(k => `<label class="ck"><input type="checkbox" data-col="${k}" ${cur().has(k) ? 'checked' : ''} ${k === 'subject' ? 'disabled' : ''}>${CK}<span>${COLS[k][0]}</span>${(tlOn ? GANTT_DEFAULT.includes(k) : true) ? '<small>初期</small>' : ''}</label>`).join('') +
       '<hr><h5>関係線</h5>'+[['schedule','先行・後続線'],['blocks','ブロック線']].map(([key,label])=>`<label class="ck"><input type="checkbox" data-relation-display="${key}" ${relationDisplay[key]?'checked':''}>${CK}<span>${label}</span></label>`).join('')+
       '<hr><button class="opt" id="resetCols">初期の列と幅に戻す</button>', true);
   };
@@ -7739,7 +7778,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
   };
   const JOURNALS = {
     1212: [['佐藤 花子', '11日 前', '担当者 を 佐藤 花子 から 山田 太郎 に変更', '広報課との調整があるので係長にお願いします。掲示のレイアウトは作っておきました。'],
-           ['山田 太郎', '1日 前', '進捗率 を 40 から 60 に変更', '広報課から原稿の修正依頼（写真の差し替え・問い合わせ先の表記）。11/18 に修正版を送ります。']],
+           ['山田 太郎', '1日 前', '状態 を 新規 から 進行中 に変更', '広報課から原稿の修正依頼（写真の差し替え・問い合わせ先の表記）。11/18 に修正版を送ります。']],
   };
   const wkey = d => { const [m, dd] = d.split('/').map(Number); return m * 100 + dd; };
   // サンプル添付ファイル（サムネイル付き画像・PDF・Excel）
@@ -7980,7 +8019,6 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
               <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>開始日</span><input type="date" data-im-f="s" value="${imDraft.s}" ${ro ? 'disabled' : ''}></label>
               <label class="im-pitem"><span>期日</span><input type="date" data-im-f="d" value="${imDraft.d}" ${ro ? 'disabled' : ''} ${isLate(r) ? 'style="color:var(--error-text);font-weight:600"' : ''}></label>
-              <div class="im-pitem"><span>進捗率</span><div class="prop-prog"><input type="range" min="0" max="100" step="10" data-im-f="done" value="${imDraft.done}" ${ro ? 'disabled' : ''}><b class="num" id="imDoneLbl">${imDraft.done}%</b></div></div>
               <label class="im-pitem"><span>予定工数 (h)</span><input type="number" step="0.5" min="0" data-im-f="est" value="${imDraft.est}" placeholder="h" ${ro ? 'disabled' : ''}></label>
             </div>
             <div class="im-props-bar2">
@@ -8140,7 +8178,6 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     const f = e.target.dataset?.imF;
     if (f && imDraft) {
       imDraft[f] = e.target.value;
-      if (f === 'done') { const lbl = document.getElementById('imDoneLbl'); if (lbl) lbl.textContent = `${e.target.value}%`; }
       if (f === 'tracker') { const pill = mdl.querySelector('.im-trpill'); if (pill) pill.textContent = e.target.value; }
       if (!imDirty) { imDirty = true; const ft = mdl.querySelector('.im-foot'); if (ft && !ft.querySelector('.im-dirty')) ft.firstElementChild.outerHTML = '<span class="im-dirty"><i></i>未保存の変更あり</span>'; }
     }
@@ -8335,8 +8372,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     { field: 'fixed_version_id', name: 'ユニット', kind: 'basic', group: 'basic', options: opt(versions.map(v => [v.id, v.name])) },
     { field: 'due_date', name: '期日', kind: 'date', group: 'date' },
     { field: 'start_date', name: '開始日', kind: 'date', group: 'date' },
-    { field: 'done_ratio', name: '進捗率', kind: 'progress', group: 'progress' },
-    { field: 'parent_relation', name: '親子関係', kind: 'relation', group: 'progress' },
+    { field: 'parent_relation', name: '親子関係', kind: 'relation', group: 'relation' },
   ];
   const FDEF = Object.fromEntries(FIELDS.map(d => [d.field, d]));
   function operatorsFor(kind) {
@@ -8344,7 +8380,6 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     if (kind === 'self_relation') return [['=', 'いずれかに該当'], ['all', '制限なし']];
     if (kind === 'status') return [['o', '未完了'], ['c', '完了'], inc, exc];
     if (kind === 'date') return [['<t-', '期限切れ（今日より前）'], ['t', '今日'], ['w', '今週'], ['nw', '来週'], ['m', '今月'], ['><t+', '今日から %{n} 日以内'], ['><', '期間を指定'], ['!*', '未設定'], ['*', '設定あり']];
-    if (kind === 'progress') return [['>=', '以上'], ['<=', '以下'], ['=', '等しい']];
     if (kind === 'relation') return [['parent:!*', '最上位のみ'], ['child:*', '子を持つ'], ['child:!*', '子を持たない']];
     return [inc, exc, ['all', 'すべて']];
   }
@@ -8358,7 +8393,6 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     { id: 'week', name: '今週が期日', f: { due_date: { op: 'w', v: [] } } },
     { id: 'overdue', name: '期限切れ', f: { due_date: { op: '<t-', v: ['1'] }, status_id: { op: 'o', v: [] } } },
     { id: 'undated', name: '日付未設定', f: { start_date: { op: '!*', v: [] }, due_date: { op: '!*', v: [] } } },
-    { id: 'progress', name: '進捗 50% 未満', f: { done_ratio: { op: '<=', v: ['49'] } } },
   ];
   const FPV = {
     views: [
@@ -8374,6 +8408,21 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
   let fst = clone(FPV.views[0].st), fsrc = { t: 'v', id: 1 };
   let fpViewOpen = false, fpCreate = false, fpPq = '', fpFs = '', fpPop = null, nextView = 10;
   let drafts = {}, lastFS = null;
+  const quickFilters = {
+    overdue: {label: '超過', matches: row => Boolean(isLate(row))},
+    review: {label: '承認待', matches: row => row.status === '承認待ち'},
+    unassigned: {label: '未割当', matches: row => row.status !== '完了' && Hub.issueTodos.matches(row, [''])},
+  };
+  const quickSelected = new Set();
+  const isRowCollapsed = key => !quickSelected.size && collapsed.has(key);
+  const quickButtons = [...document.querySelectorAll('[data-gantt-quick]')];
+  for (const button of quickButtons) button.addEventListener('click', () => {
+    const key = button.dataset.ganttQuick;
+    if (!quickSelected.delete(key)) quickSelected.add(key);
+    checked.clear();
+    render();
+    renderFP();
+  });
   const normSt = s => ({ p: [...s.p].sort((a, b) => a - b), f: Object.fromEntries(Object.keys(s.f).sort().map(k => [k, { op: s.f[k].op, v: s.f[k].v.map(String).sort() }])), anc: s.anc !== false });
   const sameSt = (a, b) => JSON.stringify(normSt(a)) === JSON.stringify(normSt(b));
   const sameCond = (a, b) => !!a && !!b && a.op === b.op && JSON.stringify(a.v.map(String).sort()) === JSON.stringify(b.v.map(String).sort());
@@ -8414,7 +8463,6 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
       if (x.op === '!*') return !val; if (x.op === '*') return !!val; if (!val) return false;
       const rg = dateRange(x); if (!rg) return true; return (!rg[0] || val >= rg[0]) && (!rg[1] || val <= rg[1]);
     }
-    if (def.kind === 'progress') { const n = +x.v[0] || 0; return x.op === '>=' ? r.done >= n : x.op === '<=' ? r.done <= n : r.done === n; }
     if (x.op === 'o') return r.status !== '完了'; if (x.op === 'c') return r.status === '完了';
     if (x.op === 'all') return true;
     const vals = x.v.map(v => v === 'me' ? Hub.who() : String(v)), cur = String(rowVal(r, field) ?? ''), inn = field === 'assigned_to_id' ? Hub.issueTodos.matches(r,vals) : vals.includes(cur);
@@ -8422,13 +8470,19 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
   }
   // 一致したタスク（match）と、文脈として出す親（ctx）
   function fsets() {
-    const keys = Object.keys(fst.f), pool = rows.filter(r => fst.p.includes(r.p));
+    const keys = Object.keys(fst.f), pool = rows.filter(r => fst.p.includes(r.p) && (order !== 'person' || !kids(r.id).length));
     const filter=document.getElementById('blockFilter')?.value||'';
-    const match = new Set(pool.filter(r => keys.every(k => fmatch(r, k, fst.f[k])) && (
+    const eligible = pool.filter(r => keys.every(k => fmatch(r, k, fst.f[k])) && (
       !filter || (filter==='blocked' ? mgBlockers(r.id).length : !todoIsClosed(r.status)&&(mgBlockRelations()||[]).some(edge=>edge.from===r.id&&byId[edge.to]&&!todoIsClosed(byId[edge.to].status)))
-    )).map(r => r.id)), ctx = new Set();
-    if ((keys.length||filter) && fst.anc) for (const id of match) for (let p = byId[id]?.parent; p; p = byId[p]?.parent) if (!match.has(p)) ctx.add(p);
-    return lastFS = { all: !keys.length&&!filter, match, ctx, total: pool.length };
+    ));
+    const active = [...quickSelected];
+    const match = new Set(eligible.filter(row => active.every(key => quickFilters[key].matches(row))).map(row => row.id));
+    const ctx = new Set();
+    if ((keys.length || filter) && !active.length && fst.anc) for (const id of match) for (let p = byId[id]?.parent; p; p = byId[p]?.parent) if (!match.has(p)) ctx.add(p);
+    const quickCounts = Object.fromEntries(Object.keys(quickFilters).map(key => [
+      key, eligible.filter(row => quickFilters[key].matches(row) && active.every(activeKey => activeKey === key || quickFilters[activeKey].matches(row))).length,
+    ]));
+    return lastFS = { all: !keys.length && !filter && !active.length, match, ctx, total: pool.length, quickCounts };
   }
   document.getElementById('blockFilter').addEventListener('change',()=>{render();renderFP();});
   document.addEventListener('click',event=>{
@@ -8442,13 +8496,16 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     const def = FDEF[k], o = operatorsFor(def.kind).find(e => e[0] === x.op); if (!o) return '';
     let v = o[1];
     if (def.kind === 'date') { v = v.replace('%{n}', x.v[0] || ''); const r = resolvedText(x); if (r) v = `${v}（${r}）`; }
-    else if (def.kind === 'progress') v = `${x.v[0] || 0}% ${v}`;
     else if (x.op === '=' || x.op === '!') v += ' ' + x.v.map(id => (def.options.find(o => o.id === String(id)) || { name: '選択済み' }).name).join('、');
     return v;
   }
 
   // 状態を変える（URL と再読込は現物では application.refreshFromState。モックはその場で描き直す）
-  function applyF(next) { fst = next; render(); renderFP(); }
+  function applyF(next) {
+    fst = {...next, f: Object.fromEntries(Object.entries(next.f).filter(([key]) => Object.hasOwn(FDEF, key)))};
+    render();
+    renderFP();
+  }
   function setFilters(filters) { applyF({ ...fst, f: filters }); }
   function removeFields(keys, msg) {
     const before = clone(fst.f), f = clone(fst.f); keys.forEach(k => { delete f[k]; delete drafts[k]; });
@@ -8456,12 +8513,11 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     toastUndo(msg, () => { setFilters(Object.assign(clone(fst.f), Object.fromEntries(keys.filter(k => before[k]).map(k => [k, before[k]])))); focusFk(keys[0] + ':operator') || focusFk('add'); });
   }
   function commit(field, x) { delete drafts[field]; setFilters({ ...clone(fst.f), [field]: { op: x.op, v: [...x.v].map(String) } }); }
-  function defaultFilter(def) { return def.kind === 'date' ? { op: 'w', v: [] } : def.kind === 'progress' ? { op: '>=', v: ['0'] } : def.kind === 'relation' ? { op: 'parent:!*', v: [] } : { op: 'all', v: [] }; }
-  const requiresValues = (def, x) => def.kind === 'date' ? x.op === '><' || x.op === '><t+' : def.kind === 'progress' || !(x.op === 'o' || x.op === 'c' || x.op === '*' || x.op === '!*' || def.kind === 'relation');
+  function defaultFilter(def) { return def.kind === 'date' ? { op: 'w', v: [] } : def.kind === 'relation' ? { op: 'parent:!*', v: [] } : { op: 'all', v: [] }; }
+  const requiresValues = (def, x) => def.kind === 'date' ? x.op === '><' || x.op === '><t+' : !(x.op === 'o' || x.op === 'c' || x.op === '*' || x.op === '!*' || def.kind === 'relation');
   function setOperator(field, op) {
     const def = FDEF[field], x = drafts[field] || fst.f[field], next = { op, v: [] };
-    if (def.kind === 'progress') next.v = [String(x.v[0] || '0')];
-    else if (op === '<t-') next.v = ['1'];
+    if (op === '<t-') next.v = ['1'];
     else if (op === '><t+') next.v = [x.op === '><t+' ? String(x.v[0]) : '7'];
     else if (op === '><') next.v = x.op === '><' ? [...x.v] : ['', ''];
     else if ((op === '=' || op === '!') && (x.op === '=' || x.op === '!')) next.v = [...x.v];
@@ -8489,8 +8545,8 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     }).join('') + '</div>';
   }
   function fieldList() {
-    const labels = { basic: '基本', date: '日付', progress: '進捗・親子', custom: 'カスタムフィールド' }, q = fpFs.toLowerCase();
-    return ['basic', 'date', 'progress', 'custom'].map(g => {
+    const labels = { basic: '基本', date: '日付', relation: '親子', custom: 'カスタムフィールド' }, q = fpFs.toLowerCase();
+    return ['basic', 'date', 'relation', 'custom'].map(g => {
       const defs = FIELDS.filter(d => d.group === g && d.name.toLowerCase().includes(q)); if (!defs.length) return '';
       return `<div class="fp-fgroup" role="group" aria-label="${labels[g]}"><div class="fp-h">${labels[g]}</div>` + defs.map(d => {
         const used = !!fst.f[d.field];
@@ -8503,9 +8559,8 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     let h = `<div class="fp-row" data-frow="${f}"><span class="fp-fname">${def.name}</span>
       <button type="button" class="fp-op" data-fop="${f}" data-fk="${f}:operator" aria-haspopup="listbox" aria-expanded="${fpPop?.kind === 'op' && fpPop.field === f}" aria-label="演算子: ${opName}、クリックで変更">${opName}</button>`;
     if (requiresValues(def, x)) {
-      if (def.kind === 'progress' || x.op === '><t+') {
-        const pr = def.kind === 'progress';
-        h += `<input class="fp-num" type="number" min="${pr ? 0 : 1}" max="${pr ? 100 : 365}" step="1" data-fnum="${f}" data-fk="${f}:number" aria-label="${def.name}" aria-description="${pr ? '0〜100の整数を入力してください' : '1〜365の整数を入力してください'}" value="${esc(x.v[0] || '')}">`;
+      if (x.op === '><t+') {
+        h += `<input class="fp-num" type="number" min="1" max="365" step="1" data-fnum="${f}" data-fk="${f}:number" aria-label="${def.name}" aria-description="1〜365の整数を入力してください" value="${esc(x.v[0] || '')}">`;
       } else if (def.kind === 'date' && x.op === '><') {
         h += ['開始', '終了'].map((l, i) => `<label class="fp-dlabel">${l}<input class="fp-date" type="date" data-fdate="${f}:${i}" data-fk="${f}:${i ? 'to' : 'from'}" aria-label="${def.name} ${l}" value="${esc(x.v[i] || '')}"></label>`).join('');
       } else {
@@ -8559,13 +8614,19 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
   // ツールバーの条件の要約（現物の filter_summary と同じく、選んだプロジェクトと条件を並べる。押すとペインを開く）
   function renderFsum() {
     const el = document.getElementById('fsum'); if (!el) return;
-    el.innerHTML = projects.filter(p => fst.p.includes(p.id)).map(p => `<button type="button" class="chip" data-fpopen><i style="background:${p.color}"></i><b>${p.name}</b></button>`).join('')
-      + Object.entries(fst.f).map(([k, x]) => `<button type="button" class="chip" data-fpopen title="${FDEF[k].name}: ${esc(describeVal(k, x))}">${FDEF[k].name} <b>${esc(describeVal(k, x))}</b></button>`).join('');
+    el.innerHTML = Object.entries(fst.f).map(([k, x]) => `<button type="button" class="chip" data-fpopen title="${FDEF[k].name}: ${esc(describeVal(k, x))}">${FDEF[k].name} <b>${esc(describeVal(k, x))}</b></button>`).join('');
+    document.getElementById('projectFilterBtn').textContent = `PJ (${fst.p.length})`;
+    for (const button of quickButtons) {
+      const key = button.dataset.ganttQuick;
+      button.textContent = `${quickFilters[key].label} ${lastFS.quickCounts[key]}`;
+      button.setAttribute('aria-pressed', quickSelected.has(key));
+    }
     const c = document.querySelector('#fpBody .fp-counts'); if (c) c.textContent = countText();
   }
   function setPane(open) {
     const p = document.getElementById('fpane'); p.classList.toggle('collapsed', !open); document.body.classList.toggle('fp-collapsed', !open);
     const t = document.getElementById('fpCollapse'); t.setAttribute('aria-expanded', open); t.setAttribute('aria-label', open ? 'フィルターペインを折り畳む' : 'フィルターペインを展開する'); t.title = t.getAttribute('aria-label');
+    document.getElementById('projectFilterBtn').setAttribute('aria-expanded', open);
     layout(); render();
   }
   function toastUndo(msg, undo) {
@@ -8574,6 +8635,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     clearTimeout(t._t); t._t = setTimeout(() => { t.classList.remove('show'); b.hidden = true; }, 5000); b.focus();
   }
   document.getElementById('fpCollapse').onclick = () => setPane(document.getElementById('fpane').classList.contains('collapsed'));
+  document.getElementById('projectFilterBtn').onclick = document.getElementById('fpCollapse').onclick;
   document.getElementById('fsum').addEventListener('click', e => { if (e.target.closest('[data-fpopen]') && document.getElementById('fpane').classList.contains('collapsed')) setPane(true); });
   const fpb = document.getElementById('fpBody');
   fpb.addEventListener('click', e => {
@@ -8636,7 +8698,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
   fpb.addEventListener('change', e => {
     const t = e.target;
     if (t.matches('[data-fanc]')) return applyF({ ...fst, anc: t.checked });
-    if (t.dataset.fnum) { const f = t.dataset.fnum, pr = FDEF[f].kind === 'progress', v = String(t.value), n = Number(v), ok = /^\d+$/.test(v) && n >= (pr ? 0 : 1) && n <= (pr ? 100 : 365);
+    if (t.dataset.fnum) { const f = t.dataset.fnum, v = String(t.value), n = Number(v), ok = /^\d+$/.test(v) && n >= 1 && n <= 365;
       t.setAttribute('aria-invalid', ok ? 'false' : 'true'); if (ok) commit(f, { op: (drafts[f] || fst.f[f]).op, v: [String(n)] }); return; }
     if (t.dataset.fdate) { const [f, i] = t.dataset.fdate.split(':'), x = drafts[f] || fst.f[f], v = [...x.v]; v[+i] = t.value;
       const ok = v.every(d => /^\d{4}-\d{2}-\d{2}$/.test(d)) && v[0] <= v[1];
@@ -8655,7 +8717,7 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
   });
   renderFP();
 
-  render();
+  setPane(false);
 
   // ---- v4: セグメント・タブの滑るピル ----
   function syncSegThumbG(container) {
@@ -8709,15 +8771,15 @@ registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表
     { id: 'n1', tab: 'comments', issueId: 1212, projId: 1, user: '佐藤 花子', action: 'コメント', time: '11/17 09:42', unread: true,
       excerpt: '広報課から原稿の修正依頼が来ています（写真の差し替え・問い合わせ先の表記統一）。11/18 午前までに修正版を送付予定です。', changes: [] },
     { id: 'n2', tab: 'comments', issueId: 1222, projId: 1, user: '高橋 次郎', action: 'コメント + 更新', time: '11/17 08:55', unread: true,
-      excerpt: '別館2階の鍵の受け渡しが完了しました。残りの書庫移動は 11/19 午前に実施します。', changes: ['進捗率: 50% → 70%'] },
+      excerpt: '別館2階の鍵の受け渡しが完了しました。残りの書庫移動は 11/19 午前に実施します。', changes: ['状態: 進行中 → 承認待ち'] },
     { id: 'n3', tab: 'comments', issueId: 1214, projId: 1, user: '山田 太郎', action: 'コメント', time: '11/16 17:15', unread: false,
       excerpt: '庁内掲示板へ Q&A を追記しました。追加質問があれば 11/17 中に回答します。', changes: [] },
     { id: 'n4', tab: 'comments', issueId: 301, projId: 2, user: '高橋 次郎', action: 'コメント', time: '11/16 15:20', unread: true,
       excerpt: '積算単価の最新改定表を反映中です。確認をお願いします。', changes: [] },
     { id: 'n5', tab: 'updates', issueId: 1212, projId: 1, user: '山田 太郎', action: '更新', time: '11/16 16:40', unread: false,
-      excerpt: '', changes: ['進捗率: 40% → 60%', '期日: 11/13（超過）'] },
+      excerpt: '', changes: ['期日: 11/13（超過）'] },
     { id: 'n6', tab: 'updates', issueId: 1206, projId: 1, user: '佐藤 花子', action: '更新', time: '11/16 14:10', unread: false,
-      excerpt: '', changes: ['ステータス: 新規 → 進行中', '進捗率: 0% → 50%'] },
+      excerpt: '', changes: ['ステータス: 新規 → 進行中'] },
     { id: 'n7', tab: 'updates', issueId: 1227, projId: 1, user: '山田 太郎', action: '更新', time: '11/15 18:05', unread: false,
       excerpt: '', changes: ['担当者: 未割当 → 山田 太郎', '開始日: 11/16'] },
   ];
@@ -8872,10 +8934,10 @@ mdl.addEventListener('click', event => {
 
 
 /* Completed integration for the interactive mock; the parent is the source of truth. */
-const MG_FIELDS = ['id','p','v','subject','status','who','requester','s','d','est','done','parent','tracker','category','priority','desc'];
+const MG_FIELDS = ['id','p','v','subject','status','who','requester','s','d','est','parent','tracker','category','priority','desc'];
 // Save recorded timestamps with snapshots, but never treat them as editable plan changes.
 const MG_READONLY_FIELDS = ['created_on','status_updated_on'];
-const MG_LABELS = {subject:'題名',status:'状態',who:'担当者',requester:'依頼者',s:'開始日',d:'期日',est:'予定工数',done:'進捗率',v:'ユニット',parent:'親タスク',tracker:'トラッカー',category:'カテゴリ',priority:'優先度',desc:'説明',p:'プロジェクト'};
+const MG_LABELS = {subject:'題名',status:'状態',who:'担当者',requester:'依頼者',s:'開始日',d:'期日',est:'予定工数',v:'ユニット',parent:'親タスク',tracker:'トラッカー',category:'カテゴリ',priority:'優先度',desc:'説明',p:'プロジェクト'};
 const MG_VERSION_FIELDS = ['name','due','closed','description','parentVersionId'];
 let mgActor = Hub.who(), mgWorkingRows = null, mgBaseRows = null, mgWorkingVersions = null, mgBaseVersions = null, mgWorkingName = '', mgBaseAt = '', mgReceiving = false;
 const mgDeep = o => JSON.parse(JSON.stringify(o));
@@ -9016,7 +9078,7 @@ function mgVersionChangeCount(){const base=new Map((mgBaseVersions||[]).map(v=>[
 function mgRebuildChanges(){
   changed.clear();if(!mgWorkingRows)return;
   const bas=new Map((mgBaseRows||[]).map(r=>[r.id,r]));
-  for(const r of mgWorkingRows){const b=bas.get(r.id);if(!b)continue;for(const f of MG_FIELDS){if(f==='id')continue;if(JSON.stringify(r[f]??null)!==JSON.stringify(b[f]??null)){const col=NAMES[f]||({est:'estimated_hours',done:'done_ratio',v:'fixed_version'})[f]||f;changed.set(r.id+':'+col,{id:r.id,f,raw:b[f]??null,label:String(b[f]??'未設定')});}}}
+  for(const r of mgWorkingRows){const b=bas.get(r.id);if(!b)continue;for(const f of MG_FIELDS){if(f==='id')continue;if(JSON.stringify(r[f]??null)!==JSON.stringify(b[f]??null)){const col=NAMES[f]||({est:'estimated_hours',v:'fixed_version'})[f]||f;changed.set(r.id+':'+col,{id:r.id,f,raw:b[f]??null,label:String(b[f]??'未設定')});}}}
 }
 function mgReadJournals(){
   Object.keys(JOURNALS).forEach(k=>delete JOURNALS[k]);
@@ -9160,14 +9222,14 @@ visibleRows=function(){
   for(const p of projects.filter(p=>fst.p.includes(p.id)&&(!isSnap(world)||SNAPS[world].p.includes(p.id)))){
     let current=p;const seen=new Set();while(current&&!seen.has(current.id)){seen.add(current.id);included.add(current.id);current=pmap.get(current.parent);}
   }
-  const walkIssue=(r,hidden)=>{const show=visible(r.id);if(!hidden&&show)out.push({kind:'issue',r,key:'i'+r.id,ctx:FS.ctx.has(r.id)});kids(r.id).forEach(k=>walkIssue(k,hidden||(show&&collapsed.has('i'+r.id))));};
+  const walkIssue=(r,hidden)=>{const show=visible(r.id);if(!hidden&&show)out.push({kind:'issue',r,key:'i'+r.id,ctx:FS.ctx.has(r.id)});kids(r.id).forEach(k=>walkIssue(k,hidden||(show&&isRowCollapsed('i'+r.id))));};
   const visited=new Set();
   const walkProject=(p,hidden)=>{
     if(visited.has(p.id)||!included.has(p.id))return;visited.add(p.id);
     const key='p'+p.id;if(!hidden)out.push({kind:'project',p,key});
-    const folded=hidden||collapsed.has(key);
+    const folded=hidden||isRowCollapsed(key);
     if(!folded&&fst.p.includes(p.id)){
-      for(const v of versions.filter(v=>v.p===p.id&&(FS.all||!rows.some(r=>r.v===v.id)||rows.some(r=>r.v===v.id&&visible(r.id))))){out.push({kind:'version',v,key:'v'+v.id});if(!collapsed.has('v'+v.id))rows.filter(r=>r.v===v.id&&!r.parent).forEach(r=>walkIssue(r,false));}
+      for(const v of versions.filter(v=>v.p===p.id&&(FS.all||!rows.some(r=>r.v===v.id)||rows.some(r=>r.v===v.id&&visible(r.id))))){out.push({kind:'version',v,key:'v'+v.id});if(!isRowCollapsed('v'+v.id))rows.filter(r=>r.v===v.id&&!r.parent).forEach(r=>walkIssue(r,false));}
       rows.filter(r=>r.p===p.id&&!r.v&&!r.parent).forEach(r=>walkIssue(r,false));
     }
     projects.filter(c=>c.parent===p.id).forEach(c=>walkProject(c,folded));
@@ -9218,7 +9280,7 @@ renderIssue=function(){
 saveIssueModal=function(){
   if(imNewContext)return mgCreateIssueFromModal();
   const r=byId[modalId];if(!r||!imDraft||isSnap(world))return false;
-  const patch={subject:String(imDraft.subject||'').trim(),tracker:imDraft.tracker||r.tracker,category:imDraft.category||'',status:imDraft.status,who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||r.requester,est:imDraft.est===''?null:Number(imDraft.est),done:Number(imDraft.done),v:imDraft.v?Number(imDraft.v):null,desc:imDraft.desc||''};
+  const patch={subject:String(imDraft.subject||'').trim(),tracker:imDraft.tracker||r.tracker,category:imDraft.category||'',status:imDraft.status,who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||r.requester,est:imDraft.est===''?null:Number(imDraft.est),v:imDraft.v?Number(imDraft.v):null,desc:imDraft.desc||''};
   if(!patch.subject){toast('題名を入力してください');return false;}
   if(!kids(r.id).length){patch.s=imDraft.s||null;patch.d=imDraft.d||null;}
   const oldDirty=imDirty;imDirty=false;
@@ -9278,7 +9340,7 @@ function mgWorkflowButtons(r,ro){
     :'<span class="mg-flow-note">復命・差し戻しは現在のタスクで行います</span>';
   if(r.status==='完了')return '<span class="mg-flow-note">✓ 検収完了</span>';
   if(r.status==='承認待ち')return r.requester===Hub.who()?'<button type="button" class="btn sm mg-approve" data-mg-workflow="approve">成果を承認</button><button type="button" class="btn sm mg-return" data-mg-workflow="return">差し戻し</button>':`<span class="mg-flow-note">${escHtml(r.requester||'依頼者')}の検収待ち</span>`;
-  return r.who===Hub.who()?'<button type="button" class="btn sm mg-report" data-mg-workflow="report">承認依頼</button><span class="mg-flow-note">進捗100%と検収完了は別です</span>':'<span class="mg-flow-note">担当者が復命し、依頼者が成果を検収します</span>';
+  return r.who===Hub.who()?'<button type="button" class="btn sm mg-report" data-mg-workflow="report">承認依頼</button>':'<span class="mg-flow-note">担当者が復命し、依頼者が成果を検収します</span>';
 }
 function mgWorkflow(action){
   const r=byId[modalId];if(imNewContext||!r||(world!=='live'&&!(world==='draft'&&action==='approve')))return;
@@ -9291,13 +9353,13 @@ function mgWorkflow(action){
     const error=mgValidatePatch(r,{status},true);
     if(error)return toast(error);
     Hub.checkpoint('検収を仮登録');
-    Object.assign(r,{status,done:100});
+    Object.assign(r,{status});
     mgRebuildChanges();if(!mgStoreWorking())return false;render();openIssue(r.id);
     return toast('検収を仮登録しました',true);
   }
-  mgDialog(label,`<p class="mg-hint">#${r.id} ${escHtml(r.subject)}<br>担当者：${escHtml(r.who||'未割当')} ／ 依頼者：${escHtml(r.requester||'未設定')}</p><label class="mg-field">${action==='report'?'成果・対応内容':action==='return'?'差し戻し理由':'検収コメント（任意）'}<textarea name="comment" ${action==='approve'?'':'required'} placeholder="${action==='return'?'再対応してほしい点を記入':'成果と確認事項を記入'}"></textarea></label><p class="mg-flow-note">${action==='report'?'進捗を100%にし、検収待ちへ進めます。完了は依頼者の承認時です。':action==='return'?'担当者に再対応を依頼し、理由を会話に残します。':'成果を受け入れ、タスクを完了にします。'}</p>`,label,fd=>{
+  mgDialog(label,`<p class="mg-hint">#${r.id} ${escHtml(r.subject)}<br>担当者：${escHtml(r.who||'未割当')} ／ 依頼者：${escHtml(r.requester||'未設定')}</p><label class="mg-field">${action==='report'?'成果・対応内容':action==='return'?'差し戻し理由':'検収コメント（任意）'}<textarea name="comment" ${action==='approve'?'':'required'} placeholder="${action==='return'?'再対応してほしい点を記入':'成果と確認事項を記入'}"></textarea></label><p class="mg-flow-note">${action==='report'?'検収待ちへ進めます。完了は依頼者の承認時です。':action==='return'?'担当者に再対応を依頼し、理由を会話に残します。':'成果を受け入れ、タスクを完了にします。'}</p>`,label,fd=>{
     const text=String(fd.get('comment')||'').trim();if(action!=='approve'&&!text)return mgDialogError('コメントを入力してください');
-    const result=mgBatch(label,()=>{const changed=Hub.updateIssue(r.id,{status,...(action==='report'||action==='approve'?{done:100}:{})},label);if(changed===false)return false;mgAppendJournal(r.id,text||'成果を確認し、検収しました。',action==='report'?'復命':action==='approve'?'検収':'差し戻し');return changed;});
+    const result=mgBatch(label,()=>{const changed=Hub.updateIssue(r.id,{status},label);if(changed===false)return false;mgAppendJournal(r.id,text||'成果を確認し、検収しました。',action==='report'?'復命':action==='approve'?'検収':'差し戻し');return changed;});
     if(result===false)return mgDialogError('現在の状態または操作権限が変わりました。タスクを確認してください。');
     imDirty=false;mgReceive('workflow');toast(label+'しました');
   });
@@ -9421,13 +9483,12 @@ function mgNewIssue(parentId=null){
 function mgCreateIssueFromModal(){
   const pending=imNewContext;if(!pending||pending.saving||pending.completed||!imDraft)return false;
   if(world!==pending.targetWorld||isSnap(world)){toast('作成先の状態が変わりました。もう一度開いてください');return false;}
-  const fields={p:Number(imDraft.p),v:imDraft.v?Number(imDraft.v):null,parent:imDraft.parent?Number(imDraft.parent):null,subject:String(imDraft.subject||'').trim(),who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||Hub.who(),s:imDraft.s||null,d:imDraft.d||null,est:imDraft.est===''?null:Number(imDraft.est),done:Number(imDraft.done||0),status:['新規','進行中'].includes(imDraft.status)?imDraft.status:'新規',tracker:imDraft.tracker||TRACKERS[0],category:imDraft.category||'',priority:imDraft.priority||'通常',desc:imDraft.desc||''};
+  const fields={p:Number(imDraft.p),v:imDraft.v?Number(imDraft.v):null,parent:imDraft.parent?Number(imDraft.parent):null,subject:String(imDraft.subject||'').trim(),who:imDraft.who==='未割当'?null:imDraft.who,requester:imDraft.requester||Hub.who(),s:imDraft.s||null,d:imDraft.d||null,est:imDraft.est===''?null:Number(imDraft.est),status:['新規','進行中'].includes(imDraft.status)?imDraft.status:'新規',tracker:imDraft.tracker||TRACKERS[0],category:imDraft.category||'',priority:imDraft.priority||'通常',desc:imDraft.desc||''};
   if(!fields.subject){toast('題名を入力してください');document.getElementById('imTitle')?.focus();return false;}
   if(!fields.p||!Hub.canViewProject(fields.p)){toast('登録先プロジェクトを選択してください');return false;}
   if(fields.v&&!versions.some(v=>v.id===fields.v&&v.p===fields.p)){toast('プロジェクトに属するユニットを選択してください');return false;}
   if(fields.parent&&(!byId[fields.parent]||byId[fields.parent].p!==fields.p)){toast('親タスクと同じプロジェクトを選択してください');return false;}
   if(fields.est!==null&&(!Number.isFinite(fields.est)||fields.est<0)){toast('予定工数は0以上で入力してください');return false;}
-  if(!Number.isFinite(fields.done)||fields.done<0||fields.done>100){toast('進捗率は0〜100で入力してください');return false;}
   const validation=mgValidatePatch({...fields,isNew:true},fields);if(validation){toast(validation);return false;}
   pending.saving=true;let created;
   if(world==='draft'){
@@ -11846,28 +11907,6 @@ document.addEventListener('change',event=>{
   if (typeof render === 'function') { const prev = render; render = function () { const r = prev.apply(this, arguments); requestAnimationFrame(collect); return r; }; }
   new MutationObserver(() => requestAnimationFrame(collect)).observe(document.getElementById('tbl'), { childList: true });
   requestAnimationFrame(collect);
-})();
-
-;
-
-(function(){
-  // ツールバーの並べ替え：上段に「追加・編集モード・見ている計画・履歴・重ねて比べる」、下段に表示の切り替え、書き出しは下段の右端
-  const run = () => {
-    const tb = document.querySelector('.toolbar'), wb = document.getElementById('worldbar');
-    if (!tb || !wb || tb.dataset.mgArranged) return;
-    tb.dataset.mgArranged = '1';
-    const view = ['order', 'scale', 'todayBtn'].map(id => document.getElementById(id));
-    const tg = document.getElementById('tlToggle')?.closest('label.tg'), col = document.getElementById('colBtn');
-    const exp = [...tb.querySelectorAll(':scope > button')].find(b => b.textContent.trim() === '書き出し');
-    tb.querySelector(':scope > .sp')?.remove();
-    const worldItems = [...wb.childNodes];
-    const sep = document.createElement('div'); sep.className = 'vsep';
-    tb.append(sep, ...worldItems);
-    const sp = document.createElement('span'); sp.className = 'sp';
-    wb.replaceChildren(...[view[0], tg, col, view[1], view[2]].filter(Boolean), sp, ...(exp ? [exp] : []));
-    wb.classList.add('mg-viewbar');
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
 })();
 
 ;
