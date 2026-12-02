@@ -8,7 +8,7 @@
 .mg-sheet-metrics dt { font-size: 11px; color: var(--sub); }
 .mg-sheet-metrics dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mg-sheet-tabs { width: max-content; max-width: 100%; margin-block: 10px; }
-.mg-member-table { min-width: 770px; }
+.mg-member-table { min-width: 700px; }
 .mg-member-table :is(select,input), .mg-member-actions select {
   font: inherit;
   min-height: 28px;
@@ -20,8 +20,11 @@
 }
 .mg-member-table input { width: 160px; }
 .mg-summary-gantt tbody tr[data-schedule-issue], .mg-summary-gantt tbody tr[data-schedule-unit] { cursor: pointer; }
-[data-scope-panel="tasks"] .mg-summary-scroll { max-height: max(200px, calc(var(--sheet-height) - 225px)); }
-[data-scope-panel="tasks"] .mg-summary-gantt th:last-child { width: 55%; max-width: none; }
+[data-scope-panel] .mg-summary-scroll { max-height: max(200px, calc(var(--sheet-height) - 245px)); }
+.mg-summary-gantt th:nth-child(1) { width: 31%; }
+.mg-summary-gantt th:nth-child(2) { width: 11%; }
+.mg-summary-gantt th:nth-child(3) { width: 14%; }
+.mg-summary-gantt th:last-child { width: 44%; max-width: none; }
 .mg-summary-task-bar[data-status="新規"] { background: var(--panel-2, #e6e9ee); outline: 1px solid var(--ng-gantt-bar-border, #a9b9ca); }
 .mg-summary-task-bar[data-status="完了"] { background: var(--ng-gantt-bar-done, #a1b9a8); }
 .mg-summary-task-bar[data-status="承認待ち"] { background: var(--warning-tint, #f2d49b); }
@@ -47,8 +50,14 @@
 }
 
 .mg-summary-indent {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   padding-inline-start: calc(var(--depth) * 14px);
 }
+.mg-summary-indent > .btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mg-summary-indent > [data-summary-expand] { flex: none; }
+.mg-summary-indent > [data-summary-link] { margin-inline-start: auto; max-width: 54%; }
 
 .mg-summary-range,
 .mg-summary-allocation {
