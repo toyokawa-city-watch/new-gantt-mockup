@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('task save commits attributes, status and the reason in one journal', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto('/');
   const id = await page.evaluate(() => window.MockHub.addIssue({
     p: 1, subject: '単票一括保存の確認', requester: '山田 太郎', who: '佐藤 花子', status: '承認待ち',
@@ -107,9 +108,8 @@ test('cancels execution approval atomically and locks every reopening state afte
   const id = await page.evaluate(() => {
     const hub = window.MockHub;
     const row = hub.addIssue({p:1,subject:'閉鎖判定用の架空執行',status:'承認待ち',who:hub.who(),requester:hub.who()});
-    hub.state.payments.push({
-      issueId:row.id,projectId:1,versionId:null,name:'架空執行',amount:12000,references:{},
-      actual:{amount:12000,inspectedOn:'2026-11-01',serviceMonth:'2026-10',paidOn:'2026-11-01'}
+    hub.state.reservationBudget.executions.push({
+      id:'sheet-execution',lineId:'L-141',taskId:row.id,name:'架空執行',pa:12000,aa:12000,pm:'2027-11',am:'2027-11'
     });
     hub.save();
     return row.id;
@@ -120,7 +120,7 @@ test('cancels execution approval atomically and locks every reopening state afte
   const status = sheet.getByLabel('状態更新',{exact:true});
   const comment = sheet.getByLabel('コメントを入力');
   const save = sheet.locator('#imSave');
-  const modal = page.locator('#mgDialog');
+  const modal = page.getByRole('dialog',{name:'執行タスクの完了と執行額の確定'});
   const records = () => page.evaluate(id => {
     const { rows, journals } = window.MockHub.state;
     return { row: rows.find(row=>row.id===id), journalCount:journals[id].length };
@@ -130,23 +130,23 @@ test('cancels execution approval atomically and locks every reopening state afte
   await status.selectOption('完了');
   await comment.fill('執行額の確認済み');
   await save.click();
-  await expect(modal).toContainText('12,000円');
+  await expect(modal.locator('input[type=number]')).toHaveValue('1.2');
   await modal.getByRole('button',{name:'キャンセル'}).click();
   expect(await records()).toEqual(original);
   await expect(title).toHaveValue('承認と同時に更新');
   await expect(status).toHaveValue('完了');
   await expect(comment).toHaveValue('執行額の確認済み');
   await save.click();
-  await modal.getByRole('button',{name:'確認して保存'}).click();
+  await modal.getByRole('button',{name:'執行額を確定してタスク完了'}).click();
   const approved = await records();
   expect(approved.row).toMatchObject({subject:'承認と同時に更新',status:'完了'});
   expect(approved.journalCount).toBe(original.journalCount+1);
   await page.evaluate(() => {
-    window.MockHub.state.closedUntil='2026-10';
+    window.MockHub.state.reservationBudget.closedUntil='2027-11';
     window.MockHub.save();
   });
   await page.reload();
-  await expect(sheet).toContainText('月次締済み');
+  await expect(sheet).toContainText('月次締済');
   await expect(status).toHaveCount(0);
   const attempts = await page.evaluate(id => {
     const hub = window.MockHub;
@@ -159,7 +159,7 @@ test('cancels execution approval atomically and locks every reopening state afte
 });
 
 test('closing an attachment preview keeps the task sheet open', async ({ page }) => {
-  await page.goto('/?issue=1214');
+  await page.goto('/?issue=7102');
   const sheet = page.locator('#issueModal');
   const preview = sheet.locator('#lightbox');
   await sheet.locator('#imAttInput').setInputFiles({

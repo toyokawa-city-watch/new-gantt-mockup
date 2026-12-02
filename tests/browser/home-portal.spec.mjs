@@ -15,14 +15,14 @@ test('自分の検収待ちは全て既読の後も残り、差し戻しと再�
   const actor = page.locator('#actor');
   await actor.selectOption('佐藤 花子');
   const returned = portal(page).locator('[data-portal-count="returned"]');
-  const initial = Number((await returned.innerText()).replace('件', ''));
   await expect(portal(page).getByRole('button', { name: '管理対象', exact: true })).toBeHidden();
+  const initial = Number((await returned.innerText()).replace('件', ''));
   await actor.selectOption('山田 太郎');
   const issue = await page.evaluate(() => {
     const hub = window.MockHub;
-    const added = hub.addIssue({ p: 1, subject: 'ポータル検証用の架空の検収', who: '佐藤 花子', requester: '山田 太郎', d: '2026-11-20' });
+    const added = hub.addIssue({ p: 1, subject: 'ポータル検証用の架空の検収', who: '佐藤 花子', requester: '山田 太郎', d: '2027-11-19' });
     hub.state.rows.find(row => row.id === added.id).status = '承認待ち';
-    hub.state.journals[added.id] = [{ uid: 'portal-review', at: '2026-11-17 10:39', by: '佐藤 花子', text: '検収をお願いします', action: '復命', private: false }];
+    hub.state.journals[added.id] = [{ uid: 'portal-review', at: '2027-11-16 10:39', by: '佐藤 花子', text: '検収をお願いします', action: '復命', private: false }];
     hub.notify('ポータルの検証用データ');
     return added.id;
   });
@@ -81,10 +81,12 @@ test('部署総額は3画面で一致し、非公開プロジェクトの詳細�
       { ...project, id: 903, dept: actor.dept, name: '自部署の非公開PJ', public: false, members: [], managers: [] },
     );
     hub.state.versions.push({ id: 9101, p: 901, name: '公開の検算ユニット' }, { id: 9102, p: 902, name: '非公開の検算ユニット' });
-    hub.state.budgetCards.push(
-      { id: 'portal-public', projectId: 901, versionId: 9101, fiscalYear: 2026, amount: 800000, account: '委託料', name: '公開費目' },
-      { id: 'portal-private', projectId: 902, versionId: 9102, fiscalYear: 2026, amount: 200000, account: '委託料', name: '非公開費目' },
-    );
+    const budget=hub.state.reservationBudget;
+    for(const [projectId,amount] of [[901,800000],[902,200000]]){
+      const cardId='portal-'+projectId;
+      budget.cards.push({id:cardId,dept:'検算課',year:2027,cat:'opex',acct:'委託費',obicAct:0});
+      budget.lines.push({id:'line-'+projectId,cardId,projectId,name:'検算明細',mode:'A',bud:[amount,...Array(11).fill(0)],adj:0});
+    }
     hub.state.rows.push({ ...hub.state.rows[0], id: 9199, p: 902, v: 9102, subject: '閲覧範囲外の検算タスク' });
     hub.state.entries.push({ uid: 'portal-private-act', user: actor.name, date: hub.state.today, kind: 'act',
       p: 903, scopeType: 'project', scopeId: '903', duration: 4, s: 540, e: 780, id: null });
@@ -108,12 +110,15 @@ test('部署総額は3画面で一致し、非公開プロジェクトの詳細�
   await portal(page).getByRole('button', { name: '公開の検算ユニット', exact: true }).click();
   const sheet = page.locator('#mgDialog');
   await expect(sheet.getByRole('heading', { name: 'ユニット単票 · 公開の検算ユニット' })).toBeVisible();
-  await expect(sheet.getByRole('region', { name: '配下タスクの執行' })).toContainText('実績 —');
+  await expect(sheet.locator('[data-scope-payment]')).toHaveText('— / —');
   await sheet.getByRole('button', { name: '← 戻る' }).click();
   await top(page, '予算').click();
-  await expect(page.locator('[data-budget-departments]')).toContainText('検算課 ' + amount);
+  const budget=page.locator('#f-budget');
+  await budget.getByRole('combobox',{name:'部署',exact:true}).selectOption('検算課');
+  await budget.getByRole('combobox',{name:'表示単位',exact:true}).selectOption('円');
+  await expect(budget.locator('[data-budget-table] tfoot').getByRole('cell').nth(3)).toHaveText('1,000,000');
   await page.locator('#actor').selectOption('佐藤 花子');
-  await expect(page.locator('[data-budget-departments]')).toBeHidden();
+  await expect(budget.locator('[data-budget-create]')).toBeHidden();
   await top(page, 'ホーム').click();
   await expect(portal(page).getByRole('button', { name: '管理対象', exact: true })).toBeHidden();
   await expect(portal(page).getByRole('button', { name: '自分', exact: true })).toHaveAttribute('aria-pressed', 'true');

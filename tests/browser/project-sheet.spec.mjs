@@ -14,14 +14,14 @@ async function setup(page){
     const hub=window.MockHub;
     const p=937;
     const folder=hub.state.projects.find(project=>project.organizingFolder)?.id??101;
-    hub.state.projects.push({id:p,parent:folder,name:'架空のプロジェクト単票テスト',dept:'管財課',public:false,
+    hub.state.projects.push({id:p,parent:folder,name:'架空のプロジェクト単票テスト',dept:'システムG',public:false,
       members:[hub.who()],managers:[hub.who()],color:'#246fc4'});
-    const unit=hub.addVersion({p,name:'架空の工程A',due:'2026-11-23'});
+    const unit=hub.addVersion({p,name:'架空の工程A',due:'2027-11-22'});
     const issue=hub.addIssue({p,v:unit.id,subject:'架空の単票配下タスク',who:'佐藤 花子',
-      status:'差し戻し',s:'2026-11-12',d:'2026-11-23'});
+      status:'差し戻し',s:'2027-11-11',d:'2027-11-22'});
     const outside=hub.addIssue({p,v:null,subject:'ユニット外の架空PJタスク',who:hub.who()});
     outside.v=99999; // Legacy saved affiliation points to a unit that no longer exists.
-    hub.state.entries.push({uid:'sheet-project-activity',user:'佐藤 花子',p,id:issue.id,date:'2026-11-17',
+    hub.state.entries.push({uid:'sheet-project-activity',user:'佐藤 花子',p,id:issue.id,date:'2027-11-16',
       kind:'act',s:540,e:630,t:'架空の記録',cat:'確認',scopeType:'project'});
     hub.notify('架空の単票検証データ');
     return {project:p,unit:unit.id,issue:issue.id,outside:outside.id};
@@ -81,7 +81,7 @@ test('project member edits persist and the viewer role gates task and unit write
   await expect(sheet(page).locator('[data-project-sheet]')).toBeVisible();
   await tab(page,'ユーザー').click();
   await tab(page,'＋ グループから追加').click();
-  await sheet(page).getByLabel('所属グループ',{exact:true}).selectOption('管財課');
+  await sheet(page).getByLabel('所属グループ',{exact:true}).selectOption('システムG');
   await tab(page,'追加').click();
   const role=sheet(page).getByLabel('佐藤 花子のロール',{exact:true});
   await expect(role).toHaveValue('contributor');

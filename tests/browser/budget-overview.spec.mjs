@@ -4,7 +4,7 @@ test('the budget views share axes, filters, precise units and fiscal columns', a
   await page.goto('/');
   await page.getByRole('button', { name: '予算', exact: true }).click();
   const screen = page.locator('#f-budget');
-  await expect(screen.getByRole('combobox', { name:'部署', exact:true })).toHaveValue('管財課');
+  await expect(screen.getByRole('combobox', { name:'部署', exact:true })).toHaveValue('システムG');
   await screen.getByRole('combobox', { name:'集計軸', exact:true }).selectOption('items');
   await expect(screen.getByRole('row', { name: /I-014.*基幹システム更新/ })).toContainText('-100');
   await screen.getByRole('combobox', { name:'区分', exact:true }).selectOption('opex');
@@ -82,9 +82,9 @@ test('private records contribute to department totals while the title and vendor
   await expect(screen.getByText('非公開の明細', { exact:true }).first()).toBeVisible();
   await expect(screen.getByText('非公開の明細名サンプル')).toHaveCount(0);
   const amount = await page.evaluate(() => {
-    const total = MockHub.reservationBudget.report({ department:'管財課' }).total.revised;
-    return { total, portal: MockHub.departmentBudget('管財課', MockHub.reservationBudget.year),
-      directory: MockHub.directoryGroup('管財課').overview.budget };
+    const total = MockHub.reservationBudget.report({ department:'システムG' }).total.revised;
+    return { total, portal: MockHub.departmentBudget('システムG', MockHub.reservationBudget.year),
+      directory: MockHub.directoryGroup('システムG').overview.budget };
   });
   expect(amount.portal).toBe(amount.total.toLocaleString('ja-JP') + '円');
   expect(amount.directory).toBe(amount.portal);

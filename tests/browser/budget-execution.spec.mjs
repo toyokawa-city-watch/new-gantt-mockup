@@ -101,6 +101,11 @@ test('stale tabs cannot replace a bundled task, and retry succeeds after reload'
   await other.goto('/');
   const create = p => p.evaluate(() => MockHub.reservationBudget.executions.bundle(['E-014'], {}, 'live'));
   const first = await create(page);
+  expect(first).toEqual(expect.any(Number));
+  await expect.poll(() => other.evaluate(id => {
+    const saved = JSON.parse(localStorage.getItem('new-gantt-municipal-complete-v1'));
+    return saved.rows.some(row => row.id === id);
+  }, first)).toBe(true);
   const previous = await other.evaluate(() => {
     try { return MockHub.reservationBudget.executions.bundle(['E-009:2027-12'], {}, 'live'); }
     catch (error) { return error.message; }

@@ -2,7 +2,7 @@
   const START = 0, END = 1440, DEFAULT_VIEW_START = 510;
   let PPM = 56 / 60, STEP = 15, lab = {};
   const HUB = window.parent !== window ? window.parent.MockHub : null;
-  const FIXED_TODAY = HUB?.state.today || '2026-11-17';
+  const FIXED_TODAY = HUB?.state.today || '2027-11-16';
   const TODAY = FIXED_TODAY.slice(5).replace('-', '/').replace(/\b0/g,'');
   const HOME_TIMELINE = !window.__EMBED_CAL;
   if (window.__EMBED_CAL) { document.body.classList.add('embed-cal'); }
@@ -46,7 +46,7 @@
   const projectId = value => projectRecord(value)?.id ?? value;
   const peopleList = () => asList(hubState().people);
   const isTodayDay = dd => days.find(d => +d.d === +dd)?.date === FIXED_TODAY;
-  const dateForDay = dd => days.find(d => +d.d === +dd)?.date || ('2026-11-' + String(dd).padStart(2,'0'));
+  const dateForDay = dd => days.find(d => +d.d === +dd)?.date || (FIXED_TODAY.slice(0,8) + String(dd).padStart(2,'0'));
   const dateLabel = iso => { const d = new Date(iso+'T12:00:00Z'); return `${d.getUTCMonth()+1}/${d.getUTCDate()}（${'日月火水木金土'[d.getUTCDay()]}）`; };
   const parseAnyDate = value => { if (!value || value === '—') return Infinity; let x=String(value).replaceAll('/','-'); if (/^\d{1,2}-\d{1,2}$/.test(x)) { const [m,d]=x.split('-').map(Number); x=`${m < 6 ? 2027 : 2026}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; } const n=Date.parse(x); return Number.isFinite(n)?n:Infinity; };
   const canReadIssue = id => !HUB?.canViewIssue || HUB.canViewIssue(+id);
@@ -64,30 +64,10 @@
 
   // ---- タスク（属性の正本。ボックスにはタイトルだけ出す） ----
   const STATUSES = ['新規', '進行中', '確認待ち', '承認待ち', '完了'];
-  const issues = {
-    1212: { proj: '庁舎改修プロジェクト', ver: '改修工事 請負（B建設）', t: '来庁者への周知（市HP・広報紙・館内掲示）', g: 'overdue', due: '11/13', mine: '11/12', pl: 3, ac: 5.5, est: 4, status: '進行中', done: 80 },
-    1214: { proj: '庁舎改修プロジェクト', ver: '改修工事 請負（B建設）', t: '庁内説明会の質問への回答（庁内掲示板）', g: 'today', due: '11/17', mine: '11/17', pl: 1, ac: 2, est: 3, status: '進行中', done: 60 },
-    1227: { proj: '庁舎改修プロジェクト', ver: '改修工事 請負（B建設）', t: '3階 会議室の代わりの部屋の確保（別館・市民館）', g: 'week', due: '11/20', mine: '11/19', pl: 1.5, ac: 0.5, est: 4, status: '進行中', done: 30 },
-    1003: { proj: '庁舎改修プロジェクト', ver: '令和9年度 当初予算（第2期 1・2階）', t: '財政課ヒアリング', g: 'later', due: '11/25', mine: '11/24', pl: 4.5, ac: 0, est: 3, status: '進行中', done: 20 },
-    1213: { proj: '庁舎改修プロジェクト', ver: '改修工事 請負（B建設）', t: '総務委員会への工事の報告（12月定例会）', g: 'later', due: '12/8', mine: '12/4', pl: 0, ac: 0, est: 3, status: '新規', done: 0 },
-    1236: { proj: '庁舎改修プロジェクト', ver: '改修工事 請負（B建設）', t: '繰越明許費の要否の確認（2月補正予算）', g: 'later', due: '1/22', mine: '1/26', pl: 0, ac: 0, est: 4, status: '進行中', done: 10, flags: [['warn', '公式の期日より後']] },
-    1005: { proj: '庁舎改修プロジェクト', ver: '令和9年度 当初予算（第2期 1・2階）', t: '市長査定・予算の内示', g: 'later', due: '1/29', mine: '—', pl: 0, ac: 0, est: 4, status: '新規', done: 0 },
-    1231: { proj: '庁舎改修プロジェクト', ver: '改修工事 請負（B建設）', t: '仮設通路の安全点検チェックリスト提出', g: 'week', due: '11/19', mine: '11/18', pl: 0, ac: 0, est: 1.5, status: '進行中', done: 40 },
-    1234: { proj: '部署月次業務（常設）', ver: null, t: '11月分の出張旅費精算の取りまとめ', g: 'week', due: '11/20', mine: '11/20', pl: 0, ac: 0, est: 1, status: '新規', done: 0 },
-    1007: { proj: '庁舎改修プロジェクト', ver: null, t: '第3期（5・6階）の進め方の検討メモ', g: 'nodue', due: '—', mine: '—', pl: 0, ac: 0, est: 4, status: '新規', done: 0 },
-  };
-  // ユニット（ガントと同じく期日の早い順）
-  const versionDefs = {
-    '改修工事 請負（B建設）': { due: '2027/3/26' }, '令和9年度 当初予算（第2期 1・2階）': { due: '2027/3/24' },
-  };
+  const issues = {}, versionDefs = {}, projects = [];
   const verKey = v => parseAnyDate(versionDefs[v]?.due);
-  // プロジェクト（ガントと同じ Redmine の階層順）
-  const projects = [
-    { name: '庁舎改修プロジェクト', color: '#246fc4', children: [] },
-    { name: '部署月次業務（常設）', color: '#2e9e5c', children: [] },
-  ];
-  let nextIssueId = 1237;
-  let lastQuickProj = '部署月次業務（常設）';
+  let nextIssueId = 9001;
+  let lastQuickProj = HUB?.state.projects.find(project=>project.id===HUB.state.settings.indirectProject)?.name ?? '';
   let quickForm = null; // null | { bucket: 'today' | 'week', dueIso: string, proj: string, title: string }
   const dueKey = id => parseAnyDate(issues[id]?.dueIso || issues[id]?.due);
   const h1 = v => fh(v);
@@ -104,8 +84,8 @@
   const dueSection = id => { const k = dueKey(id); return !Number.isFinite(k) ? 'nodue' : k < TODAY_KEY ? 'overdue' : k === TODAY_KEY ? 'today' : k <= WEEK_END_KEY ? 'week' : 'later'; };
   for (const id in issues) issues[id].late = dueSection(id) === 'overdue';
   // ---- 「やる」タブの状態（タスクのみ：今日やる / 今週やる / ☆ お気に入り） ----
-  const doLists = { today: [1214, 1227], week: [1212, 1003] };
-  let favList = [1213, 1007]; // 長期対応でちょくちょく工数入力する常駐タスク
+  const doLists = {today:[],week:[]};
+  let favList = [];
   const isFav = id => favList.includes(+id);
   const doBucketOf = id => { const n = +id; return doLists.today.includes(n) ? 'today' : doLists.week.includes(n) ? 'week' : null; };
   let lastArrived = null; // { id: number, section: 'today' | 'week' | 'dueweek' | 'fav' }
@@ -232,11 +212,11 @@
   const isoToShortDue = iso => {
     if (!iso) return '—';
     const [yy, mm, dd] = iso.split('-').map(Number);
-    return yy === 2026 || (yy === 2027 && mm < 6) ? `${mm}/${dd}` : `${yy}/${mm}/${dd}`;
+    return yy === Number(FIXED_TODAY.slice(0,4)) ? `${mm}/${dd}` : `${yy}/${mm}/${dd}`;
   };
   const quickFormHtml = bucket => {
     if (!quickForm || quickForm.bucket !== bucket) return '';
-    const picks = [['2026-11-17', '今日'], ['2026-11-18', '明日'], ['2026-11-20', '金曜'], ['', 'なし']];
+    const picks = [[FIXED_TODAY,'今日'],[isoAdd(FIXED_TODAY,1),'明日'],[isoAdd(weekOf(FIXED_TODAY),4),'金曜'],['','なし']];
     return `<form class="qform" id="quickTicketForm" data-bucket="${bucket}">
       <input type="text" id="qTitle" maxlength="80" value="${esc(quickForm.title || '')}" placeholder="例：〇〇社からの問合せ確認・回答" required>
       <div class="qrow"><label>期日</label><div class="qpicks">${picks.map(([v, l]) => `<button type="button" class="qpick ${quickForm.dueIso === v ? 'on' : ''}" data-qdue="${v}">${l}</button>`).join('')}</div><input type="date" id="qDue" value="${esc(quickForm.dueIso)}" aria-label="期日を指定" style="margin-left:auto;width:118px"></div>
@@ -501,21 +481,7 @@
   // v9：予定・実績の1件ずつに「カテゴリ（Redmine の作業分類）」と「タイトル」を付けられる。
   //     枠にはタイトルを出し、タスクの題名は小さく添える（利用者 2026-11-20 決定）。タイトルは公開。
   const CATS = ['資料作成', '打合せ・会議', '調整・連絡', '事務手続き', '現地確認', '電話・来客対応'];
-  const days = [
-    { d: 16, w: '月' }, { d: 17, w: '火', today: true }, { d: 18, w: '水', future: true },
-    { d: 19, w: '木', future: true, away: [780, 900] }, { d: 20, w: '金', future: true }, { d: 21, w: '土', off: true }, { d: 22, w: '日', off: true },
-  ];
-  const plans = {
-    16: [{ s: 540, e: 660, id: 1212, cat: '調整・連絡', t: '原稿の修正版を広報課へ送付', linked: 1.5 }, { s: 600, e: 690, id: 1214, cat: '資料作成', t: '掲示板のQ&Aを追記', linked: 0, stack: 1 }],
-    17: [{ s: 780, e: 810, id: 1227, cat: '調整・連絡', t: '別館の会議室の予約', linked: 0 }],
-    18: [{ s: 570, e: 840, id: 1003, cat: '資料作成', t: 'ヒアリング資料（電気代の削減効果）', linked: 0 }],
-    19: [{ s: 600, e: 660, t: '工程会議（B建設・C設計）', outlook: true }],
-    20: [{ s: 540, e: 600, cat: '事務手続き', t: '課の予算の執行状況の確認' }],
-  };
-  const acts = {
-    16: [{ s: 540, e: 630, id: 1212, cat: '調整・連絡', t: '広報課の修正依頼への対応' }],
-    17: [{ s: 540, e: 600, cat: '打合せ・会議', t: '課内の定例会議', ind: true }, { s: 600, e: 630, id: 1214, cat: '電話・来客対応', t: '電話の転送についての質問に回答' }],
-  };
+  const days = [], plans = {}, acts = {};
   const y = m => (m - START) * PPM;
   const NOW = ACTIVITY_DEMO_NOW;
   const sumH = (list = []) => list.reduce((a, f) => a + (f.e - f.s) / 60, 0);
@@ -633,7 +599,7 @@
     if(!card)return null;
     const preferences=v59Pref().defaults;
     const defaults=preferences[key] || preferences[card.cat] || {};
-    return {...card,id:null,t:defaults.title||card.cat,p:card.scopeType==='project'?+card.scopeId:defaultProject(),minutes:defaults.minutes||30,quantity:defaults.quantity??null};
+    return {...card,id:null,t:defaults.title||card.cat,p:card.scopeType==='project'?+card.scopeId:defaultProject(),minutes:defaults.minutes||HUB.state.inputTemplates.find(template=>template.cat===card.cat)?.minutes||30,quantity:defaults.quantity??null};
   }
   const activityAttribution = entry => ({scopeType:entry.scopeType,scopeId:entry.scopeId,activityId:entry.activityId});
   const activityScopeLabel = entry => entry.scopeType==='group' ? entry.scopeId : projectName(entry.p);
