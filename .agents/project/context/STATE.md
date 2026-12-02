@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-12-02_4/012_budget-overview-and-monthly-matrix-views.md",
         "revision": "4a6809e7e063560269cf690e46ff9458bb52dfb8",
         "authorization": null,
-        "status": "in_progress",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/checkと単体100件、Chromium・Edge・WebKitの3ケースで共通フィルタ、未定と半期・年度末・固定列、予算作成とB定例改定、閲覧権限・非公開金額と部署合計を確認。820px Edge画面を目視。iPad実機は未使用。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "62d669a4f52fd467376fe7e04ab0aac860fa0bfc",
+        "review": "/root/review011 が実base ff61c22から全差分を確認。非公開取引先、定例改定後のフォーカス、部署と区分に沿う既定カードを修正し、独立再確認で阻害なし。",
+        "highImpact": true
       },
       {
         "id": "013",
@@ -52,8 +52,8 @@
         "highImpact": false
       }
     ],
-    "currentTask": "012",
-    "nextTask": "012",
+    "currentTask": null,
+    "nextTask": "013",
     "stop": null
   }
 }
