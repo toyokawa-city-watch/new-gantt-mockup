@@ -164,13 +164,15 @@ const budgetReservations = (() => {
       executions: rows, totals: summarize([], rows) }));
   }
 
-  function report(data, { year, department, category, taskIds, task = () => null } = {}) {
+  function report(data, { year, department, category, cardId, itemId, taskIds, task = () => null } = {}) {
+    const itemCards = itemId && new Set(data.lines.filter(line=>line.itemId===itemId).map(line=>line.cardId));
     const cards = data.cards.filter(card => (year == null || card.year === year) &&
-      (!department || card.dept === department) && (!category || card.cat === category));
+      (!department || card.dept === department) && (!category || card.cat === category) &&
+      (!cardId || card.id===cardId) && (!itemCards || itemCards.has(card.id)));
     const byCard = new Map(cards.map(card => [card.id, card]));
     const byItem = new Map(data.items.map(item => [item.id, item]));
     const selectedExecutionIds = taskIds && new Set(data.executions.filter(row => taskIds.has(Number(row.taskId))).map(row => row.id));
-    const lines = data.lines.filter(line => byCard.has(line.cardId)).map(line => {
+    const lines = data.lines.filter(line => byCard.has(line.cardId) && (!itemId || line.itemId===itemId)).map(line => {
       const card = byCard.get(line.cardId);
       const item = byItem.get(line.itemId);
       const period = taskIds ? {} : budgetMonths(line, card.year);
@@ -212,7 +214,8 @@ const budgetReservations = (() => {
       line.totals = group([line], 'card').totals;
     }
     const itemScopes = data.items.filter(item => (year == null || item.year === year) &&
-      (!department || item.dept === department) && (!category || item.cat === category));
+      (!department || item.dept === department) && (!category || item.cat === category) &&
+      (!itemId || item.id===itemId) && (!cardId || lines.some(line=>line.itemId===item.id)));
     function withEmptyApprovals(result, items) {
       if (taskIds) return result;
       for (const item of items) {
@@ -222,18 +225,19 @@ const budgetReservations = (() => {
       }
       return result;
     }
-    const total = withEmptyApprovals(group(lines, 'item'), itemScopes).totals;
+    const total = cardId ? group(lines,'card').totals : withEmptyApprovals(group(lines,'item'),itemScopes).totals;
     const executions = lines.flatMap(line => line.executions);
     return {
       cards: cards.filter(card => !taskIds || lines.some(line => line.cardId === card.id))
         .map(card => ({ ...card, ...group(lines.filter(line => line.cardId === card.id), 'card') })),
       items: [
         ...itemScopes.filter(item => !taskIds || lines.some(line => line.itemId === item.id))
-          .map(item => ({ ...item, ...withEmptyApprovals(group(lines.filter(line => line.itemId === item.id), 'item'), [item]) })),
-        { id: '', name: '定常維持（件名なし）', ...group(lines.filter(line => !line.item), 'item') },
+          .map(item => ({ ...item, ...withEmptyApprovals(group(lines.filter(line => line.itemId === item.id), cardId?'card':'item'), [item]) })),
+        ...(!itemId && ((!cardId&&!taskIds)||lines.some(line=>!line.item)) ?
+          [{ id:'', name:'定常維持（件名なし）', ...group(lines.filter(line=>!line.item),'item') }] : []),
       ],
       vendors: vendorGroups(executions),
-      lines, executions, total,
+      lines, executions, total, cardId, itemId, executionOnly:Boolean(taskIds),
     };
   }
 

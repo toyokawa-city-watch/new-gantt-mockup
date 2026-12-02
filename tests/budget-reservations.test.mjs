@@ -128,3 +128,24 @@ test('budget edits validate references and update the totals without storing a c
   assert.throws(() => model.put(data, 'executions', { id: 'E-test', pm: '2028-04' }), /会計年度/);
   assert.equal(data.executions.find(row => row.id === 'E-test').pm, '2027-11');
 });
+
+test('record scopes slice visible transactions without replicating project-wide budget frames', () => {
+  const data = seed();
+  const line = data.lines.find(line=>line.id==='L-162');
+  const entry = data.executions.find(row=>row.lineId==='L-162' && row.pm==='2027-11');
+  entry.taskId=822;
+  const task = id=>id===822?{id:822,status:'進行中',d:'2027-11-25'}:null;
+  const item = model.report(data,{itemId:'I-016',task});
+  assert.equal(item.items.length,1);
+  assert.ok(item.cards.some(row=>row.id==='B-104'));
+  assert.ok(item.lines.every(row=>row.itemId==='I-016'));
+  const card = model.report(data,{cardId:'B-104',task});
+  assert.deepEqual(Array.from(card.cards,row=>row.id),['B-104']);
+  assert.ok(card.lines.some(row=>row.id!==line.id && row.itemId!=='I-016'));
+  const unit = model.report(data,{taskIds:new Set([822]),task});
+  assert.deepEqual(Array.from(unit.executions,row=>row.id),[entry.id]);
+  assert.equal(unit.total.soft,160000);
+  assert.equal(unit.total.landing,160000);
+  for (const field of ['original','adj','revised','hard','budgetLeft','frameLeft']) assert.equal(unit.total[field],undefined);
+  assert.equal(unit.vendors[0].name,entry.vendor);
+});

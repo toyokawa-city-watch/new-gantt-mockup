@@ -410,6 +410,7 @@
   function activate(node) {
     if (node.closest('[data-version-summary]')) return mgVersionSummaryActivate(node);
     if (node.closest('[data-project-sheet]')) return mgProjectActivation?.(node);
+    if (node.closest('[data-reservation-sheet]')) return mgReservationActivation?.(node);
     if (node.dataset.ganttVersion != null) return mgOpenVersionSummary(Number(node.dataset.ganttVersion));
     const id=Number(node.dataset.ganttIssue);
     if (!byId[id] || !mgPermitted(byId[id])) return;

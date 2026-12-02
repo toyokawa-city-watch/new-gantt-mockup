@@ -6,6 +6,9 @@
 }
 
 .budget-calendar [hidden] { display: none; }
+.budget-slice { min-width: 0; }
+.budget-slice .budget-calendar-tools { padding-inline: 0; }
+.budget-slice .budget-calendar-scroll { margin-inline: 0; max-height: 54dvh; }
 .budget-calendar-tools {
   flex: none;
   padding: 9px 16px;

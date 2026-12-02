@@ -4,7 +4,7 @@ function mgVersionSummaryActivate(node){
   mgVersionActivation?.(node);
 }
 
-function mgVersionSchedule(root,catalog,issues,expanded,linkable){
+function mgVersionSchedule(root,catalog,issues,expanded,linkable,year){
   const children=budgetModel.versionChildren(catalog);
   const branch=new Set([root.id]);
   for(const id of branch)for(const child of children.get(id)??[])branch.add(child.id);
@@ -16,7 +16,8 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
     if(!allChildren.has(issue.parent))allChildren.set(issue.parent,[]);
     allChildren.get(issue.parent).push(issue);
   }
-  const dates=[...catalog.filter(version=>branch.has(version.id)).map(version=>version.due),...items.flatMap(issue=>[issue.s,issue.d])]
+  const dates=[...(year?[year+'-04-01',(year+1)+'-03-31']:[]),
+    ...catalog.filter(version=>branch.has(version.id)).map(version=>version.due),...items.flatMap(issue=>[issue.s,issue.d])]
     .filter(Boolean).sort();
   const first=dates[0]??TODAY,last=dates.at(-1)??first;
   const days=Math.max(1,Math.round((Date.parse(last)-Date.parse(first))/86400000)+1);
@@ -94,7 +95,7 @@ function mgVersionBudgetContent(summary){
         `<button class="btn sm ghost" type="button" data-gantt-version="${child.version.id}">${escHtml(child.version.name)}</button>`}</th>${numbers(child)}</tr>`).join('')}</tbody></table>`;
 }
 
-function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単票へ戻る',expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,tab='tasks',scrollTop=0,returnScroll=scrollTop}={}){
+function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単票へ戻る',expanded=new Set(),budgetState={},openedWorld=world,openedActor=Hub.who(),edit=false,tab='tasks',scrollTop=0,returnScroll=scrollTop}={}){
   if(world!==openedWorld||Hub.who()!==openedActor)return false;
   const source=mgBudgetSource();
   const catalog=Hub.budgets.read(source).versions;
@@ -106,7 +107,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   const editor=edit?mgVersionEditor({version}):null;
   if(edit&&!editor)return false;
   const linkable=world==='live'&&writable;
-  const context={back,backLabel,expanded,openedWorld,openedActor};
+  const context={back,backLabel,expanded,budgetState,openedWorld,openedActor};
   const scope=world==='live'?Hub.sheetScope(version.p,version.id):null;
   const branch=portalUnitVersions(catalog,version);
   const metrics=portalTaskMetrics(rows.filter(row=>branch.has(row.v)&&mgPermitted(row)),TODAY);
@@ -120,24 +121,29 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
     ${version.description?`<p class="mg-summary-description">${escHtml(version.description)}</p>`:''}
     ${writable?'<button class="btn sm" type="button" data-summary-edit>ユニットを編集</button>':''}`}
     <dl class="mg-sheet-metrics"><div><dt>責任者</dt><dd>${escHtml(version.owner||'未設定')}</dd></div>
-      <div><dt>未完了 / 期日超過</dt><dd>${metrics.unfinished} / ${metrics.late}</dd></div>
-      <div><dt>確定実績 / 着地見込</dt><dd>${escHtml(scope?.payment.actual??'—')} / ${escHtml(scope?.payment.forecast??'—')}</dd></div></dl>
+      <div><dt>未完了 / 期日超過</dt><dd data-scope-task-metrics>${metrics.unfinished} / ${metrics.late}</dd></div>
+      <div><dt>確定実績 / 着地見込</dt><dd data-scope-payment>${escHtml(scope?.payment.actual??'—')} / ${escHtml(scope?.payment.forecast??'—')}</dd></div></dl>
     <button class="btn sm" type="button" data-summary-budget-workspace>予算カード・集計</button>
     ${mgScopeTabMarkup({
       tasks:'<div data-summary-payment-editor></div><div data-summary-gantt></div>',
       activity:scope?mgScopeActivity(scope.activity):'<p class="mg-empty">この保存には活動の記録がありません</p>',
-      budget:mgScopeBudget(scope?.payment),
+      budget:scope&&!editor?'<div data-scope-reservations></div>':mgScopeBudget(scope?.payment),
     },tab)}
     </div>`,editor?.submit,editor?fields=>{
       if(editor.save(fields)!=null)reopen();
       return false;
-    }:null,{versionSheet:true,kind:'ユニット',icon:'◇',back,reopen,crumbs:mgSheetCrumbs(version.p,parent?.id),onCancelEdit:editor?()=>reopen():null});
+    }:null,{versionSheet:true,plain:!editor,kind:'ユニット',icon:'◇',back,reopen,crumbs:mgSheetCrumbs(version.p,parent?.id),onCancelEdit:editor?()=>reopen():null});
   const root=mgDialogEl.querySelector('[data-version-summary]');
   const body=root.closest('.mg-dbody');
   if(!editor)body.addEventListener('scroll',()=>{viewScroll=body.scrollTop;});
-  mgBindScopeTabs(root,key=>{tab=key;body.scrollTop=0;});
+  mgBindScopeTabs(root,key=>{tab=key;body.scrollTop=0;if(tab==='tasks')draw();});
+  mgMountScopeBudget(root,version.p,version.id,reopen,budgetState);
   const gantt=root.querySelector('[data-summary-gantt]');
   const draw=()=>{gantt.innerHTML=mgVersionSchedule(version,catalog,rows,expanded,linkable);};
+  if(scope&&!editor)mgSubscribeSheet(root,()=>{
+    mgRefreshScopeMetrics(root,Hub.sheetScope(version.p,version.id));
+    if(tab==='tasks')draw();
+  });
   mgVersionActivation=node=>{
     if(!root.isConnected||!sameContext())return;
     if(node.dataset.ganttVersion!=null){

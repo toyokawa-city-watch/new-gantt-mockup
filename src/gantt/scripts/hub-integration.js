@@ -185,6 +185,7 @@ function mgUpdateFilterData(){
   const ip=document.getElementById('impProj');if(ip){const current=ip.value;ip.innerHTML=projects.filter(p=>Hub.canEditProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('');if(Hub.canEditProject(Number(current)))ip.value=current;ip.onchange=mgRefreshImportTargets;mgRefreshImportTargets();}
 }
 function mgReceive(reason){
+  if(reason==='予算の表示単位')return;
   if(mgReceiving)return;mgReceiving=true;
   try{
     const actorChanged=mgActor!==Hub.who();
@@ -432,7 +433,8 @@ function mgDialog(title,body,submitText,callback,options={}){
   mgSheetReturn=options.reopen;
   mgDialogEl.style.width=options.versionSheet?'':options.wide?'min(1000px,94vw)':'min(720px,94vw)';
   const error='<p class="mg-field-error" id="mgDialogError" role="alert" hidden></p>';
-  mgDialogEl.innerHTML=`<form><header class="mg-dhead">${sheetBackButton(options.back)}${options.kind?`<span class="sheet-kind"><span aria-hidden="true">${options.icon??'▤'}</span> ${escHtml(options.kind)}単票</span>`:''}<h2 id="mgDialogTitle" tabindex="-1" ${options.kind?`aria-label="${escHtml(options.kind+'単票 · '+title)}"`:''}>${escHtml(title)}</h2>${options.crumbs??''}<button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}${options.versionSheet?'':error}</div><footer class="mg-dfoot">${options.versionSheet?error:''}<button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
+  const layout=options.plain?'div':'form';
+  mgDialogEl.innerHTML=`<${layout} class="mg-dialog-layout"><header class="mg-dhead">${sheetBackButton(options.back)}${options.kind?`<span class="sheet-kind"><span aria-hidden="true">${options.icon??'▤'}</span> ${escHtml(options.kind)}単票</span>`:''}<h2 id="mgDialogTitle" tabindex="-1" ${options.kind?`aria-label="${escHtml(options.kind+'単票 · '+title)}"`:''}>${escHtml(title)}</h2>${options.crumbs??''}<button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}${options.versionSheet?'':error}</div><footer class="mg-dfoot">${options.versionSheet?error:''}<button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></${layout}>`;
   mgDialogEl.setAttribute('aria-labelledby','mgDialogTitle');
   const dismiss=()=>{
     mgDialogEl.close();
@@ -446,7 +448,7 @@ function mgDialog(title,body,submitText,callback,options={}){
   mgDialogEl.oncancel=options.onDismiss||options.versionSheet?event=>{event.preventDefault();dismiss();}:null;
   if(options.versionSheet)bindSheetDismiss(mgDialogEl,event=>sheetDialogOutside(mgDialogEl,event),dismiss);
   else mgDialogEl.onpointerdown=mgDialogEl.onpointercancel=mgDialogEl.onclick=null;
-  mgDialogEl.querySelector('form').onsubmit=e=>{e.preventDefault();const result=callback?.(new FormData(e.currentTarget));if(result!==false&&mgDialogEl.open)mgDialogEl.close();};
+  if(!options.plain)mgDialogEl.firstElementChild.onsubmit=e=>{e.preventDefault();const result=callback?.(new FormData(e.currentTarget));if(result!==false&&mgDialogEl.open)mgDialogEl.close();};
   if(!reuse)mgDialogEl.showModal();
   const form=mgDialogEl.firstElementChild;
   setTimeout(()=>{
@@ -725,6 +727,11 @@ window.MockGantt={
     mgReceive('open');return openIssue(Number(id),options.tab,options.paymentSourceId,options.back);
   },
   openNewIssue:mgOpenNewIssue,
+  openReservationRecord:(type,id,{modalOnly}={})=>{
+    if(world!=='live'&&!setWorld('live'))return false;
+    mgSetModalOnly(modalOnly);
+    return mgOpenReservationRecord(type,id);
+  },
   openBudgetRecord:({versionId,cardId,issueId,paymentSourceId,projectId},onReturn,backLabel)=>{
     const previousWorld=world,previousOverlay=overlay,actor=Hub.who();
     if(world!=='live'&&!setWorld('live'))return false;

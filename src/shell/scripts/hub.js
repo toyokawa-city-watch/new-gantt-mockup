@@ -177,6 +177,7 @@
     canEditProject,insertIssue,transact:transactReservation,trialActive:()=>executionMode()==='trial',
   });
   let reservationMode = 'live', reservationModeActor;
+  let reservationUnit = '万円';
   const executionMode = () => reservationModeActor === state.actor ? reservationMode : 'live';
   function readObic(cardIds){
     const source=state.reservationBudget;
@@ -259,6 +260,12 @@
     get closedUntil() { return state.reservationBudget.closedUntil; },
     canEdit:canEditReservation,
     get mode() { return executionMode(); },
+    get unit() { return reservationUnit; },
+    setUnit(unit) {
+      if(!['万円','千円','円'].includes(unit)||unit===reservationUnit)return;
+      reservationUnit=unit;
+      queueMicrotask(()=>{for(const listener of listeners)listener('予算の表示単位');});
+    },
     setMode(mode) {
       reservationModeActor=state.actor;
       reservationMode=mode==='trial'?'trial':'live';
@@ -774,6 +781,14 @@
     toast(record.projectId!=null?'プロジェクト単票を開けませんでした':'予算明細を開けませんでした');
     return false;
   }
+  function openReservationRecord(type,id){
+    const gantt=getGantt();
+    if(!gantt?.openReservationRecord)return false;
+    const fromOther=prepareTicketSurface();
+    const opened=gantt.openReservationRecord(type,id,{modalOnly:fromOther});
+    if(!opened&&fromOther)switchTab(state.activeTab||'稼働日');
+    return opened;
+  }
   function managedDepartments(){
     return [...(currentPerson()?.managedDepts ?? [])];
   }
@@ -792,7 +807,7 @@
     if(!version||!canViewProject(version.p))return null;
     const versions=portalUnitVersions(state.versions,version);
     const taskIds=new Set(state.rows.filter(row=>row.p===version.p&&versions.has(row.v)).map(row=>row.id));
-    return portalPaymentTotals(payments.capture(),taskIds);
+    return portalReservationTotals(readReservation({year:reservationBudget.year,taskIds}).total);
   }
   function sheetScope(projectId,versionId=null){
     if(!canViewProject(projectId))return null;
@@ -806,7 +821,9 @@
         issueId:entry.id||null,date:entry.date,person:entry.user,category:entry.cat,
         title:splitWorkComment(entry.t).title,hours:activityHours(entry)
       })).sort((a,b)=>b.date.localeCompare(a.date));
-    return {tasks,activity,payment:portalPaymentTotals(payments.capture(),ids)};
+    const report=readReservation({year:reservationBudget.year,taskIds:ids});
+    return {tasks,activity,payment:portalReservationTotals(report.total),
+      vendors:report.vendors.filter(vendor=>vendor.id).map(vendor=>vendor.name)};
   }
   function openPortalProject(projectId){
     if(!canViewProject(projectId))return false;
@@ -1255,7 +1272,7 @@
       return false;
     },
   };
-  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,reservationBudget,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,confirmIssueExecution,completeIssueExecution,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,reservationBudget,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,confirmIssueExecution,completeIssueExecution,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openReservationRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);

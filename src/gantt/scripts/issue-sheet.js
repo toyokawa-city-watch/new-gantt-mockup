@@ -58,30 +58,22 @@ function mgIssueStateField(row) {
 function mgTaskBudget(row) {
   const payment = world === 'live' ? Hub.payments.read(row.id) : null;
   const { missing, rows } = Hub.issueExecutionCheck(row.id);
-  if (rows && world === 'live') return `<section class="budget-calendar" data-task-budget>
-    <div data-budget-execution-tools></div><div class="budget-calendar-scroll" tabindex="0" role="region" aria-label="執行明細">
-    <table data-budget-table aria-label="執行一覧"></table></div>
-    <dialog class="budget-calendar-detail" aria-labelledby="task-budget-dialog-title"><h2 id="task-budget-dialog-title"></h2><div data-budget-detail></div>
-    <form method="dialog"><button type="submit" class="hbtn">閉じる</button></form></dialog></section>`;
+  if (rows && world === 'live') return '<div data-task-budget></div>';
   return `<div data-issue-executions><h3>紐づく執行明細${missing ? `<span class="cnt" aria-label="執行額未入力">${missing}</span>` : ''}</h3>
     ${payment ? mgPaymentPanel(row.id) : '<p class="mg-empty">紐づく執行はありません。</p>'}
     </div>${mgIssueBudget(row.v)}`;
 }
 
 function mgMountTaskBudget(root, id) {
-  const table = root.querySelector('[data-budget-table]');
-  const dialog = root.querySelector('dialog');
-  const model = Hub.reservationBudget;
-  const view = mountBudgetExecution(root, Hub, render);
-  function render() {
-    const mode = model.mode;
-    const report = model.report({ year:model.year, taskIds:new Set([id]), mode });
-    view.captureFocus();
-    table.innerHTML = view.render(report, 'cards', { unit:'万円', mode, taskOnly:true, readOnly:!Hub.canEditIssue(id) });
-    if (!dialog.open) view.restoreFocus();
-  }
-  bindSheetDismiss(dialog,event=>sheetDialogOutside(dialog,event),()=>dialog.close());
-  render();
+  mountBudgetSlice(root,Hub,{
+    views:['execution'],view:'execution',taskIds:()=>new Set([id]),taskOnly:true,readOnly:()=>!Hub.canEditIssue(id),
+    openRecord:(type,recordId)=>{
+      const previous=imSheetBack;
+      const back=()=>openIssue(id,'budget',undefined,previous);
+      closeIssue({keepSurface:true});
+      mgOpenReservationRecord(type,recordId,{back});
+    },
+  });
 }
 
 function mgExecutionMissingBadge(id) {

@@ -22,7 +22,7 @@ function mountBudgetExecution(root, hub, refresh) {
     (quick === 'open' && !row.confirmed) || (quick === 'undated' && !row.confirmed && !row.pm);
   const lineFor = row => data.lines.find(line => line.id === row.lineId);
   const permitted = row => !options.readOnly && !row.private && !row.excluded && model.canEdit(lineFor(row)?.card.dept);
-  const canBundle = row => options.mode === 'live' && !options.taskOnly && !row.confirmed && permitted(row);
+  const canBundle = row => options.mode === 'live' && !options.taskScoped && !row.confirmed && permitted(row);
   const format = value => budgetReservations.format(value, options.unit);
   const sum = (rows, amount) => rows.reduce((total, row) => budgetReservations.add(total, amount(row)), undefined);
 
@@ -56,7 +56,7 @@ function mountBudgetExecution(root, hub, refresh) {
     let action = row.confirmed ? '確定' : row.aa != null ? '未確定（下書き済）' : '';
     if (canBundle(row) && unset(row)) action = '<button type="button" class="hbtn" data-exec-create>タスク作成</button>';
     if (!row.confirmed && row.taskId != null && !row.private) action +=
-      ` <button type="button" class="hbtn" data-exec-complete="${row.taskId}" ${current && hub.canEditIssue(row.taskId) ? '' : 'disabled'}>タスク完了で確定</button>`;
+      ` <button type="button" class="hbtn" data-exec-complete="${row.taskId}" ${current && !options.readOnly && hub.canEditIssue(row.taskId) ? '' : 'disabled'}>タスク完了で確定</button>`;
     if (row.confirmed && row.am && row.am <= model.closedUntil && !row.adjustment && !row.private) action +=
       ` <button type="button" class="hbtn" data-exec-correct ${current && permitted(row) ? '' : 'disabled'}>赤黒訂正</button>`;
     return `<tr data-exec-id="${id}" ${row.adjustment === 'red' ? 'class="budget-exec-red"' : ''}><th scope="row">${box}<small>${escape(reference)}</small>${escape(line.name)}</th>
@@ -68,7 +68,7 @@ function mountBudgetExecution(root, hub, refresh) {
     const previous = tools.querySelector('[data-exec-bundle]');
     if (previous && selected.size) taskFields = Object.fromEntries(new FormData(previous));
     const filters = [['all','すべて'],['unset','タスク未設定 (' + data.executions.filter(unset).length + ')'],['open','未確定のみ'],['undated','月未定']];
-    const lines = options.taskOnly ? [] : data.lines.filter(line => !line.private && model.canEdit(line.card.dept));
+    const lines = options.taskScoped || options.readOnly ? [] : data.lines.filter(line => !line.private && model.canEdit(line.card.dept));
     const lineChoice = tools.querySelector('[name="newLine"]')?.value;
     const current = options.mode === 'live';
     const lineOptions = lines.map(line => `<option value="${escape(line.id)}"${line.id === lineChoice ? ' selected' : ''}>${escape(line.id + ' ' + line.name)}</option>`).join('');
@@ -237,7 +237,10 @@ function mountBudgetExecution(root, hub, refresh) {
         taskFields = {};
         refresh();
       }
-      if (!options.taskOnly && execTask && hub.canViewIssue(Number(execTask))) hub.openIssue(Number(execTask), { tab:'budget' });
+      if (!options.taskOnly && execTask && hub.canViewIssue(Number(execTask))) {
+        if (options.openTask) options.openTask(Number(execTask));
+        else hub.openIssue(Number(execTask), { tab:'budget' });
+      }
     } catch (error) { status(error.message); }
   });
 

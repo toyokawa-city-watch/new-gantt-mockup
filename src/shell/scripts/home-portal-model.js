@@ -77,19 +77,31 @@ function portalPaymentTotals(payments, taskIds) {
   return recorded ? { actual: portalYen(actual), forecast: portalYen(forecast) } : { actual: '—', forecast: '—' };
 }
 
+function portalReservationTotals(totals) {
+  const amount = value => typeof value === 'number' ? portalYen(value) : budgetReservations.format(value,'円');
+  return { actual:amount(totals.actual), soft:amount(totals.soft), forecast:amount(totals.landing) };
+}
+
 function portalManagedRows(state, { canViewProject, isProjectManager, payments }, period, year) {
   const person = state.people.find(item => item.name === state.actor);
   const visibleRows = state.rows.filter(row => canViewProject(row.p));
   const byTask = new Map(visibleRows.map(task => [task.id, task]));
   const visibleEntries = state.entries.filter(entry => portalVisibleActivity(entry, canViewProject, id => byTask.has(id)));
   const managedProjects = state.projects.filter(project => project.parent && isProjectManager(project.id));
+  const liveTask = id => state.rows.find(task => Number(task.id)===Number(id));
   function row(kind, id, label, matchesTask, matchesActivity, department) {
     const tasks = visibleRows.filter(matchesTask);
+    const ids = new Set(tasks.map(task=>task.id));
+    const payment = state.budgetSchemaVersion === 2
+      ? portalReservationTotals(budgetReservations.report(state.reservationBudget,{
+        year,task:liveTask,...(department==null?{taskIds:ids}:{department}),
+      }).total)
+      : portalPaymentTotals(payments,ids);
     return {
       kind, id, label,
       tasks: portalTaskMetrics(tasks, state.today),
       activity: portalActivity(visibleEntries.filter(matchesActivity), period),
-      payment: portalPaymentTotals(payments, new Set(tasks.map(task => task.id))),
+      payment,
       budget: department == null ? null : portalDepartmentBudget(state, department, year),
     };
   }
