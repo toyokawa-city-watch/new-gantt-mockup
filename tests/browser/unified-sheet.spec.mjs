@@ -23,7 +23,7 @@ test('task save commits attributes, status and the reason in one journal', async
   expect(await read()).toEqual(before);
   await comment.fill('資料を追加してください');
   const privateBox=sheet.getByLabel('非公開',{exact:true});
-  const privateLabel=sheet.locator('label.ck').filter({has:privateBox});
+  const privateLabel=sheet.locator('label.ck:has(#imCmtPriv)').getByText('非公開',{exact:true});
   await privateLabel.click();
   await expect(privateBox).toBeChecked();
   await save.click();
