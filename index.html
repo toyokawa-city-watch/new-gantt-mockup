@@ -9222,15 +9222,32 @@ visibleRows=function(){
   for(const p of projects.filter(p=>fst.p.includes(p.id)&&(!isSnap(world)||SNAPS[world].p.includes(p.id)))){
     let current=p;const seen=new Set();while(current&&!seen.has(current.id)){seen.add(current.id);included.add(current.id);current=pmap.get(current.parent);}
   }
-  const walkIssue=(r,hidden)=>{const show=visible(r.id);if(!hidden&&show)out.push({kind:'issue',r,key:'i'+r.id,ctx:FS.ctx.has(r.id)});kids(r.id).forEach(k=>walkIssue(k,hidden||(show&&isRowCollapsed('i'+r.id))));};
+  const parentInProject = row => byId[row.parent]?.p === row.p ? byId[row.parent] : null;
+  const matchedPaths = new Set();
+  for (const row of rows) {
+    if (!visible(row.id)) continue;
+    for (let current = row; current && !matchedPaths.has(current.id); current = parentInProject(current)) {
+      matchedPaths.add(current.id);
+    }
+  }
+  const walkIssue=(r,hidden)=>{const show=visible(r.id);if(!hidden&&show)out.push({kind:'issue',r,key:'i'+r.id,ctx:FS.ctx.has(r.id)});kids(r.id).filter(child=>child.p===r.p).forEach(k=>walkIssue(k,hidden||(show&&isRowCollapsed('i'+r.id))));};
   const visited=new Set();
   const walkProject=(p,hidden)=>{
     if(visited.has(p.id)||!included.has(p.id))return;visited.add(p.id);
     const key='p'+p.id;if(!hidden)out.push({kind:'project',p,key});
     const folded=hidden||isRowCollapsed(key);
     if(!folded&&fst.p.includes(p.id)){
-      for(const v of versions.filter(v=>v.p===p.id&&(FS.all||!rows.some(r=>r.v===v.id)||rows.some(r=>r.v===v.id&&visible(r.id))))){out.push({kind:'version',v,key:'v'+v.id});if(!isRowCollapsed('v'+v.id))rows.filter(r=>r.v===v.id&&!r.parent).forEach(r=>walkIssue(r,false));}
-      rows.filter(r=>r.p===p.id&&!r.v&&!r.parent).forEach(r=>walkIssue(r,false));
+      const projectRows = rows.filter(row => row.p === p.id);
+      const roots = projectRows.filter(row => !parentInProject(row));
+      const projectVersions = versions.filter(version => version.p === p.id);
+      for (const version of projectVersions) {
+        const versionRoots = roots.filter(row => row.v === version.id);
+        if (!FS.all && projectRows.some(row => row.v === version.id) && !versionRoots.some(row => matchedPaths.has(row.id))) continue;
+        const versionKey = 'v' + version.id;
+        out.push({kind:'version', v:version, key:versionKey});
+        if (!isRowCollapsed(versionKey)) versionRoots.forEach(row => walkIssue(row, false));
+      }
+      roots.filter(row => !projectVersions.some(version => version.id === row.v)).forEach(row => walkIssue(row, false));
     }
     projects.filter(c=>c.parent===p.id).forEach(c=>walkProject(c,folded));
   };
