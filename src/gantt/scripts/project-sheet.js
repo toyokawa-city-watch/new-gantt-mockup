@@ -1,4 +1,4 @@
-let mgProjectActivation;
+let mgProjectActivation, mgReservationActivation;
 const mgScopeTabs = [['tasks','タスク'],['activity','活動'],['budget','予算'],['users','ユーザー']];
 const mgSheetHours = hours => new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2}).format(hours)+'時間';
 
@@ -51,6 +51,89 @@ function mgScopeBudget(payment){
     '<p class="mg-empty">この保存には執行の記録がありません</p>';
 }
 
+function mgSubscribeSheet(root,draw) {
+  const unsubscribe=Hub.subscribe(()=>{
+    if(!root.isConnected)unsubscribe();
+    else if(mgDialogEl.open)draw();
+  });
+}
+
+function mgRefreshScopeMetrics(root,scope) {
+  if(!scope)return;
+  const metrics=portalTaskMetrics(scope.tasks,Hub.state.today);
+  root.querySelector('[data-scope-task-metrics]').textContent=metrics.unfinished+' / '+metrics.late;
+  root.querySelector('[data-scope-payment]').textContent=scope.payment.actual+' / '+scope.payment.forecast;
+}
+
+function mgMountScopeBudget(root,projectId,versionId,reopen,budgetState){
+  const target=root.querySelector('[data-scope-reservations]');
+  if(!target)return;
+  mountBudgetSlice(target,Hub,{
+    views:['overview','monthly','execution'],axes:versionId==null,view:budgetState.view,axis:budgetState.axis,
+    onView:view=>{budgetState.view=view;},onAxis:axis=>{budgetState.axis=axis;},
+    taskIds:()=>new Set(Hub.sheetScope(projectId,versionId)?.tasks.map(task=>task.id)),
+    readOnly:()=>!Hub.canEditProject(projectId),
+    openRecord:(type,id)=>mgOpenReservationRecord(type,id,{back:reopen}),
+    openTask:id=>{
+      if(!Hub.canViewIssue(id))return;
+      mgDialogEl.close();
+      openIssue(id,'budget',undefined,reopen);
+    },
+  });
+}
+
+function mgOpenReservationRecord(type,id,{back,tab='budget',view='overview'}={}){
+  if(!['cards','items'].includes(type))return false;
+  const typeKey=type==='cards'?'cardId':'itemId';
+  const model=Hub.reservationBudget;
+  const scope={[typeKey]:id};
+  const report=model.report({year:model.year,...scope});
+  const record=report[type].find(row=>row.id===id);
+  if(!record)return false;
+  const card=type==='cards';
+  const title=card?[record.acct,record.sub].filter(Boolean).join(' / '):record.name;
+  const composition=[['A','厳密'],['B','定例'],['C','定常束ね']].map(([mode,label])=>
+    label+' '+report.lines.filter(line=>line.mode===mode).length+'件').join(' / ');
+  const fields=card ? [['部署',record.dept],['科目・補助科目',title],['予算明細',composition]] :
+    [['恒久ID',record.permanentId??record.id],['期間',record.period],['決裁ID',record.apprId],
+      ['当年度決裁枠',budgetReservations.format(record.apprAmount,'円')+' 円'],
+      ['複数年度総枠',budgetReservations.format(record.multiYearTotal,'円')+' 円']];
+  const reopen=()=>mgOpenReservationRecord(type,id,{back,tab,view});
+  const openTask=id=>{
+    if(!Hub.canViewIssue(id))return;
+    mgDialogEl.close();
+    openIssue(id,undefined,undefined,reopen);
+  };
+  const contents={
+    tasks:'<div data-reservation-gantt></div>',
+    budget:'<div data-scope-reservations></div>',
+  };
+  mgDialog(id+' '+title,`<div data-reservation-sheet><dl class="mg-sheet-metrics">${fields.map(([label,value])=>
+    `<div><dt>${label}</dt><dd>${escHtml(value||'—')}</dd></div>`).join('')}</dl>
+    ${mgScopeTabMarkup(contents,tab)}</div>`,null,null,
+    {versionSheet:true,plain:true,kind:card?'予算カード':'件名',icon:card?'▣':'▤',back,reopen});
+  const root=mgDialogEl.querySelector('[data-reservation-sheet]');
+  const gantt=root.querySelector('[data-reservation-gantt]');
+  const draw=()=>{
+    const current=model.report({year:model.year,...scope});
+    const ids=new Set(current.executions.filter(row=>!row.private && row.taskId!=null).map(row=>Number(row.taskId)));
+    const tasks=Hub.state.rows.filter(row=>ids.has(Number(row.id)) && Hub.canViewIssue(row.id))
+      .map(row=>({...row,s:row.s||row.d}));
+    gantt.innerHTML=mgVersionSchedule({id:null},[],tasks,new Set(),false,record.year);
+  };
+  draw();
+  mgBindScopeTabs(root,key=>{tab=key;if(tab==='tasks')draw();});
+  mgSubscribeSheet(root,()=>{if(tab==='tasks')draw();});
+  mgReservationActivation=node=>{if(root.isConnected)openTask(Number(node.dataset.ganttIssue));};
+  root.addEventListener('click',event=>{if(!event.target.closest('button'))mgScopeRowLink(event,mgReservationActivation);});
+  mountBudgetSlice(root.querySelector('[data-scope-reservations]'),Hub,{
+    ...scope,views:['overview','monthly','execution','obic'],view,axis:card?'cards':'items',
+    readOnly:()=>!model.canEdit(record.dept),onView:key=>{view=key;},
+    openRecord:(type,id)=>mgOpenReservationRecord(type,id,{back:reopen}),openTask,
+  });
+  return true;
+}
+
 function mgMemberTable(records,scope,writable){
   const count=new Map(), hours=new Map();
   for(const task of scope.tasks)count.set(task.who,(count.get(task.who)??0)+1);
@@ -92,7 +175,7 @@ function mgProjectMemberEditor(root,projectId,type,records){
   editor.querySelector('select').focus();
 }
 
-function mgOpenProjectSheet(projectId,{back,tab='tasks',expanded=new Set()}={}){
+function mgOpenProjectSheet(projectId,{back,tab='tasks',expanded=new Set(),budgetState={}}={}){
   const project=Hub.state.projects.find(item=>item.id===projectId);
   if(!project||!Hub.canViewProject(projectId))return false;
   const openedActor=Hub.who(), openedWorld=world;
@@ -102,26 +185,42 @@ function mgOpenProjectSheet(projectId,{back,tab='tasks',expanded=new Set()}={}){
   const metrics=portalTaskMetrics(tasks,TODAY);
   const folder=Hub.state.projects.find(item=>item.id===project.parent);
   const records=Hub.projectMembers.read(projectId);
+  const vendorRows=names=>(names??[]).map(name=>({name,type:'vendor'}));
   const writable=world==='live'&&Hub.isProjectManager(projectId);
   const contents={
     tasks:`${!isSnap(world)&&Hub.canEditProject(projectId)?'<button type="button" class="btn sm" data-project-new-task>＋ タスク追加</button>':''}
       <div data-project-gantt></div>`,
     activity:scope?mgScopeActivity(scope.activity):'<p class="mg-empty">この保存には活動の記録がありません</p>',
-    budget:mgScopeBudget(scope?.payment),
-    users:mgMemberTable(records,scope??{tasks,activity:[]},writable),
+    budget:scope?'<div data-scope-reservations></div>':mgScopeBudget(null),
+    users:mgMemberTable([...records,...vendorRows(scope?.vendors)],scope??{tasks,activity:[]},writable),
   };
-  const reopen=()=>mgOpenProjectSheet(projectId,{back,tab,expanded});
+  const reopen=()=>mgOpenProjectSheet(projectId,{back,tab,expanded,budgetState});
   mgDialog(project.name,`<div data-project-sheet>
     <dl class="mg-sheet-metrics"><div><dt>フォルダ</dt><dd>${escHtml(folder?.name||'—')}</dd></div>
-    <div><dt>未完了 / 期日超過</dt><dd>${metrics.unfinished} / ${metrics.late}</dd></div>
+    <div><dt>未完了 / 期日超過</dt><dd data-scope-task-metrics>${metrics.unfinished} / ${metrics.late}</dd></div>
     <div><dt>参加メンバー</dt><dd>${records.length}名</dd></div>
-    <div><dt>確定実績 / 着地見込</dt><dd>${escHtml(scope?.payment.actual??'—')} / ${escHtml(scope?.payment.forecast??'—')}</dd></div></dl>
-    ${mgScopeTabMarkup(contents,tab)}</div>`,null,null,{versionSheet:true,kind:'プロジェクト',icon:'▦',back,reopen});
+    <div><dt>確定実績 / 着地見込</dt><dd data-scope-payment>${escHtml(scope?.payment.actual??'—')} / ${escHtml(scope?.payment.forecast??'—')}</dd></div></dl>
+    ${mgScopeTabMarkup(contents,tab)}</div>`,null,null,{versionSheet:true,plain:true,kind:'プロジェクト',icon:'▦',back,reopen});
   const root=mgDialogEl.querySelector('[data-project-sheet]');
   const gantt=root.querySelector('[data-project-gantt]');
-  const draw=()=>{gantt.innerHTML=mgVersionSchedule({id:null},catalog,tasks,expanded,false);};
+  const draw=current=>{gantt.innerHTML=mgVersionSchedule({id:null},catalog,current?.tasks??tasks,expanded,false);};
   draw();
-  mgBindScopeTabs(root,key=>{tab=key;});
+  let vendors=scope?.vendors?.join('\n');
+  mgBindScopeTabs(root,key=>{
+    tab=key;
+    if(key==='tasks'&&scope)draw(Hub.sheetScope(projectId));
+    if(key!=='users'||!scope)return;
+    const current=Hub.sheetScope(projectId);
+    if(!current||vendors===current.vendors.join('\n'))return;
+    vendors=current.vendors.join('\n');
+    root.querySelector('[data-scope-panel="users"]').innerHTML=mgMemberTable([...records,...vendorRows(current.vendors)],current,writable);
+  });
+  mgMountScopeBudget(root,projectId,null,reopen,budgetState);
+  if(scope)mgSubscribeSheet(root,()=>{
+    const current=Hub.sheetScope(projectId);
+    mgRefreshScopeMetrics(root,current);
+    if(tab==='tasks')draw(current);
+  });
   mgProjectActivation=node=>{
     if(!root.isConnected||Hub.who()!==openedActor||world!==openedWorld)return;
     if(node.dataset.ganttVersion!=null)return mgOpenVersionSummary(Number(node.dataset.ganttVersion),{back:reopen});
@@ -142,7 +241,7 @@ function mgOpenProjectSheet(projectId,{back,tab='tasks',expanded=new Set()}={}){
     if(summaryExpand!=null){
       const id=Number(summaryExpand);
       expanded.has(id)?expanded.delete(id):expanded.add(id);
-      draw();
+      draw(scope?Hub.sheetScope(projectId):null);
       gantt.querySelector(`[data-summary-expand="${id}"]`)?.focus();
       return;
     }
@@ -159,7 +258,8 @@ function mgOpenProjectSheet(projectId,{back,tab='tasks',expanded=new Set()}={}){
     }
     const row=button.closest('[data-member-index]');
     if(!row)return;
-    const {name}=records[Number(row.dataset.memberIndex)];
+    const name=records[Number(row.dataset.memberIndex)]?.name;
+    if(!name)return;
     if(button.hasAttribute('data-member-remove'))return save({type:'remove',name});
     if(button.hasAttribute('data-member-save'))return save({type:'update',name,
       role:row.querySelector('[data-member-role]').value,memo:row.querySelector('[data-member-memo]').value});

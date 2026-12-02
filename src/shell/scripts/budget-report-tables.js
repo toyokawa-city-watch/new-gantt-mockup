@@ -15,14 +15,16 @@ const budgetReportTables = (() => {
   function rows(data, axis, editable) {
     return data[axis].flatMap(group => {
       const name = axis === 'cards' ? [group.id, group.acct, group.sub].filter(Boolean).join(' ') : [axis === 'items' && group.id, group.name].filter(Boolean).join(' ');
-      const label = axis !== 'vendors' && group.id ? link(axis, group.id, name) : escape(name);
-      const groupRow = { label, totals: group.totals, group: true, multiYear: axis === 'items' ? group.multiYearTotal : null };
+      const current = axis === 'cards' ? data.cardId : data.itemId;
+      const label = axis !== 'vendors' && group.id && group.id!==current ? link(axis, group.id, name) : escape(name);
+      const groupRow = { label, totals: group.totals, group: true, multiYear: axis === 'items' && !data.executionOnly ? group.multiYearTotal : null };
       const children = axis === 'vendors' ? group.executions.map(row => {
         const execution = row.excluded ? {} : { [row.confirmed ? 'actual' : 'soft']: row.amount, landing: row.amount };
         return { label: escape(row.name), totals: { ...execution, months: { [row.month]: execution } } };
       }) : group.lines.map(line => {
         const action = !line.private && editable(line.card.dept) ? ` <button type="button" class="budget-text-button" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
-        const item = line.item && !line.private ? link('items', line.item.id, line.item.id) : '';
+        const item = line.item && !line.private ? (line.item.id===data.itemId ? escape(line.item.id) :
+          link('items', line.item.id, line.item.id)) : '';
         return { label: escape(line.name), meta: [escape(line.basis), item, escape(modeLabel[line.mode]), action].filter(Boolean).join(' · '),
           totals: line.totals };
       });
@@ -95,7 +97,7 @@ const budgetReportTables = (() => {
           data-budget-obic-value="${escape(row.id)}" aria-label="${escape(row.id)}のOBIC会計実績（万円）"
           value="${escape(row.obic==null?'':row.obic/10000)}"></label>` : '';
         return `<tr data-obic-card="${escape(row.id)}" class="${row.difference?'budget-obic-difference':''}">
-          <th scope="row">${link('cards',row.id,name)}</th><td>${format(row.obic)}${input}</td>
+          <th scope="row">${row.id===data.cardId?escape(name):link('cards',row.id,name)}</th><td>${format(row.obic)}${input}</td>
           <td>${format(row.actual)}</td><td>${format(row.difference)}</td>
           <td>${row.difference == null ? 'OBIC未登録' : row.difference ? '差異あり' : '一致'}</td><td>${escape(row.note)}</td></tr>`;
       }).join('')}</tbody>

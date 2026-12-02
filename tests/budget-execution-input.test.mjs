@@ -249,3 +249,14 @@ test('a trial edit of an inferred row is folded into a live materialization of t
   task.status='完了';
   assert.deepEqual(Array.from(rows(),row=>[row.id,row.amount]),[[liveId,1000]]);
 });
+
+test('a sheet import can only target budget lines in that sheet', () => {
+  const { store, state } = fixture();
+  const data = state().reservationBudget;
+  data.lines.push({...data.lines[0],id:'L-142'});
+  const count=data.executions.length;
+  const report=store.importRows('L-142,対象外,,,4\nL-141,対象内,,,3','live',new Set(['L-141']));
+  assert.equal(report.count,1);
+  assert.equal(report.errors.length,1);
+  assert.equal(data.executions.length,count+1);
+});
