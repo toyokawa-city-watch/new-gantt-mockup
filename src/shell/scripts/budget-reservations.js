@@ -95,6 +95,12 @@ const budgetReservations = (() => {
     return sum;
   }
 
+  function vendorGroups(executions) {
+    const groups = Map.groupBy(executions, row => row.private ? null : row.vendor || '');
+    return Array.from(groups, ([id, rows]) => ({ id, name: id === null ? '非公開の取引先' : id || '取引先未設定',
+      executions: rows, totals: summarize([], rows) }));
+  }
+
   function report(data, { year, department, category, task = () => null } = {}) {
     const cards = data.cards.filter(card => (year == null || card.year === year) &&
       (!department || card.dept === department) && (!category || card.cat === category));
@@ -150,14 +156,13 @@ const budgetReservations = (() => {
     }
     const total = withEmptyApprovals(group(lines, 'item'), itemScopes).totals;
     const executions = lines.flatMap(line => line.executions);
-    const byVendor = Map.groupBy(executions, row => row.vendor || '');
     return {
       cards: cards.map(card => ({ ...card, ...group(lines.filter(line => line.cardId === card.id), 'card') })),
       items: [
         ...itemScopes.map(item => ({ ...item, ...withEmptyApprovals(group(lines.filter(line => line.itemId === item.id), 'item'), [item]) })),
         { id: '', name: '定常維持（件名なし）', ...group(lines.filter(line => !line.item), 'item') },
       ],
-      vendors: Array.from(byVendor, ([id, rows]) => ({ id, name: id || '取引先未設定', executions: rows, totals: summarize([], rows) })),
+      vendors: vendorGroups(executions),
       lines, executions, total,
     };
   }
@@ -252,5 +257,5 @@ const budgetReservations = (() => {
     return value;
   }
 
-  return { migrate, months, format, money, execution, report, obicActual, updateRecurring, put };
+  return { migrate, months, format, add, money, execution, report, vendorGroups, obicActual, updateRecurring, put };
 })();

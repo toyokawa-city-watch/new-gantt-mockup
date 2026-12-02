@@ -4,41 +4,49 @@
   background: var(--ng-surface-workspace, #eef1f6);
   color: var(--ink);
 }
+
 .budget-calendar [hidden] { display: none; }
 .budget-calendar-tools {
   flex: none;
   padding: 9px 16px;
+  display: grid;
+  gap: 8px;
   background: var(--ng-surface-panel, white);
   border-bottom: 1px solid var(--line);
 }
-.budget-calendar-filters, .budget-calendar-period {
+
+.budget-calendar-filters, .budget-view-tabs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
-.budget-calendar-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
-.budget-calendar-tools h1 { margin: 0; font-size: 17px; }
-.budget-calendar-tools p { margin: 0; flex-basis: 100%; color: var(--muted); }
+
+.budget-view-tabs [aria-pressed="true"] {
+  color: var(--blue);
+  background: var(--ng-control-selected, #e7f0ff);
+  border-color: currentColor;
+}
+
 .budget-calendar-filters label { font-weight: 600; }
-.budget-calendar-filters :is(input, select) {
+.budget-calendar :is(input, select, textarea) {
   min-height: 32px;
-  max-width: min(250px, 45vw);
-  margin-inline-start: 3px;
   border: 1px solid var(--ng-control-border, #cdd5e0);
   border-radius: var(--radius);
   padding: 4px 6px;
   color: var(--ink);
   background: var(--ng-surface-panel, white);
+  font: inherit;
 }
-.budget-calendar-filters input { width: 85px; }
-.budget-calendar-period strong { min-width: 7em; text-align: center; font-variant-numeric: tabular-nums; }
+.budget-calendar-filters select { margin-inline-start: 3px; max-width: 45vw; }
+.budget-calendar-filters [data-budget-year], .budget-view-legend { color: var(--muted); }
+
 .budget-calendar-scroll {
   --budget-row-heading-width: clamp(168px, 24vw, 278px);
   flex: 1;
   overflow: auto;
   scroll-padding-inline-start: var(--budget-row-heading-width);
-  scroll-padding-block-start: 36px;
+  scroll-padding-block-start: 38px;
   min-height: 0;
   margin: 12px 16px 8px;
   border: 1px solid var(--line);
@@ -47,13 +55,17 @@
 }
 .budget-calendar-scroll table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
 .budget-calendar-scroll :is(th, td) {
-  min-width: 104px;
+  min-width: 96px;
   height: 36px;
-  padding: 4px 8px;
+  padding: 5px 9px;
+  vertical-align: middle;
   border-block-end: 1px solid var(--line);
   border-inline-end: 1px solid var(--line);
 }
-.budget-calendar-scroll [scope="row"], .budget-calendar-scroll thead th:first-child {
+.budget-calendar-scroll td { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.budget-calendar-scroll :is(th, td) small { display: block; color: var(--muted); font-weight: 400; }
+.budget-calendar-scroll :is(td span, td small) { display: block; }
+.budget-calendar-scroll :is(thead, tfoot) th:first-child, .budget-calendar-scroll [scope="row"] {
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
@@ -62,30 +74,40 @@
   text-align: start;
   background: var(--ng-surface-panel, white);
 }
-.budget-calendar-scroll thead th { position: sticky; top: 0; z-index: 2; }
-.budget-calendar-scroll thead th:first-child { z-index: 3; }
-.budget-calendar-scroll [data-budget-calendar-table] :is(thead, .budget-calendar-total, .budget-calendar-account) :is(th, td) {
+.budget-calendar-scroll thead th, .budget-calendar-scroll tfoot :is(th, td) {
+  position: sticky;
+  z-index: 2;
+}
+.budget-calendar-scroll thead th { inset-block-start: 0; }
+.budget-calendar-scroll tfoot :is(th, td) { inset-block-end: 0; font-weight: 700; border-block-start: 1px solid var(--line); }
+.budget-calendar-scroll :is(thead, tfoot) th:first-child { z-index: 3; }
+.budget-calendar-scroll :is(thead, tfoot, .budget-group) :is(th, td), .budget-calendar-scroll .budget-period-total {
   background: var(--ng-surface-subtle, #f2f5f9);
 }
-.budget-calendar-scroll td { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.budget-calendar-value, .budget-calendar-group {
-  min-height: 26px;
+.budget-calendar-scroll .budget-group { font-weight: 650; }
+.budget-calendar-scroll .budget-line [scope="row"] { padding-inline-start: 20px; font-weight: 500; }
+.budget-calendar-scroll .budget-row-meta { text-align: start; min-width: 170px; white-space: normal; }
+.budget-negative { color: var(--ng-text-danger, #a4262c); font-weight: 700; }
+.budget-actual { color: #176234; }
+.budget-landing { color: var(--blue); }
+.budget-text-button {
+  min-height: 30px;
+  padding: 2px 4px;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
   color: var(--blue);
-  font-weight: 600;
-  padding: 3px 4px;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: .15em;
 }
-.budget-calendar-group span { margin-inline-end: 4px; }
-.budget-calendar-value:hover, .budget-calendar-group:hover { background: var(--ng-control-hover, #e8effa); }
-.budget-calendar-row [scope="row"] { padding-inline-start: 22px; }
-.budget-calendar-row [scope="row"] small { display: block; color: var(--muted); font-weight: 400; }
-.budget-calendar-scroll .budget-calendar-empty { padding: 16px; text-align: start; }
-.budget-calendar-limits { margin: 0 16px 8px; color: var(--muted); max-height: 100px; overflow: auto; }
-.budget-calendar-limits ul { margin: 4px 0; padding-inline-start: 24px; }
+.budget-text-button:hover { background: var(--ng-control-hover, #e8effa); }
+.budget-view-message { padding: 10px 16px; }
+.budget-view-legend { margin: 0 16px 8px; }
+
 .budget-calendar-detail {
-  width: min(760px, 92vw);
+  width: min(720px, 92vw);
   max-height: 85vh;
   padding: 0;
   border: 1px solid var(--line);
@@ -97,6 +119,7 @@
 .budget-calendar-detail header {
   position: sticky;
   top: 0;
+  z-index: 1;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -105,6 +128,18 @@
   border-bottom: 1px solid var(--line);
 }
 .budget-calendar-detail h2 { font-size: 17px; margin: 0; }
-.budget-calendar-detail [data-budget-detail] { padding: 0 16px 16px; }
-.budget-calendar-detail article { padding: 12px 0; border-top: 1px solid var(--line); }
-.budget-calendar-detail article p { margin: 4px 0 8px; }
+.budget-calendar-detail [data-budget-detail] { padding: 16px; }
+.budget-record-summary, .budget-form-fields, .budget-form-period, .budget-recurring {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+.budget-record-summary dd { margin: 0; font-weight: 650; }
+.budget-record-form { display: grid; justify-items: start; gap: 12px; }
+.budget-record-form label { display: grid; min-width: 0; gap: 3px; }
+.budget-record-form :is(input, select) { min-width: 0; width: 100%; }
+.budget-form-fields, .budget-recurring { width: 100%; }
+.budget-record-form fieldset { border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; margin: 0; }
+.budget-form-period { grid-column: 1 / -1; }
+.budget-recurring { align-items: end; }
+.budget-record-form [data-form-result]:empty { display: none; }

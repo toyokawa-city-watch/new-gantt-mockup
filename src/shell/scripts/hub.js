@@ -135,6 +135,25 @@
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
   const reservationTask = id => state.rows.find(row => +row.id === +id);
+  function privateReservationLine(line, data) {
+    return Boolean(line && ((line.projectId!=null && !canViewProject(line.projectId)) ||
+      data.executions.some(row=>row.lineId===line.id && row.taskId!=null && !canViewIssue(row.taskId))));
+  }
+  function readReservation(filters) {
+    const data=structuredClone(state.reservationBudget);
+    const report=budgetReservations.report(data,{...filters,task:reservationTask});
+    for(const line of report.lines){
+      if(privateReservationLine(line,data)){
+        line.private=true;line.name='非公開の明細';line.basis='';line.adjNote='';line.vendor='';line.projectId=null;
+      }
+      for(const row of line.executions){
+        if(!line.private && (row.taskId==null || canViewIssue(row.taskId)))continue;
+        row.private=true;row.name='非公開タスク';row.memo='';row.vendor='';row.taskId=null;
+      }
+    }
+    report.vendors=budgetReservations.vendorGroups(report.executions);
+    return report;
+  }
   function canEditReservation(dept) {
     const person=currentPerson();
     return isRosterCurrent() && Boolean(person.manager || isOrganizationManager(person)) &&
@@ -148,7 +167,7 @@
     get year() { return state.reservationBudget.year; },
     get closedUntil() { return state.reservationBudget.closedUntil; },
     canEdit:canEditReservation,
-    report: filters => budgetReservations.report(structuredClone(state.reservationBudget), { ...filters, task:reservationTask }),
+    report: readReservation,
     obicActual: (cardId, closedUntil) => budgetReservations.obicActual(state.reservationBudget, cardId, closedUntil, reservationTask),
     put(type, fields) {
       if(!['cards','items','lines','executions'].includes(type))throw new Error('予算データの種類を選択してください');
@@ -159,7 +178,8 @@
         const cardId=type==='lines'?value.cardId:data.lines.find(line=>line.id===value.lineId)?.cardId;
         return data.cards.find(card=>card.id===cardId)?.dept;
       };
-      if(old&&!canEditReservation(scope(old)))throw new Error('予算を編集する権限がありません');
+      const targetLine=type==='lines'?{...old,...fields}:type==='executions'?data.lines.find(line=>line.id===(fields.lineId??old?.lineId)):null;
+      if(privateReservationLine(type==='lines'?old:null,data)||privateReservationLine(targetLine,data)||(old&&!canEditReservation(scope(old))))throw new Error('予算を編集する権限がありません');
       return mutateReservation('予算の更新',scope({...old,...fields}),value=>{
         budgetReservations.put(value,type,fields);
         budgetReservations.report(value,{task:reservationTask});
@@ -169,6 +189,7 @@
       const data=state.reservationBudget;
       const line=data.lines.find(record=>record.id===id);
       const dept=data.cards.find(card=>card.id===line?.cardId)?.dept;
+      if(privateReservationLine(line,data))throw new Error('予算を編集する権限がありません');
       return mutateReservation('定例執行の更新',dept,value=>{
         budgetReservations.updateRecurring(value,id,{...options,task:reservationTask});
         budgetReservations.report(value,{task:reservationTask});
@@ -641,7 +662,7 @@
   }
   function directoryGroup(group){
     if(!directory.canViewGroup(group))return null;
-    const year=budgetCalendar.fiscalYearOf(state.today);
+    const year=reservationBudget.year;
     const period=activityPeriod(state.today,'week');
     const overview=directory.canEditGroup(group)?
       portalManaged(period,year).find(row=>row.kind==='department'&&row.id===group):null;

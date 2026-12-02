@@ -1,31 +1,36 @@
-<section id="f-budget" class="budget-calendar" data-mock-view role="region" aria-label="予算カレンダー" inert aria-hidden="true">
-  <div class="budget-calendar-tools">
-    <p data-budget-departments hidden></p>
-    <h1>予算カレンダー</h1>
-    <div class="budget-calendar-filters">
-      <label>年度 <input name="budgetCalendarYear" type="number" min="1" max="9999" step="1"></label>
-      <label>プロジェクト <select name="budgetCalendarProject"></select></label>
-      <label>指標 <select name="budgetCalendarMetric">
-        <option value="forecast">現在見込</option>
-        <option value="planned">支払予定</option>
-        <option value="actual">確定支払実績</option>
+<section id="f-budget" class="budget-calendar" data-mock-view role="region" aria-label="予算" inert aria-hidden="true">
+  <header class="budget-calendar-tools">
+    <nav class="budget-view-tabs" aria-label="予算のビュー">
+      <button type="button" class="hbtn" data-budget-view="overview" aria-pressed="true">予実概観</button>
+      <button type="button" class="hbtn" data-budget-view="monthly" aria-pressed="false">月次予実</button>
+      <button type="button" class="hbtn" data-budget-view="execution" aria-pressed="false">執行一覧</button>
+      <button type="button" class="hbtn" data-budget-view="obic" aria-pressed="false">OBIC突合</button>
+      <button type="button" class="hbtn" data-budget-view="history" aria-pressed="false">版比較・履歴</button>
+    </nav>
+    <div class="budget-calendar-filters" data-budget-filters>
+      <label>登録区分 <select name="mode"><option value="live">本登録</option><option value="trial">試算モード</option></select></label>
+      <label>部署 <select name="department"></select></label>
+      <label>区分 <select name="category"><option value="">全体</option><option value="capex">設備投資</option><option value="opex">一般経費</option></select></label>
+      <label>集計軸 <select name="axis"><option value="cards">科目別</option><option value="items">件名別</option><option value="vendors">取引先別</option></select></label>
+      <label>表示単位 <select name="unit"><option>万円</option><option>千円</option><option>円</option></select></label>
+      <label data-monthly-only hidden>セル表示 <select name="cell">
+        <option value="smart">実・予算・差異</option><option value="all">予算・実績・着地</option><option value="revised">修正予算のみ</option>
       </select></label>
+      <span data-budget-year></span>
     </div>
-    <div class="budget-calendar-period">
-      <button type="button" class="hbtn" data-budget-navigation="-1" aria-label="前の期間">‹</button>
-      <strong data-budget-period aria-live="polite"></strong>
-      <button type="button" class="hbtn" data-budget-navigation="1" aria-label="次の期間">›</button>
-      <button type="button" class="hbtn" data-budget-today>今日</button>
-      <button type="button" class="hbtn" data-budget-monthly hidden>月別へ戻る</button>
+    <div class="budget-view-tabs" data-budget-create>
+      <button type="button" class="hbtn" data-budget-edit="cards">＋ 予算カード</button>
+      <button type="button" class="hbtn" data-budget-edit="items">＋ 件名</button>
+      <button type="button" class="hbtn" data-budget-edit="lines">＋ 予算明細</button>
     </div>
-    <p data-budget-basis></p>
+  </header>
+  <div class="budget-calendar-scroll" tabindex="0" role="region" aria-label="予算の表">
+    <table aria-label="予実概観" data-budget-table></table>
+    <p class="budget-view-message" data-budget-message hidden></p>
   </div>
-  <div class="budget-calendar-scroll" tabindex="0" role="region" aria-label="科目と期間の表">
-    <table aria-label="科目・明細別の予算" data-budget-calendar-table></table>
-  </div>
-  <div class="budget-calendar-limits" data-budget-annual-limits hidden></div>
+  <p class="budget-view-legend" data-budget-legend hidden></p>
   <dialog class="budget-calendar-detail" aria-labelledby="budget-calendar-detail-title">
-    <header><h2 id="budget-calendar-detail-title">集計根拠</h2><button type="button" class="hbtn" data-close-detail>閉じる</button></header>
+    <header><h2 id="budget-calendar-detail-title"></h2><button type="button" class="hbtn" data-close-detail>閉じる</button></header>
     <div data-budget-detail></div>
   </dialog>
 </section>
