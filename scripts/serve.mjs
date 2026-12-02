@@ -8,7 +8,12 @@ if (!/^\d+$/.test(values.port) || !Number.isInteger(port) || port > 65535) throw
 
 const html = readFileSync(new URL('../index.html', import.meta.url));
 const server = createServer((req, res) => {
-  if (!['/', '/index.html'].includes(req.url.split('?')[0])) {
+  const path = req.url.split('?')[0];
+  if (path === '/release.json') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end('{}');
+  }
+  if (!['/', '/index.html'].includes(path)) {
     res.writeHead(404);
     return res.end();
   }

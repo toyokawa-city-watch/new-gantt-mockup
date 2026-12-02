@@ -192,7 +192,7 @@
   }
   function addComment(id,text,options={}){
     const issueId=Number(id),body=String(text||'').trim();
-    if(!canViewIssue(issueId)){toast('このチケットへコメントする権限がありません');return false;}
+    if(!canViewIssue(issueId)){toast('このタスクへコメントする権限がありません');return false;}
     if(!body){toast('コメントを入力してください');return false;}
     checkpoint('コメントを追加');
     const entry={uid:'j-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),by:state.actor,at:new Date().toISOString(),text:body,action:'コメント',private:!!options.private};
@@ -213,7 +213,7 @@
     return true;
   }
   function editBlockRelation(from,to,remove=false){
-    if(!canViewIssue(from)||!canViewIssue(to)){toast('チケットが見つかりません');return false;}
+    if(!canViewIssue(from)||!canViewIssue(to)){toast('タスクが見つかりません');return false;}
     const edges=state.blockRelations;
     const error=remove?'':blockingRelations.addError(state.rows,edges,from,to);
     if(error){toast(error);return false;}
@@ -230,15 +230,15 @@
       Object.assign(state.journals[row.id].at(-1),{recipient:row.who,blockRelease:true});
     }
   }
-  function updateIssue(id,patch,label='チケットを更新',options={}){
-    const r=state.rows.find(x=>+x.id===+id);if(!r||!canViewIssue(id)){toast('このチケットの詳細を更新する権限がありません');return false;}
+  function updateIssue(id,patch,label='タスクを更新',options={}){
+    const r=state.rows.find(x=>+x.id===+id);if(!r||!canViewIssue(id)){toast('このタスクの詳細を更新する権限がありません');return false;}
     const next={...patch};
     delete next.created_on;delete next.status_updated_on;
     if(next.requester && next.requester!==r.requester && (r.status==='承認待ち'||r.requester!==state.actor)){toast('依頼者の変更は現在の依頼者が、承認待ち以外で行います');return false;}
     if(next.status && next.status!==r.status){
       const error=todoIsClosed(next.status)&&blockingRelations.completionError(state.rows,state.blockRelations,Number(id),canViewIssue);
       if(error){toast(error);return false;}
-      if(todoIsClosed(next.status)&&issueTodos.hasOpen(id)){toast('未完了のTODOがあるため、チケットを完了できません');return false;}
+      if(todoIsClosed(next.status)&&issueTodos.hasOpen(id)){toast('未完了のTODOがあるため、タスクを完了できません');return false;}
       const self=r.requester===state.actor&&r.who===state.actor;
       if(next.status==='承認待ち'&&r.who!==state.actor){toast('担当者として復命してください');return false;}
       if(next.status==='完了'&&!(r.requester===state.actor&&(r.status==='承認待ち'||self))){toast('承認待ちの仕事は依頼者が承認します');return false;}
@@ -246,7 +246,7 @@
     }
     if(next.p && !canViewProject(next.p)){toast('移動先のプロジェクトを選べません');return false;}
     const nextProject=next.p??r.p,nextVersion=Object.prototype.hasOwnProperty.call(next,'v')?next.v:r.v;
-    if(nextVersion && !state.versions.some(v=>+v.id===+nextVersion&&+v.p===+nextProject)){toast('登録先プロジェクトのバージョンを選択してください');return false;}
+    if(nextVersion && !state.versions.some(v=>+v.id===+nextVersion&&+v.p===+nextProject)){toast('登録先プロジェクトのユニットを選択してください');return false;}
     const diff=Object.keys(next).filter(k=>JSON.stringify(next[k])!==JSON.stringify(r[k]));
     if(!diff.length)return r;
     checkpoint(label);const names={subject:'題名',who:'担当者',requester:'依頼者',status:'状態',s:'開始日',d:'期日',done:'作業進捗',est:'予定工数',desc:'説明',tracker:'トラッカー',category:'カテゴリ'};
@@ -264,18 +264,18 @@
   }
   function insertIssue(fields, beforeInsert=()=>{},reservedId){
     const p=+fields.p||state.settings.indirectProject;if(!canViewProject(p)){toast('登録先プロジェクトを選択してください');return false;}
-    if(fields.v&&!state.versions.some(v=>+v.id===+fields.v&&+v.p===p)){toast('登録先プロジェクトのバージョンを選択してください');return false;}
+    if(fields.v&&!state.versions.some(v=>+v.id===+fields.v&&+v.p===p)){toast('登録先プロジェクトのユニットを選択してください');return false;}
     if(reservedId!=null && reservedId!==nextTemplateIssueId())return false;
     beforeInsert();
     const id=reservedId??Math.max(9000,...state.rows.map(row=>+row.id))+1;
     const r={id,p,v:null,subject:'新しい仕事',status:'新規',who:state.actor,requester:state.actor,s:null,d:null,est:null,done:0,parent:null,desc:'',tracker:'検討・問合せ',category:'庁舎全体・共通',priority:'通常',...fields,id,p};
     r.created_on=new Date().toISOString();r.status_updated_on=r.created_on;
     if(!r.requester)r.requester=state.actor;
-    state.rows.push(r);journal(id,'チケットを作成しました','作成');return r;
+    state.rows.push(r);journal(id,'タスクを作成しました','作成');return r;
   }
   function addIssue(fields){
-    const row=insertIssue(fields,()=>checkpoint('チケットの作成'));
-    if(row)notify('チケットの作成');
+    const row=insertIssue(fields,()=>checkpoint('タスクの作成'));
+    if(row)notify('タスクの作成');
     return row;
   }
   function normalizeVersion(fields){
@@ -283,31 +283,31 @@
   }
   function validateVersion(fields,excludeId=null){
     const value=normalizeVersion(fields);
-    if(!canManageVersions(value.p))return 'このプロジェクトのバージョンを管理する権限がありません';
-    if(!value.name)return 'バージョン名を入力してください';
-    if(value.name.length>200)return 'バージョン名は200文字以内で入力してください';
+    if(!canManageVersions(value.p))return 'このプロジェクトのユニットを管理する権限がありません';
+    if(!value.name)return 'ユニット名を入力してください';
+    if(value.name.length>200)return 'ユニット名は200文字以内で入力してください';
     if(value.due){
       const date=new Date(value.due+'T00:00:00Z');
       if(!/^\d{4}-\d{2}-\d{2}$/.test(value.due)||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==value.due)return '期日を正しい日付で入力してください';
     }
-    if(state.versions.some(v=>+v.id!==+excludeId&&+v.p===value.p&&v.name===value.name))return '同じプロジェクトに同名のバージョンがあります';
+    if(state.versions.some(v=>+v.id!==+excludeId&&+v.p===value.p&&v.name===value.name))return '同じプロジェクトに同名のユニットがあります';
     return budgetModel.parentError({...value,id:excludeId},state.versions);
   }
   function addVersion(fields){
     const next=normalizeVersion(fields),error=validateVersion(next);
     if(error){toast(error);return false;}
-    checkpoint('バージョンを追加');
+    checkpoint('ユニットを追加');
     const value={...next,id:Math.max(0,...state.versions.map(v=>Number(v.id)||0))+1};
-    state.versions.push(value);notify('バージョンを追加');return value;
+    state.versions.push(value);notify('ユニットを追加');return value;
   }
   function updateVersion(id,patch){
     const version=state.versions.find(v=>+v.id===+id);
-    if(!version){toast('編集するバージョンが見つかりません');return false;}
-    if(patch.p!=null&&+patch.p!==+version.p){toast('バージョンの所属プロジェクトは変更できません');return false;}
+    if(!version){toast('編集するユニットが見つかりません');return false;}
+    if(patch.p!=null&&+patch.p!==+version.p){toast('ユニットの所属プロジェクトは変更できません');return false;}
     const next=normalizeVersion({...version,...patch,p:version.p}),error=validateVersion(next,version.id);
     if(error){toast(error);return false;}
     if(Object.keys(next).every(key=>(version[key]??null)===(next[key]??null)))return version;
-    checkpoint('バージョンを編集');Object.assign(version,next);notify('バージョンを編集');return version;
+    checkpoint('ユニットを編集');Object.assign(version,next);notify('ユニットを編集');return version;
   }
   const activity = createActivityStore({state:()=>state, canViewProject, isProjectManager, currentPerson, checkpoint, notify, save, toast});
   function setEntries(user,entries,label='予定・実績を保存'){
@@ -340,14 +340,55 @@
   function getCalendar(){return screenApis.get('f-cal');}
   // 表示名（タスク管理・工数管理・ホーム）と内部のキー（ガント・工数管理・稼働日）の対応。保存済みの activeTab はそのまま使える。
   const TAB_DEFAULT='稼働日';
-  const TAB_KEYS={'通知':'通知','ガント':'ガント','タスク管理':'ガント','工数管理':'工数管理','時間管理':'工数管理','活動':'工数管理','タスク':'ガント','稼働日':'稼働日','ホーム':'稼働日','予算':'予算'};
+  const TAB_KEYS={'通知':'通知','ガント':'ガント','タスク管理':'ガント','工数管理':'工数管理','時間管理':'工数管理','活動':'工数管理','タスク':'ガント','稼働日':'稼働日','ホーム':'稼働日','予算':'予算','ユーザー':'ユーザー'};
+  const homeTabs=new Set(['稼働日','通知']);
+  const appHeader=document.getElementById('app-header');
+  const homeNavigation=document.getElementById('home-navigation');
+  const settingsView=document.getElementById('app-settings');
+  const guideView=document.getElementById('app-guide');
+  const settingsButton=document.getElementById('hub-settings');
+  const guideButton=document.getElementById('hub-help');
+  const canOpenUsers=()=>Boolean(currentPerson()?.manager);
+  function updateNavigation(name){
+    const home=homeTabs.has(name);
+    homeNavigation.hidden=!home || !settingsView.hidden;
+    for(const tab of document.querySelectorAll('[data-app-tab], [data-home-tab]')){
+      const key=tab.dataset.appTab || tab.dataset.homeTab;
+      const selected=key===(tab.dataset.appTab && home ? TAB_DEFAULT : name);
+      if(selected)tab.setAttribute('aria-current','page');
+      else tab.removeAttribute('aria-current');
+    }
+  }
+  function closeSettings(restoreFocus=true){
+    if(settingsView.hidden)return;
+    closeGuide(false);
+    settingsView.hidden=true;
+    settingsView.replaceChildren();
+    settingsButton.setAttribute('aria-expanded','false');
+    const screen=activeScreen();
+    if(screen){screen.inert=false;screen.setAttribute('aria-hidden','false');}
+    updateNavigation(state.activeTab);
+    if(restoreFocus)settingsButton.focus();
+  }
+  function closeGuide(restoreFocus=true){
+    if(guideView.hidden)return;
+    guideView.hidden=true;
+    guideButton.setAttribute('aria-expanded','false');
+    if(restoreFocus)guideButton.focus();
+  }
   function switchTab(name){
-    name=TAB_KEYS[name]||TAB_DEFAULT;entryOverlay=false;
-    const selected={'稼働日':'f-cal','工数管理':'f-kousu','通知':'f-inbox','予算':'f-budget','ガント':'f-gantt'}[name];
+    closeGuide(false);
+    closeSettings(false);
+    name=TAB_KEYS[name]||TAB_DEFAULT;
+    if(name==='ユーザー'&&!canOpenUsers())name=TAB_DEFAULT;
+    entryOverlay=false;
+    const selected={'稼働日':'f-cal','工数管理':'f-kousu','通知':'f-inbox','予算':'f-budget','ガント':'f-gantt','ユーザー':'f-users'}[name];
     screens().forEach(f=>{f.classList.toggle('on',f.id===selected);f.classList.remove('modal-overlay');f.inert=f.id!==selected;f.setAttribute('aria-hidden',f.id===selected?'false':'true');});
     getGantt()?.setModalOnly?.(false);
     getCalendar()?.setTicketCovered?.(false);
-    state.activeTab=name;save();
+    state.activeTab=name;
+    updateNavigation(name);
+    save();
     screenApis.get(selected)?.activate?.();
   }
   function openBudgetRecord(record) {
@@ -388,25 +429,25 @@
     const id=Number(value);
     if(!/^[1-9][0-9]*$/.test(value)||!Number.isSafeInteger(id)||!canViewIssue(id)){
       setIssueUrl(null);
-      toast('指定されたチケットを開けません');
+      toast('指定されたタスクを開けません');
       return;
     }
     openIssue(id);
   }
   function openIssue(id,{tab,paymentSourceId}={}){
-    if(!canViewIssue(id)){toast('プロジェクト名と工数まで表示できます。チケット詳細は閲覧対象外です');return false;}
-    const gantt=getGantt();if(!gantt?.openIssue){toast('チケット画面を読み込み中です');return false;}
+    if(!canViewIssue(id)){toast('プロジェクト名と工数まで表示できます。タスク詳細は閲覧対象外です');return false;}
+    const gantt=getGantt();if(!gantt?.openIssue){toast('タスク画面を読み込み中です');return false;}
     const fromCalendar=prepareTicketSurface();
     try{
       const opened=gantt.openIssue(+id,true,{modalOnly:fromCalendar,tab,paymentSourceId});
       if(opened===false&&fromCalendar)switchTab(state.activeTab||'稼働日');
       return opened!==false;
     }
-    catch(error){if(fromCalendar)switchTab(state.activeTab||'稼働日');console.error('open ticket',error);toast('チケット画面を開けませんでした');return false;}
+    catch(error){if(fromCalendar)switchTab(state.activeTab||'稼働日');console.error('open ticket',error);toast('タスク画面を開けませんでした');return false;}
   }
   function openNewIssue(options={}){
     const gantt=getGantt();
-    if(!gantt?.openNewIssue){toast('チケット画面を読み込み中です。もう一度開いてください');return false;}
+    if(!gantt?.openNewIssue){toast('タスク画面を読み込み中です。もう一度開いてください');return false;}
     const fromCalendar=prepareTicketSurface(), openingActor=state.actor;
     const next={...options};
     next.modalOnly=fromCalendar;
@@ -422,17 +463,26 @@
       return opened;
     }catch(error){
       if(fromCalendar)switchTab(state.activeTab||'稼働日');
-      console.error('open ticket form',error);toast('チケット画面を開けませんでした');return false;
+      console.error('open ticket form',error);toast('タスク画面を開けませんでした');return false;
     }
   }
   function applyAppearance(){
     document.querySelector('.frames').classList.toggle('reduce-motion', state.settings.reducedMotion);
 
   }
+  const appDate=new Intl.DateTimeFormat('ja-JP',{month:'long',day:'numeric',weekday:'short',timeZone:'UTC'});
   function renderBar(){
     const select=document.getElementById('actor');if(!select)return;
     select.innerHTML=state.people.map(p=>`<option value="${esc(p.name)}" ${p.name===state.actor?'selected':''}>${esc(p.dept+'　'+p.name)}${p.manager?'（管理者）':''}</option>`).join('');
-    document.getElementById('data-count').textContent=`${state.rows.length}チケット・架空の市役所業務`;
+    const today=document.getElementById('app-today');
+    today.dateTime=state.today;
+    today.textContent=appDate.format(new Date(state.today+'T00:00:00Z'));
+    document.getElementById('app-actor-name').textContent=state.actor;
+    document.getElementById('app-avatar').textContent=state.actor.split(/\s+/)[0].slice(0,2);
+    const usersTab=document.querySelector('[data-app-tab="ユーザー"]');
+    usersTab.hidden=!canOpenUsers();
+    if(usersTab.hidden&&state.activeTab==='ユーザー')switchTab(TAB_DEFAULT);
+    document.getElementById('data-count').textContent=`${state.rows.length}タスク・架空の市役所業務`;
   }
   // The inbox is independent of both frames' filters, selection and calendar viewer.
   // query() returns only one page; the standalone seed stands in for a server data source.
@@ -483,7 +533,7 @@
     const saved=state.inboxViews?.[state.actor]||{};
     return {type:['all','comments','updates'].includes(saved.type)?saved.type:'all',unreadOnly:saved.unreadOnly!==false,page:Math.max(1,Math.floor(+saved.page)||1),pageSize:+saved.pageSize===50?50:20,collapsed:!!saved.collapsed,width:Math.round(Math.max(260,Math.min(440,+saved.width||310)))};
   }
-  function emitInbox(){for(const fn of inboxSubscribers){try{fn();}catch(e){console.error('inbox update',e);}}}
+  function emitInbox(){updateHomeUnread();for(const fn of inboxSubscribers){try{fn();}catch(e){console.error('inbox update',e);}}}
   function setInboxView(patch={}){
     const before=getInboxView(),next={...before};
     if(['all','comments','updates'].includes(patch.type))next.type=patch.type;
@@ -561,13 +611,26 @@
   window.MockHub.refreshMeetingCandidates=refreshMeetingCandidates;
 
   function dialog(title,body,footer='',size='wide'){
+    closeGuide(false);
     const mask=document.getElementById('hub-mask');
     if(mask.hidden)lastFocus=document.activeElement;
     mask.innerHTML=`<section class="hub-dialog ${size}" role="dialog" aria-modal="true" aria-labelledby="hub-title"><header><h2 id="hub-title">${esc(title)}</h2><button type="button" class="hbtn icon" data-hub-close aria-label="閉じる">×</button></header><div class="hub-body">${body}</div>${footer?`<footer>${footer}</footer>`:''}</section>`;
-    mask.hidden=false;mask.querySelector('button,input,select,textarea')?.focus();
+    mask.hidden=false;
+    appHeader.inert=true;
+    homeNavigation.inert=true;
+    mask.querySelector('button,input,select,textarea')?.focus();
     document.querySelector('.frames').inert=true;
   }
-  function closePanel(){document.getElementById('hub-mask').hidden=true;document.querySelector('.frames').inert=false;currentPanel=null;lastFocus?.focus?.();}
+  function closePanel(){
+    const mask=document.getElementById('hub-mask');
+    if(mask.hidden)return;
+    mask.hidden=true;
+    appHeader.inert=false;
+    homeNavigation.inert=false;
+    document.querySelector('.frames').inert=false;
+    currentPanel=null;
+    lastFocus?.focus?.();
+  }
   function button(text,id,solid=false){return `<button type="button" class="hbtn ${solid?'primary':''}" id="${id}">${text}</button>`;}
   function projectName(id){return state.projects.find(p=>+p.id===+id)?.name||'プロジェクト未設定';}
   function dateInput(id,label,value){return `<label class="hfield">${label}<input type="date" id="${id}" value="${esc(value)}"></label>`;}
@@ -594,7 +657,7 @@
     const allowed=managedPeople();const selected=allowed.some(p=>p.name===opts.user)?opts.user:(allowed.some(p=>p.name===opts.viewer)?opts.viewer:state.actor);
     const from=opts.from||'2026-11-16',to=opts.to||'2026-11-20';
     const peopleOptions=`<option value="all">管理対象の全員</option>`+allowed.map(p=>`<option ${p.name===selected?'selected':''} value="${esc(p.name)}">${esc(p.name+' / '+p.dept)}</option>`).join('');
-    dialog('登録工数の内訳',`<div class="hrow"><label class="hfield">対象者<select id="wl-user">${peopleOptions}</select></label>${dateInput('wl-from','開始日',from)}${dateInput('wl-to','終了日',to)}<label class="hfield">表示<select id="wl-group"><option value="project">職員・プロジェクト別</option><option value="activity">作業分類別</option></select></label></div><p class="hhelp">対象者の全プロジェクトの登録実績を集計します。チケット本文・コメントの閲覧は、プロジェクトの権限に従います。</p><div id="wl-content"></div>`,button('閉じる','wl-close')+button('CSVを書き出し','wl-csv')+button('AI向けに書き出し','wl-ai',true));
+    dialog('登録工数の内訳',`<div class="hrow"><label class="hfield">対象者<select id="wl-user">${peopleOptions}</select></label>${dateInput('wl-from','開始日',from)}${dateInput('wl-to','終了日',to)}<label class="hfield">表示<select id="wl-group"><option value="project">職員・プロジェクト別</option><option value="activity">作業分類別</option></select></label></div><p class="hhelp">対象者の全プロジェクトの登録実績を集計します。タスク本文・コメントの閲覧は、プロジェクトの権限に従います。</p><div id="wl-content"></div>`,button('閉じる','wl-close')+button('CSVを書き出し','wl-csv')+button('AI向けに書き出し','wl-ai',true));
     let computed=[];
     function render(){
       const u=document.getElementById('wl-user').value,f=document.getElementById('wl-from').value,t=document.getElementById('wl-to').value;
@@ -610,11 +673,11 @@
       if(recordExport){
         const group=computed[+recordExport.dataset.wlRecords];if(!group||!canViewProject(group.p))return;
         const clock=value=>value!=null&&value!==''&&Number.isFinite(+value)?String(Math.floor(+value/60)).padStart(2,'0')+':'+String(+value%60).padStart(2,'0'):'';
-        const records=[['作業日','職員','プロジェクト','開始','終了','時間(h)','作業分類','チケット','コメント（1行目はタイトル）'],...group.entries.map(x=>[x.date,x.user,projectName(x.p),clock(x.s),clock(x.e),hours(x).toFixed(2),x.cat||'',x.id||'',x.t||''])];
+        const records=[['作業日','職員','プロジェクト','開始','終了','時間(h)','作業分類','タスク','コメント（1行目はタイトル）'],...group.entries.map(x=>[x.date,x.user,projectName(x.p),clock(x.s),clock(x.e),hours(x).toFixed(2),x.cat||'',x.id||'',x.t||''])];
         download('new-gantt-work-records.csv','\uFEFF'+records.map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv');return;
       }
       const b=e.target.closest('[data-wl-detail]');if(!b)return;const index=+b.dataset.wlDetail,a=computed[index];if(!a||!canViewProject(a.p))return;
-      document.getElementById('wl-detail').innerHTML=`<div class="h-work-tools"><h3>${esc(a.user)} / ${esc(projectName(a.p))}</h3><button type="button" class="hbtn" data-wl-records="${index}">記録CSVを書き出し</button></div><table class="htable"><thead><tr><th>作業日</th><th>タイトル・内容</th><th>作業分類</th><th>時間</th><th>チケット</th></tr></thead><tbody>${a.entries.map(x=>`<tr><td>${esc(x.date)}</td><td>${workCommentHtml(x.t)}</td><td>${esc(x.cat)}</td><td>${fmt(hours(x))}</td><td>${x.id?`<button class="hlink" data-hub-issue="${x.id}">#${x.id}</button>`:'チケットなし'}</td></tr>`).join('')}</tbody></table>`;
+      document.getElementById('wl-detail').innerHTML=`<div class="h-work-tools"><h3>${esc(a.user)} / ${esc(projectName(a.p))}</h3><button type="button" class="hbtn" data-wl-records="${index}">記録CSVを書き出し</button></div><table class="htable"><thead><tr><th>作業日</th><th>タイトル・内容</th><th>作業分類</th><th>時間</th><th>タスク</th></tr></thead><tbody>${a.entries.map(x=>`<tr><td>${esc(x.date)}</td><td>${workCommentHtml(x.t)}</td><td>${esc(x.cat)}</td><td>${fmt(hours(x))}</td><td>${x.id?`<button class="hlink" data-hub-issue="${x.id}">#${x.id}</button>`:'定常活動'}</td></tr>`).join('')}</tbody></table>`;
     };
     document.getElementById('wl-close').onclick=closePanel;
     document.getElementById('wl-csv').onclick=()=>download('new-gantt-workload.csv','\uFEFF'+[['職員','プロジェクト','作業分類','時間(h)','件数'],...computed.map(a=>[a.user,projectName(a.p),a.cat,a.h.toFixed(2),a.count])].map(a=>a.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv');
@@ -624,7 +687,7 @@
   function context(){try{return getGantt()?.getContext()||{type:'live',name:'現在（本登録）',rows:state.rows};}catch(e){return{type:'live',name:'現在（本登録）',rows:state.rows};}}
   function exportPanel(opts={}){
     currentPanel={kind:'export',opts};const ctx=context();
-    dialog('AI向けに書き出し',`<div class="export-grid"><div><label class="hfield">対象<select id="ex-scope">${opts.workload?'<option value="workload">表示した工数内訳</option>':'<option value="visible">ガントの表示対象</option><option value="all">閲覧できる全チケット</option>'}</select></label><div class="hinfo">元の状態：<strong>${esc(opts.workload?'登録実績':ctx.name)}</strong><br>${esc(opts.workload?`${opts.from}〜${opts.to}`:'ドラフト／履歴は保存された情報の範囲で出力')}</div><label class="hfield">プロンプト<select id="ex-prompt">${state.prompts.map(p=>`<option value="${p.id}">${esc(p.name+' / '+p.scope)}</option>`).join('')}</select></label><label class="hfield">依頼文<textarea id="ex-prompt-text" rows="7"></textarea></label><div class="hchecks"><label><input type="checkbox" id="ex-notes" checked> コメントを含める</label><label><input type="checkbox" id="ex-journal" checked> 属性の変更履歴を含める</label><label><input type="checkbox" id="ex-work"> 閲覧できる作業記録を含める</label></div><div class="hrow">${dateInput('ex-from','履歴・作業記録の開始',opts.from||'2026-11-01')}${dateInput('ex-to','終了',opts.to||'2026-11-30')}</div>${opts.workload?'<p class="hhelp">対象期間は工数内訳で変更できます。</p>':''}<button class="hlink" id="ex-manage">プロンプトを管理</button></div><div><div class="preview-head"><strong>出力プレビュー</strong><span id="ex-count"></span></div><textarea class="export-preview" id="ex-preview" readonly aria-label="AI向け出力プレビュー"></textarea><p class="hhelp">依頼文・意味の説明・データを1つのMarkdownにまとめます。AIへの送信は行いません。</p></div></div>`,button('閉じる','ex-close')+button('コピー','ex-copy')+button('Markdownを書き出し','ex-save',true));
+    dialog('AI向けに書き出し',`<div class="export-grid"><div><label class="hfield">対象<select id="ex-scope">${opts.workload?'<option value="workload">表示した工数内訳</option>':'<option value="visible">ガントの表示対象</option><option value="all">閲覧できる全タスク</option>'}</select></label><div class="hinfo">元の状態：<strong>${esc(opts.workload?'登録実績':ctx.name)}</strong><br>${esc(opts.workload?`${opts.from}〜${opts.to}`:'ドラフト／履歴は保存された情報の範囲で出力')}</div><label class="hfield">プロンプト<select id="ex-prompt">${state.prompts.map(p=>`<option value="${p.id}">${esc(p.name+' / '+p.scope)}</option>`).join('')}</select></label><label class="hfield">依頼文<textarea id="ex-prompt-text" rows="7"></textarea></label><div class="hchecks"><label><input type="checkbox" id="ex-notes" checked> コメントを含める</label><label><input type="checkbox" id="ex-journal" checked> 属性の変更履歴を含める</label><label><input type="checkbox" id="ex-work"> 閲覧できる作業記録を含める</label></div><div class="hrow">${dateInput('ex-from','履歴・作業記録の開始',opts.from||'2026-11-01')}${dateInput('ex-to','終了',opts.to||'2026-11-30')}</div>${opts.workload?'<p class="hhelp">対象期間は工数内訳で変更できます。</p>':''}<button class="hlink" id="ex-manage">プロンプトを管理</button></div><div><div class="preview-head"><strong>出力プレビュー</strong><span id="ex-count"></span></div><textarea class="export-preview" id="ex-preview" readonly aria-label="AI向け出力プレビュー"></textarea><p class="hhelp">依頼文・意味の説明・データを1つのMarkdownにまとめます。AIへの送信は行いません。</p></div></div>`,button('閉じる','ex-close')+button('コピー','ex-copy')+button('Markdownを書き出し','ex-save',true));
     const exportChecks=document.getElementById('ex-work').closest('.hchecks');
     if(opts.source==='gantt')exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-budget"> 閲覧できる予算カード・集計を含める</label>');
     if(opts.source==='gantt'||opts.workload)exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-cost"> 閲覧できる活動原価を含める</label>');
@@ -668,7 +731,7 @@
         if(includeRecords)data.work_records={source:'current',items:(opts.workRecords||[]).filter(e=>canViewProject(e.p)&&e.date>=from&&e.date<=to),comment_format:'t は1つのコメント。1行目がタイトル、2行目以降が内容。改行を含めて全文を保持。'};
         data.source.available_fields=['user','project','hours','count','detail_access',...(includeRecords?['work_records']:[])];data.scope.items_before_limit=opts.workload.length;data.scope.items_exported=opts.workload.length;
       }
-      const semantics='- 依頼者：結果を受け入れる責任者。担当者：遂行責任者。作業者：各実績を登録した人。\n- 公式期日と本人の今日／今週の選択、具体的な作業予定は別の情報。\n- 予定工数はチケット全体の見積。日別の負荷へ均等配賦しない。\n- 作業進捗100%と依頼者の検収完了は異なる。\n- ドラフトは仮登録のスナップショット。履歴は本登録のスナップショット。\n- 未保存・未設定・非公開・対象外を区別する。過去の欠落を現在の値で補わない。\n- 工数は登録された実績のみ。未登録の時間を空き時間と断定しない。\n- 作業記録の t は工数コメント全文。1行目はタイトル、2行目以降は内容。分類・整理では内容も読み、元の記録を根拠にする。';
+      const semantics='- 依頼者：結果を受け入れる責任者。担当者：遂行責任者。作業者：各実績を登録した人。\n- 公式期日と本人の今日／今週の選択、具体的な作業予定は別の情報。\n- 予定工数はタスク全体の見積。日別の負荷へ均等配賦しない。\n- 作業進捗100%と依頼者の検収完了は異なる。\n- ドラフトは仮登録のスナップショット。履歴は本登録のスナップショット。\n- 未保存・未設定・非公開・対象外を区別する。過去の欠落を現在の値で補わない。\n- 工数は登録された実績のみ。未登録の時間を空き時間と断定しない。\n- 作業記録の t は工数コメント全文。1行目はタイトル、2行目以降は内容。分類・整理では内容も読み、元の記録を根拠にする。';
       output='# New Gantt データ出力\n\n## AIへの依頼\n'+document.getElementById('ex-prompt-text').value+'\n\n## 用語と読取り方\n'+semantics+'\n\n## データ\n```json\n'+JSON.stringify(data,null,2)+'\n```\n\nこの出力は操作用モックの架空データです。';
       document.getElementById('ex-preview').value=output;document.getElementById('ex-count').textContent=(opts.workload?opts.workload.length:rows.length)+'件';
     }
@@ -691,29 +754,42 @@
   function download(name,text,mime){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:mime+';charset=utf-8'}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);toast(name+'を書き出しました');}
 
   function settingsPanel(section='global'){
-    currentPanel={kind:'settings',section};
+    closeGuide(false);
+    if(!document.getElementById('hub-mask').hidden)closePanel();
+    const opening=settingsView.hidden;
+    settingsView.hidden=false;
+    settingsButton.setAttribute('aria-expanded','true');
+    const screen=activeScreen();
+    if(screen){screen.inert=true;screen.setAttribute('aria-hidden','true');}
+    updateNavigation(state.activeTab);
     const navigation=[['global','全体設定'],['project','プロジェクト'],['personal','個人設定'],['activity','活動カテゴリ'],['prompts','AIテンプレート']];
-    dialog('設定',`<div class="hsettings"><nav class="hsettings-nav" aria-label="設定項目">${navigation.map(([key,name])=>`<button class="${key===section?'active':''}" data-setting="${key}">${name}</button>`).join('')}</nav><div class="hsettings-main" id="setting-content"></div></div>`,button('閉じる','settings-close'));
-    document.querySelectorAll('[data-setting]').forEach(b=>b.onclick=()=>settingsPanel(b.dataset.setting));
-    document.getElementById('settings-close').onclick=closePanel;
+    settingsView.innerHTML=`<header><h1 id="app-settings-title" tabindex="-1">設定</h1>${button('閉じる','settings-close')}</header><div class="hsettings"><nav class="hsettings-nav" aria-label="設定項目">${navigation.map(([key,name])=>`<button type="button"${key===section?' class="active" aria-current="page"':''} data-setting="${key}">${name}</button>`).join('')}</nav><div class="hsettings-main" id="setting-content"></div></div>`;
+    const selected=settingsView.querySelector('[aria-current="page"]');
+    for(const tab of settingsView.querySelectorAll('[data-setting]'))tab.onclick=()=>settingsPanel(tab.dataset.setting);
+    document.getElementById('settings-close').onclick=()=>closeSettings();
+    (opening ? document.getElementById('app-settings-title') : selected).focus();
     const host=document.getElementById('setting-content');
+    function editSetting(title,body,footer){
+      host.innerHTML=`<h2>${title}</h2>${body}<div class="hrow">${footer}</div>`;
+      host.querySelector('input, select, textarea')?.focus();
+    }
     if(section==='activity'){mountActivitySettings(host,activity,()=>state,esc,canViewProject);return;}
     if(section==='global'){
-      host.innerHTML=`<h3>全体の運用</h3><p class="hhelp">管理設定の画面案です。このモック内で変更した値は、このブラウザに保存されます。</p><div class="hrow"><label class="hfield">AI出力の件数上限<input id="st-ai-limit" type="number" min="10" max="10000" step="10" value="${state.settings.aiLimit}"></label><label class="hfield">保持する本登録履歴の件数<input id="st-history-limit" type="number" min="1" max="100" value="${state.settings.historyLimit}"></label></div>${button('全体設定を保存','st-global-save',true)}<hr><h3>部署グループと管理者</h3><p class="hhelp">部署はRedmineの「グループ」として作ります。プラグインが足すのは、グループごとの<b>管理者</b>だけです。管理者が設定されたグループを部署として扱い、管理者は所属職員について、全プロジェクトの実績を活動タブで確認できます。</p><table class="htable"><thead><tr><th>部署グループ</th><th>所属職員と管理者（チェック＝管理者）</th></tr></thead><tbody>${[...new Set(state.people.map(p=>p.dept))].map(d=>`<tr><td><b>${esc(d)}</b><br><small>${state.people.filter(x=>x.dept===d).length}名</small></td><td>${state.people.filter(x=>x.dept===d).map(x=>`<label class="hcheck" style="display:inline-flex;margin:3px 16px 3px 0"><input type="checkbox" data-mgr-dept="${esc(d)}" data-mgr-person="${esc(x.name)}" ${x.managedDepts?.includes(d)?'checked':''}>${esc(x.name)}</label>`).join('')}</td></tr>`).join('')}</tbody></table>${button('部署グループの管理者を保存','st-dept-save',true)}<div class="hcallout"><b>既存のグループとの分け方</b><br>部署グループはプロジェクトのメンバーに入れず、チケットの担当先にもしません。入れると所属する全員にロールの権限が付き、担当者の候補にも出るためです。プロジェクトへの参加やグループ担当に使っている既存のグループは、そのまま使えます。兼務の職員は、複数の部署グループに入れられます。</div><div class="hcallout">チケットの本文・コメント・添付は、プロジェクトの閲覧権限に従います。登録時間がない部分から、空き時間は推定しません。</div>`;
+      host.innerHTML=`<h3>全体の運用</h3><p class="hhelp">管理設定の画面案です。このモック内で変更した値は、このブラウザに保存されます。</p><div class="hrow"><label class="hfield">AI出力の件数上限<input id="st-ai-limit" type="number" min="10" max="10000" step="10" value="${state.settings.aiLimit}"></label><label class="hfield">保持する本登録履歴の件数<input id="st-history-limit" type="number" min="1" max="100" value="${state.settings.historyLimit}"></label></div>${button('全体設定を保存','st-global-save',true)}<hr><h3>部署グループと管理者</h3><p class="hhelp">部署はRedmineの「グループ」として作ります。プラグインが足すのは、グループごとの<b>管理者</b>だけです。管理者が設定されたグループを部署として扱い、管理者は所属職員について、全プロジェクトの実績を活動タブで確認できます。</p><table class="htable"><thead><tr><th>部署グループ</th><th>所属職員と管理者（チェック＝管理者）</th></tr></thead><tbody>${[...new Set(state.people.map(p=>p.dept))].map(d=>`<tr><td><b>${esc(d)}</b><br><small>${state.people.filter(x=>x.dept===d).length}名</small></td><td>${state.people.filter(x=>x.dept===d).map(x=>`<label class="hcheck" style="display:inline-flex;margin:3px 16px 3px 0"><input type="checkbox" data-mgr-dept="${esc(d)}" data-mgr-person="${esc(x.name)}" ${x.managedDepts?.includes(d)?'checked':''}>${esc(x.name)}</label>`).join('')}</td></tr>`).join('')}</tbody></table>${button('部署グループの管理者を保存','st-dept-save',true)}<div class="hcallout"><b>既存のグループとの分け方</b><br>部署グループはプロジェクトのメンバーに入れず、タスクの担当先にもしません。入れると所属する全員にロールの権限が付き、担当者の候補にも出るためです。プロジェクトへの参加やグループ担当に使っている既存のグループは、そのまま使えます。兼務の職員は、複数の部署グループに入れられます。</div><div class="hcallout">タスクの本文・コメント・添付は、プロジェクトの閲覧権限に従います。登録時間がない部分から、空き時間は推定しません。</div>`;
       document.getElementById('st-dept-save').onclick=()=>{const boxes=[...document.querySelectorAll('[data-mgr-dept]')];checkpoint('部署グループの管理者');state.people.forEach(p=>{p.managedDepts=boxes.filter(b=>b.checked&&b.dataset.mgrPerson===p.name).map(b=>b.dataset.mgrDept);p.manager=p.managedDepts.length>0;});notify('部署グループの管理者');toast('部署グループの管理者を保存しました');settingsPanel('global');};document.getElementById('st-global-save').onclick=()=>{const a=+document.getElementById('st-ai-limit').value,h=+document.getElementById('st-history-limit').value;if(a<10||a>10000||h<1||h>100)return toast('入力範囲を確認してください');checkpoint('全体設定');Object.assign(state.settings,{aiLimit:a,historyLimit:Math.floor(h)});notify('設定');toast('全体設定を保存しました');};
     }else if(section==='project'){
       const ps=state.projects.filter(p=>p.parent&&canViewProject(p.id));
       host.innerHTML=`<h3>プロジェクトの配置と参加者</h3><p class="hhelp">主管課の子プロジェクトとして配置し、他課の職員も参加できます。</p><label class="hfield">プロジェクト<select id="st-project">${ps.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label><div id="st-project-detail"></div>`;
-      const draw=()=>{const p=state.projects.find(p=>+p.id===+document.getElementById('st-project').value);if(!p)return;document.getElementById('st-project-detail').innerHTML=`<div class="hcallout"><b>${esc(projectName(p.parent))}</b> / ${esc(p.name)}</div><h4>プロジェクト管理者</h4><div class="hchips">${(p.managers||[]).map(n=>`<span class="hchip">${esc(n)}</span>`).join('')||'<span class="hhelp">未設定</span>'}</div><p class="hhelp">ガントの「自分が管理者であるプロジェクト」は、この役割で判定します。部署の管理対象とは別の設定です。</p><h4>チケットの初期値</h4><dl class="hdefinition"><dt>依頼者</dt><dd>起票した本人。登録後は現在の依頼者が変更できます。</dd><dt>承認</dt><dd>担当者が復命し、依頼者が承認または差し戻しを行います。</dd><dt>完了条件</dt><dd>作業進捗100%と、承認済みの完了を区別します。</dd></dl><h4>参加職員</h4><div class="hchips">${(p.members||[]).map(n=>`<span class="hchip">${esc(n)} <small>${esc(state.people.find(x=>x.name===n)?.dept||'')}</small></span>`).join('')}</div>`;};
+      const draw=()=>{const p=state.projects.find(p=>+p.id===+document.getElementById('st-project').value);if(!p)return;document.getElementById('st-project-detail').innerHTML=`<div class="hcallout"><b>${esc(projectName(p.parent))}</b> / ${esc(p.name)}</div><h4>プロジェクト管理者</h4><div class="hchips">${(p.managers||[]).map(n=>`<span class="hchip">${esc(n)}</span>`).join('')||'<span class="hhelp">未設定</span>'}</div><p class="hhelp">ガントの「自分が管理者であるプロジェクト」は、この役割で判定します。部署の管理対象とは別の設定です。</p><h4>タスクの初期値</h4><dl class="hdefinition"><dt>依頼者</dt><dd>起票した本人。登録後は現在の依頼者が変更できます。</dd><dt>承認</dt><dd>担当者が復命し、依頼者が承認または差し戻しを行います。</dd><dt>完了条件</dt><dd>作業進捗100%と、承認済みの完了を区別します。</dd></dl><h4>参加職員</h4><div class="hchips">${(p.members||[]).map(n=>`<span class="hchip">${esc(n)} <small>${esc(state.people.find(x=>x.name===n)?.dept||'')}</small></span>`).join('')}</div>`;};
       document.getElementById('st-project').onchange=draw;draw();
     }else if(section==='personal'){
       const ps=state.projects.filter(p=>p.parent&&canViewProject(p.id));
-      host.innerHTML=`<h3>${esc(state.actor)}の入力設定</h3><div class="hrow"><label class="hfield grow">チケットなし実績の登録先<select id="st-indirect">${ps.map(p=>`<option value="${p.id}" ${+p.id===+state.settings.indirectProject?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><label class="hfield">工数カテゴリの初期値<input id="st-activity" value="${esc(state.settings.defaultActivity)}"></label></div><label class="hcheck"><input id="st-motion" type="checkbox" ${state.settings.reducedMotion?'checked':''}>画面のアニメーションを抑える</label>${button('個人設定を保存','st-personal-save',true)}<hr><div class="hrow spread"><h3>繰り返し入力する内容</h3>${button('テンプレートを追加','st-add-template')}</div><p class="hhelp">ホームで入力するときの候補です。保存しただけでは予定・実績は追加されません。</p><div id="st-template-list"></div>`;
+      host.innerHTML=`<h3>${esc(state.actor)}の入力設定</h3><div class="hrow"><label class="hfield grow">定常活動の実績の登録先<select id="st-indirect">${ps.map(p=>`<option value="${p.id}" ${+p.id===+state.settings.indirectProject?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><label class="hfield">工数カテゴリの初期値<input id="st-activity" value="${esc(state.settings.defaultActivity)}"></label></div><label class="hcheck"><input id="st-motion" type="checkbox" ${state.settings.reducedMotion?'checked':''}>画面のアニメーションを抑える</label>${button('個人設定を保存','st-personal-save',true)}<hr><div class="hrow spread"><h3>繰り返し入力する内容</h3>${button('テンプレートを追加','st-add-template')}</div><p class="hhelp">ホームで入力するときの候補です。保存しただけでは予定・実績は追加されません。</p><div id="st-template-list"></div>`;
       document.getElementById('st-personal-save').onclick=()=>{checkpoint('個人設定');Object.assign(state.settings,{indirectProject:+document.getElementById('st-indirect').value,defaultActivity:document.getElementById('st-activity').value.trim()||'調整・連絡',reducedMotion:document.getElementById('st-motion').checked});state.preferences[state.actor]={indirectProject:state.settings.indirectProject,defaultActivity:state.settings.defaultActivity,reducedMotion:state.settings.reducedMotion};notify('設定');toast('個人設定を保存しました');};
       function drawTemplates(){document.getElementById('st-template-list').innerHTML=state.inputTemplates.map((t,i)=>({t,i})).filter(({t})=>(!t.owner||t.owner===state.actor)&&canViewProject(t.p)).map(({t,i})=>`<div class="htemplate"><div><b>${esc(t.name)}</b><p>${esc(projectName(t.p))} · ${esc(t.cat)}</p>${workCommentHtml(t.t)}</div><button class="hbtn" data-edit-template="${i}">編集</button><button class="hbtn danger" data-delete-template="${i}">削除</button></div>`).join('')||'<p class="hhelp">テンプレートはまだありません。</p>';document.querySelectorAll('[data-edit-template]').forEach(b=>b.onclick=()=>editTemplate(+b.dataset.editTemplate));document.querySelectorAll('[data-delete-template]').forEach(b=>b.onclick=()=>{checkpoint('入力テンプレートを削除');state.inputTemplates.splice(+b.dataset.deleteTemplate,1);notify('テンプレート');drawTemplates();});}
       function editTemplate(index){
         const t=state.inputTemplates[index]||{name:'',p:state.settings.indirectProject,cat:state.settings.defaultActivity,t:''},comment=splitWorkComment(t.t);
-        dialog(index>=0?'入力テンプレートの編集':'入力テンプレートの追加',`<label class="hfield">名前<input id="tpl-name" value="${esc(t.name)}" maxlength="80"></label><div class="hrow"><label class="hfield grow">プロジェクト<select id="tpl-project">${ps.map(p=>`<option value="${p.id}" ${p.id===t.p?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><label class="hfield">工数カテゴリ<input id="tpl-category" value="${esc(t.cat)}"></label></div><label class="hfield">タイトル<input id="tpl-title" value="${esc(comment.title)}" placeholder="何に時間を使うか"></label><label class="hfield">内容<textarea id="tpl-body" rows="8" placeholder="確認すること・対応手順・記録する項目など">${esc(comment.body)}</textarea></label><p class="hhelp">タイトルはコメントの1行目、内容は2行目以降として記録します。</p>`,button('戻る','tpl-back')+button('保存','tpl-save',true),'small');
+        editSetting(index>=0?'入力テンプレートの編集':'入力テンプレートの追加',`<label class="hfield">名前<input id="tpl-name" value="${esc(t.name)}" maxlength="80"></label><div class="hrow"><label class="hfield grow">プロジェクト<select id="tpl-project">${ps.map(p=>`<option value="${p.id}" ${p.id===t.p?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><label class="hfield">工数カテゴリ<input id="tpl-category" value="${esc(t.cat)}"></label></div><label class="hfield">タイトル<input id="tpl-title" value="${esc(comment.title)}" placeholder="何に時間を使うか"></label><label class="hfield">内容<textarea id="tpl-body" rows="8" placeholder="確認すること・対応手順・記録する項目など">${esc(comment.body)}</textarea></label><p class="hhelp">タイトルはコメントの1行目、内容は2行目以降として記録します。</p>`,button('戻る','tpl-back')+button('保存','tpl-save',true));
         document.getElementById('tpl-body').value=comment.body;
         document.getElementById('tpl-back').onclick=()=>settingsPanel('personal');
         document.getElementById('tpl-save').onclick=()=>{
@@ -727,7 +803,7 @@
     }else{
       host.innerHTML=`<div class="hrow spread"><h3>AIに渡す依頼文</h3>${button('テンプレートを追加','st-add-prompt')}</div><p class="hhelp">出力するデータと依頼文を分けて管理します。標準の5種類も編集できます。</p><div id="st-prompt-list"></div>`;
       function drawPrompts(){document.getElementById('st-prompt-list').innerHTML=state.prompts.map((p,i)=>`<div class="hprompt"><div class="hrow spread"><b>${esc(p.name)} <span class="hbadge">${esc(p.scope)}</span></b><div><button class="hbtn" data-edit-prompt="${i}">編集</button> <button class="hbtn danger" data-delete-prompt="${i}">削除</button></div></div><p>${esc(p.text)}</p></div>`).join('')||'<p class="hhelp">テンプレートはまだありません。</p>';document.querySelectorAll('[data-edit-prompt]').forEach(b=>b.onclick=()=>editPrompt(+b.dataset.editPrompt));document.querySelectorAll('[data-delete-prompt]').forEach(b=>b.onclick=()=>{checkpoint('AIテンプレートを削除');state.prompts.splice(+b.dataset.deletePrompt,1);notify('AIテンプレート');drawPrompts();});}
-      function editPrompt(index){const p=state.prompts[index]||{name:'',scope:'個人',text:''};dialog(index>=0?'AIテンプレートの編集':'AIテンプレートの追加',`<div class="hrow"><label class="hfield grow">名前<input id="pr-name" value="${esc(p.name)}" maxlength="80"></label><label class="hfield">配置<select id="pr-scope">${['全体','プロジェクト','個人'].map(s=>`<option ${s===p.scope?'selected':''}>${s}</option>`).join('')}</select></label></div><label class="hfield">依頼文<textarea id="pr-text" rows="10">${esc(p.text)}</textarea></label>`,button('戻る','pr-back')+button('保存','pr-save',true),'small');document.getElementById('pr-back').onclick=()=>settingsPanel('prompts');document.getElementById('pr-save').onclick=()=>{const name=document.getElementById('pr-name').value.trim(),text=document.getElementById('pr-text').value.trim();if(!name||!text)return toast('名前と依頼文を入力してください');checkpoint('AIテンプレートを保存');const next={...p,id:p.id||'p'+Date.now(),name,scope:document.getElementById('pr-scope').value,text};if(index>=0)state.prompts[index]=next;else state.prompts.push(next);notify('AIテンプレート');settingsPanel('prompts');toast('AIテンプレートを保存しました');};}
+      function editPrompt(index){const p=state.prompts[index]||{name:'',scope:'個人',text:''};editSetting(index>=0?'AIテンプレートの編集':'AIテンプレートの追加',`<div class="hrow"><label class="hfield grow">名前<input id="pr-name" value="${esc(p.name)}" maxlength="80"></label><label class="hfield">配置<select id="pr-scope">${['全体','プロジェクト','個人'].map(s=>`<option ${s===p.scope?'selected':''}>${s}</option>`).join('')}</select></label></div><label class="hfield">依頼文<textarea id="pr-text" rows="10">${esc(p.text)}</textarea></label>`,button('戻る','pr-back')+button('保存','pr-save',true));document.getElementById('pr-back').onclick=()=>settingsPanel('prompts');document.getElementById('pr-save').onclick=()=>{const name=document.getElementById('pr-name').value.trim(),text=document.getElementById('pr-text').value.trim();if(!name||!text)return toast('名前と依頼文を入力してください');checkpoint('AIテンプレートを保存');const next={...p,id:p.id||'p'+Date.now(),name,scope:document.getElementById('pr-scope').value,text};if(index>=0)state.prompts[index]=next;else state.prompts.push(next);notify('AIテンプレート');settingsPanel('prompts');toast('AIテンプレートを保存しました');};}
       document.getElementById('st-add-prompt').onclick=()=>editPrompt(-1);drawPrompts();
     }
   }
@@ -737,7 +813,7 @@
     const entries=state.entries.filter(e=>e.user===user&&e.date===date),plans=entries.filter(e=>e.kind==='plan'),actuals=entries.filter(e=>e.kind==='act');
     const planHours=plans.reduce((n,e)=>n+hours(e),0),actHours=actuals.reduce((n,e)=>n+hours(e),0),unplanned=actuals.filter(e=>!e.sourceUid&&!plans.some(p=>e.id&&p.id===e.id));
     const time=e=>`${String(Math.floor(e.s/60)).padStart(2,'0')}:${String(e.s%60).padStart(2,'0')}–${String(Math.floor(e.e/60)).padStart(2,'0')}:${String(e.e%60).padStart(2,'0')}`;
-    const rows=list=>list.map(e=>{const visible=canViewProject(e.p),r=state.rows.find(r=>+r.id===+e.id);return `<tr><td class="nowrap">${time(e)}</td><td><small>${esc(projectName(e.p))}</small>${visible?workCommentHtml(e.t,r?.subject||'チケットなし'):'詳細は閲覧対象外'}${visible&&r?`<span class="h-work-ticket">#${r.id} ${esc(r.subject)}</span>`:''}</td><td>${fmt(hours(e))}</td><td>${visible?esc(e.cat||'—'):'—'}</td></tr>`;}).join('');
+    const rows=list=>list.map(e=>{const visible=canViewProject(e.p),r=state.rows.find(r=>+r.id===+e.id);return `<tr><td class="nowrap">${time(e)}</td><td><small>${esc(projectName(e.p))}</small>${visible?workCommentHtml(e.t,r?.subject||'定常活動'):'詳細は閲覧対象外'}${visible&&r?`<span class="h-work-ticket">#${r.id} ${esc(r.subject)}</span>`:''}</td><td>${fmt(hours(e))}</td><td>${visible?esc(e.cat||'—'):'—'}</td></tr>`;}).join('');
     dialog('1日の振り返り',`<div class="hrow"><label class="hfield">対象者<select id="rf-user">${allowed.map(p=>`<option ${p.name===user?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>${dateInput('rf-date','日付',date)}</div><div class="hmetrics"><div><span>予定として配置</span><b>${fmt(planHours)}</b></div><div><span>登録した実績</span><b>${fmt(actHours)}</b></div><div><span>予定との紐づけなし</span><b>${fmt(unplanned.reduce((n,e)=>n+hours(e),0))}</b></div></div><p class="hhelp">予定は1日分、実績はその時点までの登録内容です。差は未稼働時間や残業を表しません。</p><div class="hsplit"><section><h3>予定</h3><table class="htable"><thead><tr><th>時刻</th><th>プロジェクト・内容</th><th>時間</th><th>分類</th></tr></thead><tbody>${rows(plans)||'<tr><td colspan="4">予定の配置はありません。</td></tr>'}</tbody></table></section><section><h3>実績</h3><table class="htable"><thead><tr><th>時刻</th><th>プロジェクト・内容</th><th>時間</th><th>分類</th></tr></thead><tbody>${rows(actuals)||'<tr><td colspan="4">登録実績はありません。</td></tr>'}</tbody></table></section></div>`,button('閉じる','rf-close')+button('工数の内訳へ','rf-breakdown',true));
     document.getElementById('rf-user').onchange=()=>reflectionPanel({user:document.getElementById('rf-user').value,date:document.getElementById('rf-date').value});document.getElementById('rf-date').onchange=()=>reflectionPanel({user:document.getElementById('rf-user').value,date:document.getElementById('rf-date').value});document.getElementById('rf-close').onclick=closePanel;document.getElementById('rf-breakdown').onclick=()=>workloadPanel({user,from:date,to:date});
   }
@@ -745,17 +821,38 @@
   function helpPanel(){
     const awaiting=state.rows.find(r=>r.requester===state.actor&&r.status==='承認待ち'&&canViewIssue(r.id));
     const sampleActor=state.people.find(p=>p.dept===currentPerson().dept&&p.name!==state.actor)?.name||state.actor;
-    dialog('完成形モックの操作ガイド',`<div class="hhero"><span class="hbadge">市役所の業務サンプル</span><h3>日付の計画と、毎日の仕事をつなぐ。</h3><p>${state.rows.length}チケット · ${state.projects.filter(p=>p.parent).length}業務プロジェクト · ${state.people.length}人<br>検討用の架空データです。表示上の「今日」は2026年11月17日（火）10:40です。</p></div><div class="hguide-grid"><article><b>01　仕事を割り当てる</b><p>「自分に関係するチケット」で、担当・依頼・管理プロジェクトの仕事をまとめて確認。担当者別では未割当の仕事を配分でき、単票で担当者と依頼者を確認できます。</p>${button('タスクを開く','guide-gantt')}</article><article><b>02　日々の予定と実績</b><p>左ペインのチケット番号を確認して、今日・今週・長期対応の仕事を予定に配置。予定の右下「＞」で実績入力を開き、日時・内容を確認して「保存」で確定します。</p>${button('ホームを開く','guide-calendar')}</article><article><b>03　雑務も工数に含める</b><p>チケットなしでもタイトル・内容・作業分類を記録。内容は後から読み返して整理でき、復命が必要になった仕事をチケットにできます。</p>${button('登録工数を見る','guide-workload')}</article><article><b>04　復命と承認</b><p>担当者が成果をコメントして復命。依頼者が承認か差し戻しを選びます。最上部の「操作する人」で立場を切り替えられます。</p>${awaiting?button('承認待ちの仕事を開く','guide-accept'):button('AI出力を開く','guide-export')}</article><article><b>05　ドラフトと履歴</b><p>仮登録の状態を名前付きドラフトとして保存。本登録の状態は履歴として保存。比較してから仮登録へ読み込めます。</p>${button('タスクで試す','guide-draft')}</article><article><b>06　必要な範囲をAIへ</b><p>現在の絞り込みと表示対象をそのまま出力。コメント・変更履歴・実績の範囲と、依頼文を選んで内容を確認します。</p>${button('AI向けエクスポート','guide-ai')}</article></div><div class="hcallout"><b>3つのタブ</b><br><b>ホーム</b>（一番左・最初に開く）：本人が、自分の予定・実績とやる仕事を扱います。<br><b>タスク</b>：プロジェクト管理者が、プロジェクト単位でチケットと日程を管理します（ガントと表）。<br><b>活動</b>：部署の管理者が、所属職員の実績を、月曜〜日曜の週ごとに、担当者 → 月日 → 個別の記録の順で確認します（「工数カテゴリ」「チケット」の並びにも切り替え可）。右には行ごとの期間の合計と、チケットの予定工数・実績の累計・見積残・期日を並べます。チケットのない仕事も実績から見えます。プロジェクト管理者は、自分のプロジェクトの分だけに絞って使えます。<br><br>${button('活動を開く','guide-kousu')}</div><div class="hcallout"><b>行の右クリックで追加</b><br>プロジェクト行からチケット・バージョン、バージョン行からその配下のチケット、チケット行から子チケットを追加できます。右クリックした行の所属を引き継ぎ、上部の「追加」と同じ入力画面を開きます。仮登録中の追加は、本登録の確認まで仮登録に保存します。</div><div class="hcallout"><b>ガントのドラッグ操作</b><br>バー全体で日程を移動し、左右端で開始日・期日を変更します。子を持つ親の期間は集計表示です。行左端のつまみをプロジェクト・バージョン・別チケットへ落とすと所属先が変わります。即時反映／仮登録の切替に従って保存します。</div><p class="hhelp">このモックの日程ドラッグでは変更したチケットと依存関係の評価を確認できます。Redmine本体の営業日・待ち日数に従う後続日程の自動調整は再現していません。</p><div class="hcallout"><b>部署横断の確認例</b><br>「操作する人」が管財課・山田 太郎のとき、活動タブで佐藤 花子の行を開くと、山田が参加していない「上下水道 更新」はプロジェクト名・工数カテゴリ・時間だけを表示します。登録工数の内訳でも、プロジェクト名と時間を確認できます。本文・コメントは表示しません。<br>活動タブのサンプルでは、岡田 航は庁舎の仮移転に伴う来庁者案内（チケットなし）が増え、佐藤 花子は時間外の作業と未入力の日がある状態にしています。</div><p class="hhelp">このHTML内での操作と保存を試せます。Redmine・Outlook・AIサービスとの実接続は行いません。</p>`,button('サンプルを初期状態に戻す','guide-reset')+button('閉じる','guide-close',true));
+    if(!guideView.hidden){closeGuide();return;}
+    const contexts={
+      '稼働日':['カレンダー','予定を時間帯へ配置し、作業後に実績を登録できます。'],
+      '通知':['Inbox','未読やコメントで絞り込み、対象のタスクを開けます。'],
+      'ガント':['タスク','表とガントを使って、担当・期日・依存関係を確認できます。'],
+      '工数管理':['活動','担当者、日付、工数カテゴリから登録済みの実績を確認できます。'],
+      '予算':['予算','年度・プロジェクト・指標を選び、科目ごとの金額を確認できます。'],
+      'ユーザー':['ユーザー','部署グループに関する設定は、設定の「全体設定」で確認できます。']
+    };
+    const [title,description]=!settingsView.hidden?['設定','左の一覧から設定項目を選びます。']:contexts[state.activeTab]||contexts[TAB_DEFAULT];
+    function showGuide(body,footer){
+      guideView.innerHTML=`<header><h2 id="app-guide-title">操作ガイド — ${title}</h2></header><p>${description}</p><details><summary>モック全体の操作</summary>${body}</details><footer>${footer}</footer>`;
+      if(title==='活動'){
+        guideView.querySelector('p').after(document.getElementById('activity-guide').content.cloneNode(true));
+      }
+      guideView.hidden=false;
+      guideButton.setAttribute('aria-expanded','true');
+      document.getElementById('guide-close').focus();
+    }
+    showGuide(`<div class="hhero"><span class="hbadge">市役所の業務サンプル</span><h3>日付の計画と、毎日の仕事をつなぐ。</h3><p>${state.rows.length}タスク · ${state.projects.filter(p=>p.parent).length}業務プロジェクト · ${state.people.length}人<br>検討用の架空データです。表示上の「今日」は2026年11月17日（火）10:40です。</p></div><div class="hguide-grid"><article><b>01　仕事を割り当てる</b><p>「自分に関係するタスク」で、担当・依頼・管理プロジェクトの仕事をまとめて確認。担当者別では未割当の仕事を配分でき、単票で担当者と依頼者を確認できます。</p>${button('タスクを開く','guide-gantt')}</article><article><b>02　日々の予定と実績</b><p>左ペインのタスク番号を確認して、今日・今週・長期対応の仕事を予定に配置。予定の右下「＞」で実績入力を開き、日時・内容を確認して「保存」で確定します。</p>${button('ホームを開く','guide-calendar')}</article><article><b>03　雑務も工数に含める</b><p>定常活動でもタイトル・内容・作業分類を記録。内容は後から読み返して整理でき、復命が必要になった仕事をタスクにできます。</p>${button('登録工数を見る','guide-workload')}</article><article><b>04　復命と承認</b><p>担当者が成果をコメントして復命。依頼者が承認か差し戻しを選びます。最上部の「操作する人」で立場を切り替えられます。</p>${awaiting?button('承認待ちの仕事を開く','guide-accept'):button('AI出力を開く','guide-export')}</article><article><b>05　ドラフトと履歴</b><p>仮登録の状態を名前付きドラフトとして保存。本登録の状態は履歴として保存。比較してから仮登録へ読み込めます。</p>${button('タスクで試す','guide-draft')}</article><article><b>06　必要な範囲をAIへ</b><p>現在の絞り込みと表示対象をそのまま出力。コメント・変更履歴・実績の範囲と、依頼文を選んで内容を確認します。</p>${button('AI向けエクスポート','guide-ai')}</article></div><div class="hcallout"><b>主な操作</b><br><b>ホーム</b>（一番左・最初に開く）：本人が、自分の予定・実績とやる仕事を扱います。<br><b>タスク</b>：プロジェクト管理者が、プロジェクト単位でタスクと日程を管理します（ガントと表）。<br><b>活動</b>：部署の管理者が、所属職員の実績を、月曜〜日曜の週ごとに、担当者 → 月日 → 個別の記録の順で確認します（「工数カテゴリ」「タスク」の並びにも切り替え可）。右には行ごとの期間の合計と、タスクの予定工数・実績の累計・見積残・期日を並べます。定常活動も実績から見えます。プロジェクト管理者は、自分のプロジェクトの分だけに絞って使えます。<br><br>${button('活動を開く','guide-kousu')}</div><div class="hcallout"><b>行の右クリックで追加</b><br>プロジェクト行からタスク・ユニット、ユニット行からその配下のタスク、タスク行から子タスクを追加できます。右クリックした行の所属を引き継ぎ、上部の「追加」と同じ入力画面を開きます。仮登録中の追加は、本登録の確認まで仮登録に保存します。</div><div class="hcallout"><b>ガントのドラッグ操作</b><br>バー全体で日程を移動し、左右端で開始日・期日を変更します。子を持つ親の期間は集計表示です。行左端のつまみをプロジェクト・ユニット・別タスクへ落とすと所属先が変わります。即時反映／仮登録の切替に従って保存します。</div><p class="hhelp">このモックの日程ドラッグでは変更したタスクと依存関係の評価を確認できます。Redmine本体の営業日・待ち日数に従う後続日程の自動調整は再現していません。</p><div class="hcallout"><b>部署横断の確認例</b><br>「操作する人」が管財課・山田 太郎のとき、活動タブで佐藤 花子の行を開くと、山田が参加していない「上下水道 更新」はプロジェクト名・工数カテゴリ・時間だけを表示します。登録工数の内訳でも、プロジェクト名と時間を確認できます。本文・コメントは表示しません。<br>活動タブのサンプルでは、岡田 航は庁舎の仮移転に伴う来庁者案内（定常活動）が増え、佐藤 花子は時間外の作業と未入力の日がある状態にしています。</div><p class="hhelp">このHTML内での操作と保存を試せます。Redmine・Outlook・AIサービスとの実接続は行いません。</p>`,button('サンプルを初期状態に戻す','guide-reset')+button('閉じる','guide-close',true));
     ['guide-gantt','guide-draft'].forEach(id=>document.getElementById(id).onclick=()=>{closePanel();switchTab('ガント');});
     document.getElementById('guide-calendar').onclick=()=>{closePanel();switchTab('稼働日');};document.getElementById('guide-kousu').onclick=()=>{closePanel();switchTab('工数管理');};
-    document.getElementById('guide-workload').onclick=()=>workloadPanel({user:sampleActor});
-    if(awaiting)document.getElementById('guide-accept').onclick=()=>{closePanel();openIssue(awaiting.id);};
-    if(document.getElementById('guide-export'))document.getElementById('guide-export').onclick=()=>exportPanel();
-    document.getElementById('guide-ai').onclick=()=>exportPanel();document.getElementById('guide-close').onclick=closePanel;
+    document.getElementById('guide-workload').onclick=()=>{closeGuide(false);workloadPanel({user:sampleActor});};
+    if(awaiting)document.getElementById('guide-accept').onclick=()=>{closeGuide(false);openIssue(awaiting.id);};
+    if(document.getElementById('guide-export'))document.getElementById('guide-export').onclick=()=>{closeGuide(false);exportPanel();};
+    document.getElementById('guide-ai').onclick=()=>{closeGuide(false);exportPanel();};document.getElementById('guide-close').onclick=()=>closeGuide();
     document.getElementById('guide-reset').onclick=()=>batch('サンプルの初期化',()=>{
       state=clone(freshState);
       state.preferences={};
       state.activeTab='稼働日';
+      closeGuide(false);
+      closeSettings(false);
       closePanel();
       listeners.clear();
       inboxSubscribers.clear();
@@ -777,12 +874,27 @@
   document.getElementById('actor').addEventListener('change',e=>{
     state.preferences[state.actor]={indirectProject:state.settings.indirectProject,defaultActivity:state.settings.defaultActivity,reducedMotion:state.settings.reducedMotion};
     state.actor=e.target.value;const prefs=state.preferences[state.actor];const p=state.projects.find(p=>p.parent&&p.dept===currentPerson().dept&&/月次|運用|対応|調整/.test(p.name))||state.projects.find(p=>p.parent&&p.dept===currentPerson().dept);
-    Object.assign(state.settings,{indirectProject:p?.id||1,defaultActivity:'調整・連絡',reducedMotion:false},prefs||{});closePanel();notify('操作する人を切替');toast(state.actor+'として表示しています');
+    Object.assign(state.settings,{indirectProject:p?.id||1,defaultActivity:'調整・連絡',reducedMotion:false},prefs||{});closePanel();closeGuide(false);closeSettings(false);notify('操作する人を切替');toast(state.actor+'として表示しています');
   });
-  document.getElementById('hub-help').onclick=helpPanel;document.getElementById('hub-settings').onclick=()=>settingsPanel();document.getElementById('hub-undo').onclick=undoLast;document.getElementById('hub-external').onclick=otherPersonChange;
+  for(const tab of document.querySelectorAll('[data-app-tab], [data-home-tab]')){
+    tab.onclick=()=>switchTab(tab.dataset.appTab || tab.dataset.homeTab);
+  }
+  function updateHomeUnread(){
+    const count=window.MockHub.inbox.query({unreadOnly:true}).unreadTotal;
+    document.getElementById('home-unread').textContent=count ? `(${count})` : '';
+  }
+  updateHomeUnread();
+  guideButton.onclick=helpPanel;
+  settingsButton.onclick=()=>settingsView.hidden?settingsPanel():closeSettings();
+  document.getElementById('hub-undo').onclick=undoLast;document.getElementById('hub-external').onclick=otherPersonChange;
   document.getElementById('hub-mask').onclick=e=>{const issue=e.target.closest('[data-hub-issue]');if(issue){const id=+issue.dataset.hubIssue;closePanel();openIssue(id);return;}if(e.target.id==='hub-mask'||e.target.closest('[data-hub-close]'))closePanel();};
   document.addEventListener('keydown',e=>{
-    const mask=document.getElementById('hub-mask');if(mask.hidden)return;
+    const mask=document.getElementById('hub-mask');
+    if(mask.hidden){
+      if(e.key==='Escape'&&!guideView.hidden){closeGuide();e.preventDefault();}
+      else if(e.key==='Escape'&&!settingsView.hidden){closeSettings();e.preventDefault();}
+      return;
+    }
     if(e.key==='Escape'){closePanel();e.preventDefault();}
     if(e.key==='Tab'){const all=[...mask.querySelectorAll('button,input,select,textarea,a[href]')].filter(el=>!el.disabled&&el.offsetParent!==null);const first=all[0],last=all.at(-1);if(e.shiftKey&&document.activeElement===first){last?.focus();e.preventDefault();}else if(!e.shiftKey&&document.activeElement===last){first?.focus();e.preventDefault();}}
   });

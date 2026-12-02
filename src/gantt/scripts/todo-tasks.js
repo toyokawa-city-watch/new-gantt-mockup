@@ -1,5 +1,5 @@
 function issueTodoMarkup(issue, readOnly, isNew) {
-  if (isNew) return '<p class="im-empty">チケットを作成するとTODOを追加できます。</p>';
+  if (isNew) return '<p class="im-empty">タスクを作成するとTODOを追加できます。</p>';
   if (isSnap(world)) return '<p class="im-empty">この保存にはTODOが記録されていません。</p>';
   const tasks = Hub.issueTodos.rows(issue.id);
   const owner = !readOnly && issue.who === Hub.who();

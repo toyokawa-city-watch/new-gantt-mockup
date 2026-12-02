@@ -271,7 +271,7 @@
   .vgroup .task { margin-bottom: 4px; }
   .pgroup + .pgroup { border-top: 1px solid var(--line-soft); padding-top: 6px; }
 
-  /* ===== v5：入れ子・終了バージョン ===== */
+  /* ===== v5：入れ子・終了ユニット ===== */
   .pgroup .pgroup { margin: 2px 0 0 14px; border-top: 0 !important; padding-top: 0 !important; }
   .pgroup .pgroup > .phead { font-size: 12.5px; font-weight: 600; }
   .vhead.done .nm { color: var(--faint); }
@@ -407,7 +407,7 @@
   .drop-slot.week.drop-ok { background: #eef4fd; border-color: var(--accent); color: var(--accent-strong); }
   .foot .legend { margin-left: 8px; }
 
-  /* ===== v12：左ペイン幅1.3倍・カード期日表示・「やる」タブ内クイックチケット作成 ===== */
+  /* ===== v12：左ペイン幅1.3倍・カード期日表示・「やる」タブ内クイックタスク作成 ===== */
   .task { padding: 8px 12px 8px 14px; gap: 4px; }
   .task .ttl { padding-right: 16px; }
   .task:has(.tacts):hover .grip, .task:has(.tacts):focus-within .grip { opacity: 0; }
@@ -433,7 +433,7 @@
   .qform .qfoot .qmore { border: 0; background: transparent; padding: 0; color: var(--accent); font-size: 11px; cursor: pointer; text-decoration: underline; }
   .qform .qfoot .sp { flex: 1; }
 
-  /* ===== v13：カードにPJ名・予定→実績ドラッグ・進捗変更＆チケット単票モーダル ===== */
+  /* ===== v13：カードにPJ名・予定→実績ドラッグ・進捗変更＆タスク単票モーダル ===== */
   .task .tproj { display: flex; align-items: center; gap: 5px; font-size: 11px; line-height: 15px; color: var(--sub); min-width: 0; }
   .task .tproj i { width: 7px; height: 7px; border-radius: 2px; flex: none; }
   .task .tproj .tproj-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -457,7 +457,7 @@
   .edlg .prog-done:hover { background: #d5f0e0; }
   .edlg .prog-done.on { background: var(--act-line); color: #fff; border-color: var(--act-line); }
 
-  /* チケット単票モーダル（モック再現） */
+  /* タスク単票モーダル（モック再現） */
   .tmask { position: fixed; inset: 0; z-index: 120; background: rgba(16, 24, 40, .38); display: none; place-items: center; padding: 20px; }
   .tmask.show { display: grid; animation: fadein .14s var(--ease); }
   .tmodal { width: 560px; max-width: 100%; max-height: 86vh; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-pop); display: flex; flex-direction: column; }
@@ -498,14 +498,14 @@
   .task .tacts { z-index: 2; }
   .task:has(.favpin):hover .grip, .task:has(.favpin):focus-within .grip { opacity: 0; }
   .task.in-do .favpin { display: none; }
-  /* 上段の右端は常にチケット番号。ホバー操作はその左へ寄せる。 */
+  /* 上段の右端は常にタスク番号。ホバー操作はその左へ寄せる。 */
   .task .tacts { right: 61px; background: var(--panel); border-radius: var(--r-sm); }
   .task .favpin { right: 59px; background: var(--panel); }
   .task .grip { display: none; }
   .task:has(.tacts):hover .tproj-name, .task:has(.tacts):focus-within .tproj-name { padding-right: 105px; }
   .task:has(.favpin.on) .tproj-name, .task:has(.favpin):hover .tproj-name, .task:has(.favpin):focus-within .tproj-name { padding-right: 22px; }
 
-  /* ===== v15：チケットなし時の新規チケット作成・Full HD 8:30〜20:00 表示・ドロップ帯修正 ===== */
+  /* ===== v15：定常活動時の新規タスク作成・Full HD 8:30〜20:00 表示・ドロップ帯修正 ===== */
   .edlg .open-issue.is-new { background: var(--act-bg); color: #1f6b3d; border-color: #9bd4b1; }
   .edlg .open-issue.is-new:hover { background: #d5f0e0; }
   .tmodal .tmnew-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: var(--act-bg); color: #1f6b3d; font-size: 11px; font-weight: 700; }

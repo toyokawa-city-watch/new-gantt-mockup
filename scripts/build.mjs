@@ -22,6 +22,6 @@ export function build(){const html=render().replaceAll('\r\n','\n');if(/@@(?:FIL
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const html=build(), output=resolve(root,'index.html');
  if(process.argv.includes('--check')){if(readFileSync(output,'utf8')!==html)throw Error('Generated index.html is stale; run npm run build');}
- else {const tmp=output+'.tmp';writeFileSync(tmp,html);renameSync(tmp,output);mkdirSync(resolve(root,'dist'),{recursive:true});writeFileSync(resolve(root,'dist/index.html'),html);writeFileSync(resolve(root,'dist/.nojekyll'),'');writeFileSync(resolve(root,'dist/robots.txt'),readFileSync(resolve(root,'robots.txt')));}
+ else {const tmp=output+'.tmp';writeFileSync(tmp,html);renameSync(tmp,output);mkdirSync(resolve(root,'dist'),{recursive:true});writeFileSync(resolve(root,'dist/index.html'),html);writeFileSync(resolve(root,'dist/.nojekyll'),'');writeFileSync(resolve(root,'dist/release.json'),'{}\n');writeFileSync(resolve(root,'dist/robots.txt'),readFileSync(resolve(root,'robots.txt')));}
  console.log('Build OK');
 }

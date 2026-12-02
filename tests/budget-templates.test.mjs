@@ -74,7 +74,7 @@ test('a single ticket can be connected to a selected parent in the destination p
     transact: (_, change) => change(), rates: () => [], nextIssueId: () => 9001 });
   const saved = store.save({ projectId: 1, kind: 'issue', targetId: 21, name: '子の雛形' });
   const options = { projectId: 2, baseDate: '2027-04-01', fiscalYear: 2027, assignee: '山田', rate: '' };
-  assert.throws(() => store.apply(saved.id, { ...options, connections: { 20: 22 } }), /親チケット/);
+  assert.throws(() => store.apply(saved.id, { ...options, connections: { 20: 22 } }), /親タスク/);
   store.apply(saved.id, { ...options, connections: { 20: 23 } });
   assert.equal(state.rows.at(-1).parent, 23);
 });

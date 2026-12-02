@@ -12,8 +12,8 @@ function mgOpenBudgetTemplates(initialProject){
     <div class="mg-two">
       <label class="mg-field">元のプロジェクト<select name="sourceProject">${projectOptions(visible,initialProject)}</select></label>
       <label class="mg-field">範囲<select name="scope">
-        <option value="project">プロジェクト全体</option><option value="version">バージョン配下</option>
-        <option value="tree">親子のチケット</option><option value="issue">チケット1件</option>
+        <option value="project">プロジェクト全体</option><option value="version">ユニット配下</option>
+        <option value="tree">親子のタスク</option><option value="issue">タスク1件</option>
       </select></label>
     </div>
     <label class="mg-field" data-template-target-field>元の対象<select name="sourceTarget"></select></label>
@@ -32,7 +32,7 @@ function mgOpenBudgetTemplates(initialProject){
   function drawScope(){
     const scope=store.scope(project.value,kind.value,target.value);
     save.disabled=!scope?.rowCount&&!scope?.versionCount;
-    summary.innerHTML=scope?`<p>チケット ${scope.rowCount}件 ／ バージョン ${scope.versionCount}件</p>
+    summary.innerHTML=scope?`<p>タスク ${scope.rowCount}件 ／ ユニット ${scope.versionCount}件</p>
       ${scope.cards.length?`<fieldset><legend>引き継ぐ概算と共通資料</legend>
         ${scope.cards.map(card=>`<div>
           <label><input type="checkbox" name="templateCard" value="${escHtml(card.id)}"> ${escHtml(card.name)} · ${mgBudgetAmount(card.amount)}</label>
@@ -82,7 +82,7 @@ function mgOpenBudgetTemplateApply(id,initialProject){
   const people=Hub.getState().people;
   mgDialog('案件テンプレートの適用',`
     <button class="btn sm" type="button" data-template-back>案件テンプレートへ戻る</button>
-    <p>${escHtml(template.name)} · チケット${template.rows.length}件、バージョン${template.versions.length}件、概算${template.cards.length}件</p>
+    <p>${escHtml(template.name)} · タスク${template.rows.length}件、ユニット${template.versions.length}件、概算${template.cards.length}件</p>
     <div class="mg-two">
       <label class="mg-field">作成先プロジェクト<select name="projectId" required>${targets.map(project=>
         `<option value="${project.id}" ${project.id===initialProject?'selected':''}>${escHtml(project.name)}</option>`).join('')}</select></label>
@@ -91,9 +91,9 @@ function mgOpenBudgetTemplateApply(id,initialProject){
       <label class="mg-field">基準日<input type="date" name="baseDate" value="${escHtml(defaults.baseDate)}" required></label>
       <label class="mg-field">会計年度<input type="number" name="fiscalYear" min="1" max="9999" value="${defaults.fiscalYear}" required></label>
       <label class="mg-field">概算の初期単価（円／時間）<input name="rate" type="number" min="1" step="1" value="${defaults.rate??''}"></label>
-      <label class="mg-field">バージョン名に添える文字（空欄で年度）<input name="suffix" maxlength="60"></label>
+      <label class="mg-field">ユニット名に添える文字（空欄で年度）<input name="suffix" maxlength="60"></label>
     </div>
-    ${template.rows.length?`<details><summary>チケットの件名と日程</summary>${template.rows.map(row=>
+    ${template.rows.length?`<details><summary>タスクの件名と日程</summary>${template.rows.map(row=>
       `<label class="mg-field">元 #${row.id}（基準日から ${row.start??'未設定'} 〜 ${row.end??'未設定'} 日）<input name="subject-${row.id}" required maxlength="200" value="${escHtml(row.subject)}"></label>`).join('')}</details>`:''}
     ${template.cards.length?`<details><summary>概算の金額</summary>${template.cards.map(card=>
       `<label class="mg-field">${escHtml(card.name)}<input name="amount-${escHtml(card.id)}" inputmode="numeric" pattern="[0-9]+" value="${card.amount??''}"></label>`).join('')}</details>`:''}
@@ -111,7 +111,7 @@ function mgOpenBudgetTemplateApply(id,initialProject){
       const result=store.apply(id,{...Object.fromEntries(fields),subjects,amounts,connections});
       if(!result)return mgDialogError('ブラウザに保存できませんでした。空き容量を確認してください');
       mgReceive('budget-template');
-      toast(`チケット${result.issueIds.length}件・バージョン${result.versionIds.length}件・概算${result.cardIds.length}件を作成しました`);
+      toast(`タスク${result.issueIds.length}件・ユニット${result.versionIds.length}件・概算${result.cardIds.length}件を作成しました`);
       return true;
     }catch(error){return mgDialogError(error.message);}
   },{wide:true});

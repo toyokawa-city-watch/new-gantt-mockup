@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  function mountInbox(root, { inbox, who, canViewIssue, issueHistory, openIssue, issueHref, addComment, switchTab }) {
+  function mountInbox(root, { inbox, who, canViewIssue, issueHistory, openIssue, issueHref, addComment }) {
     const get = name => root.querySelector('#mock-inbox-' + name);
     const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
       '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -38,8 +38,6 @@
       }
       const result = inbox.query(view);
       items = result.items;
-      get('person').textContent = actor;
-      get('tab-notify').textContent = '通知' + (result.unreadTotal ? ' (' + result.unreadTotal + ')' : '');
       root.querySelectorAll('[data-type]').forEach(button => {
         const type = button.dataset.type;
         button.classList.toggle('on', type === (view.unreadOnly ? 'unread' : view.type));
@@ -60,11 +58,11 @@
 
     function show(item) {
       pinned = item;
-      get('detail').innerHTML = `<small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="チケット #${item.issueId} の単票を開く">#${item.issueId}</a></small>
+      get('detail').innerHTML = `<small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId}</a></small>
         <h3>${escape(item.issueTitle)}</h3>
         <section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
           <h4 id="mock-inbox-compose-title">コメントを追加</h4>
-          <textarea id="mock-inbox-reply" aria-labelledby="mock-inbox-compose-title" placeholder="チケットにコメントを追加"></textarea>
+          <textarea id="mock-inbox-reply" aria-labelledby="mock-inbox-compose-title" placeholder="タスクにコメントを追加"></textarea>
           <div class="toolbar"><button type="button" class="primary" id="mock-inbox-send">返信を登録</button>
           <span id="mock-inbox-sent" role="status"></span></div>
         </section>
@@ -96,8 +94,6 @@
     }
 
     root.addEventListener('click', event => {
-      const tab = event.target.closest('[data-tab]');
-      if (tab) return switchTab(tab.dataset.tab);
       const filter = event.target.closest('[data-type]');
       if (filter) {
         view.type = filter.dataset.type === 'unread' ? 'all' : filter.dataset.type;
@@ -137,7 +133,6 @@
     issueHistory:id => hub.state.journals[id] || [],
     openIssue:hub.openIssue,
     issueHref:hub.issueHref,
-    addComment:hub.addComment,
-    switchTab:hub.switchTab
+    addComment:hub.addComment
   }));
 })();

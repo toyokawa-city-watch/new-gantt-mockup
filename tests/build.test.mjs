@@ -13,6 +13,6 @@ test('all screens render without frames and scripts parse', () => {
 test('notification controls render in the top-level document', () => {
   const html = build();
   assert.match(html, /<div id="f-inbox" data-mock-view role="region"/);
-  assert.match(html, /<button[^>]+id="mock-inbox-tab-notify"/);
+  assert.match(html, /<button[^>]+data-home-tab="通知"/);
   assert.doesNotMatch(html, /<iframe[^>]+id="f-inbox"/);
 });

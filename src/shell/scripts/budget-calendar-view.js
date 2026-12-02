@@ -104,8 +104,8 @@ function mountBudgetCalendar(root, hub, today) {
         <p>${escape([entry.projectName, entry.versionName, entry.stage].filter(Boolean).join(' ／ '))}</p>
         <p>${kinds[entry.kind]}${entry.date ? ' ／ ' + escape(entry.date) : ''}${entry.serviceMonth ? ' ／ 役務月 ' + escape(entry.serviceMonth) : ''}</p>
         ${entry.card ? `<button type="button" class="hbtn" data-budget-open="card" data-entry="${index}">予算カードを開く</button>
-          <button type="button" class="hbtn" data-budget-open="version" data-entry="${index}">バージョン単票を開く</button>` : ''}
-        ${entry.issue ? `<button type="button" class="hbtn" data-budget-open="issue" data-entry="${index}">#${entry.issue.id} 支払チケットを開く</button>` : ''}
+          <button type="button" class="hbtn" data-budget-open="version" data-entry="${index}">ユニット単票を開く</button>` : ''}
+        ${entry.issue ? `<button type="button" class="hbtn" data-budget-open="issue" data-entry="${index}">#${entry.issue.id} 支払タスクを開く</button>` : ''}
       </article>`).join('')}`;
     details.showModal();
   }

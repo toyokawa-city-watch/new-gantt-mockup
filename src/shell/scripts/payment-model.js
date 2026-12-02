@@ -34,7 +34,7 @@ const paymentModel = (() => {
       const source = card(cardId);
       if (!source || source.versionId !== versionId || !canManage(source.projectId)) throw new Error('予算カードと操作権限を確認してください');
       if (!Number.isSafeInteger(source.amount) || source.amount <= 0) throw new Error('予算カードに支払額を入力してください');
-      if (forCard(cardId)) throw new Error('このカードには支払チケットが登録済みです');
+      if (forCard(cardId)) throw new Error('このカードには支払タスクが登録済みです');
       if (!state().people.some(person => person.name === fields.who)) throw new Error('担当者を選択してください');
       if (!date(fields.due)) throw new Error('期日を正しい日付で入力してください');
       const references = {};
@@ -44,7 +44,7 @@ const paymentModel = (() => {
         if (!visible(related)) throw new Error('閲覧できる関連タスクを選択してください');
         references[key] = related.id;
       }
-      return transact('支払チケットを作成', () => {
+      return transact('支払タスクを作成', () => {
         const issue = insertIssue({ p: source.projectId, v: source.versionId, subject: '支払：' + source.name, who: fields.who, d: fields.due });
         if (!issue) return false;
         const payment = {
@@ -103,7 +103,7 @@ const paymentModel = (() => {
       if (expectedIssue && (issue.p !== expectedIssue.p || issue.v !== expectedIssue.v || issue.d !== expectedIssue.d)) {
         throw new Error('支払タスクが更新されました。画面を開き直してください');
       }
-      if (records().some(item => item.issueId === issue.id)) throw new Error('このチケットには支払が登録済みです');
+      if (records().some(item => item.issueId === issue.id)) throw new Error('このタスクには支払が登録済みです');
       if (!Array.isArray(fields.lines) || !fields.lines.length) throw new Error('予算カードを選択してください');
       const origin = card(fields.lines?.[0]?.cardId);
       if (!origin || !canManage(origin.projectId)) throw new Error('予算カードを選択してください');
@@ -125,7 +125,7 @@ const paymentModel = (() => {
         issueId: issue.id, projectId: issue.p, versionId: origin.versionId, cardId: origin.id, name: origin.name,
         amount, decisionUrl: origin.decisionUrl ?? '', references: {}, actual: null, allocations: plan
       };
-      return transact('既存チケットに支払配分を登録', () => {
+      return transact('既存タスクに支払配分を登録', () => {
         state().payments = [...records(), payment];
         return true;
       });

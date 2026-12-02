@@ -375,7 +375,7 @@
   body.readonly .tlrow.project, body.readonly .tlrow.person { background: rgba(234,237,242,.9); }
   body.readonly tr.version td { background: #eff2f6; }
   body.readonly .ro { background: #5a6478; color: #fff; border-color: transparent; }
-  /* ===== チケットのポップアップ（New Gantt の単票。今のコードの issue modal の並び：左にフォーム・子チケット、右にコメント・履歴） ===== */
+  /* ===== タスクのポップアップ（New Gantt の単票。今のコードの issue modal の並び：左にフォーム・子タスク、右にコメント・履歴） ===== */
   .idlink { cursor: pointer; } .idlink:hover { text-decoration: underline; }
   .im-backdrop { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; background: rgba(15,20,32,.35); backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity .18s var(--ease); }
   .im-backdrop.open { opacity: 1; pointer-events: auto; }
@@ -674,7 +674,7 @@
     box-shadow: 0 4px 12px rgba(16,24,40,.24);
   }
 
-  /* ポップオーバー・ダイアログ・チケット単票・トースト：すりガラス＆ばね減衰 */
+  /* ポップオーバー・ダイアログ・タスク単票・トースト：すりガラス＆ばね減衰 */
   .pop {
     background: rgba(255, 255, 255, .92);
     backdrop-filter: blur(18px) saturate(170%);
@@ -704,7 +704,7 @@
   }
   .gridpane, .tlpane { scroll-behavior: auto; }
 
-  /* ===== v5：サイドバートグル・フィルターペイン質感統一・新チケット単票モーダル ===== */
+  /* ===== v5：サイドバートグル・フィルターペイン質感統一・新タスク単票モーダル ===== */
   body.fp-collapsed main { grid-template-columns: 44px minmax(0, 1fr); }
   main { transition: grid-template-columns .26s var(--ease-viscous); }
 
@@ -773,7 +773,7 @@
   }
   .fp-titem { transition: background .15s var(--ease-viscous); border-radius: var(--r-sm); }
 
-  /* ===== 新・チケット単票モーダル（左64% ドキュメント&会話 / 右36% 属性プロパティ表） ===== */
+  /* ===== 新・タスク単票モーダル（左64% ドキュメント&会話 / 右36% 属性プロパティ表） ===== */
   .im-panel {
     width: min(1140px, 94vw);
     height: min(860px, calc(100vh - 44px));
@@ -1024,7 +1024,7 @@
   .lb-body pre { margin: 0; padding: 14px; background: #fff; border: 1px solid var(--line); border-radius: var(--r-md); font: 12.5px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; max-width: 100%; }
   .wl-t { white-space: nowrap; }
 
-  /* ===== v6：3ペイン（左フィルタ・中央ガント・右コメントペイン）＆ 案C チケット単票モーダル ===== */
+  /* ===== v6：3ペイン（左フィルタ・中央ガント・右コメントペイン）＆ 案C タスク単票モーダル ===== */
   main {
     display: grid;
     grid-template-columns: 280px minmax(0, 1fr) 310px;
@@ -1116,7 +1116,7 @@
     100% { }
   }
 
-  /* ===== 案C チケット単票モーダル（上段コンパクト属性バー＋左下ドキュメント＆添付＋右下コメント常時表示） ===== */
+  /* ===== 案C タスク単票モーダル（上段コンパクト属性バー＋左下ドキュメント＆添付＋右下コメント常時表示） ===== */
   .im-panel, .mg-dialog.mg-version-sheet {
     width: min(1475px, 94vw);
     height: min(880px, calc(100vh - 40px));

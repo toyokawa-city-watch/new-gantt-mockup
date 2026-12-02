@@ -10,7 +10,7 @@ function mgOpenRecurringBudgets(period,selectedId){
     <button class="btn sm" type="button" data-recurring-back>予実表へ戻る</button>
     ${records.length?`<label class="mg-field">年度のテンプレート<select name="recurringId">${records.map(entry=>
       `<option value="${escHtml(entry.id)}" ${entry.id===selectedId?'selected':''}>${entry.fiscalYear}年度 · ${escHtml(entry.name)}</option>`).join('')}</select></label>`:
-      '<p class="mg-empty">このバージョンには月次テンプレートがありません</p>'}
+      '<p class="mg-empty">このユニットには月次テンプレートがありません</p>'}
     ${writable?'<button class="btn sm" type="button" data-recurring-create>月次テンプレートを作成</button>':''}
     <div data-recurring-report></div>`,null,null,{wide:true});
   const query=selector=>mgDialogEl.querySelector(selector);
@@ -70,7 +70,7 @@ function mgEditRecurringBudget(period,existing,reopen,defaults={}){
     <div class="mg-two">${values}
       <label class="mg-field">月額（円）<input name="amount" inputmode="numeric" pattern="[0-9]+" required value="${defaults.amount??existing?.schedule.at(-1).amount??''}"></label>
     </div>
-    ${editing?'<p>指定月以降の予算見込を改定します。確定履歴のある月の明細と発行済み支払チケットの金額を保持します。</p>':'<p>4月から翌年3月までの月別明細を作成します。</p>'}`,editing?'改定を保存':'予定を生成',fields=>{
+    ${editing?'<p>指定月以降の予算見込を改定します。確定履歴のある月の明細と発行済み支払タスクの金額を保持します。</p>':'<p>4月から翌年3月までの月別明細を作成します。</p>'}`,editing?'改定を保存':'予定を生成',fields=>{
     if(world!=='live'||Hub.who()!==actor)return mgDialogError('操作する状態が変わりました');
     const store=Hub.budgets.recurring;
     const input=Object.fromEntries(fields);

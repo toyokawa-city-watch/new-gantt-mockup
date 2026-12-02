@@ -123,7 +123,7 @@ function activityMatrix(state, {group,people,start,end,kind}) {
       return keepEmpty || data.some(Boolean) ? [{id:node.id,key,label:node.category?name(node.category):node.name,parent,folder:!node.category,data,children}] : [];
     });
     const rows=buildChildren(null);
-    if(values.has('ticket'))rows.push({id:'ticket',label:'チケット工数',data:values.get('ticket'),children:[]});
+    if(values.has('ticket'))rows.push({id:'ticket',label:'タスク工数',data:values.get('ticket'),children:[]});
     const other=[...values].filter(([key])=>key!=='ticket'&&!used.has(key)).reduce((acc,[,data])=>sum(acc,data),zeros());
     if(other.some(Boolean))rows.push({id:'other',label:'未分類／設定外',data:other,children:[]});
     return {key,label,rows,data:rows.reduce((acc,row)=>sum(acc,row.data),zeros())};
