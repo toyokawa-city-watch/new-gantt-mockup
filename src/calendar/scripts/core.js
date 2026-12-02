@@ -1020,13 +1020,14 @@
     morphHtml(document.getElementById('cal'), html);
     document.body.classList.toggle('timeline-actual-only', onlyActual());
     document.getElementById('cal').style.gridTemplateColumns = calendarUnit === 'day' ? 'var(--calendar-rail-width) minmax(320px,1fr)' : 'var(--calendar-rail-width) ' + shownDays.map(() => HOME_TIMELINE ? 'minmax(105px,1fr)' : 'minmax(190px,1fr)').join(' ');
-    calwrap.scrollTo({top:prevTop,behavior:'instant'});
-    if(calendarActivated && calwrap.clientHeight > 0) calendarScrollPosition = calwrap.scrollTop;
     calInited = true;
     // 下端の合計（予定は平日、実績は今日まで）
     const wd = days.filter(d => !d.off), fb = document.querySelectorAll('.foot b');
     if (fb.length >= 4) { fb[0].textContent = fh(wd.reduce((a, d) => a + dayPlan(d), 0)); fb[2].textContent = fh(wd.filter(d => !d.future).reduce((a, d) => a + dayAct(d), 0)); fb[3].textContent = visibleIssueIds().filter(id => issues[id].late && issues[id].status !== '完了').length; }
-    if (bridgeReady) updateCalendarChrome(); v59AfterRender();
+    if (bridgeReady) updateCalendarChrome();
+    v59AfterRender();
+    calwrap.scrollTo({top:prevTop,behavior:'instant'});
+    if(calendarActivated&&calwrap.clientHeight>0)calendarScrollPosition=calwrap.scrollTop;
   }
   renderCal();
   renderShelf();

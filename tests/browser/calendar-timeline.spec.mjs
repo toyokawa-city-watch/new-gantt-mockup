@@ -20,6 +20,12 @@ test('週5日が1列ずつ収まり、＋の即実績・別週・選択日・Und
   await button(page, '週').click();
   const tracks = cal.locator('.unified-track');
   await expect(tracks).toHaveCount(5);
+  const startOverlap = await tracks.first().evaluate(track => {
+    const halfHour = parseFloat(getComputedStyle(track.querySelector('.grid-lines')).backgroundSize.split(',')[1].trim().split(' ')[1]);
+    const time = track.getBoundingClientRect().top + 17 * halfHour;
+    return track.closest('.col').querySelector('.lanes').getBoundingClientRect().bottom - time;
+  });
+  expect(Math.abs(startOverlap)).toBeLessThanOrEqual(1);
   const edge = await tracks.last().boundingBox();
   const grid = await cal.locator('.calwrap').boundingBox();
   expect(edge.x + edge.width).toBeLessThanOrEqual(grid.x + grid.width + 1);

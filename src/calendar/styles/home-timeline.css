@@ -19,6 +19,7 @@ body.ng-inbox-calendar #modernView > main.v59-main.home-calendar-main {
 .routine-task-list > summary { cursor: pointer; font-weight: 600; }
 .routine-task-list .shelfpane { width: auto !important; min-width: 0; height: 315px; margin: 8px 0 0 !important; overflow: auto !important; }
 .home-calendar-main .cal .tracks:has(.unified-track) { grid-template-columns: minmax(0, 1fr); }
+.home-calendar-main .calwrap { overflow-anchor: none; }
 .home-calendar-main .calendar-view-controls { flex-wrap: wrap; }
 .timeline-day { min-width: 0; width: 100%; border: 0; border-bottom: 1px solid var(--line); color: inherit; cursor: pointer; }
 .timeline-day[aria-pressed="true"] { box-shadow: inset 0 -2px var(--ng-accent, var(--accent)); }
