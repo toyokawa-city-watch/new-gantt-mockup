@@ -90,6 +90,8 @@ test('keeps actions after read-all, then saves approval and return across the wo
   await expect(inbox(page).locator('#mock-inbox-list').getByRole('button', {name:/架空の即時差し戻し/})).toContainText('差し戻し');
   await home(page).getByRole('button', {name:'ポータル', exact:true}).click();
   const returned = page.locator('#f-portal').getByRole('button', {name:/架空の即時差し戻し/});
+  const returnedCount = page.locator('#f-portal [data-portal-count="returned"]');
+  const countBeforeResubmission = Number((await returnedCount.textContent()).replace('件',''));
   await expect(returned).toBeVisible();
   await returned.click();
   await page.locator('[data-mg-workflow="report"]').click();
@@ -97,7 +99,8 @@ test('keeps actions after read-all, then saves approval and return across the wo
   await modal.getByRole('textbox', {name:'成果・対応内容'}).fill('添付資料を追加しました');
   await modal.getByRole('button', {name:'承認依頼', exact:true}).click();
   await page.locator('#imCloseFoot').click();
-  await expect(returned).toHaveCount(0);
+  await expect(returnedCount).toHaveText(`${countBeforeResubmission - 1}件`);
+  await expect(returned.locator('xpath=ancestor::tr').locator('.portal-status')).toHaveText('承認待ち');
 });
 
 test('cancels a linked execution confirmation without saving a status, comment or read marker', async ({ page }) => {
