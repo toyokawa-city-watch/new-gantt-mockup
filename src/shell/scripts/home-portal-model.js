@@ -36,6 +36,10 @@ function portalActivity(entries, { start, end }) {
 }
 
 function portalDepartmentBudget(state, department, year) {
+  if (state.budgetSchemaVersion === 2) {
+    const amount = budgetReservations.report(state.reservationBudget, { department, year }).total.revised;
+    return amount == null ? budgetReservations.format(amount, '円') : portalYen(amount);
+  }
   const projects = new Set(state.projects.filter(project => project.dept === department).map(project => project.id));
   const versions = new Map(state.versions.map(version => [version.id, version.p]));
   const cards = state.budgetCards.filter(card => projects.has(card.projectId) && card.fiscalYear === year &&

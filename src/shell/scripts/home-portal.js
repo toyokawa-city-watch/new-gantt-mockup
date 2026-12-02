@@ -69,7 +69,7 @@ function mountHomePortal(root, hub) {
     }
     const today = hub.state.today;
     const period = activityPeriod(today, 'week');
-    const year = budgetCalendar.fiscalYearOf(today);
+    const year = hub.reservationBudget.year;
     managedButton.hidden = !hub.hasPortalManaged();
     if (managedButton.hidden) mode = 'own';
     ownButton.setAttribute('aria-pressed', String(mode === 'own'));

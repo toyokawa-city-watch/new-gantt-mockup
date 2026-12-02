@@ -1,7 +1,7 @@
 let mountedMockScreens = [];
 window.MockHub.registerScreen('f-users', mountUserDirectory(document.getElementById('f-users'), window.MockHub));
 window.MockHub.registerScreen('f-portal', mountHomePortal(document.getElementById('f-portal'), window.MockHub));
-mountBudgetCalendar(document.getElementById('f-budget'), window.MockHub, window.MOCK_SEED.today);
+mountBudgetCalendar(document.getElementById('f-budget'), window.MockHub);
 function remountMockScreens() {
   const hub = window.MockHub;
   const bridge = {MockHub:hub, postMessage:message => hub.receiveViewMessage(message)};

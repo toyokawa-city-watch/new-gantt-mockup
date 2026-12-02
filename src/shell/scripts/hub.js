@@ -59,15 +59,13 @@
   seedActivityCostSample(state);
   seedBudgetVerificationSamples(state);
   seedBudgetCalendarSamples(state);
+  budgetReservations.migrate(state, current => createBudgetReservationSamples(current, { addTasks:true }));
   const freshState=clone(state);
   try {const cached=JSON.parse(localStorage.getItem(KEY)||'null'); if(cached?.schema==='municipal240-v1' && cached.rows?.length>=seed.baseCount)state=cached;}catch(e){}
-  seedPaymentSamples(state);
+  budgetReservations.migrate(state, createBudgetReservationSamples);
   state.settings=Object.assign({},defaults.settings,state.settings);
   seedTodoTasks(state);
   activityModel(state);
-  seedActivityCostSample(state);
-  seedBudgetVerificationSamples(state);
-  seedBudgetCalendarSamples(state);
   state.workingPlans=state.workingPlans||{};
   state.blockRelations??=[];
   state.journals=state.journals||{};
@@ -110,6 +108,15 @@
   const listeners=new Set();
   let undo=[], designOriginal=null, designScenario='normal';
   let savedRosterRevision=state.projectRosterRevision??null, rosterStale=false;
+  let savedReservationRevision=state.reservationRevision??null, savedStateText;
+  const newerBudgetMessage='別のタブで予算または執行が更新されました。再読込してください';
+  function isReservationCurrent(){
+    if(designOriginal)return true;
+    try{
+      const stored=JSON.parse(localStorage.getItem(KEY)??'null');
+      return (stored?.reservationRevision??null)===savedReservationRevision;
+    }catch{return false;}
+  }
   function isRosterCurrent(){
     if(designOriginal)return true;
     try{
@@ -136,6 +143,75 @@
   }
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
+  const reservationTask = id => state.rows.find(row => +row.id === +id);
+  function privateReservationLine(line, data) {
+    return Boolean(line && ((line.projectId!=null && !canViewProject(line.projectId)) ||
+      data.executions.some(row=>row.lineId===line.id && row.taskId!=null && !canViewIssue(row.taskId))));
+  }
+  function readReservation(filters) {
+    const data=structuredClone(reservationExecutions.data(filters?.mode));
+    const report=budgetReservations.report(data,{...filters,task:reservationTask});
+    for(const line of report.lines){
+      if(privateReservationLine(line,data)){
+        line.private=true;line.name='非公開の明細';line.basis='';line.adjNote='';line.vendor='';line.projectId=null;
+      }
+      for(const row of line.executions){
+        if(!line.private && (row.taskId==null || canViewIssue(row.taskId)))continue;
+        row.private=true;row.name='非公開タスク';row.memo='';row.vendor='';row.taskId=null;
+      }
+    }
+    report.vendors=budgetReservations.vendorGroups(report.executions);
+    return report;
+  }
+  function canEditReservation(dept) {
+    const person=currentPerson();
+    return !rosterStale && Boolean(person.manager || isOrganizationManager(person)) &&
+      (!dept || dept===person.dept || person.managedDepts?.includes(dept) || isOrganizationManager(person));
+  }
+  function mutateReservation(label, dept, change) {
+    if(!isRosterCurrent()||!canEditReservation(dept))throw new Error('予算を編集する権限がありません');
+    if(!transactReservation(label,()=>{change(state.reservationBudget);return true;}))throw new Error('予算を保存できませんでした');
+  }
+  const reservationExecutions = createBudgetExecutionStore({
+    state:()=>state,canEdit:canEditReservation,privateLine:privateReservationLine,task:reservationTask,
+    canEditProject,insertIssue,transact:transactReservation,
+  });
+  const reservationBudget = {
+    get year() { return state.reservationBudget.year; },
+    get closedUntil() { return state.reservationBudget.closedUntil; },
+    canEdit:canEditReservation,
+    executions:{
+      add:reservationExecutions.add,change:reservationExecutions.change,
+      importRows:reservationExecutions.importRows,bundle:reservationExecutions.bundle,
+    },
+    report: readReservation,
+    obicActual: (cardId, closedUntil) => budgetReservations.obicActual(state.reservationBudget, cardId, closedUntil, reservationTask),
+    put(type, fields) {
+      if(!['cards','items','lines'].includes(type))throw new Error('予算データの種類を選択してください');
+      const data=state.reservationBudget;
+      const old=data[type].find(record=>record.id===fields.id);
+      const scope=value=>{
+        if(type==='cards'||type==='items')return value.dept;
+        return data.cards.find(card=>card.id===value.cardId)?.dept;
+      };
+      const targetLine=type==='lines'?{...old,...fields}:null;
+      if(privateReservationLine(type==='lines'?old:null,data)||privateReservationLine(targetLine,data)||(old&&!canEditReservation(scope(old))))throw new Error('予算を編集する権限がありません');
+      return mutateReservation('予算の更新',scope({...old,...fields}),value=>{
+        budgetReservations.put(value,type,fields);
+        budgetReservations.report(value,{task:reservationTask});
+      });
+    },
+    updateRecurring(id, options) {
+      const data=state.reservationBudget;
+      const line=data.lines.find(record=>record.id===id);
+      const dept=data.cards.find(card=>card.id===line?.cardId)?.dept;
+      if(privateReservationLine(line,data))throw new Error('予算を編集する権限がありません');
+      return mutateReservation('定例執行の更新',dept,value=>{
+        budgetReservations.updateRecurring(value,id,{...options,task:reservationTask});
+        budgetReservations.report(value,{task:reservationTask});
+      });
+    },
+  };
   state.budgetCards ??= [];
   const budgets = budgetModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast,
@@ -203,9 +279,16 @@
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('別のタブでメンバーが変わりました。再読込してください'));
       return false;
     }
+    if(!isReservationCurrent()){
+      document.getElementById('save-label')?.replaceChildren(document.createTextNode(newerBudgetMessage));
+      return false;
+    }
     state.schema='municipal240-v1';
     try{
-      localStorage.setItem(KEY,JSON.stringify(state));
+      const serialized=JSON.stringify(state);
+      localStorage.setItem(KEY,serialized);
+      savedStateText=serialized;
+      savedReservationRevision=state.reservationRevision??null;
       savedRosterRevision=state.projectRosterRevision??null;
       document.getElementById('save-label')?.replaceChildren(document.createTextNode('このブラウザに保存'));
     }
@@ -234,6 +317,14 @@
     }finally{
       if(!saved){state=before;undo=previousUndo;}
     }
+  }
+  function transactReservation(label,change){
+    if(!designOriginal && localStorage.getItem(KEY)!==savedStateText)throw new Error(newerBudgetMessage);
+    return transact(label,()=>{
+      const result=change();
+      if(result)state.reservationRevision=crypto.randomUUID();
+      return result;
+    });
   }
   function toast(message){
     const t=document.getElementById('hub-toast');if(!t)return;
@@ -295,7 +386,7 @@
     }
   }
   function issueExecutionCheck(id){
-    const linked=state.payments.some(payment=>Number(payment.issueId)===Number(id));
+    const linked=(state.payments ?? []).some(payment=>Number(payment.issueId)===Number(id));
     const payment=linked?payments.read(id):null;
     const amounts=payment?.allocations?.map(stage=>{
       const {movements}=paymentAllocation.balance(stage);
@@ -308,7 +399,7 @@
   }
   function issueExecutionLocked(row){
     const closedUntil=state.closedUntil??state.settings.closedUntil;
-    return row?.status==='完了'&&!!closedUntil&&state.payments.some(payment=>{
+    return row?.status==='完了'&&!!closedUntil&&(state.payments ?? []).some(payment=>{
       if(Number(payment.issueId)!==Number(row.id))return false;
       const movements=(payment.allocations??[]).flatMap(stage=>paymentAllocation.balance(stage).movements);
       return [payment.actual,...movements].some(execution=>{
@@ -478,6 +569,7 @@
     const record=undo.at(-1);
     if(!record)return toast('取り消せる操作がありません');
     if(!isRosterCurrent())return toast('別のタブでメンバーが変わりました。再読込してください');
+    if(!isReservationCurrent())return toast(newerBudgetMessage);
     const before=JSON.parse(record.json), current=state;
     if(before.projectRosterRevision!==current.projectRosterRevision){
       const previous=new Map(before.projects.map(project=>[project.id,project]));
@@ -486,6 +578,10 @@
       if(changed.length&&(before.actor!==current.actor||changed.some(project=>!isProjectManager(project.id))))
         return toast('メンバー変更は操作したプロジェクト管理者が取り消してください');
       before.projectRosterRevision=changed.length?crypto.randomUUID():current.projectRosterRevision;
+    }
+    if(before.reservationRevision!==current.reservationRevision){
+      if(before.actor!==current.actor||!canEditReservation())return toast('予算の変更は操作した編集者が取り消してください');
+      before.reservationRevision=crypto.randomUUID();
     }
     state=before;
     if(notify('取り消し')===false){state=current;return toast('取り消しを保存できませんでした');}
@@ -602,7 +698,7 @@
   }
   function directoryGroup(group){
     if(!directory.canViewGroup(group))return null;
-    const year=budgetCalendar.fiscalYearOf(state.today);
+    const year=reservationBudget.year;
     const period=activityPeriod(state.today,'week');
     const overview=directory.canEditGroup(group)?
       portalManaged(period,year).find(row=>row.kind==='department'&&row.id===group):null;
@@ -938,7 +1034,7 @@
       return false;
     },
   };
-  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,reservationBudget,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);
