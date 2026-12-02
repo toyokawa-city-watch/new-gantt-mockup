@@ -67,6 +67,10 @@ test('a stale tab cannot overwrite a task saved after the seed replacement', asy
   const id = await page.evaluate(() => MockHub.addIssue({
     p: 1, subject: '先に保存したタスク', d: MockHub.state.today,
   }).id);
+  expect(id).toEqual(expect.any(Number));
+  await expect.poll(() => stale.evaluate(({storageKey,id}) => {
+    return JSON.parse(localStorage.getItem(storageKey)).rows.some(row=>row.id===id);
+  }, {storageKey:key,id})).toBe(true);
   const rejected = await stale.evaluate(() => MockHub.updateIssue(7101,{subject:'保存を拒否する編集'}));
   expect(rejected).toBe(false);
   expect(await stale.evaluate(() => MockHub.state.rows.find(row=>row.id===7101).subject)).not.toBe('保存を拒否する編集');

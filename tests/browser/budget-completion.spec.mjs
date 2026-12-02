@@ -93,6 +93,8 @@ test('monthly close protects linked dates and adds an auditable open-month corre
   });
   expect(initial).toEqual({initial:8000000,rejected:Array(6).fill(false),actual:8000000});
   await button(page,'タスク').click();
+  const timeline = page.locator('#tlpane');
+  await expect.poll(() => timeline.evaluate(pane => pane.scrollLeft)).toBeGreaterThan(0);
   const bar = page.locator('#tl [data-bar="804"]');
   await bar.evaluate(element => {
     const pane = element.closest('#tlpane');
@@ -110,13 +112,14 @@ test('monthly close protects linked dates and adds an auditable open-month corre
   await page.mouse.move(x + width / 2, y + height / 2);
   await page.mouse.down();
   await page.mouse.move(x + width / 2 + dayWidth * 10, y + height / 2, {steps:5});
+  await expect(page.locator('#dragtip')).toContainText('期日 8/4');
   await page.mouse.up();
-  const moved = await page.evaluate(() => ({
+  const moved = () => page.evaluate(() => ({
     due:MockHub.state.rows.find(row=>row.id===804).d,
     month:MockHub.state.reservationBudget.executions.find(row=>row.id==='E-001').am,
     actual:MockHub.reservationBudget.obicActual('B-101'),
   }));
-  expect(moved).toEqual({due:'2027-08-04',month:'2027-07',actual:8000000});
+  await expect.poll(moved).toEqual({due:'2027-08-04',month:'2027-07',actual:8000000});
   await button(page,'予算').click();
   await button(page,'執行一覧').click();
   const row = page.locator('#f-budget [data-exec-id="E-001"]');

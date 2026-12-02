@@ -191,7 +191,7 @@ test('publishing a new draft version retains its pending estimate under the publ
 test('edits the budget hierarchy and aggregates each point in time', async ({ page }) => {
   test.setTimeout(150_000);
   page.setDefaultTimeout(7000);
-  await page.goto('/');
+  await page.goto('/', { timeout: 30_000 });
   await page.evaluate(() => {
     const hub = window.MockHub;
     const parent = hub.addVersion({ p: 1, name: '光回線設備の更新の予算' });
@@ -275,6 +275,7 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
 test('opens the same budget and materials from Gantt, the budget sheet, and the issue', async ({ page }) => {
   test.setTimeout(170_000);
   page.setDefaultTimeout(9000);
+  page.setDefaultNavigationTimeout(30_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');

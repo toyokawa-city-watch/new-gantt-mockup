@@ -15,8 +15,8 @@ test('自分の検収待ちは全て既読の後も残り、差し戻しと再�
   const actor = page.locator('#actor');
   await actor.selectOption('佐藤 花子');
   const returned = portal(page).locator('[data-portal-count="returned"]');
-  const initial = Number((await returned.innerText()).replace('件', ''));
   await expect(portal(page).getByRole('button', { name: '管理対象', exact: true })).toBeHidden();
+  const initial = Number((await returned.innerText()).replace('件', ''));
   await actor.selectOption('山田 太郎');
   const issue = await page.evaluate(() => {
     const hub = window.MockHub;

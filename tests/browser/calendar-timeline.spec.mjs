@@ -88,7 +88,7 @@ test('自分の作業予定を昇格し、Outlookは元の予定を保って別�
   const outlookBefore = (await read()).find(entry => entry.outlook);
   const cal = screen(page);
   const plan = cal.locator('[data-entry-uid="calendar-own-plan-test"]');
-  await plan.getByRole('button', { name: /^実績へ昇格/ }).click();
+  await plan.getByRole('button', { name: /^実績へ昇格/ }).press('Enter');
   await expect(plan).toHaveAttribute('data-timeline-entry', 'act');
   expect((await read()).find(entry => entry.uid === 'calendar-own-plan-test').kind).toBe('act');
   const outlook = cal.locator('[data-entry-uid="calendar-outlook-test"]');
@@ -125,26 +125,34 @@ test('日常活動とタスクを同じ時間軸へドラッグし、実績と�
   const track = cal.locator('.unified-track');
   async function dropAt(source, minute) {
     await source.scrollIntoViewIfNeeded();
-    const y = await track.evaluate((node, minute) => {
+    const position = center => track.evaluate((node, {minute,center}) => {
       const wrapper = node.closest('.calwrap');
       const hour = parseFloat(getComputedStyle(node.querySelector('.grid-lines')).backgroundSize.split(',')[0].trim().split(' ')[1]);
       const y = minute * hour / 60;
       const visible = wrapper.getBoundingClientRect();
-      wrapper.scrollTop += node.getBoundingClientRect().top + y - (visible.top + visible.height * 0.75);
-      return y + 2;
-    }, minute);
-    const sourceBox = await source.boundingBox();
-    const trackBox = await track.boundingBox();
-    const x = trackBox.x + 40;
-    const targetY = trackBox.y + y;
-    await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2);
+      if (center) wrapper.scrollTop += node.getBoundingClientRect().top + y - (visible.top + visible.height * 0.65);
+      const trackRect = node.getBoundingClientRect();
+      return { x: trackRect.left + 40, y: trackRect.top + y + 2 };
+    }, {minute,center});
+    await position(true);
+    const box = await source.boundingBox();
+    const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(start.x, start.y);
     await page.mouse.down();
-    await page.mouse.move(x, targetY, { steps: 8 });
-    await page.mouse.move(x + 1, targetY);
-    await expect(track.locator('.v68-aligned')).toBeVisible();
+    await page.mouse.move(start.x - 10, start.y);
+    await expect.poll(async () => {
+      const target = await position(false);
+      await page.mouse.move(target.x, target.y);
+      await page.mouse.move(target.x + 1, target.y);
+      await track.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const current = await position(false);
+      const [preview] = await track.locator('.v68-aligned .paint-badge').allTextContents();
+      const [hour, minuteOfHour] = preview?.match(/^(\d+):(\d+)/)?.slice(1).map(Number) ?? [];
+      return Math.abs(current.y - target.y) < 1 && hour * 60 + minuteOfHour === minute;
+    }).toBe(true);
     await page.mouse.up();
   }
-  await dropAt(cal.locator('[data-calendar-routine]').first(), 735);
+  await dropAt(cal.locator('[data-calendar-routine]').nth(1), 735);
   await expect.poll(async () => (await routine(page))[0]?.s).toBe(735);
   expect((await routine(page))[0]).toMatchObject({ kind: 'act', id: null });
   await expect(cal.locator('#entryDlg')).toBeHidden();
