@@ -59,15 +59,13 @@
   seedActivityCostSample(state);
   seedBudgetVerificationSamples(state);
   seedBudgetCalendarSamples(state);
+  budgetReservations.migrate(state, current => createBudgetReservationSamples(current, { addTasks:true }));
   const freshState=clone(state);
   try {const cached=JSON.parse(localStorage.getItem(KEY)||'null'); if(cached?.schema==='municipal240-v1' && cached.rows?.length>=seed.baseCount)state=cached;}catch(e){}
-  seedPaymentSamples(state);
+  budgetReservations.migrate(state, createBudgetReservationSamples);
   state.settings=Object.assign({},defaults.settings,state.settings);
   seedTodoTasks(state);
   activityModel(state);
-  seedActivityCostSample(state);
-  seedBudgetVerificationSamples(state);
-  seedBudgetCalendarSamples(state);
   state.workingPlans=state.workingPlans||{};
   state.blockRelations??=[];
   state.journals=state.journals||{};
@@ -136,6 +134,47 @@
   }
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
+  const reservationTask = id => state.rows.find(row => +row.id === +id);
+  function canEditReservation(dept) {
+    const person=currentPerson();
+    return isRosterCurrent() && Boolean(person.manager || isOrganizationManager(person)) &&
+      (!dept || dept===person.dept || person.managedDepts?.includes(dept) || isOrganizationManager(person));
+  }
+  function mutateReservation(label, dept, change) {
+    if(!canEditReservation(dept))throw new Error('予算を編集する権限がありません');
+    if(!transact(label,()=>{change(state.reservationBudget);return true;}))throw new Error('予算を保存できませんでした');
+  }
+  const reservationBudget = {
+    get year() { return state.reservationBudget.year; },
+    get closedUntil() { return state.reservationBudget.closedUntil; },
+    canEdit:canEditReservation,
+    report: filters => budgetReservations.report(structuredClone(state.reservationBudget), { ...filters, task:reservationTask }),
+    obicActual: (cardId, closedUntil) => budgetReservations.obicActual(state.reservationBudget, cardId, closedUntil, reservationTask),
+    put(type, fields) {
+      if(!['cards','items','lines','executions'].includes(type))throw new Error('予算データの種類を選択してください');
+      const data=state.reservationBudget;
+      const old=data[type].find(record=>record.id===fields.id);
+      const scope=value=>{
+        if(type==='cards'||type==='items')return value.dept;
+        const cardId=type==='lines'?value.cardId:data.lines.find(line=>line.id===value.lineId)?.cardId;
+        return data.cards.find(card=>card.id===cardId)?.dept;
+      };
+      if(old&&!canEditReservation(scope(old)))throw new Error('予算を編集する権限がありません');
+      return mutateReservation('予算の更新',scope({...old,...fields}),value=>{
+        budgetReservations.put(value,type,fields);
+        budgetReservations.report(value,{task:reservationTask});
+      });
+    },
+    updateRecurring(id, options) {
+      const data=state.reservationBudget;
+      const line=data.lines.find(record=>record.id===id);
+      const dept=data.cards.find(card=>card.id===line?.cardId)?.dept;
+      return mutateReservation('定例執行の更新',dept,value=>{
+        budgetReservations.updateRecurring(value,id,{...options,task:reservationTask});
+        budgetReservations.report(value,{task:reservationTask});
+      });
+    },
+  };
   state.budgetCards ??= [];
   const budgets = budgetModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast,
@@ -295,7 +334,7 @@
     }
   }
   function issueExecutionCheck(id){
-    const linked=state.payments.some(payment=>Number(payment.issueId)===Number(id));
+    const linked=(state.payments ?? []).some(payment=>Number(payment.issueId)===Number(id));
     const payment=linked?payments.read(id):null;
     const amounts=payment?.allocations?.map(stage=>{
       const {movements}=paymentAllocation.balance(stage);
@@ -308,7 +347,7 @@
   }
   function issueExecutionLocked(row){
     const closedUntil=state.closedUntil??state.settings.closedUntil;
-    return row?.status==='完了'&&!!closedUntil&&state.payments.some(payment=>{
+    return row?.status==='完了'&&!!closedUntil&&(state.payments ?? []).some(payment=>{
       if(Number(payment.issueId)!==Number(row.id))return false;
       const movements=(payment.allocations??[]).flatMap(stage=>paymentAllocation.balance(stage).movements);
       return [payment.actual,...movements].some(execution=>{
@@ -938,7 +977,7 @@
       return false;
     },
   };
-  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,reservationBudget,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);

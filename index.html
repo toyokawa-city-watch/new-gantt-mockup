@@ -1329,6 +1329,356 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
   return { read, capture, changedCards, prepareCard, parentError, versionChildren, orderedVersions, rollup, exportBudget, documentUrl, fileLimit, createStore };
 })();
 </script>
+<script>const budgetReservations = (() => {
+  const units = { '円': 1, '千円': 1000, '万円': 10000 };
+  const legacyKeys = [
+    'budgetCards', 'baseBudgetCards', 'payments', 'recurringBudgets', 'budgetTemplates', 'budgetPlanSets',
+    'budgetRevisions', 'budgetPendingOperations', 'budgetSnapshots',
+  ];
+
+  function migrate(state, seed) {
+    if (state.budgetSchemaVersion === 2) return false;
+    for (const record of [state, ...(state.drafts ?? []), ...(state.histories ?? []), ...Object.values(state.workingPlans ?? {})]) {
+      for (const key of legacyKeys) delete record[key];
+    }
+    state.reservationBudget = seed(state);
+    state.budgetSchemaVersion = 2;
+    return true;
+  }
+
+  function months(year) {
+    return Array.from({ length: 12 }, (_, index) => {
+      const offset = index + 3;
+      return (year + Math.floor(offset / 12)) + '-' + String(offset % 12 + 1).padStart(2, '0');
+    });
+  }
+
+  function format(value, unit = '万円') {
+    if (value === undefined) return '—';
+    if (value === null) return '未定';
+    const rounded = Math.sign(value) * Math.round(Math.abs(value) / units[unit]);
+    return (value < 0 && rounded === 0 ? '-0' : rounded.toLocaleString('ja-JP'));
+  }
+
+  function add(left, right) {
+    if (right === undefined) return left;
+    if (left == null) return right;
+    if (right === null) return left;
+    const amount = left + right;
+    if (!Number.isSafeInteger(amount)) throw new RangeError('集計額が入力可能な円単位の範囲を超えています');
+    return amount;
+  }
+
+  function money(value, { signed = false } = {}) {
+    if (value == null || value === '') return null;
+    if (typeof value !== 'number' && !/^-?\d+$/.test(String(value).trim())) throw new Error('金額は円単位の整数で入力してください');
+    const amount = Number(value);
+    if (!Number.isSafeInteger(amount) || (!signed && amount < 0)) throw new Error('金額が入力可能な円単位の範囲を超えています');
+    return amount;
+  }
+
+  const approval = (frame, landing) => frame == null ? frame : add(frame, -(landing ?? 0));
+  const validMonth = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value ?? '');
+
+  function execution(row, task, year) {
+    const linked = row.taskId == null ? null : task(row.taskId);
+    const status = linked?.status;
+    const confirmed = status === '完了' || status === '検収済';
+    const linkedMonth = linked?.d?.slice(0, 7);
+    const inYear = validMonth(linkedMonth) && (year == null || months(year).includes(linkedMonth));
+    const am = row.am || (inYear ? linkedMonth : '');
+    return { ...row, confirmed, am, month: confirmed ? am : row.pm || '', amount: confirmed ? row.aa ?? null : row.aa ?? row.pa ?? null };
+  }
+
+  function budgetMonths(line, year) {
+    const ranges = months(year);
+    const original = [...line.bud, line.undecBud ?? null];
+    const largest = line.bud.reduce((best, amount, index) => amount > (line.bud[best] ?? 0) ? index : best, 12);
+    return Object.fromEntries([...ranges, ''].map((month, index) => {
+      const adj = index === largest ? line.adj ?? 0 : 0;
+      return [month, { original: original[index], adj, revised: adj ? add(original[index], adj) : original[index] }];
+    }));
+  }
+
+  function addExecution(cell, row) {
+    cell[row.confirmed ? 'actual' : 'soft'] = add(cell[row.confirmed ? 'actual' : 'soft'], row.amount);
+    cell.landing = add(cell.landing, row.amount);
+    if (row.amount === null) cell.unknown = (cell.unknown ?? 0) + 1;
+  }
+
+  function summarize(lineRows, executions) {
+    const sum = { months: {} };
+    for (const { period } of lineRows) {
+      for (const [month, value] of Object.entries(period)) {
+        const bucket = sum.months[month] ??= {};
+        for (const key of ['original', 'adj', 'revised']) {
+          bucket[key] = add(bucket[key], value[key]);
+          sum[key] = add(sum[key], value[key]);
+        }
+      }
+    }
+    for (const row of executions) {
+      if (row.excluded) continue;
+      addExecution(sum, row);
+      addExecution(sum.months[row.month] ??= {}, row);
+    }
+    sum.budgetLeft = approval(sum.revised, sum.landing);
+    return sum;
+  }
+
+  function report(data, { year, department, category, task = () => null } = {}) {
+    const cards = data.cards.filter(card => (year == null || card.year === year) &&
+      (!department || card.dept === department) && (!category || card.cat === category));
+    const byCard = new Map(cards.map(card => [card.id, card]));
+    const byItem = new Map(data.items.map(item => [item.id, item]));
+    const lines = data.lines.filter(line => byCard.has(line.cardId)).map(line => {
+      const card = byCard.get(line.cardId);
+      const item = byItem.get(line.itemId);
+      const period = budgetMonths(line, card.year);
+      const rows = data.executions.filter(row => row.lineId === line.id).map(row => execution(row, task, card.year));
+      if (line.mode === 'C') {
+        for (const month of months(card.year)) {
+          const planned = period[month].revised;
+          if (month <= data.closedUntil || planned == null || rows.some(row => (row.pm || row.month) === month && !row.excluded)) continue;
+          rows.push(execution({ id: line.id + ':' + month, lineId: line.id, name: line.name, vendor: line.vendor,
+            pm: month, pa: planned, inferred: true }, task));
+        }
+      }
+      return { ...line, card, item, period, executions: rows };
+    });
+    const group = (groupLines, frameBasis) => {
+      const entries = groupLines.flatMap(line => line.executions);
+      const totals = summarize(groupLines, entries);
+      const groups = new Map();
+      for (const line of groupLines) {
+        const key = frameBasis === 'item' && line.item ? line.item.id : line.id;
+        if (!groups.has(key)) groups.set(key, { hard: key === line.item?.id ? line.item.apprAmount : line.frame, target: undefined });
+        const scope = groups.get(key);
+        for (const row of line.executions) {
+          if (row.excluded) continue;
+          if (line.item || row.matched !== false) scope.target = add(scope.target, row.amount);
+          else totals.outside = add(totals.outside, row.amount);
+        }
+      }
+      for (const { hard, target } of groups.values()) {
+        totals.hard = add(totals.hard, hard);
+        totals.frameLeft = add(totals.frameLeft, approval(hard, target));
+      }
+      return { lines: groupLines, executions: entries, totals };
+    };
+    for (const line of lines) {
+      line.totals = group([line], 'card').totals;
+    }
+    const itemScopes = data.items.filter(item => (year == null || item.year === year) &&
+      (!department || item.dept === department) && (!category || item.cat === category));
+    function withEmptyApprovals(result, items) {
+      for (const item of items) {
+        if (result.lines.some(line => line.itemId === item.id)) continue;
+        result.totals.hard = add(result.totals.hard, item.apprAmount);
+        result.totals.frameLeft = add(result.totals.frameLeft, item.apprAmount);
+      }
+      return result;
+    }
+    const total = withEmptyApprovals(group(lines, 'item'), itemScopes).totals;
+    const executions = lines.flatMap(line => line.executions);
+    const byVendor = Map.groupBy(executions, row => row.vendor || '');
+    return {
+      cards: cards.map(card => ({ ...card, ...group(lines.filter(line => line.cardId === card.id), 'card') })),
+      items: [
+        ...itemScopes.map(item => ({ ...item, ...withEmptyApprovals(group(lines.filter(line => line.itemId === item.id), 'item'), [item]) })),
+        { id: '', name: '定常維持（件名なし）', ...group(lines.filter(line => !line.item), 'item') },
+      ],
+      vendors: Array.from(byVendor, ([id, rows]) => ({ id, name: id || '取引先未設定', executions: rows, totals: summarize([], rows) })),
+      lines, executions, total,
+    };
+  }
+
+  function obicActual(data, cardId, closedUntil = data.closedUntil, task = () => null) {
+    if (!validMonth(closedUntil)) return undefined;
+    const card = data.cards.find(row => row.id === cardId);
+    if (!card) return undefined;
+    const lines = new Set(data.lines.filter(line => line.cardId === cardId).map(line => line.id));
+    return data.executions.filter(row => lines.has(row.lineId) && !row.excluded)
+      .map(row => execution(row, task, card.year)).filter(row => row.confirmed && months(card.year).includes(row.am) && row.am <= closedUntil)
+      .reduce((sum, row) => add(sum, row.amount), undefined);
+  }
+
+  function updateRecurring(data, lineId, { amount, from, task = () => null }) {
+    const line = data.lines.find(row => row.id === lineId && row.mode === 'B');
+    if (!line) throw new Error('定例の予算明細を選択してください');
+    const price = money(amount);
+    if (price == null) throw new Error('月額を入力してください');
+    const card = data.cards.find(row => row.id === line.cardId);
+    const period = months(card.year);
+    if (from && !period.includes(from)) throw new Error('改定月は会計年度の範囲内で指定してください');
+    const rows = data.executions.filter(row => row.lineId === lineId && row.recurring);
+    for (const month of period) {
+      if (from && (month < from || month <= data.closedUntil)) continue;
+      const existing = rows.find(row => row.pm === month);
+      if (existing) {
+        if (from && !execution(existing, task).confirmed) existing.pa = price;
+        continue;
+      }
+      data.executions.push({ id: lineId + ':B:' + month, lineId, name: line.name, vendor: line.vendor ?? '',
+        pm: month, pa: price, aa: null, taskId: null, recurring: true });
+    }
+  }
+
+  function put(data, type, fields) {
+    const collection = data[type];
+    const original = collection.find(row => row.id === fields.id);
+    const value = { ...original, ...fields };
+    const required = (input, label) => {
+      if (!String(input ?? '').trim()) throw new Error(label + 'を入力してください');
+    };
+    required(value.id, 'ID');
+    if (type === 'cards' || type === 'items') {
+      required(value.dept, '部署');
+      if (!['capex', 'opex'].includes(value.cat)) throw new Error('区分を選択してください');
+      if (!Number.isInteger(value.year) || value.year < 1900 || value.year > 9998) throw new Error('会計年度を正しく入力してください');
+      if (type === 'cards') {
+        required(value.acct, '勘定科目');
+        value.obicAct = money(value.obicAct, { signed: true });
+        delete value.amount;
+      } else {
+        required(value.name, '件名');
+        value.apprAmount = money(value.apprAmount);
+        value.multiYearTotal = money(value.multiYearTotal);
+      }
+      if (original && (value.year !== original.year || value.dept !== original.dept || value.cat !== original.cat) &&
+          data.lines.some(line => (type === 'cards' ? line.cardId : line.itemId) === value.id)) {
+        throw new Error('明細を持つカード・件名の部署、区分、年度は変更できません');
+      }
+    } else if (type === 'lines') {
+      required(value.name, '予算明細名');
+      const card = data.cards.find(row => row.id === value.cardId);
+      const item = data.items.find(row => row.id === value.itemId);
+      if (!card) throw new Error('予算カードを選択してください');
+      if (value.itemId && (!item || ['year', 'dept', 'cat'].some(key => item[key] !== card[key]))) throw new Error('同じ年度・部署・区分の件名を選択してください');
+      if (!['A','B','C'].includes(value.mode)) throw new Error('管理濃淡を選択してください');
+      if (value.bud?.length !== 12) throw new Error('4月から3月の月別当初予算を指定してください');
+      value.bud = value.bud.map(amount => money(amount));
+      value.undecBud = money(value.undecBud);
+      value.adj = money(value.adj, { signed: true }) ?? 0;
+      value.frame = money(value.frame);
+      if (original && original.cardId !== value.cardId && data.executions.some(row => row.lineId === original.id)) {
+        throw new Error('執行を持つ明細の予算カードは変更できません');
+      }
+    } else {
+      required(value.name, '執行明細名');
+      const line = data.lines.find(row => row.id === value.lineId);
+      if (!line) throw new Error('予算明細を選択してください');
+      const card = data.cards.find(row => row.id === line.cardId);
+      if (original?.recurring && (original.pm !== value.pm || original.lineId !== value.lineId)) {
+        throw new Error('定例展開の執行年月と予算明細は変更できません');
+      }
+      for (const month of [value.pm, value.am]) {
+        if (month && !months(card.year).includes(month)) throw new Error('年月は会計年度の範囲内で指定してください');
+      }
+      value.pa = money(value.pa, { signed: true });
+      value.aa = money(value.aa, { signed: true });
+    }
+    if (original) collection[collection.indexOf(original)] = value;
+    else collection.push(value);
+    return value;
+  }
+
+  return { migrate, months, format, money, execution, report, obicActual, updateRecurring, put };
+})();
+</script>
+<script>function createBudgetReservationSamples(state, { addTasks = false } = {}) {
+  const year = 2027;
+  const closedUntil = '2027-10';
+  const yen = amount => amount == null ? null : amount * 10000;
+  const department = name => {
+    const local = name === 'システムG' ? '管財課' : '営繕課';
+    return state?.people?.some(person => person.dept === local) ? local : name;
+  };
+  const cards = [
+    {"id":"B-101","dept":"システムG","cat":"capex","acct":"固定資産投資","sub":"ソフトウェア","obicAct":800,"obicNote":"OBIC実績と一致（第1期開発検収 800万円）"},
+    {"id":"B-103","dept":"システムG","cat":"capex","acct":"固定資産投資","sub":"機械装置","obicAct":500,"obicNote":"OBIC実績と一致（サーバ機器一式 500万円）"},
+    {"id":"B-105","dept":"システムG","cat":"capex","acct":"固定資産投資","sub":"建物附属設備","obicAct":0,"obicNote":"OBIC実績と一致（12月検収予定）"},
+    {"id":"B-104","dept":"システムG","cat":"opex","acct":"通信費","sub":"通信費","obicAct":1143,"obicNote":"OBIC側で10月臨時回線費用 +2万円が先行計上済"},
+    {"id":"B-106","dept":"システムG","cat":"opex","acct":"業務委託費","sub":"クラウド移行・運用委託","obicAct":200,"obicNote":"OBIC実績と一致（準委任7〜10月 200万円）"},
+    {"id":"B-201","dept":"設備部","cat":"capex","acct":"固定資産投資","sub":"通信設備","obicAct":420,"obicNote":"OBIC実績と一致（光伝送機器 420万円）"},
+    {"id":"B-202","dept":"設備部","cat":"opex","acct":"業務委託費","sub":"保守委託","obicAct":210,"obicNote":"OBIC実績と一致（4〜10月定例保守 210万円）"},
+  ].map(card => ({ ...card, year, dept: department(card.dept), obicAct: yen(card.obicAct) }));
+  const items = [
+    {"id":"I-014","dept":"システムG","cat":"capex","name":"基幹システム更新","apprId":"D-120","apprAmount":2800,"multiYearTotal":4500,"period":"2026-10〜2028-03（複数年度）","state":"実施中"},
+    {"id":"I-015","dept":"システムG","cat":"capex","name":"顧客管理システム刷新","apprId":"","apprAmount":0,"multiYearTotal":0,"period":"2027-10〜2028-03","state":"計画"},
+    {"id":"I-016","dept":"システムG","cat":"opex","name":"クラウド基盤移行施策","apprId":"D-155","apprAmount":650,"multiYearTotal":650,"period":"2027-07〜2028-03","state":"実施中"},
+    {"id":"I-021","dept":"設備部","cat":"capex","name":"光伝送設備更新","apprId":"D-201","apprAmount":450,"multiYearTotal":450,"period":"2027-04〜2028-03","state":"実施中"},
+  ].map(item => ({ ...item, year, permanentId: item.id, dept: department(item.dept),
+    apprAmount: yen(item.apprAmount), multiYearTotal: yen(item.multiYearTotal) }));
+  const lines = [
+    {"id":"L-141","cardId":"B-101","itemId":"I-014","name":"基幹SW開発（1期・2期）","basis":"開発委託一式（1期1,000＋2期1,000）","mode":"A:厳密","undecBud":0,"bud":[0,0,0,1000,0,0,0,0,0,1000,0,0],"adj":200,"adjNote":"L-142より件名内流用 +200万","frame":1900},
+    {"id":"L-142","cardId":"B-103","itemId":"I-014","name":"基幹サーバ機器一式","basis":"サーバ4台×200万円","mode":"A:厳密","undecBud":0,"bud":[0,0,0,800,0,0,0,0,0,0,0,0],"adj":-200,"adjNote":"L-141へ件名内流用 -200万","frame":750},
+    {"id":"L-143","cardId":"B-105","itemId":"I-014","name":"電源・ラック設備工事","basis":"工事見積一式","mode":"A:厳密","undecBud":0,"bud":[0,0,0,0,0,0,0,0,200,0,0,0],"adj":0,"adjNote":"","frame":150},
+    {"id":"L-151","cardId":"B-101","itemId":"I-015","name":"次期CRM開発一式","basis":"外部委託概算","mode":"A:厳密","undecBud":0,"bud":[0,0,0,0,0,0,0,0,0,0,2000,0],"adj":0,"adjNote":"","frame":0},
+    {"id":"L-211","cardId":"B-201","itemId":"I-021","name":"光伝送機器更新一式","basis":"伝送装置＋中継器","mode":"A:厳密","undecBud":0,"bud":[0,0,0,500,0,0,0,0,0,0,0,0],"adj":0,"adjNote":"","frame":450},
+    {"id":"L-161","cardId":"B-106","itemId":"I-016","name":"移行設計・構築委託（準委任）","basis":"準委任 月50〜60万×9か月","mode":"A:厳密","undecBud":0,"bud":[0,0,0,50,50,50,50,60,60,60,60,60],"adj":0,"adjNote":"","frame":500},
+    {"id":"L-162","cardId":"B-104","itemId":"I-016","name":"クラウド専用閉域回線（移行）","basis":"移行期間の専用回線","mode":"B:定例","undecBud":0,"bud":[0,0,0,18,18,17,17,16,16,16,16,16],"adj":0,"adjNote":"","frame":150},
+    {"id":"L-104A","cardId":"B-104","itemId":"","name":"お客様向け通信費","basis":"月額120万円×12か月","mode":"C:定常束ね","undecBud":0,"bud":[120,120,120,120,120,120,120,120,120,120,120,120],"adj":0,"adjNote":"","frame":0},
+    {"id":"L-104B","cardId":"B-104","itemId":"","name":"社外向け通信費","basis":"月額30万円×12か月","mode":"C:定常束ね","undecBud":0,"bud":[30,30,30,30,30,30,30,30,30,30,30,30],"adj":0,"adjNote":"","frame":0},
+    {"id":"L-104C","cardId":"B-104","itemId":"","name":"その他通信費","basis":"月額5万円×12か月＋予備20","mode":"C:定常束ね","undecBud":20,"bud":[5,5,5,5,5,5,5,5,5,5,5,5],"adj":0,"adjNote":"","frame":0},
+    {"id":"L-202A","cardId":"B-202","itemId":"","name":"定例設備保守委託","basis":"月額30万円×12か月","mode":"B:定例","undecBud":0,"bud":[30,30,30,30,30,30,30,30,30,30,30,30],"adj":0,"adjNote":"","frame":360},
+  ].map(line => ({ ...line, bud: line.bud.map(yen), mode: line.mode[0],
+    undecBud: yen(line.undecBud), adj: yen(line.adj), frame: yen(line.frame),
+    projectId: line.cardId.startsWith('B-2') ? 5 : line.cardId === 'B-104' && !line.itemId ? 4 : 1 }));
+  const tasks = new Map();
+  const fiscalMonths = budgetReservations.months(year);
+  const executions = [
+    {"id":"E-001","lineId":"L-141","name":"第1期開発検収","vendor":"アルファシステムズ","pm":"2027-07","pa":800,"am":"2027-07","aa":800,"memo":"執行決裁#803 納期07月","task":"#804 一括検収"},
+    {"id":"E-002","lineId":"L-141","name":"第2期開発検収（増額見込）","vendor":"アルファシステムズ","pm":"2028-01","pa":1400,"am":"","aa":null,"memo":"要件追加+200万見込","task":"#815 第2期検収"},
+    {"id":"E-003","lineId":"L-142","name":"サーバ機器一括検収","vendor":"ベータ電機","pm":"2027-07","pa":500,"am":"2027-07","aa":500,"memo":"値引着地 -300万","task":"#804 一括検収"},
+    {"id":"E-004","lineId":"L-143","name":"電源・ラック設備工事","vendor":"ガンマ電設","pm":"2027-12","pa":200,"am":"","aa":null,"memo":"執行決裁済 納期12月","task":"#816 工事検収"},
+    {"id":"E-005","lineId":"L-151","name":"次期CRM開発（実施決裁前）","vendor":"アルファシステムズ","pm":"2028-02","pa":1950,"am":"","aa":null,"memo":"実施決裁準備中","task":""},
+    {"id":"E-018","lineId":"L-161","name":"移行設計・構築（7〜10月実績）","vendor":"クラウドパートナーズ","pm":"2027-07","pa":200,"am":"2027-07","aa":200,"spreadJulOct":true,"memo":"準委任稼働実績確定","task":"#830 準委任検収"},
+    {"id":"E-019","lineId":"L-161","name":"移行設計・構築（11〜3月予定）","vendor":"クラウドパートナーズ","pm":"2027-11","pa":260,"am":"","aa":null,"spreadH2Rem":true,"memo":"工数圧縮により-40万見込","task":"#831 移行検収"},
+    {"id":"E-020","lineId":"L-162","name":"専用閉域回線（7〜10月実績）","vendor":"東西テレコム","pm":"2027-07","pa":70,"am":"2027-07","aa":70,"spreadJulOct":true,"memo":"月次確認タスク完了で一括確定","task":"#821 10月度通信費確認"},
+    {"id":"E-021","lineId":"L-162","name":"専用閉域回線（11〜3月予定）","vendor":"東西テレコム","pm":"2027-11","pa":80,"am":"","aa":null,"spreadH2Rem":true,"memo":"月額16万×5か月","task":"#822 11月度通信費確認"},
+    {"id":"E-006","lineId":"L-211","name":"光伝送機器一括検収","vendor":"ベータ電機","pm":"2027-07","pa":420,"am":"2027-07","aa":420,"memo":"","task":"#811 機器検収"},
+    {"id":"E-007","lineId":"L-211","name":"追加中継器（超過見込）","vendor":"ベータ電機","pm":"2028-02","pa":100,"am":"","aa":null,"memo":"予算明細側の補正要検討","task":""},
+    {"id":"E-008","lineId":"L-104A","name":"お客様向け通信費（4〜10月実績）","vendor":"東西テレコム","pm":"2027-04","pa":840,"am":"2027-04","aa":840,"spreadAprOct":true,"memo":"月次確認タスク完了で一括確定","task":"#821 10月度通信費確認"},
+    {"id":"E-009","lineId":"L-104A","name":"お客様向け通信費（11〜3月予定）","vendor":"東西テレコム","pm":"2027-11","pa":600,"am":"","aa":null,"spreadH2Rem":true,"memo":"予算同額みなし","task":"#822 11月度通信費確認"},
+    {"id":"E-010","lineId":"L-104B","name":"社外向け通信費（4〜10月実績）","vendor":"東西テレコム","pm":"2027-04","pa":210,"am":"2027-04","aa":196,"spreadAprOct":true,"memo":"月額28万実績（タスク完了確定）","task":"#821 10月度通信費確認"},
+    {"id":"E-011","lineId":"L-104B","name":"社外向け通信費（11〜3月予定）","vendor":"東西テレコム","pm":"2027-11","pa":150,"am":"","aa":null,"spreadH2Rem":true,"memo":"予算同額みなし","task":"#822 11月度通信費確認"},
+    {"id":"E-012","lineId":"L-104C","name":"その他通信費（4〜10月実績）","vendor":"東西テレコム","pm":"2027-04","pa":35,"am":"2027-04","aa":35,"spreadAprOct":true,"memo":"月額5万×7か月（タスク完了確定）","task":"#821 10月度通信費確認"},
+    {"id":"E-013","lineId":"L-104C","name":"その他通信費（11〜3月予定）","vendor":"東西テレコム","pm":"2027-11","pa":25,"am":"","aa":null,"spreadH2Rem":true,"memo":"","task":"#822 11月度通信費確認"},
+    {"id":"E-014","lineId":"L-104C","name":"臨時回線増設（月未定）","vendor":"東西テレコム","pm":"","pa":15,"am":"","aa":null,"memo":"時期調整中（予定のみ）","task":""},
+    {"id":"E-015","lineId":"L-202A","name":"定例保守（4〜10月実績）","vendor":"ガンマ電設","pm":"2027-04","pa":210,"am":"2027-04","aa":210,"spreadAprOct":true,"matched":true,"memo":"D-202 執行決裁","task":"#814 保守確認"},
+    {"id":"E-016","lineId":"L-202A","name":"定例保守（11〜3月予定）","vendor":"ガンマ電設","pm":"2027-11","pa":150,"am":"","aa":null,"spreadH2Rem":true,"matched":true,"memo":"D-202 執行決裁","task":"#818 保守確認"},
+    {"id":"E-017","lineId":"L-202A","name":"下期追加保守（決裁外）","vendor":"ガンマ電設","pm":"2028-02","pa":15,"am":"","aa":null,"matched":false,"memo":"未決裁・追加見込","task":""},
+  ].flatMap(({ task, pm, pa, am, aa, spreadAprOct, spreadJulOct, spreadH2Rem, ...row }) => {
+    const dates = spreadAprOct ? fiscalMonths.slice(0, 7) : spreadJulOct ? fiscalMonths.slice(3, 7) :
+      spreadH2Rem ? fiscalMonths.slice(7) : [pm];
+    return dates.map((month, index) => {
+      const first = index === 0;
+      const sampleTaskId = Number(task.match(/^#(\d+)/)?.[1]);
+      const canLink = sampleTaskId && (!spreadH2Rem || first);
+      const taskMonth = am && (spreadAprOct || spreadJulOct) ? closedUntil : month;
+      const taskId = canLink && taskMonth && addTasks ? sampleTaskId : null;
+      if (taskId && !tasks.has(taskId)) {
+        const line = lines.find(line => line.id === row.lineId);
+        const p = [821, 822].includes(taskId) ? 4 : line.projectId;
+        const project = state.projects.find(project => project.id === p);
+        if (project && !state.rows.some(issue => issue.id === taskId)) {
+          tasks.set(taskId, { id: taskId, p, v: null, subject: task.replace(/^#\d+ /, ''),
+            s: null, d: taskMonth + '-25', status: am ? '完了' : '進行中', done: am ? 100 : 0,
+            who: project.managers[0], requester: project.managers[0], parent: null,
+            tracker: '施工・検査', priority: '通常', desc: '予算の執行確認用サンプル' });
+        }
+      }
+      return { ...row, id: first ? row.id : row.id + ':' + month, pm: month, pa: yen(pa) / dates.length,
+        am: am ? month : '', aa: aa == null ? null : yen(aa) / dates.length,
+        taskId: tasks.has(taskId) ? taskId : null, recurring: lines.some(line => line.id === row.lineId &&
+          line.mode === 'B' && row.id !== 'E-017') };
+    });
+  });
+  if (addTasks) state.rows.push(...tasks.values());
+  return { year, closedUntil, cards, items, lines, executions, history: [] };
+}
+</script>
 <script>const budgetRevisions = (() => {
   const stages = Object.freeze({ request: '要求', assessment: '査定', approval: '承認', revision: '修正予算' });
   const same = (left, right) => String(left) === String(right);
@@ -4008,15 +4358,13 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
   seedActivityCostSample(state);
   seedBudgetVerificationSamples(state);
   seedBudgetCalendarSamples(state);
+  budgetReservations.migrate(state, current => createBudgetReservationSamples(current, { addTasks:true }));
   const freshState=clone(state);
   try {const cached=JSON.parse(localStorage.getItem(KEY)||'null'); if(cached?.schema==='municipal240-v1' && cached.rows?.length>=seed.baseCount)state=cached;}catch(e){}
-  seedPaymentSamples(state);
+  budgetReservations.migrate(state, createBudgetReservationSamples);
   state.settings=Object.assign({},defaults.settings,state.settings);
   seedTodoTasks(state);
   activityModel(state);
-  seedActivityCostSample(state);
-  seedBudgetVerificationSamples(state);
-  seedBudgetCalendarSamples(state);
   state.workingPlans=state.workingPlans||{};
   state.blockRelations??=[];
   state.journals=state.journals||{};
@@ -4085,6 +4433,47 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
   }
   function isProjectManager(id){const project=state.projects.find(p=>+p.id===+id);return !!project&&canViewProject(id)&&Array.isArray(project.managers)&&project.managers.includes(state.actor);}
   function canManageVersions(id){return isProjectManager(id);}
+  const reservationTask = id => state.rows.find(row => +row.id === +id);
+  function canEditReservation(dept) {
+    const person=currentPerson();
+    return isRosterCurrent() && Boolean(person.manager || isOrganizationManager(person)) &&
+      (!dept || dept===person.dept || person.managedDepts?.includes(dept) || isOrganizationManager(person));
+  }
+  function mutateReservation(label, dept, change) {
+    if(!canEditReservation(dept))throw new Error('予算を編集する権限がありません');
+    if(!transact(label,()=>{change(state.reservationBudget);return true;}))throw new Error('予算を保存できませんでした');
+  }
+  const reservationBudget = {
+    get year() { return state.reservationBudget.year; },
+    get closedUntil() { return state.reservationBudget.closedUntil; },
+    canEdit:canEditReservation,
+    report: filters => budgetReservations.report(structuredClone(state.reservationBudget), { ...filters, task:reservationTask }),
+    obicActual: (cardId, closedUntil) => budgetReservations.obicActual(state.reservationBudget, cardId, closedUntil, reservationTask),
+    put(type, fields) {
+      if(!['cards','items','lines','executions'].includes(type))throw new Error('予算データの種類を選択してください');
+      const data=state.reservationBudget;
+      const old=data[type].find(record=>record.id===fields.id);
+      const scope=value=>{
+        if(type==='cards'||type==='items')return value.dept;
+        const cardId=type==='lines'?value.cardId:data.lines.find(line=>line.id===value.lineId)?.cardId;
+        return data.cards.find(card=>card.id===cardId)?.dept;
+      };
+      if(old&&!canEditReservation(scope(old)))throw new Error('予算を編集する権限がありません');
+      return mutateReservation('予算の更新',scope({...old,...fields}),value=>{
+        budgetReservations.put(value,type,fields);
+        budgetReservations.report(value,{task:reservationTask});
+      });
+    },
+    updateRecurring(id, options) {
+      const data=state.reservationBudget;
+      const line=data.lines.find(record=>record.id===id);
+      const dept=data.cards.find(card=>card.id===line?.cardId)?.dept;
+      return mutateReservation('定例執行の更新',dept,value=>{
+        budgetReservations.updateRecurring(value,id,{...options,task:reservationTask});
+        budgetReservations.report(value,{task:reservationTask});
+      });
+    },
+  };
   state.budgetCards ??= [];
   const budgets = budgetModel.createStore({
     state: () => state, canView: canViewProject, canManage: canManageVersions, checkpoint, notify, toast,
@@ -4244,7 +4633,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
     }
   }
   function issueExecutionCheck(id){
-    const linked=state.payments.some(payment=>Number(payment.issueId)===Number(id));
+    const linked=(state.payments ?? []).some(payment=>Number(payment.issueId)===Number(id));
     const payment=linked?payments.read(id):null;
     const amounts=payment?.allocations?.map(stage=>{
       const {movements}=paymentAllocation.balance(stage);
@@ -4257,7 +4646,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
   }
   function issueExecutionLocked(row){
     const closedUntil=state.closedUntil??state.settings.closedUntil;
-    return row?.status==='完了'&&!!closedUntil&&state.payments.some(payment=>{
+    return row?.status==='完了'&&!!closedUntil&&(state.payments ?? []).some(payment=>{
       if(Number(payment.issueId)!==Number(row.id))return false;
       const movements=(payment.allocations??[]).flatMap(stage=>paymentAllocation.balance(stage).movements);
       return [payment.actual,...movements].some(execution=>{
@@ -4887,7 +5276,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
       return false;
     },
   };
-  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,reservationBudget,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);
