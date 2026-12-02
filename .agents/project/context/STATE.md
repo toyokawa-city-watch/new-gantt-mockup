@@ -44,16 +44,16 @@
         "instruction": ".agents/project/plans/2026-12-02_5/016_unified-sheets-budget-slice.md",
         "revision": "c73c605888fda086049f607467d2fbb189a10c15",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体112件。Chromium・Edge・WebKitで5種単票、820px枠、共有カードOBIC、編集・確定と一覧/ガント/ポータル反映、PJ集計軸と戻る、CSV範囲、閲覧・非公開、再読込を確認。Edgeの820pxでOBICとPJ利用者を目視。iPad実機未使用。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "a9c5a40b2b17d981a89823785d5a77795e886c3f",
+        "review": "/root/review が実base dd70fd9 から全差分を確認。関連タスク更新、予算ビュー/集計軸の復元、単票CSVの範囲制約を修正し、a9c5a40 の最終差分に阻害指摘なし。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "016",
+    "nextTask": null,
     "stop": null
   }
 }
