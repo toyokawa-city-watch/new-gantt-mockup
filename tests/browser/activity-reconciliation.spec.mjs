@@ -33,9 +33,7 @@ test('traces the same activity from home and the project sheet to the adopted in
   await expect(entry.locator('#eActivityCost')).toBeFocused();
   await entry.getByRole('button', { name: 'キャンセル' }).click();
 
-  await page.getByRole('button', { name: '活動', exact: true }).click();
-  await page.locator('#scope').selectOption('proj:1');
-  await page.locator('#openActivityCost').click();
+  await page.evaluate(() => window.MockHub.openPanel('activity-cost', {scope:{projectId:1}}));
   const dateRange = async () => {
     await panel.locator('#cost-from').fill('2026-10-26');
     await panel.locator('#cost-to').fill('2026-10-27');

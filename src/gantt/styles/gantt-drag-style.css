@@ -4,8 +4,6 @@
 .mg-version-link{border:0;background:transparent;padding:0;text-align:left;font:inherit;cursor:pointer}
 .ms[data-gantt-version]{border:0;padding:0;cursor:pointer}
 [data-gantt-version]:focus-visible,[data-gantt-issue]:focus-visible{outline:2px solid var(--ng-focus,#005fb8);outline-offset:2px}
-.gbar[data-mg-schedule] .rem{border-radius:inherit;pointer-events:none}
-.gbar[data-mg-schedule] .lbl{overflow:hidden;border-radius:inherit;pointer-events:none}
 .gbar.mg-schedule-readonly{cursor:default}
 .gbar.mg-schedule-readonly:hover{transform:none}
 .mg-bar-handle{position:absolute;top:-3px;bottom:-3px;width:8px;z-index:6;cursor:ew-resize;touch-action:none;border-radius:4px;opacity:0;background:rgba(255,255,255,.9);box-shadow:0 0 0 1px #3d7fbc;transition:opacity .12s}

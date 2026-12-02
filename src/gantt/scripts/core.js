@@ -7,13 +7,13 @@
   // 管財課（山田・佐藤）、営繕課（鈴木・高橋）、契約検査課（伊藤＝契約、渡辺＝検査員）
   const people = { '山田 太郎': '#5b8def', '佐藤 花子': '#e07a9b', '鈴木 一郎': '#3fae8a', '高橋 次郎': '#d99a3a', '伊藤 美咲': '#8e6bd8', '渡辺 健': '#6b7a8f' };
   const statuses = { '新規': 's-new', '進行中': 's-doing', '承認待ち': 's-review', '差し戻し': 's-return', '完了': 's-done' };
-  const COLS = { id: ['番号', 78], subject: ['題名', 317], description: ['説明', 300], status: ['状態', 100], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 124], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 88],
-    estimated_hours: ['予定工数', 86], done_ratio: ['進捗率', 124], project: ['プロジェクト名', 200], fixed_version: ['ユニット', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
+  const COLS = { id: ['番号', 78], subject: ['題名', 272], description: ['説明', 300], status: ['状態', 96], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 104], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 80],
+    estimated_hours: ['予定工数', 86], project: ['プロジェクト名', 200], fixed_version: ['ユニット', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
   const DEF_W = Object.fromEntries(Object.entries(COLS).map(([k, v]) => [k, v[1]]));
   const ORDER = Object.keys(COLS);
   const GANTT_PRIMARY_COLS = ['id', 'subject', 'status', 'start_date', 'status_updated_on', 'due_date', 'assigned_to', 'requester'];
   const GANTT_ORDER = [...GANTT_PRIMARY_COLS, ...ORDER.filter(k => !GANTT_PRIMARY_COLS.includes(k))];
-  const GANTT_DEFAULT = GANTT_PRIMARY_COLS.filter(k => k !== 'start_date');
+  const GANTT_DEFAULT = ['subject', 'status', 'due_date', 'assigned_to'];
   const colSets = { gantt: new Set(GANTT_DEFAULT), table: new Set(ORDER) };
   const cur = () => colSets[tlOn ? 'gantt' : 'table'];
   // ===== 庁舎改修プロジェクト（架空データ。市役所の実際の流れに沿って作った） =====
@@ -191,22 +191,11 @@
 
 
   // The parent owns the registered data. The frame edits clones, never aliases.
-  function mgVisibleProjectCatalog(st=Hub.getState()) {
-    const all=st.projects||[], by=new Map(all.map(p=>[Number(p.id),p])), included=new Set();
-    all.filter(p=>Hub.canViewProject(p.id)).forEach(p=>{
-      const seen=new Set();let current=p;
-      while(current&&!seen.has(Number(current.id))){const id=Number(current.id);seen.add(id);included.add(id);current=current.parent==null?null:by.get(Number(current.parent));}
-    });
-    const out=[],visited=new Set();
-    const walk=(p,level)=>{const id=Number(p.id);if(visited.has(id))return;visited.add(id);out.push({...p,parent:p.parent==null?null:Number(p.parent),metadataOnly:!Hub.canViewProject(p.id),treeDepth:level});all.filter(c=>c.parent!=null&&Number(c.parent)===id&&included.has(Number(c.id))).forEach(c=>walk(c,level+1));};
-    all.filter(p=>included.has(Number(p.id))&&(p.parent==null||!included.has(Number(p.parent)))).forEach(p=>walk(p,0));
-    all.filter(p=>included.has(Number(p.id))&&!visited.has(Number(p.id))).forEach(p=>walk(p,0));
-    return out;
-  }
+  let projectCatalog = ganttProjectCatalog(Hub.getState().projects || [], Hub.canViewProject);
 
   Object.keys(people).forEach(k=>delete people[k]);
   (Hub.getState().people || []).forEach(p=>{people[p.name]=p.color || '#64748b';});
-  projects.splice(0,projects.length,...mgVisibleProjectCatalog());
+  projects.splice(0,projects.length,...projectCatalog.filter(project => !project.organizingFolder));
   versions.splice(0,versions.length,...(Hub.getState().versions || []).map(v=>({...v})));
   liveRows.splice(0,liveRows.length,...(Hub.getState().rows || []).filter(r=>Hub.canViewIssue(r.id)).map(r=>({...r,est:r.est==null?null:Number(r.est),done:Number(r.done||0),requester:r.requester || Hub.who()})));
   LIVE_RELS.splice(0,LIVE_RELS.length,...(Hub.getState().relations || []).map(r=>Array.isArray(r)?[...r]:[r.from,r.to]));
@@ -299,7 +288,7 @@
   const isLate = r => r.d && r.d < refDay() && r.status !== '完了';
   const vdue = vid => isSnap(world) ? SNAPS[world].vdue[vid] : versions.find(v => v.id === vid)?.due;
   const depth = r => { let n = 0; const seen = new Set(); for(let p=r.parent; p && byId[p] && !seen.has(p); p=byId[p].parent){seen.add(p);n++;} return n; };
-  const tw = key => `<button type="button" class="tw" data-tw="${key}" aria-label="開閉"><svg viewBox="0 0 10 10"><path d="M3 2 7 5 3 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  const tw = key => `<button type="button" class="tw" data-tw="${key}" aria-label="開閉" aria-expanded="${!isRowCollapsed(key)}" ${quickSelected.size ? 'disabled' : ''}><svg viewBox="0 0 10 10"><path d="M3 2 7 5 3 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 
   // 動かすと一緒に動くもの：子（親を動かした時）と後続をたどった末端のタスク
   function affected(ids) {
@@ -365,15 +354,15 @@
         if (!list.length) continue;
         const key = 'u' + (n || 'none');
         out.push({ kind: 'person', n, list, key });
-        if (!collapsed.has(key)) list.forEach(r => out.push({ kind: 'issue', r, key: 'i' + r.id, flat: true }));
+        if (!isRowCollapsed(key)) list.forEach(r => out.push({ kind: 'issue', r, key: 'i' + r.id, flat: true }));
       }
       return out;
     }
     // 条件に合わない親は出さない（「一致したタスクの親も表示する」の時は灰色の文脈行として出す）
-    const walk = (r, hidden, versionDepth=0) => { const show = vis(r.id); if (!hidden && show) out.push({ kind: 'issue', r, key: 'i' + r.id, ctx: FS.ctx.has(r.id), versionDepth }); kids(r.id).forEach(k => walk(k, hidden || (show && collapsed.has('i' + r.id)),versionDepth)); };
+    const walk = (r, hidden, versionDepth=0) => { const show = vis(r.id); if (!hidden && show) out.push({ kind: 'issue', r, key: 'i' + r.id, ctx: FS.ctx.has(r.id), versionDepth }); kids(r.id).forEach(k => walk(k, hidden || (show && isRowCollapsed('i' + r.id)),versionDepth)); };
     for (const p of projects.filter(p => fst.p.includes(p.id) && (!isSnap(world) || SNAPS[world].p.includes(p.id)))) {
       out.push({ kind: 'project', p, key: 'p' + p.id });
-      if (collapsed.has('p' + p.id)) continue;
+      if (isRowCollapsed('p' + p.id)) continue;
       const catalog=new Map(versions.filter(v=>v.p===p.id).map(v=>[v.id,v]));
       const shown=new Set(FS.all?catalog.keys():rows.filter(r=>r.p===p.id&&vis(r.id)&&catalog.has(r.v)).map(r=>r.v));
       for(const id of shown){const parent=catalog.get(id)?.parentVersionId;if(catalog.has(parent))shown.add(parent);}
@@ -381,7 +370,7 @@
       function walkVersion(v,versionDepth){
         const key='v'+v.id;
         out.push({kind:'version',v,key,versionDepth});
-        if(collapsed.has(key))return;
+        if(isRowCollapsed(key))return;
         for(const child of children.get(v.id)??[])walkVersion(child,versionDepth+1);
         rows.filter(r=>r.v===v.id&&!r.parent).forEach(r=>walk(r,false,versionDepth));
       }
@@ -392,7 +381,7 @@
   }
   const extFor = id => ext.filter(x => x.id === id && x.sinceDraft);
   function cellHtml(r, c) {
-    if (r.snap && SNAPS[world]?.availableFields && !SNAPS[world].availableFields.includes(({description:'desc',assigned_to:'who',start_date:'s',due_date:'d',estimated_hours:'est',done_ratio:'done',project:'p',fixed_version:'v'})[c] || c)) return '<span class="muted" title="記録には残していない項目です">記録なし</span>';
+    if (r.snap && SNAPS[world]?.availableFields && !SNAPS[world].availableFields.includes(({description:'desc',assigned_to:'who',start_date:'s',due_date:'d',estimated_hours:'est',project:'p',fixed_version:'v'})[c] || c)) return '<span class="muted" title="記録には残していない項目です">記録なし</span>';
     switch (c) {
       case 'id': { const ex = world === 'draft' ? extFor(r.id) : [];
         return r.isNew ? '<span class="newtag">新規</span>' : `<a class="idlink num" href="${escHtml(Hub.issueHref(r.id))}">#${r.id}</a>` + (ex.length ? `<span class="extdot" title="仮登録の作成後に Redmine で変更：${ex.map(x => `${x.at} ${x.who}`).join('、')}"></span>` : ''); }
@@ -411,7 +400,6 @@
         if (o && d && o[1] !== d) { const n = idx(d) - idx(o[1]); dl = `<small class="dlt ${n > 0 ? 'up' : 'dn'}" title="${ovLabel(overlay)}では ${fdt(o[1])}">${n > 0 ? '+' : '−'}${Math.abs(n)}</small>`; }
         return `<span class="num">${fd(c === 'start_date' ? s : d)}</span>${dl}`; }
       case 'estimated_hours': return kids(r.id).length ? `<span class="agg num"><em>Σ</em>${(total(r) || 0).toFixed(1)}h</span>` : r.est == null ? '<span class="muted">—</span>' : `<span class="num">${r.est.toFixed(1)}h</span>`;
-      case 'done_ratio': return `<div class="prog"><span class="num">${r.done}%</span><div class="bar"><i class="${r.done === 100 ? 'full' : ''}" style="width:${r.done}%"></i></div></div>`;
       case 'description': return r.desc ? `<span class="desc" title="${r.desc.replace(/"/g, '&quot;')}">${r.desc.split('\n')[0]}</span>${r.desc.includes('\n') ? '<span class="more">…</span>' : ''}` : '<span class="muted">—</span>';
       case 'project': { const p = projects.find(p => Number(p.id) === Number(r.p)); return p ? `<span class="project-cell" title="${escHtml(p.name)}"><i style="background:${p.color || '#64748b'}"></i><span>${escHtml(p.name)}</span></span>` : '<span class="muted">未設定</span>'; }
       case 'fixed_version': return r.v ? escHtml(versions.find(v => v.id === r.v)?.name || '未設定') : '<span class="muted">—</span>';
@@ -422,33 +410,62 @@
   const cols = () => columnOrder().filter(k => cur().has(k));
   const tableWidth = () => 44 + cols().reduce((a, k) => a + COLS[k][1], 0);
 
+  function ganttGroupSummaries(visible) {
+    const summaries = new Map(visible.filter(x => x.kind === 'project' || x.kind === 'version')
+      .map(x => [x.key, {open: 0, late: 0, start: null, due: null}]));
+    const projectParents = new Map(projects.map(p => [p.id, p.parent]));
+    const versionParents = new Map(versions.map(v => [v.id, v.parentVersionId]));
+    function include(row, prefix, id, parents) {
+      const visited = new Set();
+      for (; id && !visited.has(id); id = parents.get(id)) {
+        visited.add(id);
+        const summary = summaries.get(prefix + id);
+        if (!summary) continue;
+        summary.open += Number(row.status !== '完了');
+        summary.late += Number(Boolean(isLate(row)));
+        if (row.s && (!summary.start || row.s < summary.start)) summary.start = row.s;
+        if (row.d && (!summary.due || row.d > summary.due)) summary.due = row.d;
+      }
+    }
+    for (const row of rows) {
+      if (!lastFS.match.has(row.id)) continue;
+      include(row, 'p', row.p, projectParents);
+      include(row, 'v', row.v, versionParents);
+    }
+    return summaries;
+  }
+  const ganttGroupLabel = summary => `未完${summary.open}・超過${summary.late}`;
+
   function render() {
     if (!overlayOptions().some(([k]) => k === overlay)) overlay = 'none';
     buildOverlay();
     const cs = cols(), vr = visibleRows();
+    const summaries = ganttGroupSummaries(vr);
+    document.getElementById('colBtn').textContent = `列 (${cs.length})`;
     const budgetVersions=typeof mgBudgetMarkedVersions==='function'?mgBudgetMarkedVersions():new Set();
     let h = `<colgroup><col style="width:44px">${cs.map(k => `<col data-colw="${k}" style="width:${COLS[k][1]}px">`).join('')}</colgroup>
       <thead><tr><th class="ckcol"><label class="ck"><input type="checkbox" id="all" aria-label="すべて選択">${CK}</label></th>${cs.map(k => `<th class="${k === 'estimated_hours' ? 'r-est' : ''}">${COLS[k][0]}<span class="colrs" data-rs="${k}" title="ドラッグで幅を変更・ダブルクリックで初期の幅" aria-hidden="true"></span></th>`).join('')}</tr></thead><tbody>`;
     for (const x of vr) {
       if (x.kind === 'project') {
-        const related = new Set([x.p.id]); for(let pass=0;pass<projects.length;pass++) projects.forEach(p=>{if(related.has(p.parent))related.add(p.id);}); const n = rows.filter(r => related.has(r.p)).length;
-        h += `<tr class="project ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span>${x.p.name}<span class="meta num">${n}件</span></td></tr>`;
+        const summary = summaries.get(x.key);
+        h += `<tr class="project ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:${(x.p.treeDepth||0)*16}px"></span>${tw(x.key)}<span class="dot" style="background:${x.p.color}"></span><span class="gantt-project-path" title="${escHtml(x.p.path)}">${escHtml(x.p.path || x.p.name)}</span><span class="meta num">${ganttGroupLabel(summary)}</span></td></tr>`;
       } else if (x.kind === 'version') {
         const budgetButton=budgetVersions.has(x.v.id)?` <button class="btn sm ghost" type="button" data-budget-rollup-version="${x.v.id}" aria-label="${escHtml(x.v.name)}の予算集計">予算</button>`:'';
-        h += `<tr class="version ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth} * var(--lab-indent,20px))"></span>${tw(x.key)}<button type="button" class="vlabel mg-version-link" data-gantt-version="${x.v.id}"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</button><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}</td></tr>`;
+        h += `<tr class="version ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}"><span style="padding-left:calc(20px + ${x.versionDepth ?? 0} * var(--lab-indent,20px))"></span>${tw(x.key)}<button type="button" class="vlabel mg-version-link" data-gantt-version="${x.v.id}"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" transform="rotate(45 6 6)" fill="currentColor"/></svg>${escHtml(x.v.name)}</button><span class="meta num">期日 ${fd(vdue(x.v.id))}${x.v.closed ? '・終了' : ''}${x.v.isNew?'・仮追加':''}</span>${budgetButton}<span class="meta num">${ganttGroupLabel(summaries.get(x.key))}</span></td></tr>`;
       } else if (x.kind === 'person') {
         const ov = overlapDays(x.list).length;
-        h += `<tr class="person ${collapsed.has(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}">${tw(x.key)}${x.n ? `<span class="who"><i style="background:${people[x.n]}">${x.n[0]}</i>${x.n}</span>` : '<span class="who none">未割当</span>'}<span class="meta num">${x.list.length}件${ov ? `・重なり ${ov}日` : ''}</span></td></tr>`;
+        h += `<tr class="person ${isRowCollapsed(x.key) ? 'collapsed' : ''}" data-key="${x.key}"><td class="ckcol"></td><td class="subj" colspan="${cs.length}">${tw(x.key)}${x.n ? `<span class="who"><i style="background:${people[x.n]}">${x.n[0]}</i>${x.n}</span>` : '<span class="who none">未割当</span>'}<span class="meta num">${x.list.length}件${ov ? `・重なり ${ov}日` : ''}</span></td></tr>`;
       } else {
         const r = x.r, parent = kids(r.id).length > 0;
-        h += `<tr data-key="${x.key}" class="${parent ? 'parent' : ''} ${collapsed.has(x.key) ? 'collapsed' : ''} ${r.status === '完了' ? 'done' : ''} ${checked.has(r.id) ? 'checked' : ''} ${r.isNew ? 'newrow' : ''} ${x.ctx ? 'fctx' : ''}">
+        h += `<tr data-key="${x.key}" class="${parent ? 'parent' : ''} ${isRowCollapsed(x.key) ? 'collapsed' : ''} ${r.status === '完了' ? 'done' : ''} ${checked.has(r.id) ? 'checked' : ''} ${r.isNew ? 'newrow' : ''} ${x.ctx ? 'fctx' : ''}">
           <td class="ckcol"><label class="ck"><input type="checkbox" data-ck="${r.id}" ${checked.has(r.id) ? 'checked' : ''} aria-label="${r.subject} を選択">${CK}</label></td>` +
           cs.map(c => { const k = r.id + ':' + c;
             const cls = ['cell', c === 'subject' ? 'subj' : '', c === 'estimated_hours' ? 'r-est' : '', c === 'due_date' && isLate(r) ? 'late' : '', changed.has(k) ? 'changed' : '', sel === k ? 'sel' : ''].join(' ');
             const lock=c==='subject'&&typeof mgBlockReason==='function'?mgBlockReason(r.id):'';
             const lockButton=lock?`<button type="button" class="gantt-block-lock" data-block-details="${r.id}" title="${escHtml(lock)}" aria-label="${escHtml(lock)}">🔒</button>`:'';
-            const inner = c === 'subject' ? (x.flat ? `<span style="padding-left:20px"></span><span class="sp18"></span>${lockButton}<span class="t">${r.subject}</span>${r.parent && byId[r.parent] ? `<span class="pp">（${byId[r.parent].subject}）</span>` : ''}`
-              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 + x.versionDepth : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}<span class="t">${r.subject}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したタスクの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
+            const number = cs.includes('id') ? '' : `<span class="gantt-issue-number">${cellHtml(r, 'id')}</span>`;
+            const inner = c === 'subject' ? (x.flat ? `<span style="padding-left:20px"></span><span class="sp18"></span>${lockButton}${number}<span class="t">${escHtml(r.subject)}</span>${r.parent && byId[r.parent] ? `<span class="pp">（${byId[r.parent].subject}）</span>` : ''}`
+              : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 + (x.versionDepth ?? 0) : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}${number}<span class="t">${escHtml(r.subject)}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したタスクの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
             return `<td class="${cls}" data-cell="${k}" ${changed.has(k) ? `title="変更前: ${changed.get(k).label}"` : ''}>${inner}</td>`; }).join('') + '</tr>';
       }
     }
@@ -468,7 +485,13 @@
     const rowY = {};
     vr.forEach((x, i) => {
       let inner = '';
-      if (x.kind === 'version' && vdue(x.v.id)) inner = `<button type="button" class="ms" data-gantt-version="${x.v.id}" style="left:${idx(vdue(x.v.id)) * DW + DW / 2 - 7}px" title="${escHtml(x.v.name)} 期日 ${fdt(vdue(x.v.id))}" aria-label="${escHtml(x.v.name)}のユニット単票を開く"></button>`;
+      const summary = summaries.get(x.key);
+      if (summary?.start && summary.due && summary.start <= summary.due) {
+        const left = idx(summary.start) * DW;
+        const width = (idx(summary.due) - idx(summary.start) + 1) * DW;
+        inner = `<div class="gantt-rollup" style="left:${left}px;width:${width}px" title="${ganttGroupLabel(summary)}"></div>`;
+      }
+      if (x.kind === 'version' && vdue(x.v.id)) inner += `<button type="button" class="ms" data-gantt-version="${x.v.id}" style="left:${idx(vdue(x.v.id)) * DW + DW / 2 - 7}px" title="${escHtml(x.v.name)} 期日 ${fdt(vdue(x.v.id))}" aria-label="${escHtml(x.v.name)}のユニット単票を開く"></button>`;
       if (x.kind === 'person') {
         // 続いている重なりは1本の帯にまとめる（週末をはさんでも続きとみなす）。帯には最大の件数を出す
         const bands = [];
@@ -485,7 +508,7 @@
         const ch = changed.has(r.id + ':start_date') || changed.has(r.id + ':due_date');
         const link = `data-bar="${r.id}" data-gantt-issue="${r.id}" role="button" tabindex="0" aria-label="${escHtml(r.subject)}のタスクを開く"`;
         inner = parent ? `<div class="gbar parent" ${link} style="left:${left}px;width:${w}px"></div>`
-          : `<div class="gbar ${r.status === '完了' ? 'done' : isLate(r) ? 'late' : ''} ${ch ? 'changed' : ''} ${r.isNew ? 'newbar' : ''} ${checked.has(r.id) ? 'picked' : ''}" ${link} style="left:${left}px;width:${w}px" ${w < 40 ? 'data-nolbl' : ''}><span class="lab-bar-title">${escHtml(r.subject)}</span><span class="rem" style="width:${100 - r.done}%"></span><span class="lbl">${r.done}%</span></div>`;
+          : `<div class="gbar ${r.status === '完了' ? 'done' : isLate(r) ? 'late' : r.status === '承認待ち' ? 'review' : r.status === '差し戻し' ? 'returned' : r.status === '新規' ? 'unstarted' : ''} ${ch ? 'changed' : ''} ${checked.has(r.id) ? 'picked' : ''}" ${link} style="left:${left}px;width:${w}px"><span class="lab-bar-title">${escHtml(r.subject)}</span></div>`;
         const o = oth.get(r.id);
         if (o && (o[0] !== s || o[1] !== d)) {
           const n = idx(d) - idx(o[1]);
@@ -626,7 +649,10 @@
 
   function syncChecks() {
     const all = document.getElementById('all'), n = checked.size;
-    all.checked = n > 0 && n === rows.length; all.indeterminate = n > 0 && n < rows.length;
+    const visible = [...document.querySelectorAll('#tbl [data-ck]')];
+    const selected = visible.filter(input => checked.has(Number(input.dataset.ck))).length;
+    all.checked = selected > 0 && selected === visible.length;
+    all.indeterminate = selected > 0 && selected < visible.length;
     // 選択中はツールバーの空いた所に印だけを出す（帯は差し込まない。表とタイムラインは動かない）
     document.getElementById('selBtn').hidden = !(n > 0 && !isSnap(world));
     document.getElementById('selcount').textContent = n;
@@ -848,7 +874,7 @@
     if (ov) { closePop(); overlay = ov.dataset.ov; return render(); }
     if (!e.target.closest('.pop') && !e.target.closest('#colBtn,#addBtn,[data-bulkmenu],#worldBtn,#ovBtn,#staleBtn,#selBtn')) closePop();
     const t = e.target.closest('[data-tw]');
-    if (t) { const k = t.dataset.tw; collapsed.has(k) ? collapsed.delete(k) : collapsed.add(k); return render(); }
+    if (t && !quickSelected.size) { const k = t.dataset.tw; collapsed.has(k) ? collapsed.delete(k) : collapsed.add(k); return render(); }
     const td = e.target.closest('td.cell');
     if (td && !e.target.closest('a,input,label')) { document.querySelectorAll('td.sel').forEach(x => x.classList.remove('sel')); sel = td.dataset.cell; td.classList.add('sel'); pickedBar = null; drawDeps(); }
     else if (e.target.closest('#tlpane') && !e.target.closest('[data-bar]')) { pickedBar = null; sel = null; document.querySelectorAll('td.sel').forEach(x => x.classList.remove('sel')); drawDeps(); }
@@ -870,14 +896,20 @@
     if (e.key === 'Enter' && sel && !e.target.closest('input,button,textarea,select,[role=separator]')) { const td = document.querySelector(`[data-cell="${sel}"]`); if (td) { e.preventDefault(); edit(td); } }
   });
   document.addEventListener('change', e => {
-    if (e.target.id === 'all') { rows.forEach(r => e.target.checked ? checked.add(r.id) : checked.delete(r.id)); return render(); }
+    if (e.target.id === 'all') {
+      for (const input of document.querySelectorAll('#tbl [data-ck]')) {
+        const id = Number(input.dataset.ck);
+        if (e.target.checked) checked.add(id); else checked.delete(id);
+      }
+      return render();
+    }
     if (e.target.dataset.ck) { const id = +e.target.dataset.ck; e.target.checked ? checked.add(id) : checked.delete(id); return render(); }
     if (e.target.dataset.col) { e.target.checked ? cur().add(e.target.dataset.col) : cur().delete(e.target.dataset.col); gw = null; render(); }
     if (e.target.id === 'tlToggle') { tlOn = e.target.checked; closePop(); layout(); render(); toast(tlOn ? 'タイムラインあり：ガントで選んだ列に戻しました' : '表だけ：すべての列を表示しています'); }
   });
   document.getElementById('colBtn').onclick = e => {
     if (pop.classList.contains('show')) return closePop();
-    openPop(e.currentTarget, `<h5>表示する列（${tlOn ? 'タイムラインあり' : '表だけ'}）</h5>` + columnOrder().map(k => `<label class="ck"><input type="checkbox" data-col="${k}" ${cur().has(k) ? 'checked' : ''} ${k === 'id' || k === 'subject' ? 'disabled' : ''}>${CK}<span>${COLS[k][0]}</span>${(tlOn ? GANTT_DEFAULT.includes(k) : true) ? '<small>初期</small>' : ''}</label>`).join('') +
+    openPop(e.currentTarget, `<h5>表示する列（${tlOn ? 'タイムラインあり' : '表だけ'}）</h5>` + columnOrder().map(k => `<label class="ck"><input type="checkbox" data-col="${k}" ${cur().has(k) ? 'checked' : ''} ${k === 'subject' ? 'disabled' : ''}>${CK}<span>${COLS[k][0]}</span>${(tlOn ? GANTT_DEFAULT.includes(k) : true) ? '<small>初期</small>' : ''}</label>`).join('') +
       '<hr><h5>関係線</h5>'+[['schedule','先行・後続線'],['blocks','ブロック線']].map(([key,label])=>`<label class="ck"><input type="checkbox" data-relation-display="${key}" ${relationDisplay[key]?'checked':''}>${CK}<span>${label}</span></label>`).join('')+
       '<hr><button class="opt" id="resetCols">初期の列と幅に戻す</button>', true);
   };
@@ -1032,7 +1064,7 @@
   };
   const JOURNALS = {
     1212: [['佐藤 花子', '11日 前', '担当者 を 佐藤 花子 から 山田 太郎 に変更', '広報課との調整があるので係長にお願いします。掲示のレイアウトは作っておきました。'],
-           ['山田 太郎', '1日 前', '進捗率 を 40 から 60 に変更', '広報課から原稿の修正依頼（写真の差し替え・問い合わせ先の表記）。11/18 に修正版を送ります。']],
+           ['山田 太郎', '1日 前', '状態 を 新規 から 進行中 に変更', '広報課から原稿の修正依頼（写真の差し替え・問い合わせ先の表記）。11/18 に修正版を送ります。']],
   };
   const wkey = d => { const [m, dd] = d.split('/').map(Number); return m * 100 + dd; };
   // サンプル添付ファイル（サムネイル付き画像・PDF・Excel）
@@ -1209,8 +1241,9 @@
       return hasContent?`<details class="wl-record">${row}<div class="wl-content">${escHtml(comment.body)}</div></details>`:row;
     }).join('');
     const journal = isSnap(world) ? [] : (JOURNALS[r.id] || []);
-    const comments = journal.filter(j => j[2].includes('コメント') || (!j[2] && j[3]));
-    const history = journal.filter(j => !comments.includes(j));
+    const note = j => j[2].includes('コメント') || (!j[2] && j[3]);
+    const comments = journal.filter(j => note(j) || (j[3] && ['復命','検収','差し戻し'].includes(j[2])));
+    const history = journal.filter(j => !note(j));
     const entries = imJournalTab === 'comments' ? comments : history;
     const journalScroll = mdl.querySelector('.im-jscroll')?.scrollTop || 0;
     const ticketScroll = mdl.querySelector(`.im-ticket-scroll[data-issue="${r.id}"]`)?.scrollTop || 0;
@@ -1273,7 +1306,6 @@
               <label class="im-pitem"><span>担当者</span><select data-im-f="who" ${ro ? 'disabled' : ''}>${[...Object.keys(people), '未割当'].map(p => `<option ${p === imDraft.who ? 'selected' : ''}>${escHtml(p)}</option>`).join('')}</select></label>
               <label class="im-pitem"><span>開始日</span><input type="date" data-im-f="s" value="${imDraft.s}" ${ro ? 'disabled' : ''}></label>
               <label class="im-pitem"><span>期日</span><input type="date" data-im-f="d" value="${imDraft.d}" ${ro ? 'disabled' : ''} ${isLate(r) ? 'style="color:var(--error-text);font-weight:600"' : ''}></label>
-              <div class="im-pitem"><span>進捗率</span><div class="prop-prog"><input type="range" min="0" max="100" step="10" data-im-f="done" value="${imDraft.done}" ${ro ? 'disabled' : ''}><b class="num" id="imDoneLbl">${imDraft.done}%</b></div></div>
               <label class="im-pitem"><span>予定工数 (h)</span><input type="number" step="0.5" min="0" data-im-f="est" value="${imDraft.est}" placeholder="h" ${ro ? 'disabled' : ''}></label>
             </div>
             <div class="im-props-bar2">
@@ -1433,7 +1465,6 @@
     const f = e.target.dataset?.imF;
     if (f && imDraft) {
       imDraft[f] = e.target.value;
-      if (f === 'done') { const lbl = document.getElementById('imDoneLbl'); if (lbl) lbl.textContent = `${e.target.value}%`; }
       if (f === 'tracker') { const pill = mdl.querySelector('.im-trpill'); if (pill) pill.textContent = e.target.value; }
       if (!imDirty) { imDirty = true; const ft = mdl.querySelector('.im-foot'); if (ft && !ft.querySelector('.im-dirty')) ft.firstElementChild.outerHTML = '<span class="im-dirty"><i></i>未保存の変更あり</span>'; }
     }
@@ -1611,12 +1642,6 @@
   // 文言・演算子・既定の条件・よく使う条件は filter_view_selector.js / filter_conditions.js / filter_summary.js / filter/project_tree.js の日本語のまま。
   // データは架空。保存ビュー・Redmine フィルタ・既定（★）はモックの中だけで動く。
   let ME = Hub.who();
-  const FP_PROJECTS = [
-    { id: 90, name: '施設管理', parent: null },
-    { id: 1, name: '庁舎改修プロジェクト', parent: 90 },
-    { id: 3, name: '公園 再整備', parent: 90 },
-    { id: 2, name: '上下水道 更新', parent: null },
-  ];
   const opt = a => a.map(x => Array.isArray(x) ? { id: String(x[0]), name: x[1] } : { id: x, name: x });
   const FIELDS = [
     { field: 'my_relation', name: '自分との関係', kind: 'self_relation', group: 'basic', options: opt([['assignee','自分が担当者'],['requester','自分が依頼者'],['project_manager','自分が管理者であるプロジェクト']]) },
@@ -1628,8 +1653,7 @@
     { field: 'fixed_version_id', name: 'ユニット', kind: 'basic', group: 'basic', options: opt(versions.map(v => [v.id, v.name])) },
     { field: 'due_date', name: '期日', kind: 'date', group: 'date' },
     { field: 'start_date', name: '開始日', kind: 'date', group: 'date' },
-    { field: 'done_ratio', name: '進捗率', kind: 'progress', group: 'progress' },
-    { field: 'parent_relation', name: '親子関係', kind: 'relation', group: 'progress' },
+    { field: 'parent_relation', name: '親子関係', kind: 'relation', group: 'relation' },
   ];
   const FDEF = Object.fromEntries(FIELDS.map(d => [d.field, d]));
   function operatorsFor(kind) {
@@ -1637,7 +1661,6 @@
     if (kind === 'self_relation') return [['=', 'いずれかに該当'], ['all', '制限なし']];
     if (kind === 'status') return [['o', '未完了'], ['c', '完了'], inc, exc];
     if (kind === 'date') return [['<t-', '期限切れ（今日より前）'], ['t', '今日'], ['w', '今週'], ['nw', '来週'], ['m', '今月'], ['><t+', '今日から %{n} 日以内'], ['><', '期間を指定'], ['!*', '未設定'], ['*', '設定あり']];
-    if (kind === 'progress') return [['>=', '以上'], ['<=', '以下'], ['=', '等しい']];
     if (kind === 'relation') return [['parent:!*', '最上位のみ'], ['child:*', '子を持つ'], ['child:!*', '子を持たない']];
     return [inc, exc, ['all', 'すべて']];
   }
@@ -1651,26 +1674,68 @@
     { id: 'week', name: '今週が期日', f: { due_date: { op: 'w', v: [] } } },
     { id: 'overdue', name: '期限切れ', f: { due_date: { op: '<t-', v: ['1'] }, status_id: { op: 'o', v: [] } } },
     { id: 'undated', name: '日付未設定', f: { start_date: { op: '!*', v: [] }, due_date: { op: '!*', v: [] } } },
-    { id: 'progress', name: '進捗 50% 未満', f: { done_ratio: { op: '<=', v: ['49'] } } },
   ];
   const FPV = {
     views: [
-      { id: 1, name: '庁舎改修と上下水道（すべて）', st: { p: [1, 2], f: {}, anc: true } },
+      { id: 1, name: '自部署のプロジェクト', st: { projectScope: 'mine', p: [], f: {}, anc: true } },
       { id: 2, name: '自分の未完了', st: { p: [1, 2], f: { status_id: { op: 'o', v: [] }, assigned_to_id: { op: '=', v: ['me'] } }, anc: true } },
       { id: 3, name: '契約・検査・支払（伊藤・渡辺・佐藤）', st: { p: [1], f: { assigned_to_id: { op: '=', v: [I, W, S] } }, anc: true } },
+      { id: 4, name:'自分の依頼', st:{projectScope:'all', p:[], f:{requester_id:{op:'=',v:['me']},status_id:{op:'o',v:[]}}, anc:true} },
+      { id: 5, name:'自分の検収待ち', st:{projectScope:'all', p:[], f:{requester_id:{op:'=',v:['me']},status_id:{op:'=',v:['承認待ち']}}, anc:true} },
+      { id: 6, name:'未割当のバックログ', st:{projectScope:'all', p:[], f:{assigned_to_id:{op:'=',v:['']},status_id:{op:'o',v:[]}}, anc:true} },
     ],
     queries: [{ id: 41, name: '工事中のタスク', st: { p: [1], f: { status_id: { op: 'o', v: [] }, fixed_version_id: { op: '=', v: ['12'] } }, anc: true },
       warnings: ['並び順（優先度）は反映されません', '表示する列は反映されません'] }],
     def: 'v:1',
   };
   const clone = o => JSON.parse(JSON.stringify(o));
+  const defaultFilterViews = clone(FPV.views);
   let fst = clone(FPV.views[0].st), fsrc = { t: 'v', id: 1 };
-  let fpViewOpen = false, fpCreate = false, fpPq = '', fpFs = '', fpPop = null, nextView = 10;
+  let fpViewOpen = false, fpCreate = false, fpFs = '', fpPop = null, nextView = 10;
   let drafts = {}, lastFS = null;
-  const normSt = s => ({ p: [...s.p].sort((a, b) => a - b), f: Object.fromEntries(Object.keys(s.f).sort().map(k => [k, { op: s.f[k].op, v: s.f[k].v.map(String).sort() }])), anc: s.anc !== false });
+  const quickFilters = {
+    overdue: {label: '超過', matches: row => Boolean(isLate(row))},
+    review: {label: '承認待', matches: row => row.status === '承認待ち'},
+    unassigned: {label: '未割当', matches: row => row.status !== '完了' && Hub.issueTodos.matches(row, [''])},
+  };
+  const quickSelected = new Set();
+  const isRowCollapsed = key => !quickSelected.size && collapsed.has(key);
+  const quickButtons = [...document.querySelectorAll('[data-gantt-quick]')];
+  for (const button of quickButtons) button.addEventListener('click', () => {
+    const key = button.dataset.ganttQuick;
+    if (!quickSelected.delete(key)) quickSelected.add(key);
+    checked.clear();
+    render();
+    renderFP();
+  });
+  const normSt = s => ({ projectScope: s.projectScope || 'custom', p: s.projectScope && s.projectScope !== 'custom' ? [] : [...(s.customProjectIds || s.p)].sort((a, b) => a - b), f: Object.fromEntries(Object.keys(s.f).sort().map(k => [k, { op: s.f[k].op, v: s.f[k].v.map(String).sort() }])), anc: s.anc !== false });
   const sameSt = (a, b) => JSON.stringify(normSt(a)) === JSON.stringify(normSt(b));
   const sameCond = (a, b) => !!a && !!b && a.op === b.op && JSON.stringify(a.v.map(String).sort()) === JSON.stringify(b.v.map(String).sort());
   const srcObj = () => fsrc ? (fsrc.t === 'v' ? FPV.views : FPV.queries).find(x => x.id === fsrc.id) : null;
+  function restoreFilterViews() {
+    const saved = Hub.ganttViews.read();
+    FPV.views = saved?.views?.length ? saved.views : clone(defaultFilterViews);
+    FPV.def = saved ? saved.def : 'v:1';
+    const [type, id] = (FPV.def || 'v:1').split(':');
+    const favorite = (type === 'q' ? FPV.queries : FPV.views).find(view => view.id === Number(id));
+    fsrc = favorite ? {t: type, id: favorite.id} : {t:'v', id:1};
+    fst = clone(favorite?.st || defaultFilterViews[0].st);
+    fst.f = Object.fromEntries(Object.entries(fst.f).filter(([key]) => Object.hasOwn(FDEF, key)));
+    nextView = Math.max(9, ...FPV.views.map(view => view.id)) + 1;
+    drafts = {};
+    fpPop = null;
+    fpViewOpen = false;
+    fpCreate = false;
+  }
+  function saveFilterViews(views, def = FPV.def) {
+    if (!Hub.ganttViews.write({views, def})) {
+      toast('保存ビューを保存できませんでした');
+      return false;
+    }
+    FPV.views = views;
+    FPV.def = def;
+    return true;
+  }
   const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
   // 日付の範囲（今日 = TODAY。週は月曜はじまり）
@@ -1707,7 +1772,6 @@
       if (x.op === '!*') return !val; if (x.op === '*') return !!val; if (!val) return false;
       const rg = dateRange(x); if (!rg) return true; return (!rg[0] || val >= rg[0]) && (!rg[1] || val <= rg[1]);
     }
-    if (def.kind === 'progress') { const n = +x.v[0] || 0; return x.op === '>=' ? r.done >= n : x.op === '<=' ? r.done <= n : r.done === n; }
     if (x.op === 'o') return r.status !== '完了'; if (x.op === 'c') return r.status === '完了';
     if (x.op === 'all') return true;
     const vals = x.v.map(v => v === 'me' ? Hub.who() : String(v)), cur = String(rowVal(r, field) ?? ''), inn = field === 'assigned_to_id' ? Hub.issueTodos.matches(r,vals) : vals.includes(cur);
@@ -1715,13 +1779,19 @@
   }
   // 一致したタスク（match）と、文脈として出す親（ctx）
   function fsets() {
-    const keys = Object.keys(fst.f), pool = rows.filter(r => fst.p.includes(r.p));
+    const keys = Object.keys(fst.f), pool = rows.filter(r => fst.p.includes(r.p) && (order !== 'person' || !kids(r.id).length));
     const filter=document.getElementById('blockFilter')?.value||'';
-    const match = new Set(pool.filter(r => keys.every(k => fmatch(r, k, fst.f[k])) && (
+    const eligible = pool.filter(r => keys.every(k => fmatch(r, k, fst.f[k])) && (
       !filter || (filter==='blocked' ? mgBlockers(r.id).length : !todoIsClosed(r.status)&&(mgBlockRelations()||[]).some(edge=>edge.from===r.id&&byId[edge.to]&&!todoIsClosed(byId[edge.to].status)))
-    )).map(r => r.id)), ctx = new Set();
-    if ((keys.length||filter) && fst.anc) for (const id of match) for (let p = byId[id]?.parent; p; p = byId[p]?.parent) if (!match.has(p)) ctx.add(p);
-    return lastFS = { all: !keys.length&&!filter, match, ctx, total: pool.length };
+    ));
+    const active = [...quickSelected];
+    const match = new Set(eligible.filter(row => active.every(key => quickFilters[key].matches(row))).map(row => row.id));
+    const ctx = new Set();
+    if ((keys.length || filter) && !active.length && fst.anc) for (const id of match) for (let p = byId[id]?.parent; p; p = byId[p]?.parent) if (!match.has(p)) ctx.add(p);
+    const quickCounts = Object.fromEntries(Object.keys(quickFilters).map(key => [
+      key, eligible.filter(row => quickFilters[key].matches(row) && active.every(activeKey => activeKey === key || quickFilters[activeKey].matches(row))).length,
+    ]));
+    return lastFS = { all: !keys.length && !filter && !active.length, match, ctx, total: pool.length, quickCounts };
   }
   document.getElementById('blockFilter').addEventListener('change',()=>{render();renderFP();});
   document.addEventListener('click',event=>{
@@ -1735,13 +1805,17 @@
     const def = FDEF[k], o = operatorsFor(def.kind).find(e => e[0] === x.op); if (!o) return '';
     let v = o[1];
     if (def.kind === 'date') { v = v.replace('%{n}', x.v[0] || ''); const r = resolvedText(x); if (r) v = `${v}（${r}）`; }
-    else if (def.kind === 'progress') v = `${x.v[0] || 0}% ${v}`;
     else if (x.op === '=' || x.op === '!') v += ' ' + x.v.map(id => (def.options.find(o => o.id === String(id)) || { name: '選択済み' }).name).join('、');
     return v;
   }
 
   // 状態を変える（URL と再読込は現物では application.refreshFromState。モックはその場で描き直す）
-  function applyF(next) { fst = next; render(); renderFP(); }
+  function applyF(next) {
+    fst = {...next, f: Object.fromEntries(Object.entries(next.f).filter(([key]) => Object.hasOwn(FDEF, key)))};
+    syncSelectedProjects();
+    render();
+    renderFP();
+  }
   function setFilters(filters) { applyF({ ...fst, f: filters }); }
   function removeFields(keys, msg) {
     const before = clone(fst.f), f = clone(fst.f); keys.forEach(k => { delete f[k]; delete drafts[k]; });
@@ -1749,12 +1823,11 @@
     toastUndo(msg, () => { setFilters(Object.assign(clone(fst.f), Object.fromEntries(keys.filter(k => before[k]).map(k => [k, before[k]])))); focusFk(keys[0] + ':operator') || focusFk('add'); });
   }
   function commit(field, x) { delete drafts[field]; setFilters({ ...clone(fst.f), [field]: { op: x.op, v: [...x.v].map(String) } }); }
-  function defaultFilter(def) { return def.kind === 'date' ? { op: 'w', v: [] } : def.kind === 'progress' ? { op: '>=', v: ['0'] } : def.kind === 'relation' ? { op: 'parent:!*', v: [] } : { op: 'all', v: [] }; }
-  const requiresValues = (def, x) => def.kind === 'date' ? x.op === '><' || x.op === '><t+' : def.kind === 'progress' || !(x.op === 'o' || x.op === 'c' || x.op === '*' || x.op === '!*' || def.kind === 'relation');
+  function defaultFilter(def) { return def.kind === 'date' ? { op: 'w', v: [] } : def.kind === 'relation' ? { op: 'parent:!*', v: [] } : { op: 'all', v: [] }; }
+  const requiresValues = (def, x) => def.kind === 'date' ? x.op === '><' || x.op === '><t+' : !(x.op === 'o' || x.op === 'c' || x.op === '*' || x.op === '!*' || def.kind === 'relation');
   function setOperator(field, op) {
     const def = FDEF[field], x = drafts[field] || fst.f[field], next = { op, v: [] };
-    if (def.kind === 'progress') next.v = [String(x.v[0] || '0')];
-    else if (op === '<t-') next.v = ['1'];
+    if (op === '<t-') next.v = ['1'];
     else if (op === '><t+') next.v = [x.op === '><t+' ? String(x.v[0]) : '7'];
     else if (op === '><') next.v = x.op === '><' ? [...x.v] : ['', ''];
     else if ((op === '=' || op === '!') && (x.op === '=' || x.op === '!')) next.v = [...x.v];
@@ -1763,27 +1836,85 @@
     else { commit(field, next); focusFk(field + ':operator'); }
   }
   const quickPressed = q => Object.keys(q.f).every(k => sameCond(fst.f[k], q.f[k]));
-  function projState(p) {
-    const ids = [p.id, ...descIds(p.id)], n = ids.filter(id => fst.p.includes(id)).length;
-    return n === 0 ? 'false' : n === ids.length ? 'true' : 'mixed';
+  // Project-scope controls share the current filter state with detailed filters and saved views.
+  const projectScopeLabels = {all:'全社', mine:'自部署', member:'自分が参加', managed:'自分が管理', custom:'カスタム'};
+  const projectPicker = document.getElementById('projectPicker');
+  const projectSearch = document.getElementById('fpPq');
+  const selectedOnly = document.getElementById('projectSelectedOnly');
+  const projectResults = document.getElementById('fpPres');
+  let effectiveProjectScope = 'mine';
+
+  function syncSelectedProjects() {
+    fst.projectScope ||= 'custom';
+    if (fst.projectScope === 'custom') fst.customProjectIds ??= [...fst.p];
+    const state = Hub.getState(), actor = state.people.find(person => person.name === Hub.who());
+    const selection = ganttProjectSelection(projectCatalog, actor, fst.projectScope, fst.customProjectIds);
+    fst.p = selection.ids;
+    effectiveProjectScope = selection.scope;
   }
-  const descIds = id => FP_PROJECTS.filter(p => p.parent === id).flatMap(p => [p.id, ...descIds(p.id)]);
-  const projLevel = p => { let n = 1; for (let q = p; q.parent != null; q = FP_PROJECTS.find(x => x.id === q.parent)) n++; return n; };
-  function visibleProjects() {
-    const q = fpPq.trim().toLowerCase(); if (!q) return FP_PROJECTS;
-    const ok = new Set(); FP_PROJECTS.filter(p => p.name.toLowerCase().includes(q)).forEach(p => { for (let c = p; c; c = FP_PROJECTS.find(x => x.id === c.parent)) ok.add(c.id); });
-    return FP_PROJECTS.filter(p => ok.has(p.id));
+
+  function renderProjectPicker() {
+    document.getElementById('projectFilterBtn').textContent = `PJ：${projectScopeLabels[effectiveProjectScope]}（${fst.p.length}件）`;
+    projectPicker.querySelectorAll('[data-project-scope]').forEach(button => {
+      button.setAttribute('aria-pressed', button.dataset.projectScope === fst.projectScope);
+    });
+    const focus = projectResults.contains(document.activeElement) ? document.activeElement.dataset : null;
+    const selection = new Set(fst.p);
+    const query = projectSearch.value.trim().toLowerCase();
+    const matching = projects.filter(project => (!selectedOnly.checked || selection.has(project.id)) && project.path.toLowerCase().includes(query));
+    function branch(folderIds) {
+      const parentId = folderIds.at(-1);
+      const depth = folderIds.length;
+      const choices = matching.filter(project => project.folderIds.length === depth && project.folderIds.at(-1) === parentId);
+      const childFolders = projectCatalog.filter(project => project.organizingFolder && project.folderIds.length === depth &&
+        project.folderIds.at(-1) === parentId && matching.some(item => item.folderIds.includes(project.id)));
+      const folders = childFolders.map(folder => {
+        const descendants = projects.filter(project => project.folderIds.includes(folder.id));
+        const checked = descendants.filter(project => selection.has(project.id)).length;
+        return `<label class="project-choice project-folder" style="--folder-depth:${depth}"><input type="checkbox" data-project-folder="${folder.id}" ${checked === descendants.length ? 'checked' : ''} ${checked > 0 && checked < descendants.length ? 'data-mixed' : ''}>${esc(folder.name)} (${checked}/${descendants.length})</label>${branch([...folderIds, folder.id])}`;
+      });
+      return folders.join('') + choices.map(project =>
+        `<label class="project-choice" style="--folder-depth:${depth}"><input type="checkbox" data-project-choice="${project.id}" ${selection.has(project.id) ? 'checked' : ''}>${esc(project.name)}</label>`
+      ).join('');
+    }
+    projectResults.innerHTML = `<p class="fp-psum" aria-live="polite">${fst.p.length}件選択</p>${branch([]) || '<p>該当するプロジェクトはありません。</p>'}`;
+    projectResults.querySelectorAll('[data-mixed]').forEach(input => { input.indeterminate = true; });
+    if (focus) {
+      const selector = focus.projectFolder ? `[data-project-folder="${focus.projectFolder}"]` : `[data-project-choice="${focus.projectChoice}"]`;
+      (projectResults.querySelector(selector) || selectedOnly).focus();
+    }
   }
-  function projectResults() {
-    const list = visibleProjects(), sel = list.filter(p => fst.p.includes(p.id)).length;
-    return `<div class="fp-psum">選択 ${sel} / 全 ${list.length}</div><div class="fp-tree" role="tree" aria-label="プロジェクト">` + list.map(p => {
-      const sib = list.filter(c => c.parent === p.parent), has = list.some(c => c.parent === p.id), lv = projLevel(p);
-      return `<button type="button" class="fp-titem" role="treeitem" data-fpj="${p.id}" data-fk="proj:${p.id}" aria-level="${lv}" style="--depth:${lv - 1}" aria-posinset="${sib.indexOf(p) + 1}" aria-setsize="${sib.length}" aria-checked="${projState(p)}" ${has ? 'aria-expanded="true"' : ''}>${esc(p.name)}</button>`;
-    }).join('') + '</div>';
-  }
+
+  projectPicker.addEventListener('click', event => {
+    const button = event.target.closest('[data-project-scope]');
+    if (button) applyF({...fst, projectScope: button.dataset.projectScope});
+  });
+  projectPicker.addEventListener('change', event => {
+    const input = event.target;
+    if (input === selectedOnly) return renderProjectPicker();
+    const folder = Number(input.dataset.projectFolder), projectId = Number(input.dataset.projectChoice);
+    if (!folder && !projectId) return;
+    const ids = folder ? projects.filter(project => project.folderIds.includes(folder)).map(project => project.id) : [projectId];
+    const selection = new Set(fst.p);
+    for (const id of ids) {
+      if (input.checked) selection.add(id);
+      else selection.delete(id);
+    }
+    applyF({...fst, projectScope: 'custom', customProjectIds: [...selection]});
+  });
+  projectSearch.addEventListener('input', renderProjectPicker);
+  projectPicker.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !projectPicker.open) return;
+    event.stopPropagation();
+    projectPicker.open = false;
+    projectPicker.querySelector('summary').focus();
+  });
+  document.addEventListener('pointerdown', event => {
+    if (projectPicker.open && !projectPicker.contains(event.target)) projectPicker.open = false;
+  });
   function fieldList() {
-    const labels = { basic: '基本', date: '日付', progress: '進捗・親子', custom: 'カスタムフィールド' }, q = fpFs.toLowerCase();
-    return ['basic', 'date', 'progress', 'custom'].map(g => {
+    const labels = { basic: '基本', date: '日付', relation: '親子', custom: 'カスタムフィールド' }, q = fpFs.toLowerCase();
+    return ['basic', 'date', 'relation', 'custom'].map(g => {
       const defs = FIELDS.filter(d => d.group === g && d.name.toLowerCase().includes(q)); if (!defs.length) return '';
       return `<div class="fp-fgroup" role="group" aria-label="${labels[g]}"><div class="fp-h">${labels[g]}</div>` + defs.map(d => {
         const used = !!fst.f[d.field];
@@ -1796,9 +1927,8 @@
     let h = `<div class="fp-row" data-frow="${f}"><span class="fp-fname">${def.name}</span>
       <button type="button" class="fp-op" data-fop="${f}" data-fk="${f}:operator" aria-haspopup="listbox" aria-expanded="${fpPop?.kind === 'op' && fpPop.field === f}" aria-label="演算子: ${opName}、クリックで変更">${opName}</button>`;
     if (requiresValues(def, x)) {
-      if (def.kind === 'progress' || x.op === '><t+') {
-        const pr = def.kind === 'progress';
-        h += `<input class="fp-num" type="number" min="${pr ? 0 : 1}" max="${pr ? 100 : 365}" step="1" data-fnum="${f}" data-fk="${f}:number" aria-label="${def.name}" aria-description="${pr ? '0〜100の整数を入力してください' : '1〜365の整数を入力してください'}" value="${esc(x.v[0] || '')}">`;
+      if (x.op === '><t+') {
+        h += `<input class="fp-num" type="number" min="1" max="365" step="1" data-fnum="${f}" data-fk="${f}:number" aria-label="${def.name}" aria-description="1〜365の整数を入力してください" value="${esc(x.v[0] || '')}">`;
       } else if (def.kind === 'date' && x.op === '><') {
         h += ['開始', '終了'].map((l, i) => `<label class="fp-dlabel">${l}<input class="fp-date" type="date" data-fdate="${f}:${i}" data-fk="${f}:${i ? 'to' : 'from'}" aria-label="${def.name} ${l}" value="${esc(x.v[i] || '')}"></label>`).join('');
       } else {
@@ -1839,7 +1969,6 @@
     if (fpCreate) h += `<form class="fp-create" id="fpCreate"><input class="fp-in" id="fpVname" data-fk="vname" aria-label="保存ビュー名" placeholder="保存名を入力"><button type="submit" class="fp-act">保存</button><button type="button" class="fp-act" data-fa="cancel">キャンセル</button></form>`;
     h += '</section>';
     h += `<section class="fp-quick" aria-label="よく使う条件"><div class="fp-h">よく使う条件</div>${QUICK.map(q => `<button type="button" class="fp-qbtn" data-fq="${q.id}" data-fk="quick:${q.id}" aria-pressed="${quickPressed(q)}">${q.name}</button>`).join('')}</section>`;
-    h += `<section class="fp-proj"><input type="search" class="fp-in" id="fpPq" data-fk="pq" aria-label="プロジェクトを絞り込み" placeholder="プロジェクトを絞り込み" value="${esc(fpPq)}"><div class="fp-pres" id="fpPres">${projectResults()}</div></section>`;
     h += '<section class="fp-rows">' + FIELDS.map(d => { const x = drafts[d.field] || fst.f[d.field]; return x ? condRow(d, x) : ''; }).join('')
       + `<button type="button" class="fp-add" data-fk="add" aria-haspopup="dialog" aria-expanded="${fpPop?.kind === 'field'}">＋ 条件を追加</button>`
       + (fpPop?.kind === 'field' ? `<div class="fp-pop fp-fpop" role="dialog" aria-label="条件を追加"><input type="search" class="fp-in" id="fpFs" data-fk="fs" aria-label="項目名を検索" value="${esc(fpFs)}"><div class="fp-flist" id="fpFlist" role="listbox" aria-label="追加する条件">${fieldList()}</div></div>` : '') + '</section>';
@@ -1852,8 +1981,13 @@
   // ツールバーの条件の要約（現物の filter_summary と同じく、選んだプロジェクトと条件を並べる。押すとペインを開く）
   function renderFsum() {
     const el = document.getElementById('fsum'); if (!el) return;
-    el.innerHTML = projects.filter(p => fst.p.includes(p.id)).map(p => `<button type="button" class="chip" data-fpopen><i style="background:${p.color}"></i><b>${p.name}</b></button>`).join('')
-      + Object.entries(fst.f).map(([k, x]) => `<button type="button" class="chip" data-fpopen title="${FDEF[k].name}: ${esc(describeVal(k, x))}">${FDEF[k].name} <b>${esc(describeVal(k, x))}</b></button>`).join('');
+    el.innerHTML = Object.entries(fst.f).map(([k, x]) => `<button type="button" class="chip" data-fpopen title="${FDEF[k].name}: ${esc(describeVal(k, x))}">${FDEF[k].name} <b>${esc(describeVal(k, x))}</b></button>`).join('');
+    renderProjectPicker();
+    for (const button of quickButtons) {
+      const key = button.dataset.ganttQuick;
+      button.textContent = `${quickFilters[key].label} ${lastFS.quickCounts[key]}`;
+      button.setAttribute('aria-pressed', quickSelected.has(key));
+    }
     const c = document.querySelector('#fpBody .fp-counts'); if (c) c.textContent = countText();
   }
   function setPane(open) {
@@ -1874,12 +2008,12 @@
     let n;
     if (g('[data-fk="view"]')) { fpViewOpen = !fpViewOpen; renderFP(); if (fpViewOpen) (fpb.querySelector('.fp-vopt[aria-selected="true"]') || fpb.querySelector('.fp-vopt'))?.focus(); return; }
     if ((n = g('[data-fv]'))) { const [t, id] = n.dataset.fv.split(':'); fsrc = { t, id: +id }; fpViewOpen = false; drafts = {}; applyF(clone(srcObj().st)); focusFk('view'); return; }
-    if ((n = g('[data-fstar]'))) { const k = n.dataset.fstar, on = FPV.def === k; FPV.def = on ? null : k; renderFP(); focusFk('view'); fpb.querySelector(`[data-fstar="${k}"]`)?.focus(); return toast(on ? '既定フィルタを解除しました' : '既定フィルタを設定しました'); }
+    if ((n = g('[data-fstar]'))) { const k = n.dataset.fstar, on = FPV.def === k; if (!saveFilterViews(FPV.views, on ? null : k)) return; renderFP(); focusFk('view'); fpb.querySelector(`[data-fstar="${k}"]`)?.focus(); return toast(on ? '既定フィルタを解除しました' : '既定フィルタを設定しました'); }
     if ((n = g('[data-fa]'))) {
       const a = n.dataset.fa, src = srcObj();
       if (a === 'create' || a === 'new') { fpViewOpen = false; fpCreate = true; renderFP(); return document.getElementById('fpVname').focus(); }
       if (a === 'cancel') { fpCreate = false; return renderFP(); }
-      if (a === 'update') { src.st = clone(fst); renderFP(); return toast('保存ビューを上書きしました'); }
+      if (a === 'update') { if (!saveFilterViews(FPV.views.map(view => view === src ? {...view, st:clone(fst)} : view))) return; renderFP(); return toast('保存ビューを上書きしました'); }
       if (a === 'restore') { drafts = {}; return applyF(clone(src.st)); }
       if (a === 'clear') {
         const keys = Object.keys(fst.f);
@@ -1904,11 +2038,6 @@
       }
       return focusFk('quick:' + q.id);
     }
-    if ((n = g('[data-fpj]'))) {
-      const p = FP_PROJECTS.find(x => x.id === +n.dataset.fpj), ids = [p.id, ...descIds(p.id)], on = projState(p) !== 'false';
-      const next = on ? fst.p.filter(id => !ids.includes(id)) : [...new Set([...fst.p, ...ids])];
-      applyF({ ...fst, p: next.sort((a, b) => a - b) }); return focusFk('proj:' + p.id);
-    }
     if ((n = g('[data-frm]'))) { const f = n.dataset.frm; return removeFields([f], `${FDEF[f].name}の条件を外しました`); }
     if ((n = g('[data-fopv]'))) { const [f, op] = n.dataset.fopv.split('|'); return setOperator(f, op); }
     if ((n = g('[data-fop]'))) { const f = n.dataset.fop; fpPop = fpPop?.kind === 'op' && fpPop.field === f ? null : { kind: 'op', field: f }; renderFP(); return fpb.querySelector('.fp-pop .fp-popt')?.focus(); }
@@ -1923,13 +2052,12 @@
     if ((n = g('[data-fadd]'))) { if (n.disabled) return; const d = FDEF[n.dataset.fadd]; fpPop = null; commit(d.field, defaultFilter(d)); return focusFk(d.field + ':operator'); }
   });
   fpb.addEventListener('input', e => {
-    if (e.target.id === 'fpPq') { fpPq = e.target.value; document.getElementById('fpPres').innerHTML = projectResults(); }
     if (e.target.id === 'fpFs') { fpFs = e.target.value; document.getElementById('fpFlist').innerHTML = fieldList(); }
   });
   fpb.addEventListener('change', e => {
     const t = e.target;
     if (t.matches('[data-fanc]')) return applyF({ ...fst, anc: t.checked });
-    if (t.dataset.fnum) { const f = t.dataset.fnum, pr = FDEF[f].kind === 'progress', v = String(t.value), n = Number(v), ok = /^\d+$/.test(v) && n >= (pr ? 0 : 1) && n <= (pr ? 100 : 365);
+    if (t.dataset.fnum) { const f = t.dataset.fnum, v = String(t.value), n = Number(v), ok = /^\d+$/.test(v) && n >= 1 && n <= 365;
       t.setAttribute('aria-invalid', ok ? 'false' : 'true'); if (ok) commit(f, { op: (drafts[f] || fst.f[f]).op, v: [String(n)] }); return; }
     if (t.dataset.fdate) { const [f, i] = t.dataset.fdate.split(':'), x = drafts[f] || fst.f[f], v = [...x.v]; v[+i] = t.value;
       const ok = v.every(d => /^\d{4}-\d{2}-\d{2}$/.test(d)) && v[0] <= v[1];
@@ -1937,7 +2065,10 @@
   });
   fpb.addEventListener('submit', e => {
     e.preventDefault(); const name = document.getElementById('fpVname').value.trim(); if (!name) return document.getElementById('fpVname').focus();
-    const v = { id: nextView++, name, st: clone(fst) }; FPV.views.push(v); fsrc = { t: 'v', id: v.id }; fpCreate = false; renderFP(); focusFk('view'); toast('保存ビューを作成しました');
+    const v = { id:nextView, name, st:clone(fst) };
+    if (!saveFilterViews([...FPV.views, v])) return;
+    nextView++;
+    fsrc = { t: 'v', id: v.id }; fpCreate = false; renderFP(); focusFk('view'); toast('保存ビューを作成しました');
   });
   fpb.addEventListener('keydown', e => {
     if (e.isComposing || e.keyCode === 229) return;
@@ -1946,9 +2077,11 @@
     const opts = [...pop.querySelectorAll('.fp-popt:not([disabled]), .fp-vopt')], i = opts.indexOf(document.activeElement); if (!opts.length) return;
     e.preventDefault(); opts[e.key === 'Home' ? 0 : e.key === 'End' ? opts.length - 1 : e.key === 'ArrowDown' ? (i + 1) % opts.length : (i - 1 + opts.length) % opts.length].focus();
   });
+  restoreFilterViews();
+  syncSelectedProjects();
   renderFP();
 
-  render();
+  setPane(false);
 
   // ---- v4: セグメント・タブの滑るピル ----
   function syncSegThumbG(container) {
@@ -2002,15 +2135,15 @@
     { id: 'n1', tab: 'comments', issueId: 1212, projId: 1, user: '佐藤 花子', action: 'コメント', time: '11/17 09:42', unread: true,
       excerpt: '広報課から原稿の修正依頼が来ています（写真の差し替え・問い合わせ先の表記統一）。11/18 午前までに修正版を送付予定です。', changes: [] },
     { id: 'n2', tab: 'comments', issueId: 1222, projId: 1, user: '高橋 次郎', action: 'コメント + 更新', time: '11/17 08:55', unread: true,
-      excerpt: '別館2階の鍵の受け渡しが完了しました。残りの書庫移動は 11/19 午前に実施します。', changes: ['進捗率: 50% → 70%'] },
+      excerpt: '別館2階の鍵の受け渡しが完了しました。残りの書庫移動は 11/19 午前に実施します。', changes: ['状態: 進行中 → 承認待ち'] },
     { id: 'n3', tab: 'comments', issueId: 1214, projId: 1, user: '山田 太郎', action: 'コメント', time: '11/16 17:15', unread: false,
       excerpt: '庁内掲示板へ Q&A を追記しました。追加質問があれば 11/17 中に回答します。', changes: [] },
     { id: 'n4', tab: 'comments', issueId: 301, projId: 2, user: '高橋 次郎', action: 'コメント', time: '11/16 15:20', unread: true,
       excerpt: '積算単価の最新改定表を反映中です。確認をお願いします。', changes: [] },
     { id: 'n5', tab: 'updates', issueId: 1212, projId: 1, user: '山田 太郎', action: '更新', time: '11/16 16:40', unread: false,
-      excerpt: '', changes: ['進捗率: 40% → 60%', '期日: 11/13（超過）'] },
+      excerpt: '', changes: ['期日: 11/13（超過）'] },
     { id: 'n6', tab: 'updates', issueId: 1206, projId: 1, user: '佐藤 花子', action: '更新', time: '11/16 14:10', unread: false,
-      excerpt: '', changes: ['ステータス: 新規 → 進行中', '進捗率: 0% → 50%'] },
+      excerpt: '', changes: ['ステータス: 新規 → 進行中'] },
     { id: 'n7', tab: 'updates', issueId: 1227, projId: 1, user: '山田 太郎', action: '更新', time: '11/15 18:05', unread: false,
       excerpt: '', changes: ['担当者: 未割当 → 山田 太郎', '開始日: 11/16'] },
   ];

@@ -87,7 +87,17 @@
   state.inputTemplates=state.inputTemplates||state.templates||clone(defaults.inputTemplates);
   state.preferences=state.preferences||{};
   // Project roles are explicit and independent of department management and membership.
-  state.projects.forEach(p=>{if(!Array.isArray(p.managers))p.managers=clone(seed.projects.find(s=>+s.id===+p.id)?.managers||[]);});
+  const directProjectIds = new Set();
+  for (const source of [state, ...Object.values(state.workingPlans), ...(state.drafts || []), ...(state.histories || [])]) {
+    for (const item of [...(source.rows || []), ...(source.versions || [])]) directProjectIds.add(Number(item.p));
+  }
+  state.projects.forEach(project => {
+    const original = seed.projects.find(item => +item.id === +project.id);
+    if (!Array.isArray(project.managers)) project.managers = clone(original?.managers || []);
+    if (!Object.hasOwn(project, 'organizingFolder') && original?.organizingFolder && project.name === original.name) {
+      project.organizingFolder = !directProjectIds.has(Number(project.id));
+    }
+  });
   state.issueWatchers=state.issueWatchers||clone(defaults.issueWatchers);
   state.inboxViews=state.inboxViews||{};
   // Apply the new default once to an older saved mock, then retain later user choices.
@@ -261,7 +271,9 @@
     const before=next.status==='完了'&&statusChanged&&!options.deferBlockNotices?state.rows.map(row=>row===r?{...r}:row):null;
     Object.assign(r,next);if(statusChanged)r.status_updated_on=new Date().toISOString();if(next.status==='完了')r.done=100;
     if(before)blockReleaseNotices(before);
-    journal(id,text);notify(label);return r;
+    journal(id,text);
+    if (!options.deferPersistence) notify(label);
+    return r;
   }
   function nextTemplateIssueId(){
     const drafts=[...Object.values(state.workingPlans),...state.drafts];
@@ -595,10 +607,10 @@
         if((j.by===state.actor&&!j.blockRelease)||j.private)return;
         const reasons=inboxReasons(row,j);if(!reasons.length)return;
         const type=isInboxUpdate(j)?'updates':'comments';
-        items.push({key:String(j.uid||`${issueId}_${index}`),row,j,type,reasons,time:inboxTime(j.at)});
+        items.push({key:String(j.uid||`${issueId}_${index}`),row,j,type,kind:inboxEventKind(j),reasons,time:inboxTime(j.at),index});
       });
     }
-    items.sort((a,b)=>b.time-a.time||a.key.localeCompare(b.key,'ja'));
+    items.sort((a,b)=>b.time-a.time||b.index-a.index||a.key.localeCompare(b.key,'ja'));
     inboxCache={state,actor:state.actor,revision:inboxRevision,items};return items;
   }
   function getInboxView(){
@@ -619,42 +631,114 @@
   }
   function queryInbox(options={}){
     const view={...getInboxView(),...options},all=inboxIndex(),reads=new Set(state.notificationReads?.[state.actor]||[]);
+    const actions=inboxActions(all,state.actor);
+    const candidates=view.unreadOnly && view.type!=='action'?all.filter(item=>!reads.has(item.key)):all;
+    const selected = name => candidates.filter(item=>inboxMatches(item,name,reads,actions));
+    const counts={all:candidates.length,comments:selected('comments').length,updates:selected('updates').length,action:actions.size};
     const unreadTotal=all.filter(item=>!reads.has(item.key)).length;
-    const candidates=view.unreadOnly?all.filter(item=>!reads.has(item.key)):all;
-    const counts={all:candidates.length,comments:candidates.filter(item=>item.type==='comments').length,updates:candidates.filter(item=>item.type==='updates').length};
-    const filtered=['comments','updates'].includes(view.type)?candidates.filter(item=>item.type===view.type):candidates;
+    const filtered=selected(view.type);
     const total=filtered.length,pageSize=+view.pageSize===50?50:20,pages=Math.max(1,Math.ceil(total/pageSize)),page=Math.max(1,Math.min(pages,Math.floor(+view.page)||1));
     const offset=(page-1)*pageSize;
-    const items=filtered.slice(offset,offset+pageSize).map(item=>{
-      const project=state.projects.find(p=>+p.id===+item.row.p);
-      return {key:item.key,issueId:item.row.id,issueTitle:item.row.subject,projectId:item.row.p,projectName:project?.name||'プロジェクト未設定',projectColor:project?.color||'#7a8fa8',by:item.j.by||'利用者',timeLabel:item.time?new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(item.time)):String(item.j.at||''),action:item.j.action||'コメント',excerpt:String(item.j.text||''),type:item.type,unread:!reads.has(item.key),reasons:[...item.reasons]};
-    });
+    const items=filtered.slice(offset,offset+pageSize).map(item=>inboxItemView(item,reads,actions));
     return {items,total,page,pageSize,pages,unreadTotal,counts,rangeStart:total?offset+1:0,rangeEnd:Math.min(total,offset+items.length),recipient:state.actor};
+  }
+  function inboxItemView(item, reads, actions) {
+    const project=state.projects.find(p=>+p.id===+item.row.p);
+    const due=item.row.d||null, status=item.row.status;
+    const dueTone=!due?'none':due===state.today?'today':due<state.today&&status!=='完了'?'overdue':'scheduled';
+    return {key:item.key,issueId:item.row.id,issueTitle:item.row.subject,projectId:item.row.p,
+      projectName:project?.name||'プロジェクト未設定',projectColor:project?.color||'#7a8fa8',by:item.j.by||'利用者',
+      timeLabel:item.time?new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(item.time)):String(item.j.at||''),
+      action:item.j.action||'コメント',excerpt:String(item.j.text||''),type:item.type,kind:item.kind,
+      status,due,dueTone,pending:actions.get(item.key)||null,unread:!reads.has(item.key),reasons:[...item.reasons]};
+  }
+  function inboxItem(key) {
+    const items=inboxIndex(), item=items.find(entry=>entry.key===String(key));
+    if (!item || !canViewIssue(item.row.id)) return null;
+    return inboxItemView(item,new Set(state.notificationReads?.[state.actor]||[]),inboxActions(items,state.actor));
+  }
+  function markInboxKeys(keys) {
+    const reads=state.notificationReads??={};
+    reads[state.actor]=[...new Set([...(reads[state.actor]||[]),...keys])];
+  }
+  function saveInboxReads(keys) {
+    const previous=state.notificationReads?.[state.actor];
+    markInboxKeys(keys);
+    if (save()===false) {
+      if (previous) state.notificationReads[state.actor]=previous;
+      else delete state.notificationReads[state.actor];
+      toast('通知の既読を保存できませんでした');
+      return false;
+    }
+    emitInbox();
+    return true;
   }
   function openInboxItem(key){
     const item=inboxIndex().find(item=>item.key===String(key));
     if(!item||!canViewIssue(item.row.id)){toast('この通知を閲覧できません');return false;}
     if(openIssue(item.row.id)===false)return false;
-    state.notificationReads??={};const reads=state.notificationReads[state.actor]??=[];
-    if(!reads.includes(item.key))reads.push(item.key);
-    save();emitInbox();return true;
+    return saveInboxReads([item.key]);
   }
-  function readInbox(key){const item=inboxIndex().find(x=>x.key===String(key));if(!item||!canViewIssue(item.row.id))return false;state.notificationReads??={};const reads=state.notificationReads[state.actor]??=[];if(!reads.includes(item.key))reads.push(item.key);save();emitInbox();return true;}
+  function readInbox(key) {
+    const item=inboxItem(key);
+    return Boolean(item && (!item.unread || saveInboxReads([item.key])));
+  }
   function readAllInbox(){
-    const keys=inboxIndex().map(item=>item.key);
-    state.notificationReads??={};
-    state.notificationReads[state.actor]=[...new Set([...(state.notificationReads[state.actor]??[]),...keys])];
-    save();
-    emitInbox();
+    return saveInboxReads(inboxIndex().map(item=>item.key));
   }
-  const inbox={timestamp:inboxTime,isUpdate:isInboxUpdate,read:readInbox,readAll:readAllInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
+  function reviewIssue(id, action, comment, readKey) {
+    const row=canViewIssue(id) ? state.rows.find(item=>Number(item.id)===Number(id)) : null;
+    const change=inboxReviewChange(row,state.actor,action,comment);
+    if (change.error) { toast(change.error); return false; }
+    let updated=false;
+    const result=transact(change.label,()=>{
+      if (!updateIssue(id,{status:change.status},change.label,{deferPersistence:true})) return false;
+      journal(id,change.text,change.journal);
+      if (readKey) markInboxKeys([readKey]);
+      updated=true;
+      return true;
+    });
+    if (updated && !result) toast('検収の変更をこのブラウザに保存できませんでした');
+    return Boolean(result);
+  }
+  function reviewInbox(key, action, comment) {
+    const item=inboxItem(key);
+    if (item?.pending!=='review' || !['approve','return'].includes(action)) {
+      toast('検収待ちの通知を確認してください');
+      return false;
+    }
+    if (action==='approve' && (state.payments||[]).some(payment=>Number(payment.issueId)===Number(item.issueId))) {
+      openInboxExecutionCheck(item,comment);
+      return false;
+    }
+    return reviewIssue(item.issueId,action,comment,item.key);
+  }
+  function openInboxExecutionCheck(item,comment) {
+    const amount=payments.read(item.issueId)?.actual?.amount;
+    const amountEntered=Number.isSafeInteger(amount)&&amount>=0;
+    const actor=state.actor;
+    dialog('執行額の確認',`<p>#${item.issueId} ${esc(item.issueTitle)}</p><p>${amountEntered
+      ? `登録済みの執行額 <strong>${amount.toLocaleString('ja-JP')}円</strong>`
+      : '執行額を確認できません。支払明細で執行額を登録してから検収してください。'}</p><p id="inbox-execution-error" role="status"></p>`,
+      button('キャンセル','inbox-execution-cancel') +
+      `<button type="button" class="hbtn primary" id="inbox-execution-confirm" ${amountEntered?'':'disabled'}>確認して検収完了</button>`, 'narrow');
+    document.getElementById('inbox-execution-cancel').onclick=closePanel;
+    document.getElementById('inbox-execution-confirm').onclick=()=>{
+      if (state.actor!==actor || inboxItem(item.key)?.pending!=='review' || payments.read(item.issueId)?.actual?.amount!==amount) {
+        document.getElementById('inbox-execution-error').textContent='通知か執行額が変わりました。閉じて確認してください。';
+        return;
+      }
+      if (reviewIssue(item.issueId,'approve',comment,item.key)) closePanel();
+    };
+  }
+  const inbox={timestamp:inboxTime,isUpdate:isInboxUpdate,read:readInbox,readAll:readAllInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,item:inboxItem,review:reviewInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
   let entryOverlay=false;
   function openWorkEntry(uid){
     const cal=getCalendar();if(!cal?.openEntryByUid){toast('ホームを読み込み中です。もう一度開いてください');return false;}
     const f=document.getElementById('f-cal'),current=activeScreen();
     const overlay=!!current&&current.id!=='f-cal';
     if(overlay){f.classList.add('modal-overlay');f.inert=false;f.setAttribute('aria-hidden','false');current.inert=true;}
-    const ok=cal.openEntryByUid(uid,{overlay});
+    const ok=cal.openEntryByUid(uid,{overlay,hideActivityCost:current?.id==='f-kousu'});
     if(ok&&overlay)entryOverlay=true;
     if(!ok){if(overlay)switchTab(state.activeTab||'稼働日');toast('この記録はホームで表示できる職員の範囲の外です');}
     return ok;
@@ -686,7 +770,20 @@
     remountMockScreens();
     notify('デザインシナリオを切替');
   }
-  window.MockHub={getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  const ganttViews = {
+    read: () => state.ganttFilterViews?.[state.actor] ? clone(state.ganttFilterViews[state.actor]) : null,
+    write(value) {
+      const actor = state.actor;
+      const views = state.ganttFilterViews ??= {};
+      const before = views[actor];
+      views[actor] = clone(value);
+      if (save() !== false) return true;
+      if (before) views[actor] = before;
+      else delete views[actor];
+      return false;
+    },
+  };
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);
@@ -766,7 +863,7 @@
     dialog('AI向けに書き出し',`<div class="export-grid"><div><label class="hfield">対象<select id="ex-scope">${opts.workload?'<option value="workload">表示した工数内訳</option>':'<option value="visible">ガントの表示対象</option><option value="all">閲覧できる全タスク</option>'}</select></label><div class="hinfo">元の状態：<strong>${esc(opts.workload?'登録実績':ctx.name)}</strong><br>${esc(opts.workload?`${opts.from}〜${opts.to}`:'ドラフト／履歴は保存された情報の範囲で出力')}</div><label class="hfield">プロンプト<select id="ex-prompt">${state.prompts.map(p=>`<option value="${p.id}">${esc(p.name+' / '+p.scope)}</option>`).join('')}</select></label><label class="hfield">依頼文<textarea id="ex-prompt-text" rows="7"></textarea></label><div class="hchecks"><label><input type="checkbox" id="ex-notes" checked> コメントを含める</label><label><input type="checkbox" id="ex-journal" checked> 属性の変更履歴を含める</label><label><input type="checkbox" id="ex-work"> 閲覧できる作業記録を含める</label></div><div class="hrow">${dateInput('ex-from','履歴・作業記録の開始',opts.from||'2026-11-01')}${dateInput('ex-to','終了',opts.to||'2026-11-30')}</div>${opts.workload?'<p class="hhelp">対象期間は工数内訳で変更できます。</p>':''}<button class="hlink" id="ex-manage">プロンプトを管理</button></div><div><div class="preview-head"><strong>出力プレビュー</strong><span id="ex-count"></span></div><textarea class="export-preview" id="ex-preview" readonly aria-label="AI向け出力プレビュー"></textarea><p class="hhelp">依頼文・意味の説明・データを1つのMarkdownにまとめます。AIへの送信は行いません。</p></div></div>`,button('閉じる','ex-close')+button('コピー','ex-copy')+button('Markdownを書き出し','ex-save',true));
     const exportChecks=document.getElementById('ex-work').closest('.hchecks');
     if(opts.source==='gantt')exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-budget"> 閲覧できる予算カード・集計を含める</label>');
-    if(opts.source==='gantt'||opts.workload)exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-cost"> 閲覧できる活動原価を含める</label>');
+    if(opts.source==='gantt')exportChecks.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="ex-cost"> 閲覧できる活動原価を含める</label>');
     const includeBudget=document.getElementById('ex-budget');
     const includeCost=document.getElementById('ex-cost');
     let output='';
@@ -775,10 +872,10 @@
       if(!opts.workload){rows=document.getElementById('ex-scope').value==='visible'?(getGantt()?.getVisibleRows?.()||current.rows||state.rows):(current.rows||state.rows);rows=rows.filter(r=>canViewProject(r.p));}
       const limit=+state.settings.aiLimit||2000,allCount=rows.length;rows=rows.slice(0,limit);const ids=new Set(rows.map(r=>+r.id));
       const from=opts.workload?(opts.from||'2026-11-01'):document.getElementById('ex-from').value,to=opts.workload?(opts.to||'2026-11-30'):document.getElementById('ex-to').value;
-      const exportedRows=rows.map(r=>({id:r.id,project_id:r.p,project:projectName(r.p),subject:r.subject,requester:r.requester,assignee:r.who,official_start:r.s,official_due:r.d,estimate_hours:r.est,work_progress:r.done,status:r.status,tracker:r.tracker,issue_category:r.category,parent_id:r.parent,description:r.desc}));
+      const exportedRows=rows.map(r=>({id:r.id,project_id:r.p,project:projectName(r.p),subject:r.subject,requester:r.requester,assignee:r.who,official_start:r.s,official_due:r.d,estimate_hours:r.est,status:r.status,tracker:r.tracker,issue_category:r.category,parent_id:r.parent,description:r.desc}));
       const history=[];
       if(!savedSource)for(const id of ids){for(const j of state.journals[id]||[]){const isChange=j.action==='変更';if(isChange?!document.getElementById('ex-journal').checked:!document.getElementById('ex-notes').checked)continue;if(j.private&&j.by!==state.actor)continue;const jd=String(j.at||'').replace(/\//g,'-').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(jd)&&(jd<from||jd>to))continue;history.push({issue_id:id,...j});}}
-      const data={source:{kind:opts.workload?'actuals':current.type,name:opts.workload?'登録工数の内訳':current.name,exported_by:state.actor,exported_at:stamp(),demo_date:state.today,available_fields:current.availableFields||'このモックで保持する属性',missing_policy:'未保存・非公開・対象外は、ゼロや存在なしとは扱わない'},scope:{items_before_limit:allCount,items_exported:rows.length,limit,truncated:allCount>limit,from,to},issues:exportedRows};
+      const data={source:{kind:opts.workload?'actuals':current.type,name:opts.workload?'登録工数の内訳':current.name,exported_by:state.actor,exported_at:stamp(),demo_date:state.today,available_fields:current.availableFields?.filter(field=>!['done','done_ratio'].includes(field))||'このモックで保持する属性',missing_policy:'未保存・非公開・対象外は、ゼロや存在なしとは扱わない'},scope:{items_before_limit:allCount,items_exported:rows.length,limit,truncated:allCount>limit,from,to},issues:exportedRows};
       if(!opts.workload)data.relations=savedSource&&!current.availableFields?.includes?.('relations')?{availability:'not_recorded',value:null}:(current.relations||state.relations).filter(pair=>pair.every(id=>ids.has(+id)));
       if(!opts.workload){
         const edges=current.blockRelations??(savedSource?null:state.blockRelations);
@@ -789,12 +886,9 @@
         if(selection)data.budget=budgets.exportBudget(selection.source,selection.versionIds);
       }
       if(includeCost?.checked){
-        if(opts.workload)data.activity_cost=costs.read({type:'live'},{from,to,people:[...new Set(opts.workload.map(row=>row.user))],kind:'act'});
-        else{
-          const source=getGantt()?.getBudgetSelection(false).source;
-          const issueIds=document.getElementById('ex-scope').value==='visible'?[...ids]:null;
-          if(source)data.activity_cost=costs.read(source,{from,to,issueIds});
-        }
+        const source=getGantt()?.getBudgetSelection(false).source;
+        const issueIds=document.getElementById('ex-scope').value==='visible'?[...ids]:null;
+        if(source)data.activity_cost=costs.read(source,{from,to,issueIds});
       }
       data.source.saved_at=opts.workload?null:(current.savedAt||null);
       if(savedSource){data.journals={availability:'not_recorded',value:null};data.work_records={availability:'not_recorded',value:null};data.source.unsaved_fields=['comments','journals','work_records'];}
@@ -807,7 +901,7 @@
         if(includeRecords)data.work_records={source:'current',items:(opts.workRecords||[]).filter(e=>canViewProject(e.p)&&e.date>=from&&e.date<=to),comment_format:'t は1つのコメント。1行目がタイトル、2行目以降が内容。改行を含めて全文を保持。'};
         data.source.available_fields=['user','project','hours','count','detail_access',...(includeRecords?['work_records']:[])];data.scope.items_before_limit=opts.workload.length;data.scope.items_exported=opts.workload.length;
       }
-      const semantics='- 依頼者：結果を受け入れる責任者。担当者：遂行責任者。作業者：各実績を登録した人。\n- 公式期日と本人の今日／今週の選択、具体的な作業予定は別の情報。\n- 予定工数はタスク全体の見積。日別の負荷へ均等配賦しない。\n- 作業進捗100%と依頼者の検収完了は異なる。\n- ドラフトは仮登録のスナップショット。履歴は本登録のスナップショット。\n- 未保存・未設定・非公開・対象外を区別する。過去の欠落を現在の値で補わない。\n- 工数は登録された実績のみ。未登録の時間を空き時間と断定しない。\n- 作業記録の t は工数コメント全文。1行目はタイトル、2行目以降は内容。分類・整理では内容も読み、元の記録を根拠にする。';
+      const semantics='- 依頼者：結果を受け入れる責任者。担当者：遂行責任者。作業者：各実績を登録した人。\n- 公式期日と本人の今日／今週の選択、具体的な作業予定は別の情報。\n- 予定工数はタスク全体の見積。日別の負荷へ均等配賦しない。\n- 状態の「承認待ち」は依頼者の検収を待つ段階。\n- ドラフトは仮登録のスナップショット。履歴は本登録のスナップショット。\n- 未保存・未設定・非公開・対象外を区別する。過去の欠落を現在の値で補わない。\n- 工数は登録された実績のみ。未登録の時間を空き時間と断定しない。\n- 作業記録の t は工数コメント全文。1行目はタイトル、2行目以降は内容。分類・整理では内容も読み、元の記録を根拠にする。';
       output='# New Gantt データ出力\n\n## AIへの依頼\n'+document.getElementById('ex-prompt-text').value+'\n\n## 用語と読取り方\n'+semantics+'\n\n## データ\n```json\n'+JSON.stringify(data,null,2)+'\n```\n\nこの出力は操作用モックの架空データです。';
       document.getElementById('ex-preview').value=output;document.getElementById('ex-count').textContent=(opts.workload?opts.workload.length:rows.length)+'件';
     }
@@ -903,7 +997,7 @@
     const contexts={
       'ポータル':['ポータル','今週のタスクと活動、管理している対象を確認できます。'],
       '稼働日':['カレンダー','予定を時間帯へ配置し、作業後に実績を登録できます。'],
-      '通知':['Inbox','未読やコメントで絞り込み、対象のタスクを開けます。'],
+      '通知':['Inbox','要アクションから検収・差し戻しに対応できます。全て既読にしても、未解決の仕事は要アクションとポータルに残ります。'],
       'ガント':['タスク','表とガントを使って、担当・期日・依存関係を確認できます。'],
       '工数管理':['活動','担当者、日付、工数カテゴリから登録済みの実績を確認できます。'],
       '予算':['予算','年度・プロジェクト・指標を選び、科目ごとの金額を確認できます。'],

@@ -27,6 +27,7 @@ test('shows the block on Home and opens its reason from the Gantt row', async ({
   await expect(page.locator('[data-v59-entry][title*="ブロック中"][title*="#2108"]').first()).toBeVisible();
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
   const lock = page.locator('[data-block-details="1214"]');
+  await page.locator('#fpCollapse').click();
   await page.locator('#blockFilter').selectOption('blocked');
   await expect(lock).toBeVisible();
   await page.locator('#blockFilter').selectOption('blocking');

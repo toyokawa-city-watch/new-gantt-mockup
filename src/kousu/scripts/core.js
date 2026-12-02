@@ -2,7 +2,7 @@
 (function(){
   'use strict';
   const Hub = window.parent && window.parent !== window ? window.parent.MockHub : null;
-  const DAY_H = 7.75;                                     // 8:30〜17:15（休憩1時間）
+  const DAY_H = ACTIVITY_DAY_HOURS;
   const HOLIDAYS = {'2026-11-03':'文化の日','2026-11-23':'勤労感謝の日','2026-12-29':'年末休暇','2026-12-30':'年末休暇','2026-12-31':'年末休暇'};
   const CLOSED = ['完了','承認待ち'];
   const WD = ['日','月','火','水','木','金','土'];
@@ -85,19 +85,18 @@
     list.forEach(g=>{ decorate(g); g.kids=[...g.kids.values()]; g.kids.forEach(decorate); g.kids.sort((a,b)=>rank(a)-rank(b)||(a.date&&b.date?a.date.localeCompare(b.date):a.entry&&b.entry?(a.entry.date.localeCompare(b.entry.date)||a.entry.s-b.entry.s):b.total-a.total)); });
     list.sort((a,b)=>rank(a)-rank(b)||(a.date&&b.date?a.date.localeCompare(b.date):b.total-a.total));
     const byDayAll={}; all.forEach(e=>addTo(byDayAll,e.date,hours(e)));
-    let missing=0, worked=0, ind=0; const dayInfo={};
+    let missing=0; const dayInfo={};
     R.days.forEach(d=>{
       const weekend=dow(d)===0||dow(d)===6, holiday=HOLIDAYS[d], past=d<R.today, isToday=d===R.today, allTotal=byDayAll[d]||0;
       const miss=!weekend&&!holiday&&past&&!allTotal;
       if(miss) missing++;
-      if(!weekend&&!holiday&&past&&allTotal){ worked++; ind+=all.filter(e=>e.date===d&&!e.id).reduce((a,e)=>a+hours(e),0); }
       dayInfo[d]={weekend,holiday,miss,allTotal,isToday,future:d>R.today};
     });
     const tickets=new Map();
     shown.forEach(e=>{ if(e.id&&Hub.canViewProject(e.p)){ const r=s.rows.find(x=>+x.id===+e.id); if(r) tickets.set(+r.id,r); } });
     idle.forEach(r=>tickets.set(+r.id,r));
     const tv=[...tickets.values()].map(r=>ticketValues(r,spent,R));
-    return {person,days,groups:list,total:sumOf(days),missing,dayInfo,avgInd:worked?ind/worked:0,
+    return {person,days,groups:list,total:sumOf(days),missing,dayInfo,load:activityLoadSummary(shown),
       nT:tickets.size,sEst:tv.reduce((a,x)=>a+(x.est||0),0),sSpent:tv.reduce((a,x)=>a+x.spentAll,0),sRem:tv.reduce((a,x)=>a+(x.rem||0),0)};
   }
   function rank(g){ if(g.idle) return 4; const c=g.id[0]; return ({T:0,C:0,E:0,D:0,N:1,H:2,Z:3}[c]); }
@@ -118,18 +117,21 @@
     if(scope.type==='dept') people=s.people.filter(p=>Hub.groupsFor(p.name).includes(scope.dept));
     else if(scope.type==='proj') people=(project(scope.pid)?.members||[]).map(n=>s.people.find(p=>p.name===n)).filter(Boolean);
     else people=[m];
+    people = [m, ...people.filter(person => person.name !== m.name)];
     const trees=people.map(p=>personTree(p,scope,R,spent));
     const wide=scope.type!=='proj';
     if(!ui.init){ ui.init=true; trees.forEach(t=>ui.open.add(t.person.name)); }
 
-    $('rules').innerHTML=`<span>1日の稼働時間 ${DAY_H}h</span><span>今日：${md(R.today)}（${WD[dow(R.today)]}）</span>`
-      + (scope.type==='dept'?`<span>部署グループ「${esc(scope.dept)}」の管理者として表示</span>`:'')
-      + (scope.type==='proj'?`<span>このプロジェクトの参加者と、このプロジェクトに記録された時間だけ</span>`:'')
-      + (scope.type==='self'&&!m.manager?`<span>部署の管理者・プロジェクト管理者でないため、自分の分だけ表示</span>`:'');
+    const overtime = trees.filter(tree => tree.load.longDays.length)
+      .map(tree => tree.person.name + ' ' + tree.load.longDays.length + '日');
+    const routineHigh = trees.filter(tree => tree.load.highRoutine)
+      .map(tree => tree.person.name + ' ' + Math.round(tree.load.routineRatio * 100) + '%');
+    const alerts = [overtime.length && ('超過稼働 ' + overtime.join('、')), routineHigh.length && ('定常活動60%以上 ' + routineHigh.join('、'))].filter(Boolean);
+    $('activityAlerts').textContent = (R.start === monday(R.today) ? '今週' : '表示週') + 'のアラート　' + (alerts.join(' ／ ') || '該当なし');
 
-    let h=`<colgroup><col style="width:600px">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(6)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","タスク別"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'タスク':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="6">行の合計とタスクの値</th></tr><tr class="days">`;
+    let h=`<colgroup><col style="width:600px">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(7)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","タスク別"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'タスク':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="7">行の合計とタスクの値</th></tr><tr class="days">`;
     R.days.forEach(d=>{ const we=dow(d)===0||dow(d)===6; h+=`<th class="day ${d===R.today?'today':''} ${we||HOLIDAYS[d]?'we':''}">${md(d)}<br>${d===R.today?'今日':WD[dow(d)]+(HOLIDAYS[d]?'祝':'')}</th>`; });
-    h+=`<th class="tot">期間の<br>実績</th><th class="tot pct">比率</th><th class="tot">予定工数</th><th class="tot">実績の<br>累計</th><th class="tot">見積残</th><th class="tot">期日</th></tr></thead>`;
+    h+=`<th class="tot">期間の<br>実績</th><th class="tot">内・定常</th><th class="tot pct">比率</th><th class="tot">予定工数</th><th class="tot">実績の<br>累計</th><th class="tot">見積残</th><th class="tot">期日</th></tr></thead>`;
 
     const dayCells=(map,level,info)=>R.days.map(d=>{
       const v=map[d]||0, di=info?.[d], we=dow(d)===0||dow(d)===6||HOLIDAYS[d];
@@ -165,24 +167,25 @@
       h+=(ti?'</tbody>':'')+'<tbody class="pgroup">';
       const p=t.person, open=ui.open.has(p.name);
       let badges='';
-      if(wide&&t.avgInd/DAY_H>=0.5) badges+=`<span class="badge ind">定常活動${Math.round(t.avgInd/DAY_H*100)}%</span>`;
+      if (p.name === m.name) badges += '<span class="badge self">自分</span>';
+      if (t.load.highRoutine) badges += `<span class="badge ind">定常${Math.round(t.load.routineRatio * 100)}%</span>`;
       if(wide&&t.missing) badges+=`<span class="badge warn">未入力${t.missing}日</span>`;
       const role=[p.dept, p.manager?'管理者':'', (scope.type==='proj'&&p.dept!==project(scope.pid)?.dept)?'他課から参加':''].filter(Boolean).join('・');
       const {nT,sEst,sSpent,sRem}=t;
       h+=`<tr class="lv0 ${ui.cal===p.name?'calsel':''}"><th class="name" scope="row"><div class="lv0wrap"><button type="button" class="rowbtn" data-open="${esc(p.name)}" aria-expanded="${open}"><span class="caret">▶</span><span class="face" style="background:${esc(p.color||'#7a8fa8')}">${esc(p.name[0])}</span><span class="who"><b>${esc(p.name)}</b>${badges}<small>${esc(role)}・タスク ${nT}件</small></span></button><button type="button" class="calbtn" data-calpane="${esc(p.name)}" title="${esc(p.name)}の1週間カレンダー" aria-label="${esc(p.name)}の1週間カレンダーを開く" aria-pressed="${ui.cal===p.name}"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="2.5" y="4" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 8h15M6.5 2.5v3M13.5 2.5v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div></th>`;
-      h+=dayCells(t.days,0,t.dayInfo)+`<td class="div"></td><td class="tot sum">${fmt(t.total)}h</td>${pct(t.total,t.total)}<td class="tot sum">${nT?fmt(sEst)+'h':blank}</td><td class="tot sum">${nT?fmt(sSpent)+'h':blank}</td><td class="tot sum">${nT?fmt(sRem)+'h':blank}</td><td class="tot">${blank}</td></tr>`;
+      h+=dayCells(t.days,0,t.dayInfo)+`<td class="div"></td><td class="tot sum">${fmt(t.total)}h</td><td class="tot sum">${fmt(t.load.routine)}h</td>${pct(t.total,t.total)}<td class="tot sum">${nT?fmt(sEst)+'h':blank}</td><td class="tot sum">${nT?fmt(sSpent)+'h':blank}</td><td class="tot sum">${nT?fmt(sRem)+'h':blank}</td><td class="tot">${blank}</td></tr>`;
       if(!open) return;
-      if(!t.groups.length) h+=`<tr class="lv1"><th class="name"><span class="rowbtn nocaret"><span class="tkname" style="color:var(--sub)">この週の記録はありません</span></span></th><td colspan="14"></td></tr>`;
+      if(!t.groups.length) h+=`<tr class="lv1"><th class="name"><span class="rowbtn nocaret"><span class="tkname" style="color:var(--sub)">この週の記録はありません</span></span></th><td colspan="15"></td></tr>`;
       t.groups.forEach(g=>{
         const gOpen=ui.open.has(g.key), hasKids=g.kids.length>0;
         h+=`<tr class="lv1"><th class="name" scope="row"><div class="rowbtn ${hasKids?'':'nocaret'}" ${hasKids?`data-open="${esc(g.key)}"`:''}>${hasKids?`<button type="button" class="caretbtn" data-open="${esc(g.key)}" aria-expanded="${gOpen}" aria-label="下の行を${gOpen?'閉じる':'開く'}"><span class="caret">▶</span></button>`:'<span class="caret" style="visibility:hidden">▶</span>'}${label(g,p.name)}</div></th>`;
-        h+=dayCells(g.days,1)+`<td class="div"></td><td class="tot sum">${fmt(g.total)}h</td>${pct(g.total,t.total)}${ticketCols(g)}</tr>`;
+        h+=dayCells(g.days,1)+`<td class="div"></td><td class="tot sum">${fmt(g.total)}h</td><td class="tot"></td>${pct(g.total,t.total)}${ticketCols(g)}</tr>`;
         if(hasKids&&gOpen) g.kids.forEach(k=>{
           if(k.entry){ h+=entryRow(k.entry,'lv2e',t); return; }
           const isCat=k.id[0]==='C'||k.id[0]==='D';
           const ents=k.entries||[], kOpen=ents.length&&ui.open.has(k.key);
           const caret=ents.length?`<button type="button" class="caretbtn" data-open="${esc(k.key)}" aria-expanded="${!!kOpen}" aria-label="個別の記録を${kOpen?'閉じる':'開く'}"><span class="caret">▶</span></button>`:'<span class="caret" style="visibility:hidden">▶</span>';
-          h+=`<tr class="lv2"><th class="name" scope="row"><div class="rowbtn ${ents.length?'':'nocaret'}" ${ents.length?`data-open="${esc(k.key)}"`:''}>${caret}${label(k,p.name)}</div></th>${dayCells(k.days,2)}<td class="div"></td><td class="tot">${fmt(k.total)}h</td>${pct(k.total,t.total)}${isCat?'<td class="tot"></td><td class="tot"></td><td class="tot"></td><td class="tot"></td>':ticketCols(k)}</tr>`;
+          h+=`<tr class="lv2"><th class="name" scope="row"><div class="rowbtn ${ents.length?'':'nocaret'}" ${ents.length?`data-open="${esc(k.key)}"`:''}>${caret}${label(k,p.name)}</div></th>${dayCells(k.days,2)}<td class="div"></td><td class="tot">${fmt(k.total)}h</td><td class="tot"></td>${pct(k.total,t.total)}${isCat?'<td class="tot"></td><td class="tot"></td><td class="tot"></td><td class="tot"></td>':ticketCols(k)}</tr>`;
           if(kOpen) ents.slice().sort((a,b)=>a.date.localeCompare(b.date)||a.s-b.s).forEach(e=>{ h+=entryRow(e,'lv3',t); });
         });
       });
@@ -203,7 +206,7 @@
             const tm=e.s!=null&&e.e!=null?clock(+e.s)+'–'+clock(+e.e):'時刻なし'; const when= ui.order==='dc' ? tm : `${md(e.date)}（${WD[dow(e.date)]}） ${tm}`;
             const row=e.id&&canSee?st().rows.find(r=>+r.id===+e.id):null;
             const sub= ui.order==='tc' ? (!canSee?'':row?'':'定常活動') : true ? (!canSee?pname(e.p)+'（閲覧対象外）':row?`#${row.id} ${row.subject}`:'定常活動') : (row?`#${row.id}`:(e.id?'':'定常活動'));
-            h+=`<tr class="${cls}"><th class="name" scope="row"><div class="rowbtn nocaret"><span class="entry2"><span class="entry"><span class="catbadge">${esc(e.cat||'未分類')}</span><button type="button" class="entrylink" data-entry="${esc(e.uid)}" title="作業時間の記録を開く">${when}</button><span class="ttl">${esc(ttl)}</span></span>${sub?`<span class="sub2">${esc(e.scopeType==='group'?e.scopeId+' · '+sub:pname(e.p)+' · '+sub)}</span>`:''}</span></div></th>${dayCells(map,3)}<td class="div"></td><td class="tot">${fmt(hv)}h</td>${pct(hv,t.total)}<td class="tot"></td><td class="tot"></td><td class="tot"></td><td class="tot"></td></tr>`;
+            h+=`<tr class="${cls}"><th class="name" scope="row"><div class="rowbtn nocaret"><span class="entry2"><span class="entry"><span class="catbadge">${esc(e.cat||'未分類')}</span><button type="button" class="entrylink" data-entry="${esc(e.uid)}" title="作業時間の記録を開く">${when}</button><span class="ttl">${esc(ttl)}</span></span>${sub?`<span class="sub2">${esc(e.scopeType==='group'?e.scopeId+' · '+sub:pname(e.p)+' · '+sub)}</span>`:''}</span></div></th>${dayCells(map,3)}<td class="div"></td><td class="tot">${fmt(hv)}h</td><td class="tot"></td>${pct(hv,t.total)}<td class="tot"></td><td class="tot"></td><td class="tot"></td><td class="tot"></td></tr>`;
       }
       return h;
     }
@@ -252,13 +255,6 @@
   document.addEventListener('change',e=>{ if(e.target.id==='cpWho'){ ui.cal=e.target.value; render(); } });
   $('scope').addEventListener('change',e=>{ ui.scope=e.target.value; ui.open=new Set(); ui.init=false; render(); });
   $('openWorkload').addEventListener('click',()=>{ const r=ranges(); Hub.openPanel('workload',{from:r.start,to:r.end}); });
-  $('openActivityCost').addEventListener('click',()=>{
-    const { start:from, end:to } = ranges();
-    const scope=scopeOptions().find(option=>option.key===ui.scope);
-    const filter=scope?.type==='proj'?{projectId:scope.pid}
-      : {people:scope?.type==='self'?[Hub.who()]:Hub.managedPeople().filter(person=>Hub.groupsFor(person.name).includes(scope?.dept)).map(person=>person.name)};
-    Hub.openPanel('activity-cost',{scope:{from,to,...filter}});
-  });
 
   window.addEventListener('resize',()=>{ if(ui.cal) render(); });
   function pickCalendarPerson(name) { ui.cal=name; render(); }
