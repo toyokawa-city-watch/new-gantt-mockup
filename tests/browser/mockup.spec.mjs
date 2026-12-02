@@ -39,7 +39,7 @@ test('B02 @smoke saves a directly linked ticket and reflects the same ID in the 
   await expect(page.locator('.im-head .im-num')).toHaveText(`#${ticket}`);
   await expect(titleField(page)).toHaveValue('庁内説明会の質問への回答（庁内掲示板）');
   await titleField(page).fill(changedTitle);
-  await nav(page, '保存').click();
+  await page.locator('#imSave').click();
   await expect(titleField(page)).toHaveValue(changedTitle);
   await page.reload();
   await expect(page.locator('.im-head .im-num')).toHaveText(`#${ticket}`);
@@ -70,23 +70,24 @@ test('B03 saves an editable TODO and refuses to complete its parent while TODOs 
   await todoMemo.press('Enter');
   await page.reload();
   await expect(todoMemo).toHaveValue(memo);
-  const dialog = page.locator('dialog[open]');
-  await nav(page, '承認依頼').click();
-  await dialog.getByRole('textbox', { name: '成果・対応内容' }).fill('ブラウザ検証用の架空の成果');
-  await dialog.getByRole('button', { name: '承認依頼', exact: true }).click();
-  await nav(page, '成果を承認').click();
-  await dialog.getByRole('button', { name: '成果を承認', exact: true }).click();
+  const state = page.getByLabel('状態更新', {exact:true});
+  const save = page.locator('#imSave');
+  await state.selectOption('承認待ち');
+  await page.getByLabel('コメントを入力').fill('ブラウザ検証用の架空の成果');
+  await save.click();
+  await state.selectOption('完了');
+  await save.click();
   await expect(page.getByText('未完了のTODOがあるため、タスクを完了できません', { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.locator('select[data-im-f="status"]')).toHaveValue('承認待ち');
+  await expect(page.locator('[data-issue-state]')).toHaveText('承認待ち');
   await expect(todoMemo).toHaveValue(memo);
   const todoStatuses = page.getByRole('combobox', { name: /^TODO \d+のステータス$/ });
   for (const field of await todoStatuses.all()) await field.selectOption('完了');
-  await expect(page.locator('select[data-im-f="status"]')).toHaveValue('承認待ち');
-  await nav(page, '成果を承認').click();
-  await dialog.getByRole('button', { name: '成果を承認', exact: true }).click();
+  await expect(page.locator('[data-issue-state]')).toHaveText('承認待ち');
+  await state.selectOption('完了');
+  await save.click();
   await page.reload();
-  await expect(page.locator('select[data-im-f="status"]')).toHaveValue('完了');
+  await expect(page.locator('[data-issue-state]')).toHaveText('完了');
 });
 
 test('B04 shows the fixed day result for one person and updates it when the period moves', async ({ page }) => {

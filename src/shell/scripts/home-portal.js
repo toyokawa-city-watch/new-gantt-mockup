@@ -6,7 +6,6 @@ function mountHomePortal(root, hub) {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
   const hours = value => new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 }).format(value) + '時間';
   let mode = 'own';
-  let selected = null;
   let actor = hub.who();
   let managed = [];
 
@@ -49,15 +48,7 @@ function mountHomePortal(root, hub) {
 
   function showManaged(year) {
     const kinds = { department: 'グループ', project: 'プロジェクト', unit: 'ユニット' };
-    const subject = managed.find(row => row.kind === selected?.kind && row.id === selected?.id);
-    if (subject) return `<section class="portal-section" aria-labelledby="portal-managed-detail">
-      <button type="button" class="hbtn" data-portal-back>管理対象へ戻る</button>
-      <h2 id="portal-managed-detail" tabindex="-1">${kinds[subject.kind]}単票 · ${escape(subject.label)}</h2>
-      <dl class="portal-metrics"><div><dt>未完了 / 超過 / 承認待</dt><dd>${subject.tasks.unfinished} / ${subject.tasks.late} / ${subject.tasks.waiting}</dd></div>
-      <div><dt>活動（今週）</dt><dd>${hours(subject.activity.total)}</dd></div>
-      <div><dt>配下タスクの執行</dt><dd>${paymentLines(subject)}</dd></div>
-      <div><dt>${subject.budget === null ? '予算枠' : PORTAL_DEPARTMENT_BUDGET + ' · ' + year + '年度'}</dt><dd>${subject.budget ?? '—'}</dd></div></dl>
-      </section>`;
+
     return `<section class="portal-section" aria-labelledby="portal-managed-title">
       <h2 id="portal-managed-title" tabindex="-1">管理対象</h2>
       <div class="portal-table"><table><thead><tr><th>管理対象</th><th>タスク（未完了 / 超過 / 承認待）</th>
@@ -75,7 +66,6 @@ function mountHomePortal(root, hub) {
     if (actor !== hub.who()) {
       actor = hub.who();
       mode = 'own';
-      selected = null;
     }
     const today = hub.state.today;
     const period = activityPeriod(today, 'week');
@@ -97,19 +87,15 @@ function mountHomePortal(root, hub) {
       const row = managed[Number(button.dataset.portalManaged)];
       if (row.kind === 'department') return hub.openUserGroup(row.id, true);
       if (row.kind === 'unit') return hub.openPortalUnit(row.id);
-      selected = { kind: row.kind, id: row.id };
-    } else if (button.hasAttribute('data-portal-back')) {
-      selected = null;
+      return hub.openPortalProject(row.id);
     } else if (button.dataset.portalMode) {
       mode = button.dataset.portalMode;
-      selected = null;
     } else return;
     render();
     content.querySelector('h2')?.focus();
   });
 
   function reset() {
-    selected = null;
     mode = 'own';
     hub.subscribe(render);
   }

@@ -91,8 +91,8 @@ function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false,backLab
   const recurring=writable&&original&&(Hub.state.recurringBudgets??[]).some(entry=>entry.cardIds.includes(original.id));
   const options=catalog.filter(v=>v.p===current.p).map(v=>
     `<option value="${v.id}" ${value.versionId===v.id?'selected':''}>${escHtml(v.name)}</option>`).join('');
-  mgDialog(original?'予算カード':'予算カードを追加',
-    `${onBack?`<button class="btn sm" type="button" data-budget-back>${escHtml(backLabel)}</button>`:''}
+  mgDialog(original?.name||'予算カードを追加',
+    `
     <label class="mg-field">カード名<input name="name" required maxlength="200" ${disabled} value="${escHtml(value.name??'')}"></label>
     <div class="mg-two">
       <label class="mg-field">帰属先<select name="versionId" ${recurring?'disabled':disabled}>${options}</select></label>
@@ -119,9 +119,10 @@ function mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary=false,backLab
       toast('予算カードを保存しました');
       if(returnToSummary&&onBack){onBack();return false;}
       return true;
-    },{onDismiss:returnToSummary?onBack:undefined});
+    },{versionSheet:true,kind:'予算カード',icon:'▣',back:onBack,
+      reopen:()=>mgOpenBudgetCard(versionId,cardId,onBack,{returnToSummary,backLabel}),
+      crumbs:mgSheetCrumbs(current.p,current.id)});
   const materials=mgMountBudgetMaterials(value,writable);
-  if(onBack)mgDialogEl.querySelector('[data-budget-back]').onclick=onBack;
   const paymentAction=mgDialogEl.querySelector('[data-payment-card]');
   if(paymentAction)paymentAction.onclick=()=>{
     if(world!==openedWorld||Hub.who()!==openedActor)return mgDialogError('操作する状態が変わりました');
@@ -236,5 +237,8 @@ document.addEventListener('click',event=>{
     return;
   }
   const card=event.target.closest('.mg-budget-issue [data-budget-card]');
-  if(card)mgOpenBudgetCard(Number(card.dataset.budgetVersion),card.dataset.budgetCard);
+  if(card){
+    const id=modalId, back=imSheetBack;
+    mgOpenBudgetCard(Number(card.dataset.budgetVersion),card.dataset.budgetCard,()=>openIssue(id,'budget',undefined,back));
+  }
 });

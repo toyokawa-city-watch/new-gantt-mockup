@@ -94,10 +94,9 @@ test('keeps actions after read-all, then saves approval and return across the wo
   const countBeforeResubmission = Number((await returnedCount.textContent()).replace('件',''));
   await expect(returned).toBeVisible();
   await returned.click();
-  await page.locator('[data-mg-workflow="report"]').click();
-  const modal = page.locator('#mgDialog');
-  await modal.getByRole('textbox', {name:'成果・対応内容'}).fill('添付資料を追加しました');
-  await modal.getByRole('button', {name:'承認依頼', exact:true}).click();
+  await page.getByLabel('状態更新',{exact:true}).selectOption('承認待ち');
+  await page.getByLabel('コメントを入力').fill('添付資料を追加しました');
+  await page.locator('#imSave').click();
   await page.locator('#imCloseFoot').click();
   await expect(returnedCount).toHaveText(`${countBeforeResubmission - 1}件`);
   await expect(returned.locator('xpath=ancestor::tr').locator('.portal-status')).toHaveText('承認待ち');

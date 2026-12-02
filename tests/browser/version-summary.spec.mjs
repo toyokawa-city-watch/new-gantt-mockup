@@ -32,7 +32,7 @@ test('opens the correct single-click target, preserves navigation and scheduling
   await marker(page, ids.root).click();
   await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
   await expect(dialog.getByRole('region', { name: '配下のガント' })).toBeVisible();
-  await expect(dialog.getByRole('region', { name: '予算', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '予算', exact: true })).toHaveAttribute('aria-pressed','false');
   await dialog.locator(`[data-summary-expand="${ids.nested}"]`).click();
   const nestedMarker = dialog.locator(`.mg-summary-milestone[data-gantt-version="${ids.nested}"]`);
   const fits = await nestedMarker.evaluate(node => {
@@ -42,12 +42,12 @@ test('opens the correct single-click target, preserves navigation and scheduling
   expect(fits).toBe(true);
   await nestedMarker.click();
   await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 設計の子ユニット' })).toBeVisible();
-  await dialog.getByRole('button', { name: '元のユニット単票へ戻る' }).click();
+  await dialog.getByRole('button', { name: '← 戻る' }).click();
   await expect(dialog.locator(`.mg-summary-task-bar[data-gantt-issue="${ids.nestedTask}"]`)).toBeVisible();
   for (const [id, name] of [[ids.parent, '改修の親タスク'], [ids.child, '改修の子タスク']]) {
     await dialog.locator(`.mg-summary-task-bar[data-gantt-issue="${id}"]`).click({ position: { x: 6, y: 6 } });
     await expect(issue(page)).toHaveValue(name);
-    await closeIssue(page);
+    await page.locator('#issueModal').getByRole('button',{name:'← 戻る'}).click();
     await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 庁舎改修の単票' })).toBeVisible();
   }
   await closeDialog(page);
@@ -104,6 +104,7 @@ test('keeps current, draft and fixed budgets aligned and creates the first card 
   const dialog = dialogFor(page);
   const assertPoint = async expected => {
     await versionName(page, ids.root).click();
+    await dialog.getByRole('button',{name:'予算カード・集計'}).click();
     const summary = dialog.getByRole('row', { name: /^配下合計/ });
     await expect(summary.locator('td').nth(0)).toHaveText('5,000,000円');
     await expect(summary.locator('td').nth(1)).toHaveText(expected);
@@ -126,17 +127,19 @@ test('keeps current, draft and fixed budgets aligned and creates the first card 
   await assertPoint('5,000,000円');
   await versionName(page, ids.root).click();
   await expect(dialog.getByRole('button', { name: 'ユニットを編集' })).toHaveCount(0);
+  await dialog.getByRole('button',{name:'予算カード・集計'}).click();
   await expect(dialog.getByRole('button', { name: '予算カードを追加' })).toHaveCount(0);
   await dialog.getByRole('button', { name: '庁舎見積' }).click();
   await expect(dialog.getByLabel('直接見込額（円）')).toBeDisabled();
   await expect(dialog.getByRole('link', { name: '外部資料' })).toHaveAttribute('href', 'https://example.invalid/budget');
-  await dialog.getByRole('button', { name: 'ユニット単票へ戻る' }).click();
+  await dialog.getByRole('button', { name: '← 戻る' }).click();
   await closeDialog(page);
   await page.locator('#actor').selectOption('田中 直樹');
   await expect(versionName(page, ids.root)).toHaveCount(0);
   await page.locator('#actor').selectOption('山田 太郎');
   await page.locator('[data-mode="immediate"]').click();
   await versionName(page, ids.empty).click();
+  await dialog.getByRole('button',{name:'予算カード・集計'}).click();
   await dialog.getByRole('button', { name: '予算カードを追加' }).click();
   await expect(dialog.getByLabel('帰属先')).toHaveValue(String(ids.empty));
   await dialog.getByLabel('カード名').fill('空ユニットの最初のカード');
@@ -146,6 +149,7 @@ test('keeps current, draft and fixed budgets aligned and creates the first card 
   await page.reload();
   await taskTab(page);
   await versionName(page, ids.empty).click();
+  await dialog.getByRole('button',{name:'予算カード・集計'}).click();
   await expect(dialog.getByRole('button', { name: '空ユニットの最初のカード' })).toBeVisible();
 });
 
@@ -175,6 +179,7 @@ test('links two selected cards to the existing task without partial or confirmed
   await editor.getByLabel(/カードA/).check();
   await editor.getByLabel(/カードB/).check();
   await editor.getByRole('button', { name: '紐づけを保存' }).click();
+  await dialog.getByRole('button',{name:'予算カード・集計'}).click();
   await expect(dialog.getByRole('row', { name: /^配下合計/ }).locator('td').nth(2)).toHaveText('0円');
   for (const [card, amount] of [['カードA', '2,000,000円'], ['カードB', '1,000,000円']]) {
     await dialog.getByRole('button', { name: card, exact: true }).click();
@@ -183,8 +188,8 @@ test('links two selected cards to the existing task without partial or confirmed
     const payment = page.getByRole('region', { name: '支払', exact: true });
     await expect(payment).toContainText('総額 3,000,000円');
     await expect(payment).toContainText(`${card}　配分 ${amount}`);
-    await closeIssue(page);
-    await dialog.getByRole('button', { name: 'ユニット単票へ戻る' }).click();
+    await page.locator('#issueModal').getByRole('button',{name:'← 戻る'}).click();
+    await dialog.getByRole('button', { name: '← 戻る' }).click();
   }
   await dialog.getByRole('button', { name: '一社一括のカード', exact: true }).click();
   await dialog.getByRole('button', { name: '支払タスクを作成' }).click();
@@ -288,7 +293,7 @@ test('edits and creates versions in the same size sheet and discards outside cli
   expect(await page.evaluate(() => window.MockHub.state.versions.some(v => v.name === '新しい子ユニット'))).toBe(false);
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
   await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 新しい子ユニット' })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button',{name:'← 戻る'}).click();
   await expect(dialog.getByRole('heading', { name: 'ユニット単票 · 名称変更後の単票' })).toBeVisible();
   await closeDialog(page);
   await page.locator('#addBtn').click();
