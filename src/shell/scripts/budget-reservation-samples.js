@@ -76,7 +76,7 @@ function createBudgetReservationSamples(state, { addTasks = false } = {}) {
         const project = state.projects.find(project => project.id === p);
         if (project && !state.rows.some(issue => issue.id === taskId)) {
           tasks.set(taskId, { id: taskId, p, v: null, subject: task.replace(/^#\d+ /, ''),
-            s: null, d: taskMonth + '-25', status: am ? '完了' : '進行中', done: am ? 100 : 0,
+            s: taskId === 804 ? taskMonth + '-21' : null, d: taskMonth + '-25', status: am ? '完了' : '進行中', done: am ? 100 : 0,
             who: project.managers[0], requester: project.managers[0], parent: null,
             tracker: '施工・検査', priority: '通常', desc: '予算の執行確認用サンプル' });
         }

@@ -43,7 +43,7 @@ function mountHomePortal(root, hub) {
   }
 
   function paymentLines(row) {
-    return `実績 ${row.payment.actual}<br>着地見込 ${row.payment.forecast}`;
+    return `実績 ${row.payment.actual}<br>未執行予定 ${row.payment.soft??'—'}<br>着地見込 ${row.payment.forecast}`;
   }
 
   function showManaged(year) {

@@ -15,14 +15,16 @@ const budgetReportTables = (() => {
   function rows(data, axis, editable) {
     return data[axis].flatMap(group => {
       const name = axis === 'cards' ? [group.id, group.acct, group.sub].filter(Boolean).join(' ') : [axis === 'items' && group.id, group.name].filter(Boolean).join(' ');
-      const label = axis !== 'vendors' && group.id ? link(axis, group.id, name) : escape(name);
-      const groupRow = { label, totals: group.totals, group: true, multiYear: axis === 'items' ? group.multiYearTotal : null };
+      const current = axis === 'cards' ? data.cardId : data.itemId;
+      const label = axis !== 'vendors' && group.id && group.id!==current ? link(axis, group.id, name) : escape(name);
+      const groupRow = { label, totals: group.totals, group: true, multiYear: axis === 'items' && !data.executionOnly ? group.multiYearTotal : null };
       const children = axis === 'vendors' ? group.executions.map(row => {
         const execution = row.excluded ? {} : { [row.confirmed ? 'actual' : 'soft']: row.amount, landing: row.amount };
         return { label: escape(row.name), totals: { ...execution, months: { [row.month]: execution } } };
       }) : group.lines.map(line => {
         const action = !line.private && editable(line.card.dept) ? ` <button type="button" class="budget-text-button" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
-        const item = line.item && !line.private ? link('items', line.item.id, line.item.id) : '';
+        const item = line.item && !line.private ? (line.item.id===data.itemId ? escape(line.item.id) :
+          link('items', line.item.id, line.item.id)) : '';
         return { label: escape(line.name), meta: [escape(line.basis), item, escape(modeLabel[line.mode]), action].filter(Boolean).join(' · '),
           totals: line.totals };
       });
@@ -30,7 +32,7 @@ const budgetReportTables = (() => {
     });
   }
 
-  function overview(data, axis, { unit, editable }) {
+  function overview(data, axis, { unit, editable, mode }) {
     const format = value => budgetReservations.format(value, unit);
     function row(item) {
       const cells = fields.map(([key]) => {
@@ -43,10 +45,10 @@ const budgetReportTables = (() => {
     }
     const axisTotal = axis === 'vendors' ? Object.fromEntries(['actual','soft','landing'].map(key => [key, data.total[key]])) : data.total;
     return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th><th scope="col">積算根拠 / 紐づけ / 濃淡</th>${fields.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
-      <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: '合計', totals: axisTotal })}</tfoot>`;
+      <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: axisTotal })}</tfoot>`;
   }
 
-  function monthly(data, axis, { unit, year, closedUntil, cell, editable }) {
+  function monthly(data, axis, { unit, year, closedUntil, cell, editable, mode }) {
     const format = value => budgetReservations.format(value, unit);
     const months = budgetReservations.months(year);
     const head = months.slice(0, 6);
@@ -77,8 +79,61 @@ const budgetReportTables = (() => {
     }
     const total = axis === 'vendors' ? { months: Object.fromEntries(Object.entries(data.total.months).map(([month, { actual, landing }]) => [month, { actual, landing }])) } : data.total;
     return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th>${columns.map(([name]) => `<th scope="col">${name}</th>`).join('')}</tr></thead>
-      <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: '合計', totals: total })}</tfoot>`;
+      <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: total })}</tfoot>`;
   }
 
-  return { escape, overview, monthly };
+  const closedLabel = month => month ? Number(month.slice(0,4)) + '年' + Number(month.slice(5)) + '月' : '締め月';
+
+  function obic(data, axis, { unit, editable, reconciled, closedUntil }) {
+    const format = value => budgetReservations.format(value,unit);
+    const columns = ['予算カード（部署・補助科目）','OBIC会計実績（正）','New Gantt確定実績','差異（NG - OBIC）','突合状態','原因・対応メモ'];
+    const totals = ['obic','actual','difference'].map(field => reconciled.reduce((sum,row) =>
+      budgetReservations.add(sum,row[field]),undefined));
+    return `<caption>カード全体（〜${closedLabel(closedUntil)}累計）での突合（${unit}）</caption>
+      <thead><tr>${columns.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+      <tbody>${reconciled.map(row=>{
+        const name = row.id + ' ' + row.dept + ' / ' + row.name;
+        const input = editable(row.dept) ? ` <label class="budget-obic-input">編集（万円）<input type="number" step="0.0001"
+          data-budget-obic-value="${escape(row.id)}" aria-label="${escape(row.id)}のOBIC会計実績（万円）"
+          value="${escape(row.obic==null?'':row.obic/10000)}"></label>` : '';
+        return `<tr data-obic-card="${escape(row.id)}" class="${row.difference?'budget-obic-difference':''}">
+          <th scope="row">${row.id===data.cardId?escape(name):link('cards',row.id,name)}</th><td>${format(row.obic)}${input}</td>
+          <td>${format(row.actual)}</td><td>${format(row.difference)}</td>
+          <td>${row.difference == null ? 'OBIC未登録' : row.difference ? '差異あり' : '一致'}</td><td>${escape(row.note)}</td></tr>`;
+      }).join('')}</tbody>
+      <tfoot><tr><th scope="row">合計</th>${totals.map(value=>`<td>${format(value)}</td>`).join('')}<td colspan="2"></td></tr></tfoot>`;
+  }
+
+  function history(data, axis, { unit, differences }) {
+    const format = value => budgetReservations.format(value,unit);
+    const planned = row => row ? (row.pm || '月未定') + ' / ' + format(row.amount) : '—';
+    const labels = ['区分','予算明細（カード / 件名）','執行明細名','本登録（月 / 着地）','試算モード（月 / 着地）','着地差額'];
+    return `<caption>本登録と試算モードの比較（${unit}）</caption><thead><tr>${labels.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+      <tbody>${differences.map(row=>`<tr data-trial-change="${escape(row.id)}"><th scope="row">${row.before?'変更':'追加'}</th>
+        <td>${escape(row.line)}</td><td>${escape(row.name)}</td><td>${escape(planned(row.before))}</td>
+        <td>${escape(planned(row.after))}</td><td>${format(row.delta)}</td></tr>`).join('') ||
+        '<tr><td colspan="6">本登録と試算の年月・着地額に差分はありません</td></tr>'}</tbody>`;
+  }
+
+  function records(snapshots, changes, unit) {
+    const format = value => budgetReservations.format(value,unit);
+    const fields = {pm:'予定年月',pa:'予定額',am:'執行年月',aa:'執行額',memo:'メモ',status:'タスク状態'};
+    const mode = value => value === 'trial' ? '試算モード' : '本登録';
+    return `<section class="budget-version-records"><h3>保存済みスナップショット（${unit}）</h3>
+      ${snapshots.map(snapshot=>`<details data-budget-snapshot="${escape(snapshot.id)}"><summary>
+        ${escape(snapshot.name)} · ${escape(snapshot.at)} · ${mode(snapshot.mode)} · ${format(snapshot.landing)}</summary>
+        <table aria-label="保存時点の明細"><thead><tr><th scope="col">予算明細</th><th scope="col">金額</th><th scope="col">執行（月 / 額）</th></tr></thead>
+        <tbody>${snapshot.lines.map(line=>`<tr><th scope="row">${escape(line.id+' '+line.name)}</th><td>${format(line.amount)}</td>
+          <td>${line.executions.map(row=>`<span>${escape(row.name)} · ${escape(row.month || '月未定')} / ${format(row.amount)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></details>`).join('')}
+      <h3>変更履歴（${unit}）</h3>
+      <table aria-label="変更履歴"><thead><tr>${['日時','操作者','執行明細','項目','変更前','変更後'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+      <tbody>${changes.map(entry=>{
+        const value = input => ['aa','pa'].includes(entry.field) ? format(input) : escape(input??'—');
+        return `<tr><td>${escape(entry.at)}</td><td>${escape(entry.actor)}</td>
+          <th scope="row">${escape(entry.name)}</th><td>${escape(fields[entry.field]??entry.field)}</td>
+          <td>${value(entry.before)}</td><td>${value(entry.after)}</td></tr>`;
+      }).join('') || '<tr><td colspan="6">変更履歴はありません</td></tr>'}</tbody></table></section>`;
+  }
+
+  return { escape, overview, monthly, obic, history, records };
 })();

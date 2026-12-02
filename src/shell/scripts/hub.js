@@ -174,18 +174,111 @@
   }
   const reservationExecutions = createBudgetExecutionStore({
     state:()=>state,canEdit:canEditReservation,privateLine:privateReservationLine,task:reservationTask,
-    canEditProject,insertIssue,transact:transactReservation,
+    canEditProject,insertIssue,transact:transactReservation,trialActive:()=>executionMode()==='trial',
   });
+  let reservationMode = 'live', reservationModeActor;
+  let reservationUnit = '万円';
+  const executionMode = () => reservationModeActor === state.actor ? reservationMode : 'live';
+  function readObic(cardIds){
+    const source=state.reservationBudget;
+    const ids=new Set(cardIds ?? source.cards.map(card=>card.id));
+    return budgetReservations.reconciliation(source,ids,reservationTask);
+  }
+  function reflectObic(cardIds){
+    if(executionMode()!=='live'||!canEditReservation())throw new Error('OBIC突合は編集できる本登録で実行してください');
+    const rows=readObic(cardIds);
+    if(rows.some(row=>!canEditReservation(row.dept)))throw new Error('予算カードを編集する権限がありません');
+    if(!rows.some(row=>row.difference))return 0;
+    const result=transactReservation('OBIC差異を反映',()=>{
+      const data=state.reservationBudget;
+      const count=budgetReservations.reflectObic(data,readObic(cardIds),
+        line=>!privateReservationLine(line,data),()=> 'E-' + crypto.randomUUID());
+      budgetReservations.report(data,{task:reservationTask});
+      return {count};
+    });
+    if(!result)throw new Error('OBIC調整を保存できませんでした');
+    return result.count;
+  }
+  function setObic(id,value){
+    const card=state.reservationBudget.cards.find(card=>card.id===id);
+    if(executionMode()!=='live'||!card)throw new Error('本登録の予算カードを選択してください');
+    const amount=budgetExecutionInput.yen(value);
+    mutateReservation('OBIC会計実績を更新',card.dept,data=>{
+      budgetReservations.put(data,'cards',{id,obicAct:amount});
+      readObic([id]);
+    });
+  }
+  let initialBudgetSnapshots;
+  function budgetSnapshots(){
+    const data=state.reservationBudget;
+    if(!initialBudgetSnapshots){
+      const seed=freshState.reservationBudget;
+      const report=budgetReservations.report(seed,{year:seed.year,task:id=>freshState.rows.find(row=>+row.id===+id)});
+      initialBudgetSnapshots=[
+        budgetReservations.captureSnapshot(report,{id:'initial-approved',name:'期初承認版（当初予算）',
+          at:seed.year+'-04-01',mode:'live',basis:'original'}),
+        budgetReservations.captureSnapshot(report,{id:'initial-close',name:seed.closedUntil+' 月次締め時点',
+          at:seed.closedUntil,mode:'live'}),
+      ];
+    }
+    return [...initialBudgetSnapshots,...(data.snapshots??[])]
+      .filter(snapshot=>snapshot.mode!=='trial'||snapshot.actor===state.actor).map(snapshot=>({
+        ...snapshot,lines:snapshot.lines.map(line=>{
+          const current=data.lines.find(row=>row.id===line.id);
+          return !current||privateReservationLine(current,data)
+            ? {...line,name:'非公開の明細',executions:[]} : structuredClone(line);
+        }),
+      }));
+  }
+  function saveBudgetSnapshot(filters){
+    if(!canEditReservation(filters.department||undefined) || filters.mode!==executionMode())
+      throw new Error('この範囲のスナップショットを保存する権限がありません');
+    const snapshot=budgetReservations.captureSnapshot(readReservation(filters),{
+      id:crypto.randomUUID(),name:'スナップショット',at:new Date().toISOString(),mode:filters.mode,actor:state.actor,
+      department:filters.department,category:filters.category,
+    });
+    return mutateReservation('予算スナップショットを保存',filters.department||undefined,
+      data=>(data.snapshots??=[]).push(snapshot));
+  }
+  function reservationHistory(filters){
+    const source=reservationExecutions.data(filters.mode);
+    const report=readReservation(filters);
+    const visible=new Map();
+    for(const row of report.executions.filter(row=>!row.private)){
+      visible.set(row.id,row.name);
+      const sourceId=row.sourceId||(row.routineMonth&&row.lineId+':'+row.routineMonth);
+      if(sourceId)visible.set(sourceId,row.name);
+    }
+    const lines=new Map(report.lines.filter(line=>!line.private).map(line=>[line.id,line.name]));
+    return (source.history??[]).slice().reverse().flatMap(entry=>{
+      const name=visible.get(entry.id)??visible.get(entry.sourceId)??lines.get(entry.lineId);
+      return name?[{...entry,name}]:[];
+    });
+  }
   const reservationBudget = {
     get year() { return state.reservationBudget.year; },
     get closedUntil() { return state.reservationBudget.closedUntil; },
     canEdit:canEditReservation,
+    get mode() { return executionMode(); },
+    get unit() { return reservationUnit; },
+    setUnit(unit) {
+      if(!['万円','千円','円'].includes(unit)||unit===reservationUnit)return;
+      reservationUnit=unit;
+      queueMicrotask(()=>{for(const listener of listeners)listener('予算の表示単位');});
+    },
+    setMode(mode) {
+      reservationModeActor=state.actor;
+      reservationMode=mode==='trial'?'trial':'live';
+    },
     executions:{
       add:reservationExecutions.add,change:reservationExecutions.change,
-      importRows:reservationExecutions.importRows,bundle:reservationExecutions.bundle,
+      importRows:reservationExecutions.importRows,bundle:reservationExecutions.bundle,correct:reservationExecutions.correct,
     },
     report: readReservation,
     obicActual: (cardId, closedUntil) => budgetReservations.obicActual(state.reservationBudget, cardId, closedUntil, reservationTask),
+    reconciliation:readObic,reflectObic,setObic,snapshots:budgetSnapshots,saveSnapshot:saveBudgetSnapshot,
+    history:reservationHistory,
+    compare:filters=>budgetReservations.compareTrials(readReservation({...filters,mode:'live'}),readReservation({...filters,mode:'trial'})),
     put(type, fields) {
       if(!['cards','items','lines'].includes(type))throw new Error('予算データの種類を選択してください');
       const data=state.reservationBudget;
@@ -386,6 +479,12 @@
     }
   }
   function issueExecutionCheck(id){
+    const task=canViewIssue(id)?reservationTask(id):null;
+    const rows=budgetReservations.taskExecutions(state.reservationBudget,task);
+    if(rows.length)return {
+      linked:true, rows:rows.some(row=>privateReservationLine(state.reservationBudget.lines.find(line=>line.id===row.lineId),state.reservationBudget))?[]:rows,
+      missing:rows.filter(row=>row.aa==null).length, completed:budgetReservations.completed(task.status),
+    };
     const linked=(state.payments ?? []).some(payment=>Number(payment.issueId)===Number(id));
     const payment=linked?payments.read(id):null;
     const amounts=payment?.allocations?.map(stage=>{
@@ -398,6 +497,7 @@
     return {linked,missing,amount};
   }
   function issueExecutionLocked(row){
+    if(budgetReservations.taskExecutions(state.reservationBudget,row).some(entry=>budgetReservations.isLocked(state.reservationBudget,entry)))return true;
     const closedUntil=state.closedUntil??state.settings.closedUntil;
     return row?.status==='完了'&&!!closedUntil&&(state.payments ?? []).some(payment=>{
       if(Number(payment.issueId)!==Number(row.id))return false;
@@ -408,7 +508,7 @@
       });
     });
   }
-  function saveIssueSheet(id,patch,{expected,actor,comment='',privateComment=false,files=[],confirmedAmount}={}){
+  function saveIssueSheet(id,patch,{expected,actor,comment='',privateComment=false,files=[],confirmedAmount,executionInputs}={}){
     if(!isRosterCurrent())return '別のタブでメンバーが変わりました。再読込してください';
     const row=state.rows.find(item=>Number(item.id)===Number(id));
     const error=issueSheetChangeError(row,patch,expected,actor===state.actor,canEditIssue(id));
@@ -421,17 +521,17 @@
       if(!note)return '差し戻し理由を入力してください';
       if(privateComment)return '差し戻し理由は担当者が確認できる公開コメントで保存してください';
     }
-    if(statusChanged&&issueExecutionLocked(row))return '月次締済みの執行があるため完了状態を変更できません';
+    if(statusChanged&&!budgetReservations.completed(status)&&issueExecutionLocked(row))return '月次締済みの執行が含まれるため完了を解除できません（赤黒訂正を使用してください）';
     if(statusChanged&&status==='完了'){
       const execution=issueExecutionCheck(id);
-      if(execution.linked&&(execution.amount==null||execution.amount!==confirmedAmount))return '執行額を確認してください';
+      if(execution.linked && (execution.rows ? !executionInputs : execution.amount==null||execution.amount!==confirmedAmount))return '執行額を確認してください';
     }
     if(!fields.length&&!note&&!files.length)return true;
     const action=statusChanged?({'承認待ち':'復命','完了':'検収','差し戻し':'差し戻し'}[status]??'変更'):fields.length?'変更':'コメント';
     const label='タスク単票を保存';
     let accepted=false;
     const saved=transact(label,()=>{
-      const result=updateIssue(id,patch,label,{deferPersistence:true,journal:false});
+      const result=updateIssue(id,patch,label,{deferPersistence:true,journal:false,executionInputs});
       if(!result)return false;
       const changes=fields.map(key=>issueFieldChange(key,expected[key],row[key])).join('\n');
       const body=[note,files.length?'添付：'+files.map(file=>file.name).join('、'):''].filter(Boolean).join('\n');
@@ -457,16 +557,19 @@
     if(!isRosterCurrent()){toast('別のタブでメンバーが変わりました。再読込してください');return false;}
     const r=state.rows.find(x=>+x.id===+id);if(!r||!canEditIssue(id)){toast('このタスクの詳細を更新する権限がありません');return false;}
     const next={...patch};
-    delete next.created_on;delete next.status_updated_on;
+    delete next.id;delete next.created_on;delete next.status_updated_on;
+    if(Object.hasOwn(next,'status')&&![...TODO_STATES,'検収済'].includes(next.status)){
+      toast('タスクの状態を選択してください');return false;
+    }
     if(next.requester && next.requester!==r.requester && (r.status==='承認待ち'||r.requester!==state.actor)){toast('依頼者の変更は現在の依頼者が、承認待ち以外で行います');return false;}
     if(next.status && next.status!==r.status){
-      if(issueExecutionLocked(r)){toast('月次締済みの執行があるため完了状態を変更できません');return false;}
-      const error=todoIsClosed(next.status)&&blockingRelations.completionError(state.rows,state.blockRelations,Number(id),canViewIssue);
+      if(!budgetReservations.completed(next.status)&&issueExecutionLocked(r)){toast('月次締済みの執行が含まれるため完了を解除できません（赤黒訂正を使用してください）');return false;}
+      const error=budgetReservations.completed(next.status)&&blockingRelations.completionError(state.rows,state.blockRelations,Number(id),canViewIssue);
       if(error){toast(error);return false;}
-      if(todoIsClosed(next.status)&&issueTodos.hasOpen(id)){toast('未完了のTODOがあるため、タスクを完了できません');return false;}
+      if(budgetReservations.completed(next.status)&&issueTodos.hasOpen(id)){toast('未完了のTODOがあるため、タスクを完了できません');return false;}
       const self=r.requester===state.actor&&r.who===state.actor;
       if(next.status==='承認待ち'&&r.who!==state.actor){toast('担当者として復命してください');return false;}
-      if(next.status==='完了'&&!(r.requester===state.actor&&(r.status==='承認待ち'||self))){toast('承認待ちの仕事は依頼者が承認します');return false;}
+      if(budgetReservations.completed(next.status)&&!(r.requester===state.actor&&(r.status==='承認待ち'||self))){toast('承認待ちの仕事は依頼者が承認します');return false;}
       if(next.status==='差し戻し'&&!(r.status==='承認待ち'&&r.requester===state.actor)){toast('差し戻しは承認待ちの依頼者が行います');return false;}
     }
     if(next.p && !canEditProject(next.p)){toast('移動先のプロジェクトを選べません');return false;}
@@ -474,11 +577,34 @@
     if(nextVersion && !state.versions.some(v=>+v.id===+nextVersion&&+v.p===+nextProject)){toast('登録先プロジェクトのユニットを選択してください');return false;}
     const diff=Object.keys(next).filter(k=>JSON.stringify(next[k])!==JSON.stringify(r[k]));
     if(!diff.length)return r;
+    const execution=issueExecutionCheck(id);
+    let reservationChanges=[];
+    if(execution.rows && (diff.includes('status')||diff.includes('d'))){
+      try {
+        if(diff.includes('status')&&executionMode()==='trial'&&
+            (budgetReservations.completed(next.status)||execution.completed||next.status==='差し戻し'))throw new Error('執行の確定・差し戻しは本登録で実行してください');
+        if(!execution.rows.length&&diff.includes('status'))throw new Error('非公開の執行を更新する権限がありません');
+        reservationChanges=budgetReservations.executionTransition(state.reservationBudget,r,next,options.executionInputs);
+        if(reservationChanges.length){
+          if(!designOriginal&&localStorage.getItem(KEY)!==savedStateText)throw new Error(newerBudgetMessage);
+          const preview=clone(state.reservationBudget);
+          budgetReservations.applyExecutionTransition(preview,reservationChanges,state.actor);
+          budgetReservations.report(preview,{task:taskId=>+taskId===+id?{...r,...next}:reservationTask(taskId)});
+        }
+      }catch(error){toast(error.message);return false;}
+    }
+    if(reservationChanges.length&&!options.deferPersistence){
+      return transactReservation(label,()=>updateIssue(id,next,label,{...options,deferPersistence:true}));
+    }
     checkpoint(label);
     const text=options.journal===false?'':diff.map(key=>issueFieldChange(key,r[key],next[key])).join('\n');
     const statusChanged=diff.includes('status');
     const before=next.status==='完了'&&statusChanged&&!options.deferBlockNotices?state.rows.map(row=>row===r?{...r}:row):null;
     Object.assign(r,next);if(statusChanged)r.status_updated_on=new Date().toISOString();if(next.status==='完了')r.done=100;
+    if(reservationChanges.length){
+      budgetReservations.applyExecutionTransition(state.reservationBudget,reservationChanges,state.actor);
+      state.reservationRevision=crypto.randomUUID();
+    }
     if(before)blockReleaseNotices(before);
     if(options.journal!==false)journal(id,text);
     if (!options.deferPersistence) notify(label);
@@ -655,6 +781,14 @@
     toast(record.projectId!=null?'プロジェクト単票を開けませんでした':'予算明細を開けませんでした');
     return false;
   }
+  function openReservationRecord(type,id){
+    const gantt=getGantt();
+    if(!gantt?.openReservationRecord)return false;
+    const fromOther=prepareTicketSurface();
+    const opened=gantt.openReservationRecord(type,id,{modalOnly:fromOther});
+    if(!opened&&fromOther)switchTab(state.activeTab||'稼働日');
+    return opened;
+  }
   function managedDepartments(){
     return [...(currentPerson()?.managedDepts ?? [])];
   }
@@ -673,7 +807,7 @@
     if(!version||!canViewProject(version.p))return null;
     const versions=portalUnitVersions(state.versions,version);
     const taskIds=new Set(state.rows.filter(row=>row.p===version.p&&versions.has(row.v)).map(row=>row.id));
-    return portalPaymentTotals(payments.capture(),taskIds);
+    return portalReservationTotals(readReservation({year:reservationBudget.year,taskIds}).total);
   }
   function sheetScope(projectId,versionId=null){
     if(!canViewProject(projectId))return null;
@@ -687,7 +821,9 @@
         issueId:entry.id||null,date:entry.date,person:entry.user,category:entry.cat,
         title:splitWorkComment(entry.t).title,hours:activityHours(entry)
       })).sort((a,b)=>b.date.localeCompare(a.date));
-    return {tasks,activity,payment:portalPaymentTotals(payments.capture(),ids)};
+    const report=readReservation({year:reservationBudget.year,taskIds:ids});
+    return {tasks,activity,payment:portalReservationTotals(report.total),
+      vendors:report.vendors.filter(vendor=>vendor.id).map(vendor=>vendor.name)};
   }
   function openPortalProject(projectId){
     if(!canViewProject(projectId))return false;
@@ -937,13 +1073,19 @@
   function readAllInbox(){
     return saveInboxReads(inboxIndex().map(item=>item.key));
   }
-  function reviewIssue(id, action, comment, readKey) {
+  function reviewIssue(id, action, comment, readKey, executionInputs) {
     const row=canViewIssue(id) ? state.rows.find(item=>Number(item.id)===Number(id)) : null;
     const change=inboxReviewChange(row,state.actor,action,comment);
     if (change.error) { toast(change.error); return false; }
+    if(action==='approve'&&!executionInputs&&issueExecutionCheck(id).rows){
+      return confirmIssueExecution(id,{status:change.status},inputs=>{
+        if(readKey&&inboxItem(readKey)?.pending!=='review')return '通知の状態が変わりました。開き直してください';
+        return reviewIssue(id,action,comment,readKey,inputs)||'状態・通知・執行明細を確認してください';
+      });
+    }
     let updated=false;
     const result=transact(change.label,()=>{
-      if (!updateIssue(id,{status:change.status},change.label,{deferPersistence:true})) return false;
+      if (!updateIssue(id,{status:change.status},change.label,{deferPersistence:true,executionInputs})) return false;
       journal(id,change.text,change.journal);
       if (readKey) markInboxKeys([readKey]);
       updated=true;
@@ -963,6 +1105,102 @@
       return false;
     }
     return reviewIssue(item.issueId,action,comment,item.key);
+  }
+  function confirmIssueExecution(id, patch, submit) {
+    if(document.querySelector('.budget-confirm-dialog[open]'))return false;
+    const issue=reservationTask(id);
+    const check=issueExecutionCheck(id);
+    if(!canEditIssue(id)||!check.rows?.length||check.completed||executionMode()!=='live'){
+      toast('執行の確定は編集できる本登録タスクで実行してください');
+      return false;
+    }
+    const source=state.reservationBudget;
+    const actor=state.actor;
+    const dialog=document.createElement('dialog');
+    dialog.className='budget-calendar budget-confirm-dialog';
+    dialog.setAttribute('aria-labelledby','execution-confirm-title');
+    dialog.innerHTML=`<form><header><h2 id="execution-confirm-title">執行タスクの完了と執行額の確定</h2>
+      <p>#${esc(id)} ${esc(issue.subject)}</p></header>
+      <button type="button" class="hbtn" data-copy-all>すべて予定額を反映</button>
+      <div class="budget-calendar-scroll"><table class="budget-calendar-table"><thead><tr>
+      ${['予算明細','執行明細名','予定額（万円）','執行年月','執行額（万円）','操作'].map(label=>`<th scope="col">${label}</th>`).join('')}
+      </tr></thead><tbody>${check.rows.map(row=>{
+        const due=Object.hasOwn(patch,'d')?patch.d:issue.d;
+        const month=row.storedMonth||due?.slice(0,7)||'';
+        return `<tr data-confirm-row><th scope="row">${esc(row.lineName)}</th><td>${esc(row.name)}</td>
+          <td>${esc(row.pa==null?'未定':row.pa/10000)}</td>
+          <td><input type="month" aria-label="執行年月 ${esc(row.name)}" value="${esc(month)}" required></td>
+          <td><input type="number" aria-label="執行額 ${esc(row.name)}" value="${esc(row.aa==null?'':row.aa/10000)}" step="0.0001" required></td>
+          <td><button type="button" class="hbtn" data-copy-plan ${row.pa==null?'disabled':''}>予定額を反映</button></td></tr>`;
+      }).join('')}</tbody></table></div>
+      <p role="status" data-confirm-error></p>
+      <footer><button type="button" class="hbtn" data-cancel>キャンセル</button>
+      <button type="submit" class="hbtn primary">執行額を確定してタスク完了</button></footer></form>`;
+    const form=dialog.querySelector('form');
+    const controls=[...form.querySelectorAll('[data-confirm-row]')].map((element,index)=>({
+      row:check.rows[index], amount:element.querySelector('input[type=number]'),
+      month:element.querySelector('input[type=month]'), copy:element.querySelector('[data-copy-plan]'),
+    }));
+    const error=form.querySelector('[data-confirm-error]');
+    const confirm=form.querySelector('[type=submit]');
+    function validate(){
+      const inputs=Object.create(null);
+      let missing=0;
+      const errors=new Set();
+      for(const {row,amount,month} of controls){
+        try {
+          const aa=budgetExecutionInput.yen(amount.value);
+          if(aa==null||!amount.validity.valid)missing++;
+          inputs[row.id]={aa,am:month.value};
+        }catch(problem){errors.add(problem.message);}
+        try{budgetReservations.checkOpenMonth(source,month.value,row.year);}
+        catch(problem){errors.add(problem.message);}
+      }
+      if(missing)errors.add('執行額の未入力・入力エラー '+missing+'件');
+      try{budgetExecutionInput.enforceGroup(check.rows);}
+      catch(problem){errors.add(problem.message);}
+      error.textContent=[...errors].join('。');
+      confirm.disabled=errors.size>0;
+      return confirm.disabled?null:inputs;
+    }
+    for(const {row,amount,copy} of controls){
+      copy.onclick=()=>{amount.value=row.pa/10000;validate();};
+    }
+    form.querySelector('[data-copy-all]').onclick=()=>{
+      for(const {row,amount} of controls)if(row.pa!=null)amount.value=row.pa/10000;
+      validate();
+    };
+    form.addEventListener('input',validate);
+    form.querySelector('[data-cancel]').onclick=()=>dialog.close();
+    form.onsubmit=event=>{
+      event.preventDefault();
+      const inputs=validate();
+      if(!inputs)return;
+      if(actor!==state.actor||executionMode()!=='live'||JSON.stringify(issueExecutionCheck(id))!==signature||
+          JSON.stringify(reservationTask(id))!==issueSignature){
+        error.textContent='表示中のタスクまたは執行明細が変わりました。開き直してください';
+        confirm.disabled=true;
+        return;
+      }
+      try {
+        const result=submit(inputs);
+        if(result===true)dialog.close();
+        else error.textContent=typeof result==='string'?result:'執行額を確定できませんでした';
+      }catch(problem){error.textContent=problem.message;}
+    };
+    const signature=JSON.stringify(check);
+    const issueSignature=JSON.stringify(issue);
+    bindSheetDismiss(dialog,event=>sheetDialogOutside(dialog,event),()=>dialog.close());
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.append(dialog);
+    validate();
+    dialog.showModal();
+    return false;
+  }
+  function completeIssueExecution(id) {
+    const patch={status:'完了'};
+    return confirmIssueExecution(id,patch,executionInputs=>
+      Boolean(updateIssue(id,patch,'執行額を確定してタスク完了',{executionInputs})));
   }
   function openInboxExecutionCheck(item,comment) {
     const amount=payments.read(item.issueId)?.actual?.amount;
@@ -1034,7 +1272,7 @@
       return false;
     },
   };
-  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,reservationBudget,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,reservationBudget,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,confirmIssueExecution,completeIssueExecution,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openReservationRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);

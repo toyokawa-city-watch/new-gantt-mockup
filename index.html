@@ -257,6 +257,9 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 }
 
 .budget-calendar [hidden] { display: none; }
+.budget-slice { min-width: 0; }
+.budget-slice .budget-calendar-tools { padding-inline: 0; }
+.budget-slice .budget-calendar-scroll { margin-inline: 0; max-height: 54dvh; }
 .budget-calendar-tools {
   flex: none;
   padding: 9px 16px;
@@ -291,6 +294,14 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 }
 .budget-calendar-filters select { margin-inline-start: 3px; max-width: 45vw; }
 .budget-calendar-filters [data-budget-year], .budget-view-legend { color: var(--muted); }
+.budget-mode-note { margin: 0; color: var(--blue); font-weight: 600; }
+[data-budget-aux] .hbtn + .hbtn { margin-inline-start: 8px; }
+.budget-calendar-scroll caption { padding: 8px 12px; text-align: start; font-weight: 650; }
+.budget-calendar-scroll .budget-obic-difference :is(th,td) { background: var(--warning-bg, #fff4ce); }
+.budget-obic-input { margin-inline-start: 8px; font-size:.9em; }
+.budget-obic-input input { width: 100px; }
+.budget-version-records { padding: 8px 12px; }
+.budget-version-records details + details { margin-block-start: 8px; }
 
 .budget-calendar-scroll {
   --budget-row-heading-width: clamp(168px, 24vw, 278px);
@@ -406,6 +417,21 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 .budget-exec-status:empty, .budget-exec-import pre:empty { display: none; }
 .budget-exec-status { color: var(--ink); font-weight: 600; }
 .budget-calendar-scroll .budget-exec-group { text-align: start; }
+.budget-calendar-scroll .budget-exec-red :is(th, td) { background: var(--error-bg, #fdf0ef); }
+.budget-confirm-dialog {
+  width: min(1000px, 94vw);
+  max-height: 90dvh;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ng-surface-panel, white);
+  color: var(--ink);
+}
+.budget-confirm-dialog::backdrop { background: rgb(0 0 0 / 35%); }
+.budget-confirm-dialog h2 { margin-block: 0 8px; }
+.budget-confirm-dialog .budget-calendar-scroll { margin-inline: 0; max-height: 49dvh; }
+.budget-confirm-dialog footer { display: flex; flex-wrap: wrap; justify-content: end; gap:calc(8px * var(--ng-style-spacing-scale, 1)); }
+.budget-confirm-dialog [data-confirm-error] { color: var(--error-text, #a4262c); }
 .budget-calendar-scroll [data-exec-id] td { text-align: start; }
 .budget-calendar-scroll [data-exec-id] input { max-width: 210px; width: 100%; }
 .budget-calendar-scroll [data-exec-id] input[type="number"] { width: 112px; text-align: end; }
@@ -934,16 +960,19 @@ SOFTWARE.
       </select></label>
       <span data-budget-year></span>
     </div>
+    <p class="budget-mode-note" data-budget-mode-note hidden>試算モード（本登録へ影響なし・タスク作成と検収は本登録で実行）</p>
     <div class="budget-view-tabs" data-budget-create>
       <button type="button" class="hbtn" data-budget-edit="cards">＋ 予算カード</button>
       <button type="button" class="hbtn" data-budget-edit="items">＋ 件名</button>
       <button type="button" class="hbtn" data-budget-edit="lines">＋ 予算明細</button>
     </div>
     <div data-budget-execution-tools hidden></div>
+    <div data-budget-aux hidden></div>
   </header>
   <div class="budget-calendar-scroll" tabindex="0" role="region" aria-label="予算の表">
     <table aria-label="予実概観" data-budget-table></table>
     <p class="budget-view-message" data-budget-message hidden></p>
+    <div data-budget-history hidden></div>
   </div>
   <p class="budget-view-legend" data-budget-legend hidden></p>
   <dialog class="budget-calendar-detail" aria-labelledby="budget-calendar-detail-title">
@@ -1443,15 +1472,78 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
 
   const approval = (frame, landing) => frame == null ? frame : add(frame, -(landing ?? 0));
   const validMonth = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value ?? '');
+  const completed = status => status === '完了' || status === '検収済';
 
   function execution(row, task, year) {
     const linked = row.taskId == null ? null : task(row.taskId);
-    const status = linked?.status;
-    const confirmed = status === '完了' || status === '検収済';
+    const confirmed = completed(linked?.status) || ['red','black','obic'].includes(row.adjustment);
     const linkedMonth = linked?.d?.slice(0, 7);
     const inYear = validMonth(linkedMonth) && (year == null || months(year).includes(linkedMonth));
-    const am = row.am || (inYear ? linkedMonth : '');
+    const storedMonth = (confirmed || row.amExplicit !== false) && row.am;
+    const am = storedMonth || (!row.frozenMonth && inYear ? linkedMonth : '');
     return { ...row, confirmed, am, month: confirmed ? am : row.pm || '', amount: confirmed ? row.aa ?? null : row.aa ?? row.pa ?? null };
+  }
+
+  function taskExecutions(data, issue) {
+    if (!issue) return [];
+    return data.executions.filter(row => row.taskId != null && Number(row.taskId) === Number(issue.id) && !row.excluded)
+      .map(row => {
+        const line = data.lines.find(line => line.id === row.lineId);
+        const year = data.cards.find(card => card.id === line.cardId).year;
+        return { ...execution(row, () => issue, year), year, lineName:line.name,
+          storedMonth:row.amExplicit === false ? '' : row.am };
+      });
+  }
+
+  const isLocked = (data, row) => row.confirmed && !!row.am && row.am <= data.closedUntil;
+
+  function checkOpenMonth(data, month, year) {
+    if (!validMonth(month) || !months(year).includes(month)) throw new Error('執行年月を会計年度内で指定してください');
+    if (month <= data.closedUntil) throw new Error(data.closedUntil + '以前は月次締済のため計上できません。未締め月を指定してください');
+  }
+
+  function executionTransition(data, issue, patch, inputs) {
+    const rows = taskExecutions(data, issue);
+    if (!rows.length) return [];
+    const before = completed(issue.status);
+    const after = completed(Object.hasOwn(patch,'status') ? patch.status : issue.status);
+    if (before && !after) {
+      if (rows.some(row => isLocked(data, row))) throw new Error('月次締済みの執行が含まれるため完了を解除できません（赤黒訂正を使用してください）');
+      return rows.map(row => ({ id:row.id, field:'status', before:issue.status, after:patch.status }));
+    }
+    if (!before && after) {
+      budgetExecutionInput.enforceGroup(rows);
+      if (inputs && Object.keys(inputs).length !== rows.length) throw new Error('執行明細が変わりました。開き直してください');
+      return rows.map(row => {
+        if (inputs && !Object.hasOwn(inputs, row.id)) throw new Error('執行明細が変わりました。開き直してください');
+        const input = inputs?.[row.id] ?? row;
+        const aa = money(input.aa, { signed:true });
+        if (aa == null) throw new Error('執行額を入力してください');
+        const dueMonth = (Object.hasOwn(patch,'d') ? patch.d : issue.d)?.slice(0,7);
+        const am = inputs ? input.am : row.storedMonth || dueMonth;
+        checkOpenMonth(data, am, row.year);
+        return { id:row.id, values:{ am, aa, amExplicit:Boolean(row.storedMonth) || am !== dueMonth, frozenMonth:false },
+          field:'status', before:issue.status, after:patch.status };
+      });
+    }
+    if (before && Object.hasOwn(patch,'d') && patch.d !== issue.d) {
+      return rows.filter(row => !data.executions.find(entry => entry.id === row.id).am)
+        .map(row => ({ id:row.id, values:{ am:row.am, frozenMonth:true } }));
+    }
+    return [];
+  }
+
+  function recordHistory(data, actor, { id, field, before, after, sourceId, lineId }) {
+    if (before === after) return;
+    (data.history ??= []).push({ id, field, before, after, actor, at:new Date().toISOString(),
+      ...(sourceId ? {sourceId} : {}), ...(lineId ? {lineId} : {}) });
+  }
+
+  function applyExecutionTransition(data, changes, actor) {
+    for (const change of changes) {
+      if (change.values) Object.assign(data.executions.find(row => row.id === change.id),change.values);
+      if (change.field) recordHistory(data, actor, change);
+    }
   }
 
   function budgetMonths(line, year) {
@@ -1496,29 +1588,35 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
       executions: rows, totals: summarize([], rows) }));
   }
 
-  function report(data, { year, department, category, task = () => null } = {}) {
+  function report(data, { year, department, category, cardId, itemId, taskIds, task = () => null } = {}) {
+    const itemCards = itemId && new Set(data.lines.filter(line=>line.itemId===itemId).map(line=>line.cardId));
     const cards = data.cards.filter(card => (year == null || card.year === year) &&
-      (!department || card.dept === department) && (!category || card.cat === category));
+      (!department || card.dept === department) && (!category || card.cat === category) &&
+      (!cardId || card.id===cardId) && (!itemCards || itemCards.has(card.id)));
     const byCard = new Map(cards.map(card => [card.id, card]));
     const byItem = new Map(data.items.map(item => [item.id, item]));
-    const lines = data.lines.filter(line => byCard.has(line.cardId)).map(line => {
+    const selectedExecutionIds = taskIds && new Set(data.executions.filter(row => taskIds.has(Number(row.taskId))).map(row => row.id));
+    const lines = data.lines.filter(line => byCard.has(line.cardId) && (!itemId || line.itemId===itemId)).map(line => {
       const card = byCard.get(line.cardId);
       const item = byItem.get(line.itemId);
-      const period = budgetMonths(line, card.year);
-      const rows = data.executions.filter(row => row.lineId === line.id).map(row => execution(row, task, card.year));
-      if (line.mode === 'C') {
+      const period = taskIds ? {} : budgetMonths(line, card.year);
+      const rows = data.executions.filter(row => row.lineId === line.id && (!selectedExecutionIds ||
+        selectedExecutionIds.has(row.id) || selectedExecutionIds.has(row.correctionOf))).map(row => execution(row, task, card.year));
+      if (!taskIds && line.mode === 'C') {
         for (const month of months(card.year)) {
           const planned = period[month].revised;
-          if (month <= data.closedUntil || planned == null || rows.some(row => (row.routineMonth || row.pm || row.month) === month && !row.excluded)) continue;
+          if (month <= data.closedUntil || planned == null || rows.some(row =>
+            !row.adjustment && !row.excluded && (row.routineMonth || row.pm || row.month) === month)) continue;
           rows.push(execution({ id: line.id + ':' + month, lineId: line.id, name: line.name, vendor: line.vendor,
             pm: month, pa: planned, inferred: true }, task));
         }
       }
       return { ...line, card, item, period, executions: rows };
-    });
+    }).filter(line => !taskIds || line.executions.length);
     const group = (groupLines, frameBasis) => {
       const entries = groupLines.flatMap(line => line.executions);
       const totals = summarize(groupLines, entries);
+      if (taskIds) return { lines:groupLines, executions:entries, totals };
       const groups = new Map();
       for (const line of groupLines) {
         const key = frameBasis === 'item' && line.item ? line.item.id : line.id;
@@ -1540,8 +1638,10 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
       line.totals = group([line], 'card').totals;
     }
     const itemScopes = data.items.filter(item => (year == null || item.year === year) &&
-      (!department || item.dept === department) && (!category || item.cat === category));
+      (!department || item.dept === department) && (!category || item.cat === category) &&
+      (!itemId || item.id===itemId) && (!cardId || lines.some(line=>line.itemId===item.id)));
     function withEmptyApprovals(result, items) {
+      if (taskIds) return result;
       for (const item of items) {
         if (result.lines.some(line => line.itemId === item.id)) continue;
         result.totals.hard = add(result.totals.hard, item.apprAmount);
@@ -1549,16 +1649,19 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
       }
       return result;
     }
-    const total = withEmptyApprovals(group(lines, 'item'), itemScopes).totals;
+    const total = cardId ? group(lines,'card').totals : withEmptyApprovals(group(lines,'item'),itemScopes).totals;
     const executions = lines.flatMap(line => line.executions);
     return {
-      cards: cards.map(card => ({ ...card, ...group(lines.filter(line => line.cardId === card.id), 'card') })),
+      cards: cards.filter(card => !taskIds || lines.some(line => line.cardId === card.id))
+        .map(card => ({ ...card, ...group(lines.filter(line => line.cardId === card.id), 'card') })),
       items: [
-        ...itemScopes.map(item => ({ ...item, ...withEmptyApprovals(group(lines.filter(line => line.itemId === item.id), 'item'), [item]) })),
-        { id: '', name: '定常維持（件名なし）', ...group(lines.filter(line => !line.item), 'item') },
+        ...itemScopes.filter(item => !taskIds || lines.some(line => line.itemId === item.id))
+          .map(item => ({ ...item, ...withEmptyApprovals(group(lines.filter(line => line.itemId === item.id), cardId?'card':'item'), [item]) })),
+        ...(!itemId && ((!cardId&&!taskIds)||lines.some(line=>!line.item)) ?
+          [{ id:'', name:'定常維持（件名なし）', ...group(lines.filter(line=>!line.item),'item') }] : []),
       ],
       vendors: vendorGroups(executions),
-      lines, executions, total,
+      lines, executions, total, cardId, itemId, executionOnly:Boolean(taskIds),
     };
   }
 
@@ -1570,6 +1673,54 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
     return data.executions.filter(row => lines.has(row.lineId) && !row.excluded)
       .map(row => execution(row, task, card.year)).filter(row => row.confirmed && months(card.year).includes(row.am) && row.am <= closedUntil)
       .reduce((sum, row) => add(sum, row.amount), undefined);
+  }
+
+  function reconciliation(data, cardIds, task) {
+    return data.cards.filter(card => cardIds.has(card.id)).map(card => {
+      const actual = obicActual(data,card.id,data.closedUntil,task) ?? 0;
+      return { id:card.id, dept:card.dept, name:[card.acct,card.sub].filter(Boolean).join(' / '),
+        obic:card.obicAct, actual, difference:card.obicAct == null ? null : add(actual,-card.obicAct),
+        note:card.obicNote };
+    });
+  }
+
+  function reflectObic(data, rows, canUseLine, newId) {
+    const adjustments = rows.filter(row => row.difference).map(row => {
+      const card = data.cards.find(card => card.id === row.id);
+      if (!months(card.year).includes(data.closedUntil)) throw new Error('締め月が予算カードの会計年度外です');
+      const lines = data.lines.filter(line => line.cardId === row.id && canUseLine(line));
+      const line = lines.find(line => /その他/.test(line.name)) ?? lines.at(-1);
+      if (!line) throw new Error(row.id + 'に突合調整を登録できる予算明細がありません');
+      return { id:newId(), lineId:line.id, name:'OBIC突合調整', pm:data.closedUntil, am:data.closedUntil,
+        pa:null, aa:-row.difference, adjustment:'obic', memo:row.note || '月末OBIC会計実績との差異を調整' };
+    });
+    for (const adjustment of adjustments) put(data,'executions',adjustment);
+    return adjustments.length;
+  }
+
+  function compareTrials(live, trial) {
+    const baseline = new Map(live.executions.map(row => [row.id,row]));
+    const labels = new Map(trial.lines.map(line => [line.id,line]));
+    return trial.executions.flatMap(row => {
+      const before = baseline.get(row.id) ?? baseline.get(row.sourceId) ??
+        (row.routineMonth && baseline.get(row.lineId + ':' + row.routineMonth));
+      if (row.private || before?.private || row.excluded || row.confirmed ||
+          (before && before.pm === row.pm && before.amount === row.amount)) return [];
+      const line = labels.get(row.lineId);
+      const delta = row.amount == null || (before && before.amount == null)
+        ? null : add(row.amount,-(before?.amount ?? 0));
+      return [{ id:row.id, line:[line.id,line.card.id,line.item?.id].filter(Boolean).join(' / '),
+        name:row.name, before, after:row, delta }];
+    });
+  }
+
+  function captureSnapshot(report, metadata) {
+    const amount = totals => metadata.basis === 'original' ? totals.original : totals.landing;
+    return { ...metadata, landing:amount(report.total), lines:report.lines.map(line => ({
+      id:line.id, cardId:line.cardId, name:line.name, amount:amount(line.totals),
+      executions:metadata.basis === 'original' ? [] : line.executions.filter(row=>!row.excluded)
+        .map(({id,name,month,amount}) => ({id,name,month,amount})),
+    })) };
   }
 
   function updateRecurring(data, lineId, { amount, from, task = () => null }) {
@@ -1652,7 +1803,9 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
     return value;
   }
 
-  return { migrate, months, format, add, money, execution, report, vendorGroups, obicActual, updateRecurring, put };
+  return { migrate, months, format, add, money, execution, completed, taskExecutions, isLocked, checkOpenMonth,
+    executionTransition, applyExecutionTransition, recordHistory, report, vendorGroups, obicActual,
+    reconciliation, reflectObic, compareTrials, captureSnapshot, updateRecurring, put };
 })();
 </script>
 <script>function createBudgetReservationSamples(state, { addTasks = false } = {}) {
@@ -1733,7 +1886,7 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
         const project = state.projects.find(project => project.id === p);
         if (project && !state.rows.some(issue => issue.id === taskId)) {
           tasks.set(taskId, { id: taskId, p, v: null, subject: task.replace(/^#\d+ /, ''),
-            s: null, d: taskMonth + '-25', status: am ? '完了' : '進行中', done: am ? 100 : 0,
+            s: taskId === 804 ? taskMonth + '-21' : null, d: taskMonth + '-25', status: am ? '完了' : '進行中', done: am ? 100 : 0,
             who: project.managers[0], requester: project.managers[0], parent: null,
             tracker: '施工・検査', priority: '通常', desc: '予算の執行確認用サンプル' });
         }
@@ -1822,13 +1975,69 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
   return { parse, enforceGroup, enforceChange, yen };
 })();
 </script>
-<script>function createBudgetExecutionStore({ state, canEdit, privateLine, task, canEditProject, insertIssue, transact }) {
+<script>function createBudgetExecutionStore({ state, canEdit, privateLine, task, canEditProject, insertIssue, transact, trialActive = () => false }) {
   const live = () => state().reservationBudget;
   const trial = () => state().reservationTrials?.[state().actor];
-  const data = mode => mode === 'trial' && trial() ? { ...live(), ...trial() } : live();
   const nextId = () => 'E-' + crypto.randomUUID();
   const trialFields = ['pm', 'pa', 'memo'];
-  const editableFields = ['name', 'vendor', 'pm', 'pa', 'aa', 'memo'];
+  const editableFields = ['name', 'vendor', 'pm', 'pa', 'am', 'aa', 'memo'];
+  const confirmedFields = ['am', 'aa', 'memo'];
+  const isCompleted = row => row.excluded || budgetReservations.execution(row,task).confirmed;
+  const sourceKey = row => row.sourceId || (row.routineMonth && row.lineId + ':' + row.routineMonth);
+  const projectFields = row => Object.fromEntries((row.sourceFields ?? trialFields)
+    .filter(field=>Object.hasOwn(row,field)).map(field=>[field,row[field]]));
+
+  function changesFor(executions) {
+    const baseline = new Map(live().executions.map(row => [row.id,row]));
+    const additions = [], edits = {};
+    for (const row of executions) {
+      const base = baseline.get(row.id);
+      if (!base) additions.push(row);
+      else if (!isCompleted(base)) {
+        const fields = trialFields.filter(field => (base[field] ?? null) !== (row[field] ?? null));
+        if (fields.length) edits[row.id] = Object.fromEntries(fields.map(field => [field,row[field]]));
+      }
+    }
+    return { additions, edits };
+  }
+
+  function trialChanges() {
+    const saved = trial();
+    if (!saved) return { additions:[], edits:{}, history:[] };
+    if (!saved.executions) return saved;
+    const known = new Set(live().executions.map(row=>row.id));
+    const additions = saved.executions.filter(row=>!known.has(row.id) && row.taskId == null && !row.adjustment);
+    const patches = {};
+    for (const entry of saved.history ?? []) {
+      if (known.has(entry.id) && trialFields.includes(entry.field)) (patches[entry.id] ??= {})[entry.field] = entry.after;
+    }
+    for (const row of saved.executions) {
+      const base = live().executions.find(entry=>entry.id===row.id);
+      if (base && !isCompleted(base) && (row.memo ?? '') !== (base.memo ?? '')) (patches[row.id] ??= {}).memo=row.memo ?? '';
+    }
+    return { additions, edits:patches, history:saved.history ?? [] };
+  }
+
+  function data(mode) {
+    const source = live();
+    if (mode !== 'trial') return source;
+    const { additions, edits, history } = trialChanges();
+    const byOrigin = new Map(additions.filter(sourceKey).map(row=>[sourceKey(row),row]));
+    const byId = new Map(additions.map(row=>[row.id,row]));
+    const materialized = new Set(source.executions.filter(row=>!row.excluded).map(sourceKey).filter(Boolean));
+    const executions = source.executions.map(row => {
+      const inferred = byOrigin.get(sourceKey(row));
+      return isCompleted(row) ? { ...row } : {
+        ...row, ...(inferred && projectFields(inferred)), ...edits[row.id],
+      };
+    });
+    const timeline = history.map(entry=>{
+      const addition = byId.get(entry.id);
+      return addition && !entry.sourceId ? {...entry,sourceId:sourceKey(addition),lineId:addition.lineId} : {...entry};
+    });
+    return { ...source, executions:[...executions,...structuredClone(additions.filter(row=>!materialized.has(sourceKey(row))))],
+      history:timeline };
+  }
 
   function context(source, lineId) {
     const line = source.lines.find(record => record.id === lineId);
@@ -1840,13 +2049,22 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
   function commit(mode, label, change) {
     if (!['live', 'trial'].includes(mode) || !canEdit()) throw new Error('執行を編集する権限がありません');
     const result = transact(label, () => {
-      if (mode === 'trial') {
-        const trials = state().reservationTrials ??= {};
-        trials[state().actor] ??= { executions: structuredClone(live().executions), history: [] };
-      }
       const source = data(mode);
       const changed = change(source);
       budgetReservations.report(source, { task });
+      if (mode === 'trial') {
+        const trials = state().reservationTrials ??= {};
+        const previous = trialChanges();
+        const next = changesFor(source.executions);
+        for (const row of live().executions) {
+          if (!isCompleted(row)) continue;
+          const inferred = sourceKey(row) && previous.additions.find(candidate=>sourceKey(candidate)===sourceKey(row));
+          if (inferred || previous.edits[row.id]) next.edits[row.id] = {
+            ...(inferred && projectFields(inferred)), ...previous.edits[row.id],
+          };
+        }
+        trials[state().actor] = { ...next, history:source.history };
+      }
       return changed;
     });
     if (!result) throw new Error('執行を保存できませんでした');
@@ -1861,30 +2079,39 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
   function editableRow(source, id) {
     const row = savedOrInferred(source, id);
     const info = context(source, row?.lineId);
-    if (!info || budgetReservations.execution(row, task, info.card.year).confirmed || row.excluded) {
+    if (!info || row.excluded) {
       throw new Error('この執行を編集できません');
     }
-    return { row, ...info };
+    return { row, ...info, execution:budgetReservations.execution(row, task, info.card.year) };
   }
 
   function persist(source, row, fields) {
     const existing = source.executions.find(record => record.id === row.id);
-    const initial = { id:nextId(), lineId:row.lineId, name:row.name, vendor:row.vendor, pm:row.pm, pa:row.pa, routineMonth:row.pm };
+    const initial = { id:nextId(), lineId:row.lineId, name:row.name, vendor:row.vendor, pm:row.pm, pa:row.pa,
+      routineMonth:row.pm, sourceId:row.id };
     return budgetReservations.put(source, 'executions', { ...(existing ? { id:row.id } : initial), ...fields });
   }
 
   function change(id, field, raw, mode) {
     if (!(mode === 'trial' ? trialFields : editableFields).includes(field)) throw new Error('変更できない項目です');
     return commit(mode, '執行の編集', source => {
-      const { row } = editableRow(source, id);
+      const { row, execution, card } = editableRow(source, id);
+      if (execution.confirmed && (mode !== 'live' || budgetReservations.isLocked(source, execution) ||
+          row.adjustment === 'red' || (row.adjustment === 'black' && field === 'am') ||
+          !confirmedFields.includes(field))) throw new Error('この執行を編集できません');
       const value = field === 'pa' || field === 'aa' ? budgetExecutionInput.yen(raw) : String(raw ?? '').trim();
+      if (field === 'am' && (value || execution.confirmed)) budgetReservations.checkOpenMonth(source, value, card.year);
+      if (field === 'aa' && execution.confirmed && value == null) throw new Error('執行額を入力してください');
+      if (field === 'am' && row.taskId == null && !execution.confirmed) throw new Error('先に執行タスクを設定してください');
       const next = { ...row, [field]:value };
-      budgetExecutionInput.enforceChange(source, row, next);
-      const result = persist(source, row, { [field]:value });
-      if (['pa','pm'].includes(field) && (row[field] ?? null) !== (result[field] ?? null)) {
-        source.history.push({ id:result.id, field, before:row[field] ?? null, after:result[field] ?? null,
-          actor:state().actor, at:new Date().toISOString() });
-      }
+      if (mode === 'live') budgetExecutionInput.enforceChange(source, row, next);
+      const fields = field === 'am' ? { am:value, amExplicit:Boolean(value), frozenMonth:false } : { [field]:value };
+      if (mode === 'trial' && (row.inferred || row.sourceFields)) fields.sourceFields = [...new Set([...(row.sourceFields ?? []),field])];
+      const result = persist(source, row, fields);
+      if (['pa','pm','am','aa','memo'].includes(field)) budgetReservations.recordHistory(source, state().actor, {
+        id:result.id, field, before:row[field] ?? null, after:result[field] ?? null,
+        sourceId:sourceKey(result),lineId:result.lineId,
+      });
       return result.id;
     });
   }
@@ -1900,9 +2127,10 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
     });
   }
 
-  function importRows(input, mode) {
+  function importRows(input, mode, lineIds) {
     const source = data(mode);
-    const parsed = budgetExecutionInput.parse(input, lineId => context(source, lineId)?.card);
+    const parsed = budgetExecutionInput.parse(input, lineId =>
+      (!lineIds || lineIds.has(lineId)) ? context(source, lineId)?.card : null);
     if (!parsed.records.length) return { count:0, errors:parsed.errors };
     return commit(mode, '執行の一括登録', target => {
       for (const row of parsed.records) {
@@ -1919,11 +2147,12 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
   }
 
   function bundle(ids, fields, mode) {
-    if (mode !== 'live') throw new Error('タスク作成は本登録で実行してください');
+    if (mode !== 'live' || trialActive()) throw new Error('タスク作成は本登録で実行してください');
     const selection = [...new Set(ids)];
     if (!selection.length) throw new Error('執行を選択してください');
     return commit(mode, '執行タスクの作成・ひも付け', source => {
       const entries = selection.map(id => editableRow(source, id));
+      if (entries.some(entry => entry.execution.confirmed)) throw new Error('未確定の執行を選択してください');
       const rows = entries.map(entry => entry.row);
       budgetExecutionInput.enforceGroup(rows);
       const projects = new Set(entries.map(entry => entry.line.projectId));
@@ -1949,7 +2178,33 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
     });
   }
 
-  return { data, change, add, importRows, bundle };
+  function correct(id, reason, mode) {
+    if (mode !== 'live' || trialActive()) throw new Error('赤黒訂正は本登録で実行してください');
+    const memo = String(reason ?? '').trim();
+    if (!memo) throw new Error('訂正理由を入力してください');
+    return commit(mode, '執行の赤黒訂正', source => {
+      const { row, execution, card } = editableRow(source, id);
+      if (!budgetReservations.isLocked(source, execution) || row.adjustment || row.aa == null) {
+        throw new Error('月次締済みの執行を選択してください');
+      }
+      if (source.executions.some(entry => entry.correctionOf === id)) throw new Error('起票済みの赤黒訂正を確認してください');
+      const months = budgetReservations.months(card.year);
+      const currentMonth = state().today.slice(0,7);
+      const am = months.includes(currentMonth) && currentMonth > source.closedUntil
+        ? currentMonth : months.find(month => month > source.closedUntil);
+      budgetReservations.checkOpenMonth(source, am, card.year);
+      const pair = [['red','赤',-1], ['black','黒',1]].map(([adjustment, label, sign]) =>
+        budgetReservations.put(source, 'executions', {
+          id:nextId(), lineId:row.lineId, vendor:row.vendor, name:'【' + label + '】' + row.name,
+          am, pm:am, aa:row.aa * sign, pa:row.aa * sign, memo, adjustment, correctionOf:id,
+          matched:row.matched,
+        }).id);
+      budgetReservations.recordHistory(source, state().actor, { id, field:'赤黒訂正', before:null, after:memo });
+      return pair;
+    });
+  }
+
+  return { data, change, add, importRows, bundle, correct };
 }
 </script>
 <script>const budgetRevisions = (() => {
@@ -4324,19 +4579,31 @@ function portalPaymentTotals(payments, taskIds) {
   return recorded ? { actual: portalYen(actual), forecast: portalYen(forecast) } : { actual: '—', forecast: '—' };
 }
 
+function portalReservationTotals(totals) {
+  const amount = value => typeof value === 'number' ? portalYen(value) : budgetReservations.format(value,'円');
+  return { actual:amount(totals.actual), soft:amount(totals.soft), forecast:amount(totals.landing) };
+}
+
 function portalManagedRows(state, { canViewProject, isProjectManager, payments }, period, year) {
   const person = state.people.find(item => item.name === state.actor);
   const visibleRows = state.rows.filter(row => canViewProject(row.p));
   const byTask = new Map(visibleRows.map(task => [task.id, task]));
   const visibleEntries = state.entries.filter(entry => portalVisibleActivity(entry, canViewProject, id => byTask.has(id)));
   const managedProjects = state.projects.filter(project => project.parent && isProjectManager(project.id));
+  const liveTask = id => state.rows.find(task => Number(task.id)===Number(id));
   function row(kind, id, label, matchesTask, matchesActivity, department) {
     const tasks = visibleRows.filter(matchesTask);
+    const ids = new Set(tasks.map(task=>task.id));
+    const payment = state.budgetSchemaVersion === 2
+      ? portalReservationTotals(budgetReservations.report(state.reservationBudget,{
+        year,task:liveTask,...(department==null?{taskIds:ids}:{department}),
+      }).total)
+      : portalPaymentTotals(payments,ids);
     return {
       kind, id, label,
       tasks: portalTaskMetrics(tasks, state.today),
       activity: portalActivity(visibleEntries.filter(matchesActivity), period),
-      payment: portalPaymentTotals(payments, new Set(tasks.map(task => task.id))),
+      payment,
       budget: department == null ? null : portalDepartmentBudget(state, department, year),
     };
   }
@@ -4750,18 +5017,111 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
   }
   const reservationExecutions = createBudgetExecutionStore({
     state:()=>state,canEdit:canEditReservation,privateLine:privateReservationLine,task:reservationTask,
-    canEditProject,insertIssue,transact:transactReservation,
+    canEditProject,insertIssue,transact:transactReservation,trialActive:()=>executionMode()==='trial',
   });
+  let reservationMode = 'live', reservationModeActor;
+  let reservationUnit = '万円';
+  const executionMode = () => reservationModeActor === state.actor ? reservationMode : 'live';
+  function readObic(cardIds){
+    const source=state.reservationBudget;
+    const ids=new Set(cardIds ?? source.cards.map(card=>card.id));
+    return budgetReservations.reconciliation(source,ids,reservationTask);
+  }
+  function reflectObic(cardIds){
+    if(executionMode()!=='live'||!canEditReservation())throw new Error('OBIC突合は編集できる本登録で実行してください');
+    const rows=readObic(cardIds);
+    if(rows.some(row=>!canEditReservation(row.dept)))throw new Error('予算カードを編集する権限がありません');
+    if(!rows.some(row=>row.difference))return 0;
+    const result=transactReservation('OBIC差異を反映',()=>{
+      const data=state.reservationBudget;
+      const count=budgetReservations.reflectObic(data,readObic(cardIds),
+        line=>!privateReservationLine(line,data),()=> 'E-' + crypto.randomUUID());
+      budgetReservations.report(data,{task:reservationTask});
+      return {count};
+    });
+    if(!result)throw new Error('OBIC調整を保存できませんでした');
+    return result.count;
+  }
+  function setObic(id,value){
+    const card=state.reservationBudget.cards.find(card=>card.id===id);
+    if(executionMode()!=='live'||!card)throw new Error('本登録の予算カードを選択してください');
+    const amount=budgetExecutionInput.yen(value);
+    mutateReservation('OBIC会計実績を更新',card.dept,data=>{
+      budgetReservations.put(data,'cards',{id,obicAct:amount});
+      readObic([id]);
+    });
+  }
+  let initialBudgetSnapshots;
+  function budgetSnapshots(){
+    const data=state.reservationBudget;
+    if(!initialBudgetSnapshots){
+      const seed=freshState.reservationBudget;
+      const report=budgetReservations.report(seed,{year:seed.year,task:id=>freshState.rows.find(row=>+row.id===+id)});
+      initialBudgetSnapshots=[
+        budgetReservations.captureSnapshot(report,{id:'initial-approved',name:'期初承認版（当初予算）',
+          at:seed.year+'-04-01',mode:'live',basis:'original'}),
+        budgetReservations.captureSnapshot(report,{id:'initial-close',name:seed.closedUntil+' 月次締め時点',
+          at:seed.closedUntil,mode:'live'}),
+      ];
+    }
+    return [...initialBudgetSnapshots,...(data.snapshots??[])]
+      .filter(snapshot=>snapshot.mode!=='trial'||snapshot.actor===state.actor).map(snapshot=>({
+        ...snapshot,lines:snapshot.lines.map(line=>{
+          const current=data.lines.find(row=>row.id===line.id);
+          return !current||privateReservationLine(current,data)
+            ? {...line,name:'非公開の明細',executions:[]} : structuredClone(line);
+        }),
+      }));
+  }
+  function saveBudgetSnapshot(filters){
+    if(!canEditReservation(filters.department||undefined) || filters.mode!==executionMode())
+      throw new Error('この範囲のスナップショットを保存する権限がありません');
+    const snapshot=budgetReservations.captureSnapshot(readReservation(filters),{
+      id:crypto.randomUUID(),name:'スナップショット',at:new Date().toISOString(),mode:filters.mode,actor:state.actor,
+      department:filters.department,category:filters.category,
+    });
+    return mutateReservation('予算スナップショットを保存',filters.department||undefined,
+      data=>(data.snapshots??=[]).push(snapshot));
+  }
+  function reservationHistory(filters){
+    const source=reservationExecutions.data(filters.mode);
+    const report=readReservation(filters);
+    const visible=new Map();
+    for(const row of report.executions.filter(row=>!row.private)){
+      visible.set(row.id,row.name);
+      const sourceId=row.sourceId||(row.routineMonth&&row.lineId+':'+row.routineMonth);
+      if(sourceId)visible.set(sourceId,row.name);
+    }
+    const lines=new Map(report.lines.filter(line=>!line.private).map(line=>[line.id,line.name]));
+    return (source.history??[]).slice().reverse().flatMap(entry=>{
+      const name=visible.get(entry.id)??visible.get(entry.sourceId)??lines.get(entry.lineId);
+      return name?[{...entry,name}]:[];
+    });
+  }
   const reservationBudget = {
     get year() { return state.reservationBudget.year; },
     get closedUntil() { return state.reservationBudget.closedUntil; },
     canEdit:canEditReservation,
+    get mode() { return executionMode(); },
+    get unit() { return reservationUnit; },
+    setUnit(unit) {
+      if(!['万円','千円','円'].includes(unit)||unit===reservationUnit)return;
+      reservationUnit=unit;
+      queueMicrotask(()=>{for(const listener of listeners)listener('予算の表示単位');});
+    },
+    setMode(mode) {
+      reservationModeActor=state.actor;
+      reservationMode=mode==='trial'?'trial':'live';
+    },
     executions:{
       add:reservationExecutions.add,change:reservationExecutions.change,
-      importRows:reservationExecutions.importRows,bundle:reservationExecutions.bundle,
+      importRows:reservationExecutions.importRows,bundle:reservationExecutions.bundle,correct:reservationExecutions.correct,
     },
     report: readReservation,
     obicActual: (cardId, closedUntil) => budgetReservations.obicActual(state.reservationBudget, cardId, closedUntil, reservationTask),
+    reconciliation:readObic,reflectObic,setObic,snapshots:budgetSnapshots,saveSnapshot:saveBudgetSnapshot,
+    history:reservationHistory,
+    compare:filters=>budgetReservations.compareTrials(readReservation({...filters,mode:'live'}),readReservation({...filters,mode:'trial'})),
     put(type, fields) {
       if(!['cards','items','lines'].includes(type))throw new Error('予算データの種類を選択してください');
       const data=state.reservationBudget;
@@ -4962,6 +5322,12 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
     }
   }
   function issueExecutionCheck(id){
+    const task=canViewIssue(id)?reservationTask(id):null;
+    const rows=budgetReservations.taskExecutions(state.reservationBudget,task);
+    if(rows.length)return {
+      linked:true, rows:rows.some(row=>privateReservationLine(state.reservationBudget.lines.find(line=>line.id===row.lineId),state.reservationBudget))?[]:rows,
+      missing:rows.filter(row=>row.aa==null).length, completed:budgetReservations.completed(task.status),
+    };
     const linked=(state.payments ?? []).some(payment=>Number(payment.issueId)===Number(id));
     const payment=linked?payments.read(id):null;
     const amounts=payment?.allocations?.map(stage=>{
@@ -4974,6 +5340,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
     return {linked,missing,amount};
   }
   function issueExecutionLocked(row){
+    if(budgetReservations.taskExecutions(state.reservationBudget,row).some(entry=>budgetReservations.isLocked(state.reservationBudget,entry)))return true;
     const closedUntil=state.closedUntil??state.settings.closedUntil;
     return row?.status==='完了'&&!!closedUntil&&(state.payments ?? []).some(payment=>{
       if(Number(payment.issueId)!==Number(row.id))return false;
@@ -4984,7 +5351,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
       });
     });
   }
-  function saveIssueSheet(id,patch,{expected,actor,comment='',privateComment=false,files=[],confirmedAmount}={}){
+  function saveIssueSheet(id,patch,{expected,actor,comment='',privateComment=false,files=[],confirmedAmount,executionInputs}={}){
     if(!isRosterCurrent())return '別のタブでメンバーが変わりました。再読込してください';
     const row=state.rows.find(item=>Number(item.id)===Number(id));
     const error=issueSheetChangeError(row,patch,expected,actor===state.actor,canEditIssue(id));
@@ -4997,17 +5364,17 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
       if(!note)return '差し戻し理由を入力してください';
       if(privateComment)return '差し戻し理由は担当者が確認できる公開コメントで保存してください';
     }
-    if(statusChanged&&issueExecutionLocked(row))return '月次締済みの執行があるため完了状態を変更できません';
+    if(statusChanged&&!budgetReservations.completed(status)&&issueExecutionLocked(row))return '月次締済みの執行が含まれるため完了を解除できません（赤黒訂正を使用してください）';
     if(statusChanged&&status==='完了'){
       const execution=issueExecutionCheck(id);
-      if(execution.linked&&(execution.amount==null||execution.amount!==confirmedAmount))return '執行額を確認してください';
+      if(execution.linked && (execution.rows ? !executionInputs : execution.amount==null||execution.amount!==confirmedAmount))return '執行額を確認してください';
     }
     if(!fields.length&&!note&&!files.length)return true;
     const action=statusChanged?({'承認待ち':'復命','完了':'検収','差し戻し':'差し戻し'}[status]??'変更'):fields.length?'変更':'コメント';
     const label='タスク単票を保存';
     let accepted=false;
     const saved=transact(label,()=>{
-      const result=updateIssue(id,patch,label,{deferPersistence:true,journal:false});
+      const result=updateIssue(id,patch,label,{deferPersistence:true,journal:false,executionInputs});
       if(!result)return false;
       const changes=fields.map(key=>issueFieldChange(key,expected[key],row[key])).join('\n');
       const body=[note,files.length?'添付：'+files.map(file=>file.name).join('、'):''].filter(Boolean).join('\n');
@@ -5033,16 +5400,19 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
     if(!isRosterCurrent()){toast('別のタブでメンバーが変わりました。再読込してください');return false;}
     const r=state.rows.find(x=>+x.id===+id);if(!r||!canEditIssue(id)){toast('このタスクの詳細を更新する権限がありません');return false;}
     const next={...patch};
-    delete next.created_on;delete next.status_updated_on;
+    delete next.id;delete next.created_on;delete next.status_updated_on;
+    if(Object.hasOwn(next,'status')&&![...TODO_STATES,'検収済'].includes(next.status)){
+      toast('タスクの状態を選択してください');return false;
+    }
     if(next.requester && next.requester!==r.requester && (r.status==='承認待ち'||r.requester!==state.actor)){toast('依頼者の変更は現在の依頼者が、承認待ち以外で行います');return false;}
     if(next.status && next.status!==r.status){
-      if(issueExecutionLocked(r)){toast('月次締済みの執行があるため完了状態を変更できません');return false;}
-      const error=todoIsClosed(next.status)&&blockingRelations.completionError(state.rows,state.blockRelations,Number(id),canViewIssue);
+      if(!budgetReservations.completed(next.status)&&issueExecutionLocked(r)){toast('月次締済みの執行が含まれるため完了を解除できません（赤黒訂正を使用してください）');return false;}
+      const error=budgetReservations.completed(next.status)&&blockingRelations.completionError(state.rows,state.blockRelations,Number(id),canViewIssue);
       if(error){toast(error);return false;}
-      if(todoIsClosed(next.status)&&issueTodos.hasOpen(id)){toast('未完了のTODOがあるため、タスクを完了できません');return false;}
+      if(budgetReservations.completed(next.status)&&issueTodos.hasOpen(id)){toast('未完了のTODOがあるため、タスクを完了できません');return false;}
       const self=r.requester===state.actor&&r.who===state.actor;
       if(next.status==='承認待ち'&&r.who!==state.actor){toast('担当者として復命してください');return false;}
-      if(next.status==='完了'&&!(r.requester===state.actor&&(r.status==='承認待ち'||self))){toast('承認待ちの仕事は依頼者が承認します');return false;}
+      if(budgetReservations.completed(next.status)&&!(r.requester===state.actor&&(r.status==='承認待ち'||self))){toast('承認待ちの仕事は依頼者が承認します');return false;}
       if(next.status==='差し戻し'&&!(r.status==='承認待ち'&&r.requester===state.actor)){toast('差し戻しは承認待ちの依頼者が行います');return false;}
     }
     if(next.p && !canEditProject(next.p)){toast('移動先のプロジェクトを選べません');return false;}
@@ -5050,11 +5420,34 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
     if(nextVersion && !state.versions.some(v=>+v.id===+nextVersion&&+v.p===+nextProject)){toast('登録先プロジェクトのユニットを選択してください');return false;}
     const diff=Object.keys(next).filter(k=>JSON.stringify(next[k])!==JSON.stringify(r[k]));
     if(!diff.length)return r;
+    const execution=issueExecutionCheck(id);
+    let reservationChanges=[];
+    if(execution.rows && (diff.includes('status')||diff.includes('d'))){
+      try {
+        if(diff.includes('status')&&executionMode()==='trial'&&
+            (budgetReservations.completed(next.status)||execution.completed||next.status==='差し戻し'))throw new Error('執行の確定・差し戻しは本登録で実行してください');
+        if(!execution.rows.length&&diff.includes('status'))throw new Error('非公開の執行を更新する権限がありません');
+        reservationChanges=budgetReservations.executionTransition(state.reservationBudget,r,next,options.executionInputs);
+        if(reservationChanges.length){
+          if(!designOriginal&&localStorage.getItem(KEY)!==savedStateText)throw new Error(newerBudgetMessage);
+          const preview=clone(state.reservationBudget);
+          budgetReservations.applyExecutionTransition(preview,reservationChanges,state.actor);
+          budgetReservations.report(preview,{task:taskId=>+taskId===+id?{...r,...next}:reservationTask(taskId)});
+        }
+      }catch(error){toast(error.message);return false;}
+    }
+    if(reservationChanges.length&&!options.deferPersistence){
+      return transactReservation(label,()=>updateIssue(id,next,label,{...options,deferPersistence:true}));
+    }
     checkpoint(label);
     const text=options.journal===false?'':diff.map(key=>issueFieldChange(key,r[key],next[key])).join('\n');
     const statusChanged=diff.includes('status');
     const before=next.status==='完了'&&statusChanged&&!options.deferBlockNotices?state.rows.map(row=>row===r?{...r}:row):null;
     Object.assign(r,next);if(statusChanged)r.status_updated_on=new Date().toISOString();if(next.status==='完了')r.done=100;
+    if(reservationChanges.length){
+      budgetReservations.applyExecutionTransition(state.reservationBudget,reservationChanges,state.actor);
+      state.reservationRevision=crypto.randomUUID();
+    }
     if(before)blockReleaseNotices(before);
     if(options.journal!==false)journal(id,text);
     if (!options.deferPersistence) notify(label);
@@ -5231,6 +5624,14 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
     toast(record.projectId!=null?'プロジェクト単票を開けませんでした':'予算明細を開けませんでした');
     return false;
   }
+  function openReservationRecord(type,id){
+    const gantt=getGantt();
+    if(!gantt?.openReservationRecord)return false;
+    const fromOther=prepareTicketSurface();
+    const opened=gantt.openReservationRecord(type,id,{modalOnly:fromOther});
+    if(!opened&&fromOther)switchTab(state.activeTab||'稼働日');
+    return opened;
+  }
   function managedDepartments(){
     return [...(currentPerson()?.managedDepts ?? [])];
   }
@@ -5249,7 +5650,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
     if(!version||!canViewProject(version.p))return null;
     const versions=portalUnitVersions(state.versions,version);
     const taskIds=new Set(state.rows.filter(row=>row.p===version.p&&versions.has(row.v)).map(row=>row.id));
-    return portalPaymentTotals(payments.capture(),taskIds);
+    return portalReservationTotals(readReservation({year:reservationBudget.year,taskIds}).total);
   }
   function sheetScope(projectId,versionId=null){
     if(!canViewProject(projectId))return null;
@@ -5263,7 +5664,9 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
         issueId:entry.id||null,date:entry.date,person:entry.user,category:entry.cat,
         title:splitWorkComment(entry.t).title,hours:activityHours(entry)
       })).sort((a,b)=>b.date.localeCompare(a.date));
-    return {tasks,activity,payment:portalPaymentTotals(payments.capture(),ids)};
+    const report=readReservation({year:reservationBudget.year,taskIds:ids});
+    return {tasks,activity,payment:portalReservationTotals(report.total),
+      vendors:report.vendors.filter(vendor=>vendor.id).map(vendor=>vendor.name)};
   }
   function openPortalProject(projectId){
     if(!canViewProject(projectId))return false;
@@ -5513,13 +5916,19 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
   function readAllInbox(){
     return saveInboxReads(inboxIndex().map(item=>item.key));
   }
-  function reviewIssue(id, action, comment, readKey) {
+  function reviewIssue(id, action, comment, readKey, executionInputs) {
     const row=canViewIssue(id) ? state.rows.find(item=>Number(item.id)===Number(id)) : null;
     const change=inboxReviewChange(row,state.actor,action,comment);
     if (change.error) { toast(change.error); return false; }
+    if(action==='approve'&&!executionInputs&&issueExecutionCheck(id).rows){
+      return confirmIssueExecution(id,{status:change.status},inputs=>{
+        if(readKey&&inboxItem(readKey)?.pending!=='review')return '通知の状態が変わりました。開き直してください';
+        return reviewIssue(id,action,comment,readKey,inputs)||'状態・通知・執行明細を確認してください';
+      });
+    }
     let updated=false;
     const result=transact(change.label,()=>{
-      if (!updateIssue(id,{status:change.status},change.label,{deferPersistence:true})) return false;
+      if (!updateIssue(id,{status:change.status},change.label,{deferPersistence:true,executionInputs})) return false;
       journal(id,change.text,change.journal);
       if (readKey) markInboxKeys([readKey]);
       updated=true;
@@ -5539,6 +5948,102 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
       return false;
     }
     return reviewIssue(item.issueId,action,comment,item.key);
+  }
+  function confirmIssueExecution(id, patch, submit) {
+    if(document.querySelector('.budget-confirm-dialog[open]'))return false;
+    const issue=reservationTask(id);
+    const check=issueExecutionCheck(id);
+    if(!canEditIssue(id)||!check.rows?.length||check.completed||executionMode()!=='live'){
+      toast('執行の確定は編集できる本登録タスクで実行してください');
+      return false;
+    }
+    const source=state.reservationBudget;
+    const actor=state.actor;
+    const dialog=document.createElement('dialog');
+    dialog.className='budget-calendar budget-confirm-dialog';
+    dialog.setAttribute('aria-labelledby','execution-confirm-title');
+    dialog.innerHTML=`<form><header><h2 id="execution-confirm-title">執行タスクの完了と執行額の確定</h2>
+      <p>#${esc(id)} ${esc(issue.subject)}</p></header>
+      <button type="button" class="hbtn" data-copy-all>すべて予定額を反映</button>
+      <div class="budget-calendar-scroll"><table class="budget-calendar-table"><thead><tr>
+      ${['予算明細','執行明細名','予定額（万円）','執行年月','執行額（万円）','操作'].map(label=>`<th scope="col">${label}</th>`).join('')}
+      </tr></thead><tbody>${check.rows.map(row=>{
+        const due=Object.hasOwn(patch,'d')?patch.d:issue.d;
+        const month=row.storedMonth||due?.slice(0,7)||'';
+        return `<tr data-confirm-row><th scope="row">${esc(row.lineName)}</th><td>${esc(row.name)}</td>
+          <td>${esc(row.pa==null?'未定':row.pa/10000)}</td>
+          <td><input type="month" aria-label="執行年月 ${esc(row.name)}" value="${esc(month)}" required></td>
+          <td><input type="number" aria-label="執行額 ${esc(row.name)}" value="${esc(row.aa==null?'':row.aa/10000)}" step="0.0001" required></td>
+          <td><button type="button" class="hbtn" data-copy-plan ${row.pa==null?'disabled':''}>予定額を反映</button></td></tr>`;
+      }).join('')}</tbody></table></div>
+      <p role="status" data-confirm-error></p>
+      <footer><button type="button" class="hbtn" data-cancel>キャンセル</button>
+      <button type="submit" class="hbtn primary">執行額を確定してタスク完了</button></footer></form>`;
+    const form=dialog.querySelector('form');
+    const controls=[...form.querySelectorAll('[data-confirm-row]')].map((element,index)=>({
+      row:check.rows[index], amount:element.querySelector('input[type=number]'),
+      month:element.querySelector('input[type=month]'), copy:element.querySelector('[data-copy-plan]'),
+    }));
+    const error=form.querySelector('[data-confirm-error]');
+    const confirm=form.querySelector('[type=submit]');
+    function validate(){
+      const inputs=Object.create(null);
+      let missing=0;
+      const errors=new Set();
+      for(const {row,amount,month} of controls){
+        try {
+          const aa=budgetExecutionInput.yen(amount.value);
+          if(aa==null||!amount.validity.valid)missing++;
+          inputs[row.id]={aa,am:month.value};
+        }catch(problem){errors.add(problem.message);}
+        try{budgetReservations.checkOpenMonth(source,month.value,row.year);}
+        catch(problem){errors.add(problem.message);}
+      }
+      if(missing)errors.add('執行額の未入力・入力エラー '+missing+'件');
+      try{budgetExecutionInput.enforceGroup(check.rows);}
+      catch(problem){errors.add(problem.message);}
+      error.textContent=[...errors].join('。');
+      confirm.disabled=errors.size>0;
+      return confirm.disabled?null:inputs;
+    }
+    for(const {row,amount,copy} of controls){
+      copy.onclick=()=>{amount.value=row.pa/10000;validate();};
+    }
+    form.querySelector('[data-copy-all]').onclick=()=>{
+      for(const {row,amount} of controls)if(row.pa!=null)amount.value=row.pa/10000;
+      validate();
+    };
+    form.addEventListener('input',validate);
+    form.querySelector('[data-cancel]').onclick=()=>dialog.close();
+    form.onsubmit=event=>{
+      event.preventDefault();
+      const inputs=validate();
+      if(!inputs)return;
+      if(actor!==state.actor||executionMode()!=='live'||JSON.stringify(issueExecutionCheck(id))!==signature||
+          JSON.stringify(reservationTask(id))!==issueSignature){
+        error.textContent='表示中のタスクまたは執行明細が変わりました。開き直してください';
+        confirm.disabled=true;
+        return;
+      }
+      try {
+        const result=submit(inputs);
+        if(result===true)dialog.close();
+        else error.textContent=typeof result==='string'?result:'執行額を確定できませんでした';
+      }catch(problem){error.textContent=problem.message;}
+    };
+    const signature=JSON.stringify(check);
+    const issueSignature=JSON.stringify(issue);
+    bindSheetDismiss(dialog,event=>sheetDialogOutside(dialog,event),()=>dialog.close());
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.append(dialog);
+    validate();
+    dialog.showModal();
+    return false;
+  }
+  function completeIssueExecution(id) {
+    const patch={status:'完了'};
+    return confirmIssueExecution(id,patch,executionInputs=>
+      Boolean(updateIssue(id,patch,'執行額を確定してタスク完了',{executionInputs})));
   }
   function openInboxExecutionCheck(item,comment) {
     const amount=payments.read(item.issueId)?.actual?.amount;
@@ -5610,7 +6115,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
       return false;
     },
   };
-  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,reservationBudget,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,sheetScope,openPortalProject,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,reservationBudget,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,saveIssueSheet,issueExecutionCheck,issueExecutionLocked,confirmIssueExecution,completeIssueExecution,removeIssueAttachment,issueHistory,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,canEditProject,canEditIssue,isProjectManager,projectMembers,managedPeople,openPanel,openIssue,openBudgetRecord,openReservationRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);
@@ -5951,14 +6456,16 @@ function sheetDialogOutside(dialog, event) {
   function rows(data, axis, editable) {
     return data[axis].flatMap(group => {
       const name = axis === 'cards' ? [group.id, group.acct, group.sub].filter(Boolean).join(' ') : [axis === 'items' && group.id, group.name].filter(Boolean).join(' ');
-      const label = axis !== 'vendors' && group.id ? link(axis, group.id, name) : escape(name);
-      const groupRow = { label, totals: group.totals, group: true, multiYear: axis === 'items' ? group.multiYearTotal : null };
+      const current = axis === 'cards' ? data.cardId : data.itemId;
+      const label = axis !== 'vendors' && group.id && group.id!==current ? link(axis, group.id, name) : escape(name);
+      const groupRow = { label, totals: group.totals, group: true, multiYear: axis === 'items' && !data.executionOnly ? group.multiYearTotal : null };
       const children = axis === 'vendors' ? group.executions.map(row => {
         const execution = row.excluded ? {} : { [row.confirmed ? 'actual' : 'soft']: row.amount, landing: row.amount };
         return { label: escape(row.name), totals: { ...execution, months: { [row.month]: execution } } };
       }) : group.lines.map(line => {
         const action = !line.private && editable(line.card.dept) ? ` <button type="button" class="budget-text-button" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
-        const item = line.item && !line.private ? link('items', line.item.id, line.item.id) : '';
+        const item = line.item && !line.private ? (line.item.id===data.itemId ? escape(line.item.id) :
+          link('items', line.item.id, line.item.id)) : '';
         return { label: escape(line.name), meta: [escape(line.basis), item, escape(modeLabel[line.mode]), action].filter(Boolean).join(' · '),
           totals: line.totals };
       });
@@ -5966,7 +6473,7 @@ function sheetDialogOutside(dialog, event) {
     });
   }
 
-  function overview(data, axis, { unit, editable }) {
+  function overview(data, axis, { unit, editable, mode }) {
     const format = value => budgetReservations.format(value, unit);
     function row(item) {
       const cells = fields.map(([key]) => {
@@ -5979,10 +6486,10 @@ function sheetDialogOutside(dialog, event) {
     }
     const axisTotal = axis === 'vendors' ? Object.fromEntries(['actual','soft','landing'].map(key => [key, data.total[key]])) : data.total;
     return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th><th scope="col">積算根拠 / 紐づけ / 濃淡</th>${fields.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
-      <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: '合計', totals: axisTotal })}</tfoot>`;
+      <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: axisTotal })}</tfoot>`;
   }
 
-  function monthly(data, axis, { unit, year, closedUntil, cell, editable }) {
+  function monthly(data, axis, { unit, year, closedUntil, cell, editable, mode }) {
     const format = value => budgetReservations.format(value, unit);
     const months = budgetReservations.months(year);
     const head = months.slice(0, 6);
@@ -6013,10 +6520,63 @@ function sheetDialogOutside(dialog, event) {
     }
     const total = axis === 'vendors' ? { months: Object.fromEntries(Object.entries(data.total.months).map(([month, { actual, landing }]) => [month, { actual, landing }])) } : data.total;
     return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th>${columns.map(([name]) => `<th scope="col">${name}</th>`).join('')}</tr></thead>
-      <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: '合計', totals: total })}</tfoot>`;
+      <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: total })}</tfoot>`;
   }
 
-  return { escape, overview, monthly };
+  const closedLabel = month => month ? Number(month.slice(0,4)) + '年' + Number(month.slice(5)) + '月' : '締め月';
+
+  function obic(data, axis, { unit, editable, reconciled, closedUntil }) {
+    const format = value => budgetReservations.format(value,unit);
+    const columns = ['予算カード（部署・補助科目）','OBIC会計実績（正）','New Gantt確定実績','差異（NG - OBIC）','突合状態','原因・対応メモ'];
+    const totals = ['obic','actual','difference'].map(field => reconciled.reduce((sum,row) =>
+      budgetReservations.add(sum,row[field]),undefined));
+    return `<caption>カード全体（〜${closedLabel(closedUntil)}累計）での突合（${unit}）</caption>
+      <thead><tr>${columns.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+      <tbody>${reconciled.map(row=>{
+        const name = row.id + ' ' + row.dept + ' / ' + row.name;
+        const input = editable(row.dept) ? ` <label class="budget-obic-input">編集（万円）<input type="number" step="0.0001"
+          data-budget-obic-value="${escape(row.id)}" aria-label="${escape(row.id)}のOBIC会計実績（万円）"
+          value="${escape(row.obic==null?'':row.obic/10000)}"></label>` : '';
+        return `<tr data-obic-card="${escape(row.id)}" class="${row.difference?'budget-obic-difference':''}">
+          <th scope="row">${row.id===data.cardId?escape(name):link('cards',row.id,name)}</th><td>${format(row.obic)}${input}</td>
+          <td>${format(row.actual)}</td><td>${format(row.difference)}</td>
+          <td>${row.difference == null ? 'OBIC未登録' : row.difference ? '差異あり' : '一致'}</td><td>${escape(row.note)}</td></tr>`;
+      }).join('')}</tbody>
+      <tfoot><tr><th scope="row">合計</th>${totals.map(value=>`<td>${format(value)}</td>`).join('')}<td colspan="2"></td></tr></tfoot>`;
+  }
+
+  function history(data, axis, { unit, differences }) {
+    const format = value => budgetReservations.format(value,unit);
+    const planned = row => row ? (row.pm || '月未定') + ' / ' + format(row.amount) : '—';
+    const labels = ['区分','予算明細（カード / 件名）','執行明細名','本登録（月 / 着地）','試算モード（月 / 着地）','着地差額'];
+    return `<caption>本登録と試算モードの比較（${unit}）</caption><thead><tr>${labels.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+      <tbody>${differences.map(row=>`<tr data-trial-change="${escape(row.id)}"><th scope="row">${row.before?'変更':'追加'}</th>
+        <td>${escape(row.line)}</td><td>${escape(row.name)}</td><td>${escape(planned(row.before))}</td>
+        <td>${escape(planned(row.after))}</td><td>${format(row.delta)}</td></tr>`).join('') ||
+        '<tr><td colspan="6">本登録と試算の年月・着地額に差分はありません</td></tr>'}</tbody>`;
+  }
+
+  function records(snapshots, changes, unit) {
+    const format = value => budgetReservations.format(value,unit);
+    const fields = {pm:'予定年月',pa:'予定額',am:'執行年月',aa:'執行額',memo:'メモ',status:'タスク状態'};
+    const mode = value => value === 'trial' ? '試算モード' : '本登録';
+    return `<section class="budget-version-records"><h3>保存済みスナップショット（${unit}）</h3>
+      ${snapshots.map(snapshot=>`<details data-budget-snapshot="${escape(snapshot.id)}"><summary>
+        ${escape(snapshot.name)} · ${escape(snapshot.at)} · ${mode(snapshot.mode)} · ${format(snapshot.landing)}</summary>
+        <table aria-label="保存時点の明細"><thead><tr><th scope="col">予算明細</th><th scope="col">金額</th><th scope="col">執行（月 / 額）</th></tr></thead>
+        <tbody>${snapshot.lines.map(line=>`<tr><th scope="row">${escape(line.id+' '+line.name)}</th><td>${format(line.amount)}</td>
+          <td>${line.executions.map(row=>`<span>${escape(row.name)} · ${escape(row.month || '月未定')} / ${format(row.amount)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></details>`).join('')}
+      <h3>変更履歴（${unit}）</h3>
+      <table aria-label="変更履歴"><thead><tr>${['日時','操作者','執行明細','項目','変更前','変更後'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+      <tbody>${changes.map(entry=>{
+        const value = input => ['aa','pa'].includes(entry.field) ? format(input) : escape(input??'—');
+        return `<tr><td>${escape(entry.at)}</td><td>${escape(entry.actor)}</td>
+          <th scope="row">${escape(entry.name)}</th><td>${escape(fields[entry.field]??entry.field)}</td>
+          <td>${value(entry.before)}</td><td>${value(entry.after)}</td></tr>`;
+      }).join('') || '<tr><td colspan="6">変更履歴はありません</td></tr>'}</tbody></table></section>`;
+  }
+
+  return { escape, overview, monthly, obic, history, records };
 })();
 </script>
 <script>const budgetRecordForm = (() => {
@@ -6135,17 +6695,22 @@ function sheetDialogOutside(dialog, event) {
   const matches = row => quick === 'all' || (quick === 'unset' && unset(row)) ||
     (quick === 'open' && !row.confirmed) || (quick === 'undated' && !row.confirmed && !row.pm);
   const lineFor = row => data.lines.find(line => line.id === row.lineId);
-  const permitted = row => !row.private && !row.confirmed && !row.excluded && model.canEdit(lineFor(row)?.card.dept);
+  const permitted = row => !options.readOnly && !row.private && !row.excluded && model.canEdit(lineFor(row)?.card.dept);
+  const canBundle = row => options.mode === 'live' && !options.taskScoped && !row.confirmed && permitted(row);
   const format = value => budgetReservations.format(value, options.unit);
   const sum = (rows, amount) => rows.reduce((total, row) => budgetReservations.add(total, amount(row)), undefined);
 
   function field(row, key) {
     const money = ['pa','aa'].includes(key);
     const value = row[key];
-    const editable = permitted(row) && key !== 'am' && (key !== 'pm' || !row.recurring) &&
-      (options.mode === 'live' || ['pa','pm','memo'].includes(key));
+    const editable = permitted(row) && (key !== 'pm' || !row.recurring) &&
+      (key !== 'am' || row.taskId != null || row.confirmed) &&
+      (row.confirmed
+        ? options.mode === 'live' && row.am > model.closedUntil && row.adjustment !== 'red' &&
+          (key !== 'am' || row.adjustment !== 'black') && ['am','aa','memo'].includes(key)
+        : options.mode === 'live' || ['pa','pm','memo'].includes(key));
     if (!editable) return money ? format(value) : escape(value) || '—';
-    const type = money ? 'number' : key === 'pm' ? 'month' : 'text';
+    const type = money ? 'number' : ['pm','am'].includes(key) ? 'month' : 'text';
     const raw = money && value != null ? value / 10000 : value;
     return `<input type="${type}" ${money ? 'step="0.0001"' : ''} data-exec-field="${key}" aria-label="${labels[key]}" value="${escape(raw)}">`;
   }
@@ -6155,13 +6720,20 @@ function sheetDialogOutside(dialog, event) {
     const reference = [line.id, line.card.id, line.item?.id].filter(Boolean).join(' / ');
     const task = row.private ? '非公開タスク' : row.taskId == null ? '<strong>未設定</strong>' : (() => {
       const found = hub.state.rows.find(task => task.id === row.taskId);
-      return found && hub.canViewIssue(found.id) ? `<button type="button" class="budget-text-button" data-exec-task="${found.id}">${escape(found.subject)}</button> <small>${escape(found.d)}</small>` : '非公開タスク';
+      if (!found || !hub.canViewIssue(found.id)) return '非公開タスク';
+      return options.taskOnly ? escape(found.subject) + ` <small>${escape(found.d)}</small>` :
+        `<button type="button" class="budget-text-button" data-exec-task="${found.id}">${escape(found.subject)}</button> <small>${escape(found.d)}</small>`;
     })();
-    const canBundle = options.mode === 'live' && permitted(row);
     const id = escape(row.id);
-    const box = canBundle ? `<input type="checkbox" data-exec-select aria-label="${escape(row.name)}を選択" ${selected.has(row.id) ? 'checked' : ''}>` : '';
-    const action = canBundle && unset(row) ? '<button type="button" class="hbtn" data-exec-create>タスク作成</button>' : row.confirmed ? '確定' : '';
-    return `<tr data-exec-id="${id}"><th scope="row">${box}<small>${escape(reference)}</small>${escape(line.name)}</th>
+    const box = canBundle(row) ? `<input type="checkbox" data-exec-select aria-label="${escape(row.name)}を選択" ${selected.has(row.id) ? 'checked' : ''}>` : '';
+    const current = options.mode === 'live';
+    let action = row.confirmed ? '確定' : row.aa != null ? '未確定（下書き済）' : '';
+    if (canBundle(row) && unset(row)) action = '<button type="button" class="hbtn" data-exec-create>タスク作成</button>';
+    if (!row.confirmed && row.taskId != null && !row.private) action +=
+      ` <button type="button" class="hbtn" data-exec-complete="${row.taskId}" ${current && !options.readOnly && hub.canEditIssue(row.taskId) ? '' : 'disabled'}>タスク完了で確定</button>`;
+    if (row.confirmed && row.am && row.am <= model.closedUntil && !row.adjustment && !row.private) action +=
+      ` <button type="button" class="hbtn" data-exec-correct ${current && permitted(row) ? '' : 'disabled'}>赤黒訂正</button>`;
+    return `<tr data-exec-id="${id}" ${row.adjustment === 'red' ? 'class="budget-exec-red"' : ''}><th scope="row">${box}<small>${escape(reference)}</small>${escape(line.name)}</th>
       <td>${field(row,'name')}</td><td>${field(row,'vendor')}</td><td>${task}</td><td>${field(row,'pm')}</td>
       <td>${field(row,'pa')}</td><td>${field(row,'am')}</td><td>${field(row,'aa')}</td><td>${field(row,'memo')}</td><td>${action}</td></tr>`;
   }
@@ -6170,7 +6742,7 @@ function sheetDialogOutside(dialog, event) {
     const previous = tools.querySelector('[data-exec-bundle]');
     if (previous && selected.size) taskFields = Object.fromEntries(new FormData(previous));
     const filters = [['all','すべて'],['unset','タスク未設定 (' + data.executions.filter(unset).length + ')'],['open','未確定のみ'],['undated','月未定']];
-    const lines = data.lines.filter(line => !line.private && model.canEdit(line.card.dept));
+    const lines = options.taskScoped || options.readOnly ? [] : data.lines.filter(line => !line.private && model.canEdit(line.card.dept));
     const lineChoice = tools.querySelector('[name="newLine"]')?.value;
     const current = options.mode === 'live';
     const lineOptions = lines.map(line => `<option value="${escape(line.id)}"${line.id === lineChoice ? ' selected' : ''}>${escape(line.id + ' ' + line.name)}</option>`).join('');
@@ -6198,7 +6770,7 @@ function sheetDialogOutside(dialog, event) {
     if (scope !== nextScope) { selected = new Set(); taskFields = {}; lastResult = ''; }
     scope = nextScope;
     const visible = report.executions.filter(matches);
-    selected = new Set(visible.filter(row => selected.has(row.id) && permitted(row)).map(row => row.id));
+    selected = new Set(visible.filter(row => selected.has(row.id) && canBundle(row)).map(row => row.id));
     renderTools();
     const first = '選択 / 予算明細（カード / 件名）';
     const amountHeading = name => name + '（表示 ' + config.unit + ' / 入力 万円）';
@@ -6215,7 +6787,8 @@ function sheetDialogOutside(dialog, event) {
         ${rows.length}件 ｜ 予定計 ${format(planned)} ｜ 執行計 ${format(execution)} ｜ 着地見込 ${format(forecast)}（${options.unit}）</td></tr>${rows.map(entry).join('')}</tbody>`;
     }).join('');
     return `<thead><tr>${columns.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>${bodies}
-      <tfoot><tr><th scope="row">表示件数</th><td colspan="9" class="budget-exec-group">${visible.length}件</td></tr></tfoot>`;
+      <tfoot><tr><th scope="row">表示件数</th><td colspan="9" class="budget-exec-group">${visible.length}件
+      ${config.mode==='trial'?' · 試算モード（本登録へ影響なし・タスク作成と検収は本登録で実行）':''}</td></tr></tfoot>`;
   }
 
   function status(text) {
@@ -6236,11 +6809,32 @@ function sheetDialogOutside(dialog, event) {
       event.preventDefault();
       const result = content.querySelector('[data-exec-import-result]');
       try {
-        const summary = store.importRows(form.elements.text.value, options.mode);
+        const lineIds=options.scoped?new Set(data.lines.map(line=>line.id)):undefined;
+        const summary = store.importRows(form.elements.text.value, options.mode, lineIds);
         result.textContent = [summary.count + '件を登録、' + summary.errors.length + '件の入力エラー', ...summary.errors].join('\n');
         if (summary.count) form.elements.text.value = '';
       } catch (error) { result.textContent = error.message; }
     });
+    dialog.showModal();
+  }
+
+  function openCorrection(button) {
+    const id = button.closest('[data-exec-id]').dataset.execId;
+    opener = button;
+    dialog.querySelector('h2').textContent = '赤黒訂正';
+    const content = dialog.querySelector('[data-budget-detail]');
+    content.innerHTML = `<form class="budget-exec-import">
+      <label>訂正理由<textarea name="reason" rows="3" required></textarea></label>
+      <button type="submit" class="hbtn">赤黒ペアを起票</button><p role="status"></p></form>`;
+    const form = content.querySelector('form');
+    form.onsubmit = event => {
+      event.preventDefault();
+      try {
+        store.correct(id, form.elements.reason.value, options.mode);
+        status('未締め月に赤黒ペアを起票しました');
+        dialog.close();
+      } catch (error) { form.querySelector('[role="status"]').textContent = error.message; }
+    };
     dialog.showModal();
   }
 
@@ -6306,6 +6900,8 @@ function sheetDialogOutside(dialog, event) {
         status('執行を追加しました');
       }
       if (button.hasAttribute('data-exec-import')) openImport(button);
+      if (button.hasAttribute('data-exec-correct')) openCorrection(button);
+      if (button.dataset.execComplete) hub.completeIssueExecution(Number(button.dataset.execComplete));
       if (button.hasAttribute('data-exec-create')) {
         const id = button.closest('[data-exec-id]').dataset.execId;
         const issue = store.bundle([id], {}, options.mode);
@@ -6316,7 +6912,10 @@ function sheetDialogOutside(dialog, event) {
         taskFields = {};
         refresh();
       }
-      if (execTask && hub.canViewIssue(Number(execTask))) hub.openIssue(Number(execTask), { tab:'予算' });
+      if (!options.taskOnly && execTask && hub.canViewIssue(Number(execTask))) {
+        if (options.openTask) options.openTask(Number(execTask));
+        else hub.openIssue(Number(execTask), { tab:'budget' });
+      }
     } catch (error) { status(error.message); }
   });
 
@@ -6330,14 +6929,32 @@ function sheetDialogOutside(dialog, event) {
     } catch (error) { status(error.message); }
   });
   dialog.addEventListener('close', () => {
-    if (opener) tools.querySelector('[data-exec-import]')?.focus();
+    if (opener?.isConnected) opener.focus();
     opener = null;
   });
 
   return { render, captureFocus, restoreFocus, reset };
 }
 </script>
-<script>function mountBudgetCalendar(root, hub) {
+<script>const budgetWorkspaceTemplate=document.querySelector('#f-budget').cloneNode(true);
+
+function mountBudgetSlice(target,hub,scope) {
+  const root=budgetWorkspaceTemplate.cloneNode(true);
+  root.removeAttribute('id');
+  root.removeAttribute('data-mock-view');
+  root.removeAttribute('inert');
+  root.removeAttribute('aria-hidden');
+  root.removeAttribute('role');
+  root.removeAttribute('aria-label');
+  root.classList.add('budget-slice');
+  const title='budget-slice-'+crypto.randomUUID();
+  root.querySelector('dialog h2').id=title;
+  root.querySelector('dialog').setAttribute('aria-labelledby',title);
+  target.replaceChildren(root);
+  mountBudgetCalendar(root,hub,scope);
+}
+
+function mountBudgetCalendar(root, hub, scope) {
   const model = hub.reservationBudget;
   const { escape } = budgetReportTables;
   const get = selector => root.querySelector(selector);
@@ -6349,6 +6966,8 @@ function sheetDialogOutside(dialog, event) {
   const message = get('[data-budget-message]');
   const legend = get('[data-budget-legend]');
   const executionTools = get('[data-budget-execution-tools]');
+  const auxiliary = get('[data-budget-aux]');
+  const history = get('[data-budget-history]');
   const executions = mountBudgetExecution(root, hub, render);
   const modes = {
     smart: '確定実績（締済）または着地見込 ／ 修正予算 ／ 予実差異',
@@ -6356,12 +6975,19 @@ function sheetDialogOutside(dialog, event) {
     revised: '修正予算のみ表示',
   };
   const title = { overview: '予実概観', monthly: '月次予実', execution: '執行一覧', obic: 'OBIC突合', history: '版比較・履歴' };
-  let view = 'overview';
+  let view = scope?.view ?? 'overview';
   let actor;
   let report;
   let departments;
   let actorDepartment;
   let dialogOpener;
+  let auxiliaryMessage = '';
+  if(scope){
+    for(const name of ['mode','department','category',...(!scope.axes?['axis']:[])]) select(name).closest('label').hidden=true;
+    select('axis').value=scope.axis??'cards';
+    for(const button of root.querySelectorAll('[data-budget-view]'))button.hidden=!scope.views.includes(button.dataset.budgetView);
+    for(const button of root.querySelectorAll('[data-budget-create] button'))button.hidden=true;
+  }
 
   function buttonKey(button) {
     if (!button) return null;
@@ -6380,8 +7006,9 @@ function sheetDialogOutside(dialog, event) {
     if (actor !== hub.who()) {
       actor = hub.who();
       actorDepartment = hub.state.people.find(person => person.name === actor)?.dept ?? '';
-      select('mode').value = 'live';
+      if(!scope)select('mode').value = 'live';
       dialogOpener = null;
+      auxiliaryMessage = '';
       if (dialog.open) dialog.close();
     }
     const all = model.report({ year: model.year });
@@ -6399,23 +7026,28 @@ function sheetDialogOutside(dialog, event) {
     const actorChanged = actor !== hub.who();
     if (actorChanged) departments = null;
     context();
-    const unit = select('unit').value;
-    const mode = select('mode').value;
-    const department = select('department').value;
-    const category = select('category').value;
+    select('unit').value=model.unit;
+    const unit = model.unit;
+    const mode = scope?model.mode:select('mode').value;
+    if(!scope)model.setMode(mode);
+    const department = scope?'':select('department').value;
+    const category = scope?'':select('category').value;
     const axis = select('axis').value;
     const cell = select('cell').value;
-    const create = mode === 'live' && model.canEdit(department || actorDepartment);
-    const editable = dept => mode === 'live' && model.canEdit(dept);
-    report = model.report({ year: model.year, department, category, mode });
-    const differences = report.cards.filter(card => card.obicAct != null &&
-      card.obicAct !== (model.obicActual(card.id) ?? 0)).length;
+    const create = !scope && mode === 'live' && model.canEdit(department || actorDepartment);
+    const editable = dept => !scope?.readOnly?.() && mode === 'live' && model.canEdit(dept);
+    const config = { year:model.year, department, category, mode,
+      cardId:scope?.cardId,itemId:scope?.itemId,taskIds:scope?.taskIds?.() };
+    report = model.report(config);
+    const reconciled = !scope || scope.views.includes('obic')?model.reconciliation(report.cards.map(card=>card.id)):[];
+    const differences = reconciled.filter(row=>row.difference).length;
     for (const button of root.querySelectorAll('[data-budget-view]')) {
       const key = button.dataset.budgetView;
       button.setAttribute('aria-pressed', String(view === key));
       if (key === 'obic') button.textContent = title.obic + (differences ? '（差異 ' + differences + '）' : '');
     }
     get('[data-budget-year]').textContent = model.year + '年度 · 税抜';
+    get('[data-budget-mode-note]').hidden = mode!=='trial';
     get('[data-monthly-only]').hidden = view !== 'monthly';
     get('[data-budget-create]').hidden = !create || !['overview', 'monthly'].includes(view);
     get('[data-budget-edit="lines"]').disabled = !report.cards.some(card => editable(card.dept));
@@ -6427,7 +7059,10 @@ function sheetDialogOutside(dialog, event) {
     const renderTable = view === 'execution' ? executions.render : budgetReportTables[view];
     table.hidden = !renderTable;
     table.setAttribute('aria-label', title[view]);
-    table.innerHTML = renderTable?.(report, axis, { unit, editable, year: model.year, closedUntil: model.closedUntil, cell, mode, department, category }) ?? '';
+    table.innerHTML = renderTable?.(report, axis, { ...config, unit, editable, closedUntil:model.closedUntil, cell, reconciled,
+      readOnly:scope?.readOnly?.(),taskOnly:Boolean(scope?.taskOnly),taskScoped:Boolean(scope?.taskIds),scoped:Boolean(scope),
+      openTask:scope?.openTask,differences:view==='history'?model.compare(config):[] }) ?? '';
+    renderAuxiliary(config, reconciled, unit);
     message.hidden = !!renderTable && report[axis].length > 0;
     message.textContent = renderTable ? '条件に一致する予算はありません' : title[view] + 'は準備中です';
     scroll.scrollLeft = resetScope || actorChanged ? 0 : scrollLeft;
@@ -6438,42 +7073,97 @@ function sheetDialogOutside(dialog, event) {
     }
   }
 
-  function openRecord(type, id) {
-    const row = report[type].find(record => record.id === id);
-    if (!row) return false;
-    const name = type === 'cards' ? [row.acct, row.sub].filter(Boolean).join(' / ') : row.name;
-    dialog.querySelector('h2').textContent = row.id + ' ' + name;
-    const unit = select('unit').value;
-    const format = name => budgetReservations.format(row.totals[name], unit);
-    const content = dialog.querySelector('[data-budget-detail]');
-    const edit = select('mode').value === 'live' && model.canEdit(row.dept)
-      ? `<button type="button" class="hbtn" data-budget-edit="${type}" data-id="${escape(id)}">編集</button>` : '';
-    content.innerHTML = `<dl class="budget-record-summary">
-      <div><dt>部署</dt><dd>${escape(row.dept)}</dd></div>
-      <div><dt>修正予算（${unit}）</dt><dd>${format('revised')}</dd></div>
-      <div><dt>着地見込（${unit}）</dt><dd>${format('landing')}</dd></div>
-      <div><dt>予算残（${unit}）</dt><dd>${format('budgetLeft')}</dd></div>
-    </dl>${edit}`;
-    dialog.showModal();
-    return true;
+  function renderAuxiliary(config, reconciled, unit) {
+    const { mode, department } = config;
+    auxiliary.hidden = !['obic','history'].includes(view);
+    history.hidden = view!=='history';
+    const disabled = condition => condition ? '' : 'disabled';
+    const control = (action,label,enabled) =>
+      `<button type="button" class="hbtn" data-budget-aux-action="${action}" ${disabled(enabled)}>${label}</button>`;
+    if (view==='obic') {
+      const enabled = !scope?.readOnly?.()&&mode==='live' && reconciled.some(row=>model.canEdit(row.dept));
+      auxiliary.innerHTML = control('reflect','差異を突合調整行として反映',enabled);
+    } else if (view==='history') {
+      auxiliary.innerHTML = control('trial','試算モードで編集',model.canEdit(department||undefined)) +
+        control('snapshot','スナップショット保存',model.canEdit(department||undefined));
+      const open = new Set([...history.querySelectorAll('details[open]')].map(node=>node.dataset.budgetSnapshot));
+      history.innerHTML = budgetReportTables.records(model.snapshots(),model.history(config),unit);
+      for (const details of history.querySelectorAll('details')) details.open=open.has(details.dataset.budgetSnapshot);
+    }
+    if (!auxiliary.hidden) auxiliary.insertAdjacentHTML('beforeend',
+      ` <span role="status" data-budget-aux-status>${escape(auxiliaryMessage)}</span>`);
   }
 
-  filters.addEventListener('change', event => render(['category', 'axis', 'department'].includes(event.target.name)));
+  function auxiliaryStatus(text) {
+    auxiliaryMessage = text;
+    auxiliary.querySelector('[data-budget-aux-status]').textContent = text;
+  }
+
+  filters.addEventListener('change', event => {
+    auxiliaryMessage = '';
+    if(event.target.name==='unit')model.setUnit(event.target.value);
+    if(event.target.name==='axis')scope?.onAxis?.(event.target.value);
+    render(['category','axis','department'].includes(event.target.name));
+  });
+  table.addEventListener('change', event => {
+    const id = event.target.dataset.budgetObicValue;
+    if (!id) return;
+    try {
+      model.setObic(id,event.target.value);
+      auxiliaryStatus('OBIC会計実績を保存しました');
+    } catch (error) {
+      auxiliaryStatus(error.message);
+      render();
+    }
+  });
   root.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
     if (button.hasAttribute('data-close-detail')) dialog.close();
     if (button.dataset.budgetView) {
       view = button.dataset.budgetView;
+      scope?.onView?.(view);
+      auxiliaryMessage = '';
       render(true);
+    }
+    if (button.dataset.budgetAuxAction) {
+      const action = button.dataset.budgetAuxAction;
+      try {
+        if (action==='reflect') {
+          const ids = report.cards.filter(card=>model.canEdit(card.dept)).map(card=>card.id);
+          const count = model.reflectObic(ids);
+          const remaining = model.reconciliation(report.cards.map(card=>card.id));
+          auxiliaryStatus(count ? count + '件のOBIC突合調整を登録しました' :
+            remaining.some(row=>row.difference) ? '編集できる予算カードに差異はありません' :
+            remaining.some(row=>row.difference==null) ? 'OBIC実績の登録済みカードはすべて一致しています' :
+            'すでに全カードがOBIC実績と一致しています');
+        }
+        if (action==='trial') {
+          select('mode').value = 'trial';
+          view = 'execution';
+          auxiliaryMessage = '';
+          render(true);
+          get('[data-budget-view="execution"]').focus();
+        }
+        if (action==='snapshot') {
+          model.saveSnapshot({ year:model.year, mode:select('mode').value,
+            department:select('department').value, category:select('category').value });
+          auxiliaryStatus('スナップショットを保存しました');
+        }
+      } catch (error) { auxiliaryStatus(error.message); }
+      return;
     }
     const id = button.dataset.id;
     if (button.dataset.budgetOpen) {
-      dialogOpener = buttonKey(button);
-      openRecord(button.dataset.budgetOpen, id);
+      const type=button.dataset.budgetOpen;
+      if(scope?.[type==='cards'?'cardId':'itemId']===id)return;
+      if(scope?.openRecord)scope.openRecord(type,id);
+      else hub.openReservationRecord(type,id);
+      return;
     }
-    if (button.dataset.budgetEdit && select('mode').value === 'live') {
-      const dept = select('department').value || actorDepartment;
+    if (button.dataset.budgetEdit && model.mode === 'live' && !scope?.readOnly?.()) {
+      const line=report.lines.find(line=>line.id===id);
+      const dept = line?.card.dept||select('department').value || actorDepartment;
       if (!model.canEdit(dept)) return;
       if (!dialog.open) dialogOpener = buttonKey(button);
       budgetRecordForm.show(dialog, model, { type: button.dataset.budgetEdit, id,
@@ -6485,7 +7175,10 @@ function sheetDialogOutside(dialog, event) {
     restoreButton(dialogOpener);
     dialogOpener = null;
   });
-  hub.subscribe(() => render());
+  const unsubscribe=hub.subscribe(()=>{
+    if(!root.isConnected)unsubscribe();
+    else render();
+  });
   render();
 }
 </script>
@@ -8020,7 +8713,7 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   box-shadow: var(--shadow-pop);
 }
 .mg-dialog.mg-version-sheet::backdrop { background: rgba(15,20,32,.35); }
-.mg-dialog.mg-version-sheet form { height: 100%; max-height: none; }
+.mg-version-sheet > .mg-dialog-layout { display:flex; flex-direction:column; height:100%; max-height:none; }
 .mg-version-sheet .mg-dbody { flex: 1; min-height: 0; }
 .mg-version-sheet .mg-dhead, .mg-version-sheet .mg-dfoot { flex: none; }
 .mg-version-sheet .mg-dhead { flex-wrap: wrap; gap:calc(6px * var(--ng-style-spacing-scale, 1)) calc(12px * var(--ng-style-spacing-scale, 1)); }
@@ -9187,7 +9880,15 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
     const [id, col] = td.dataset.cell.split(':'), r = byId[id];
     if (isSnap(world)) return roToast();
     if (kids(r.id).length && (col === 'start_date' || col === 'due_date')) return toast('親の日付は子から決まります');
-    if (col === 'status') openPop(td, Object.keys(statuses).map(s => `<button class="opt" data-set="${id}:status:${s}"><span class="status ${statuses[s]}"><i></i>${s}</span>${r.status === s ? '<span class="chk">✓</span>' : ''}</button>`).join(''));
+    if (col === 'status') {
+      const execution = Hub.issueExecutionCheck(id);
+      const restricted = execution.rows && (world!=='live' || Hub.reservationBudget.mode==='trial');
+      openPop(td, Object.keys(statuses).map(s => {
+        const disabled = s!==r.status && ((Hub.issueExecutionLocked(r) && s!=='完了') ||
+          (restricted && (execution.completed || ['完了','差し戻し'].includes(s))));
+        return `<button class="opt" data-set="${id}:status:${s}" ${disabled?'disabled':''}><span class="status ${statuses[s]}"><i></i>${s}</span>${r.status === s ? '<span class="chk">✓</span>' : ''}</button>`;
+      }).join(''));
+    }
     else if (col === 'description') {
       openPop(td, `<h5>説明（#${r.id} ${r.subject}）</h5><textarea class="descedit" id="descEdit">${r.desc}</textarea><div class="popfoot"><button class="btn sm ghost" type="button" id="descCancel">キャンセル</button><button class="btn sm solid" type="button" id="descSave">保存</button></div>`);
       const ta = document.getElementById('descEdit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
@@ -9688,6 +10389,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
           <span class="im-trpill">${escHtml(imDraft.tracker)}</span>
           ${isNew ? `<label class="im-crumb im-project-select"><span>プロジェクト</span><select data-im-f="p" aria-label="プロジェクト" required ${parentRow ? 'disabled' : ''}><option value="">選択してください</option>${projects.filter(p=>Hub.canEditProject(p.id)).map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${escHtml(p.name)}</option>`).join('')}</select></label>` : `<nav class="im-crumb" aria-label="所属">${mgSheetCrumbs(projectId,r.v)}</nav>`}
           <span class="mg-context ${ro ? 'saved' : world === 'draft' ? 'working' : ''}">${escHtml(WORLD[world]?.name || '現在')}${ro ? '・読むだけ' : ''}</span>
+          ${isNew ? '' : mgExecutionSheetActions(r)}
           ${isNew ? '' : '<a href="#" class="im-open-redmine" id="imOpenRedmine">Redmine で開く ↗</a>'}
         </div>
         <div class="im-ticket-scroll" data-issue="${r.id}">
@@ -9737,7 +10439,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
           <div class="im-lhead">
             <div class="seg im-lseg" role="group" aria-label="タスク詳細切替">
               ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) =>
-                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}</button>`).join('')}
+                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}${key==='budget' && !isNew && world==='live' ? mgExecutionMissingBadge(r.id) : ''}</button>`).join('')}
             </div>
           </div>
           <div class="im-main">
@@ -9999,6 +10701,14 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
       const att = issueAttachments(modalId).find(a => a.id === attPrev.dataset.attPreview);
       return openLightbox(att);
     }
+    const execution = e.target.closest('[data-issue-set-execution]');
+    if (execution && modalId) {
+      const previous = imStatusChoice;
+      imStatusChoice = execution.dataset.issueSetExecution;
+      saveIssueModal();
+      if (imStatusChoice) imStatusChoice = previous;
+      return;
+    }
     const ltab = e.target.closest('[data-ltab]');
     if (ltab) {
       imLeftTab = ltab.dataset.ltab;
@@ -10035,7 +10745,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
   });
   document.addEventListener('keydown', e => {
     if (lb.classList.contains('open')) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && mdl.classList.contains('open') && !document.querySelector('#mgDialog[open]')) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && mdl.classList.contains('open') && !document.querySelector('#mgDialog[open], .budget-confirm-dialog[open]')) {
       e.preventDefault(); saveIssueModal();
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && e.target.id === 'imCmtTa') {
@@ -10751,18 +11461,51 @@ function mgIssueStateField(row) {
     if (row.status === '承認待ち' || (row.who === Hub.who() && row.status !== '完了')) options.push('完了');
     if (row.status === '承認待ち') options.push('差し戻し');
   }
+  const execution = Hub.issueExecutionCheck(row.id);
+  const trial = execution.rows && Hub.reservationBudget.mode==='trial';
   return `<label class="mg-field">状態更新<select id="imStateUpdate" aria-label="状態更新">
     <option value="">変更しない</option>${options.map(status =>
-      `<option value="${status}" ${status === imStatusChoice ? 'selected' : ''}>${status}</option>`).join('')}
+      `<option value="${status}" ${status === imStatusChoice ? 'selected' : ''}
+        ${trial && (execution.completed || ['完了','差し戻し'].includes(status)) ? 'disabled' : ''}>${status}</option>`).join('')}
     </select></label>`;
 }
 
 function mgTaskBudget(row) {
   const payment = world === 'live' ? Hub.payments.read(row.id) : null;
-  const missing = Hub.issueExecutionCheck(row.id).missing;
+  const { missing, rows } = Hub.issueExecutionCheck(row.id);
+  if (rows && world === 'live') return '<div data-task-budget></div>';
   return `<div data-issue-executions><h3>紐づく執行明細${missing ? `<span class="cnt" aria-label="執行額未入力">${missing}</span>` : ''}</h3>
     ${payment ? mgPaymentPanel(row.id) : '<p class="mg-empty">紐づく執行はありません。</p>'}
     </div>${mgIssueBudget(row.v)}`;
+}
+
+function mgMountTaskBudget(root, id) {
+  mountBudgetSlice(root,Hub,{
+    views:['execution'],view:'execution',taskIds:()=>new Set([id]),taskOnly:true,readOnly:()=>!Hub.canEditIssue(id),
+    openRecord:(type,recordId)=>{
+      const previous=imSheetBack;
+      const back=()=>openIssue(id,'budget',undefined,previous);
+      closeIssue({keepSurface:true});
+      mgOpenReservationRecord(type,recordId,{back});
+    },
+  });
+}
+
+function mgExecutionMissingBadge(id) {
+  const { missing, rows } = Hub.issueExecutionCheck(id);
+  return missing && rows?.length ? ` <span class="cnt" aria-label="執行額未入力 ${missing}件">${missing}</span>` : '';
+}
+
+function mgExecutionSheetActions(row) {
+  if (!row || world !== 'live') return '';
+  const execution = Hub.issueExecutionCheck(row.id);
+  if (!execution.rows) return '';
+  const allowed = execution.rows.length && Hub.canEditIssue(row.id) && Hub.reservationBudget.mode==='live';
+  if (Hub.issueExecutionLocked(row)) return '<span>完了・月次締済（差し戻し不可）</span>';
+  if (execution.completed) return `<span>完了・執行確定済</span>
+    <button type="button" class="hbtn" data-issue-set-execution="進行中" ${allowed?'':'disabled'}>進行中に戻す</button>`;
+  const hint = execution.missing ? '未入力 ' + execution.missing + '件' : '下書き済・再確定';
+  return `<button type="button" class="hbtn" data-issue-set-execution="完了" ${allowed?'':'disabled'}>タスクを完了にする（${hint}）</button>`;
 }
 
 function mgFollowIssueLink(id, tab) {
@@ -10958,6 +11701,7 @@ function mgUpdateFilterData(){
   const ip=document.getElementById('impProj');if(ip){const current=ip.value;ip.innerHTML=projects.filter(p=>Hub.canEditProject(p.id)).map(p=>`<option value="${p.id}">${escHtml(p.name)}</option>`).join('');if(Hub.canEditProject(Number(current)))ip.value=current;ip.onchange=mgRefreshImportTargets;mgRefreshImportTargets();}
 }
 function mgReceive(reason){
+  if(reason==='予算の表示単位')return;
   if(mgReceiving)return;mgReceiving=true;
   try{
     const actorChanged=mgActor!==Hub.who();
@@ -11045,6 +11789,12 @@ function mgValidatePatch(r,patch,workflow=false,projected=null){
 }
 apply=function(list,msg){
   if(isSnap(world)){roToast();return false;}
+  const executionCompletion=list.length===1 && list[0][1].status==='完了' &&
+    byId[list[0][0]]?.status!=='完了' && Hub.issueExecutionCheck(list[0][0]).rows;
+  if(executionCompletion){
+    if(world!=='live'){toast('執行の確定は本登録で実行してください');return false;}
+    return Hub.completeIssueExecution(list[0][0]);
+  }
   const changes=[];
   for(const [id,patch] of list){const r=byId[id];if(!r)continue;const error=mgValidatePatch(r,patch);if(error){toast(error);return false;}const diff=Object.fromEntries(Object.entries(patch).filter(([k,v])=>JSON.stringify(r[k]??null)!==JSON.stringify(v??null)));if(Object.keys(diff).length)changes.push([id,diff]);}
   if(!changes.length)return true;
@@ -11118,12 +11868,14 @@ openIssue=function(id,tab,paymentSourceId,back){
   imSheetBack=back;imSheetExpected={...byId[id]};imSheetActor=Hub.who();
   imStatusChoice='';imSaveError='';
   if(mgDialogEl.open)mgDialogEl.close();
-  mgOriginalOpenIssue(Number(id),tab,paymentSourceId);
+  mgOriginalOpenIssue(Number(id),tab ?? (world==='live' && Hub.issueExecutionCheck(id).rows?.length ? 'budget' : 'todo'),paymentSourceId);
   return true;
 };
 const mgOriginalRenderIssue=renderIssue;
 renderIssue=function(){
   mgOriginalRenderIssue();if(!modalId)return;
+  const executionBudget=mdl.querySelector('[data-task-budget]');
+  if(executionBudget)mgMountTaskBudget(executionBudget,modalId);
   const footer=mdl.querySelector('.im-jfoot');
   if(imNewContext){
     if(footer)footer.innerHTML='<p class="mg-context-help">コメント・復命はタスクを作成すると利用できます。</p>';
@@ -11156,9 +11908,9 @@ saveIssueModal=function(){
     if(error)return mgIssueSaveError(error);
     const changes=Object.fromEntries(Object.entries(patch).filter(([key,value])=>(expected[key]??null)!==(value??null)));
     const payload={expected,actor:imSheetActor,comment:imCmtText,privateComment:imCmtPrivate,files:imCmtFiles.map(issueAttachment)};
-    const save=amount=>{
+    const save=(amount,executionInputs)=>{
       if(world!=='live'||modalId!==r.id||imSheetExpected!==expected)return 'タスクの表示が変わりました。再度保存してください';
-      const result=Hub.saveIssueSheet(r.id,changes,{...payload,confirmedAmount:amount});
+      const result=Hub.saveIssueSheet(r.id,changes,{...payload,confirmedAmount:amount,executionInputs});
       if(result!==true)return result;
       imDirty=imDescEditing=false;imStatusChoice=imSaveError=imCmtText='';imCmtPrivate=false;imCmtFiles=[];
       mgReceive('issue-sheet-saved');
@@ -11166,6 +11918,7 @@ saveIssueModal=function(){
       return true;
     };
     const execution=changes.status==='完了'&&Hub.issueExecutionCheck(r.id);
+    if(execution?.rows)return Hub.confirmIssueExecution(r.id,changes,inputs=>save(undefined,inputs));
     if(execution?.linked){
       const {amount}=execution;
       const valid=amount!=null;
@@ -11196,7 +11949,8 @@ function mgDialog(title,body,submitText,callback,options={}){
   mgSheetReturn=options.reopen;
   mgDialogEl.style.width=options.versionSheet?'':options.wide?'min(1000px,94vw)':'min(720px,94vw)';
   const error='<p class="mg-field-error" id="mgDialogError" role="alert" hidden></p>';
-  mgDialogEl.innerHTML=`<form><header class="mg-dhead">${sheetBackButton(options.back)}${options.kind?`<span class="sheet-kind"><span aria-hidden="true">${options.icon??'▤'}</span> ${escHtml(options.kind)}単票</span>`:''}<h2 id="mgDialogTitle" tabindex="-1" ${options.kind?`aria-label="${escHtml(options.kind+'単票 · '+title)}"`:''}>${escHtml(title)}</h2>${options.crumbs??''}<button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}${options.versionSheet?'':error}</div><footer class="mg-dfoot">${options.versionSheet?error:''}<button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></form>`;
+  const layout=options.plain?'div':'form';
+  mgDialogEl.innerHTML=`<${layout} class="mg-dialog-layout"><header class="mg-dhead">${sheetBackButton(options.back)}${options.kind?`<span class="sheet-kind"><span aria-hidden="true">${options.icon??'▤'}</span> ${escHtml(options.kind)}単票</span>`:''}<h2 id="mgDialogTitle" tabindex="-1" ${options.kind?`aria-label="${escHtml(options.kind+'単票 · '+title)}"`:''}>${escHtml(title)}</h2>${options.crumbs??''}<button class="im-close" type="button" data-mg-close aria-label="閉じる">✕</button></header><div class="mg-dbody">${body}${options.versionSheet?'':error}</div><footer class="mg-dfoot">${options.versionSheet?error:''}<button class="btn" type="button" data-mg-close>${submitText?'キャンセル':'閉じる'}</button>${submitText?`<button class="btn solid" type="submit">${escHtml(submitText)}</button>`:''}</footer></${layout}>`;
   mgDialogEl.setAttribute('aria-labelledby','mgDialogTitle');
   const dismiss=()=>{
     mgDialogEl.close();
@@ -11210,7 +11964,7 @@ function mgDialog(title,body,submitText,callback,options={}){
   mgDialogEl.oncancel=options.onDismiss||options.versionSheet?event=>{event.preventDefault();dismiss();}:null;
   if(options.versionSheet)bindSheetDismiss(mgDialogEl,event=>sheetDialogOutside(mgDialogEl,event),dismiss);
   else mgDialogEl.onpointerdown=mgDialogEl.onpointercancel=mgDialogEl.onclick=null;
-  mgDialogEl.querySelector('form').onsubmit=e=>{e.preventDefault();const result=callback?.(new FormData(e.currentTarget));if(result!==false&&mgDialogEl.open)mgDialogEl.close();};
+  if(!options.plain)mgDialogEl.firstElementChild.onsubmit=e=>{e.preventDefault();const result=callback?.(new FormData(e.currentTarget));if(result!==false&&mgDialogEl.open)mgDialogEl.close();};
   if(!reuse)mgDialogEl.showModal();
   const form=mgDialogEl.firstElementChild;
   setTimeout(()=>{
@@ -11489,6 +12243,11 @@ window.MockGantt={
     mgReceive('open');return openIssue(Number(id),options.tab,options.paymentSourceId,options.back);
   },
   openNewIssue:mgOpenNewIssue,
+  openReservationRecord:(type,id,{modalOnly}={})=>{
+    if(world!=='live'&&!setWorld('live'))return false;
+    mgSetModalOnly(modalOnly);
+    return mgOpenReservationRecord(type,id);
+  },
   openBudgetRecord:({versionId,cardId,issueId,paymentSourceId,projectId},onReturn,backLabel)=>{
     const previousWorld=world,previousOverlay=overlay,actor=Hub.who();
     if(world!=='live'&&!setWorld('live'))return false;
@@ -12122,6 +12881,7 @@ Hub.subscribe(mgReceive);mgReceive('init');if(typeof ResizeObserver!=='undefined
   function activate(node) {
     if (node.closest('[data-version-summary]')) return mgVersionSummaryActivate(node);
     if (node.closest('[data-project-sheet]')) return mgProjectActivation?.(node);
+    if (node.closest('[data-reservation-sheet]')) return mgReservationActivation?.(node);
     if (node.dataset.ganttVersion != null) return mgOpenVersionSummary(Number(node.dataset.ganttVersion));
     const id=Number(node.dataset.ganttIssue);
     if (!byId[id] || !mgPermitted(byId[id])) return;
@@ -13035,7 +13795,7 @@ function mgVersionSummaryActivate(node){
   mgVersionActivation?.(node);
 }
 
-function mgVersionSchedule(root,catalog,issues,expanded,linkable){
+function mgVersionSchedule(root,catalog,issues,expanded,linkable,year){
   const children=budgetModel.versionChildren(catalog);
   const branch=new Set([root.id]);
   for(const id of branch)for(const child of children.get(id)??[])branch.add(child.id);
@@ -13047,7 +13807,8 @@ function mgVersionSchedule(root,catalog,issues,expanded,linkable){
     if(!allChildren.has(issue.parent))allChildren.set(issue.parent,[]);
     allChildren.get(issue.parent).push(issue);
   }
-  const dates=[...catalog.filter(version=>branch.has(version.id)).map(version=>version.due),...items.flatMap(issue=>[issue.s,issue.d])]
+  const dates=[...(year?[year+'-04-01',(year+1)+'-03-31']:[]),
+    ...catalog.filter(version=>branch.has(version.id)).map(version=>version.due),...items.flatMap(issue=>[issue.s,issue.d])]
     .filter(Boolean).sort();
   const first=dates[0]??TODAY,last=dates.at(-1)??first;
   const days=Math.max(1,Math.round((Date.parse(last)-Date.parse(first))/86400000)+1);
@@ -13125,7 +13886,7 @@ function mgVersionBudgetContent(summary){
         `<button class="btn sm ghost" type="button" data-gantt-version="${child.version.id}">${escHtml(child.version.name)}</button>`}</th>${numbers(child)}</tr>`).join('')}</tbody></table>`;
 }
 
-function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単票へ戻る',expanded=new Set(),openedWorld=world,openedActor=Hub.who(),edit=false,tab='tasks',scrollTop=0,returnScroll=scrollTop}={}){
+function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単票へ戻る',expanded=new Set(),budgetState={},openedWorld=world,openedActor=Hub.who(),edit=false,tab='tasks',scrollTop=0,returnScroll=scrollTop}={}){
   if(world!==openedWorld||Hub.who()!==openedActor)return false;
   const source=mgBudgetSource();
   const catalog=Hub.budgets.read(source).versions;
@@ -13137,7 +13898,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
   const editor=edit?mgVersionEditor({version}):null;
   if(edit&&!editor)return false;
   const linkable=world==='live'&&writable;
-  const context={back,backLabel,expanded,openedWorld,openedActor};
+  const context={back,backLabel,expanded,budgetState,openedWorld,openedActor};
   const scope=world==='live'?Hub.sheetScope(version.p,version.id):null;
   const branch=portalUnitVersions(catalog,version);
   const metrics=portalTaskMetrics(rows.filter(row=>branch.has(row.v)&&mgPermitted(row)),TODAY);
@@ -13151,24 +13912,29 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
     ${version.description?`<p class="mg-summary-description">${escHtml(version.description)}</p>`:''}
     ${writable?'<button class="btn sm" type="button" data-summary-edit>ユニットを編集</button>':''}`}
     <dl class="mg-sheet-metrics"><div><dt>責任者</dt><dd>${escHtml(version.owner||'未設定')}</dd></div>
-      <div><dt>未完了 / 期日超過</dt><dd>${metrics.unfinished} / ${metrics.late}</dd></div>
-      <div><dt>確定実績 / 着地見込</dt><dd>${escHtml(scope?.payment.actual??'—')} / ${escHtml(scope?.payment.forecast??'—')}</dd></div></dl>
+      <div><dt>未完了 / 期日超過</dt><dd data-scope-task-metrics>${metrics.unfinished} / ${metrics.late}</dd></div>
+      <div><dt>確定実績 / 着地見込</dt><dd data-scope-payment>${escHtml(scope?.payment.actual??'—')} / ${escHtml(scope?.payment.forecast??'—')}</dd></div></dl>
     <button class="btn sm" type="button" data-summary-budget-workspace>予算カード・集計</button>
     ${mgScopeTabMarkup({
       tasks:'<div data-summary-payment-editor></div><div data-summary-gantt></div>',
       activity:scope?mgScopeActivity(scope.activity):'<p class="mg-empty">この保存には活動の記録がありません</p>',
-      budget:mgScopeBudget(scope?.payment),
+      budget:scope&&!editor?'<div data-scope-reservations></div>':mgScopeBudget(scope?.payment),
     },tab)}
     </div>`,editor?.submit,editor?fields=>{
       if(editor.save(fields)!=null)reopen();
       return false;
-    }:null,{versionSheet:true,kind:'ユニット',icon:'◇',back,reopen,crumbs:mgSheetCrumbs(version.p,parent?.id),onCancelEdit:editor?()=>reopen():null});
+    }:null,{versionSheet:true,plain:!editor,kind:'ユニット',icon:'◇',back,reopen,crumbs:mgSheetCrumbs(version.p,parent?.id),onCancelEdit:editor?()=>reopen():null});
   const root=mgDialogEl.querySelector('[data-version-summary]');
   const body=root.closest('.mg-dbody');
   if(!editor)body.addEventListener('scroll',()=>{viewScroll=body.scrollTop;});
-  mgBindScopeTabs(root,key=>{tab=key;body.scrollTop=0;});
+  mgBindScopeTabs(root,key=>{tab=key;body.scrollTop=0;if(tab==='tasks')draw();});
+  mgMountScopeBudget(root,version.p,version.id,reopen,budgetState);
   const gantt=root.querySelector('[data-summary-gantt]');
   const draw=()=>{gantt.innerHTML=mgVersionSchedule(version,catalog,rows,expanded,linkable);};
+  if(scope&&!editor)mgSubscribeSheet(root,()=>{
+    mgRefreshScopeMetrics(root,Hub.sheetScope(version.p,version.id));
+    if(tab==='tasks')draw();
+  });
   mgVersionActivation=node=>{
     if(!root.isConnected||!sameContext())return;
     if(node.dataset.ganttVersion!=null){
@@ -13306,7 +14072,7 @@ document.addEventListener('click',event=>{
 });
 
 ;
-let mgProjectActivation;
+let mgProjectActivation, mgReservationActivation;
 const mgScopeTabs = [['tasks','タスク'],['activity','活動'],['budget','予算'],['users','ユーザー']];
 const mgSheetHours = hours => new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2}).format(hours)+'時間';
 
@@ -13359,6 +14125,89 @@ function mgScopeBudget(payment){
     '<p class="mg-empty">この保存には執行の記録がありません</p>';
 }
 
+function mgSubscribeSheet(root,draw) {
+  const unsubscribe=Hub.subscribe(()=>{
+    if(!root.isConnected)unsubscribe();
+    else if(mgDialogEl.open)draw();
+  });
+}
+
+function mgRefreshScopeMetrics(root,scope) {
+  if(!scope)return;
+  const metrics=portalTaskMetrics(scope.tasks,Hub.state.today);
+  root.querySelector('[data-scope-task-metrics]').textContent=metrics.unfinished+' / '+metrics.late;
+  root.querySelector('[data-scope-payment]').textContent=scope.payment.actual+' / '+scope.payment.forecast;
+}
+
+function mgMountScopeBudget(root,projectId,versionId,reopen,budgetState){
+  const target=root.querySelector('[data-scope-reservations]');
+  if(!target)return;
+  mountBudgetSlice(target,Hub,{
+    views:['overview','monthly','execution'],axes:versionId==null,view:budgetState.view,axis:budgetState.axis,
+    onView:view=>{budgetState.view=view;},onAxis:axis=>{budgetState.axis=axis;},
+    taskIds:()=>new Set(Hub.sheetScope(projectId,versionId)?.tasks.map(task=>task.id)),
+    readOnly:()=>!Hub.canEditProject(projectId),
+    openRecord:(type,id)=>mgOpenReservationRecord(type,id,{back:reopen}),
+    openTask:id=>{
+      if(!Hub.canViewIssue(id))return;
+      mgDialogEl.close();
+      openIssue(id,'budget',undefined,reopen);
+    },
+  });
+}
+
+function mgOpenReservationRecord(type,id,{back,tab='budget',view='overview'}={}){
+  if(!['cards','items'].includes(type))return false;
+  const typeKey=type==='cards'?'cardId':'itemId';
+  const model=Hub.reservationBudget;
+  const scope={[typeKey]:id};
+  const report=model.report({year:model.year,...scope});
+  const record=report[type].find(row=>row.id===id);
+  if(!record)return false;
+  const card=type==='cards';
+  const title=card?[record.acct,record.sub].filter(Boolean).join(' / '):record.name;
+  const composition=[['A','厳密'],['B','定例'],['C','定常束ね']].map(([mode,label])=>
+    label+' '+report.lines.filter(line=>line.mode===mode).length+'件').join(' / ');
+  const fields=card ? [['部署',record.dept],['科目・補助科目',title],['予算明細',composition]] :
+    [['恒久ID',record.permanentId??record.id],['期間',record.period],['決裁ID',record.apprId],
+      ['当年度決裁枠',budgetReservations.format(record.apprAmount,'円')+' 円'],
+      ['複数年度総枠',budgetReservations.format(record.multiYearTotal,'円')+' 円']];
+  const reopen=()=>mgOpenReservationRecord(type,id,{back,tab,view});
+  const openTask=id=>{
+    if(!Hub.canViewIssue(id))return;
+    mgDialogEl.close();
+    openIssue(id,undefined,undefined,reopen);
+  };
+  const contents={
+    tasks:'<div data-reservation-gantt></div>',
+    budget:'<div data-scope-reservations></div>',
+  };
+  mgDialog(id+' '+title,`<div data-reservation-sheet><dl class="mg-sheet-metrics">${fields.map(([label,value])=>
+    `<div><dt>${label}</dt><dd>${escHtml(value||'—')}</dd></div>`).join('')}</dl>
+    ${mgScopeTabMarkup(contents,tab)}</div>`,null,null,
+    {versionSheet:true,plain:true,kind:card?'予算カード':'件名',icon:card?'▣':'▤',back,reopen});
+  const root=mgDialogEl.querySelector('[data-reservation-sheet]');
+  const gantt=root.querySelector('[data-reservation-gantt]');
+  const draw=()=>{
+    const current=model.report({year:model.year,...scope});
+    const ids=new Set(current.executions.filter(row=>!row.private && row.taskId!=null).map(row=>Number(row.taskId)));
+    const tasks=Hub.state.rows.filter(row=>ids.has(Number(row.id)) && Hub.canViewIssue(row.id))
+      .map(row=>({...row,s:row.s||row.d}));
+    gantt.innerHTML=mgVersionSchedule({id:null},[],tasks,new Set(),false,record.year);
+  };
+  draw();
+  mgBindScopeTabs(root,key=>{tab=key;if(tab==='tasks')draw();});
+  mgSubscribeSheet(root,()=>{if(tab==='tasks')draw();});
+  mgReservationActivation=node=>{if(root.isConnected)openTask(Number(node.dataset.ganttIssue));};
+  root.addEventListener('click',event=>{if(!event.target.closest('button'))mgScopeRowLink(event,mgReservationActivation);});
+  mountBudgetSlice(root.querySelector('[data-scope-reservations]'),Hub,{
+    ...scope,views:['overview','monthly','execution','obic'],view,axis:card?'cards':'items',
+    readOnly:()=>!model.canEdit(record.dept),onView:key=>{view=key;},
+    openRecord:(type,id)=>mgOpenReservationRecord(type,id,{back:reopen}),openTask,
+  });
+  return true;
+}
+
 function mgMemberTable(records,scope,writable){
   const count=new Map(), hours=new Map();
   for(const task of scope.tasks)count.set(task.who,(count.get(task.who)??0)+1);
@@ -13400,7 +14249,7 @@ function mgProjectMemberEditor(root,projectId,type,records){
   editor.querySelector('select').focus();
 }
 
-function mgOpenProjectSheet(projectId,{back,tab='tasks',expanded=new Set()}={}){
+function mgOpenProjectSheet(projectId,{back,tab='tasks',expanded=new Set(),budgetState={}}={}){
   const project=Hub.state.projects.find(item=>item.id===projectId);
   if(!project||!Hub.canViewProject(projectId))return false;
   const openedActor=Hub.who(), openedWorld=world;
@@ -13410,26 +14259,42 @@ function mgOpenProjectSheet(projectId,{back,tab='tasks',expanded=new Set()}={}){
   const metrics=portalTaskMetrics(tasks,TODAY);
   const folder=Hub.state.projects.find(item=>item.id===project.parent);
   const records=Hub.projectMembers.read(projectId);
+  const vendorRows=names=>(names??[]).map(name=>({name,type:'vendor'}));
   const writable=world==='live'&&Hub.isProjectManager(projectId);
   const contents={
     tasks:`${!isSnap(world)&&Hub.canEditProject(projectId)?'<button type="button" class="btn sm" data-project-new-task>＋ タスク追加</button>':''}
       <div data-project-gantt></div>`,
     activity:scope?mgScopeActivity(scope.activity):'<p class="mg-empty">この保存には活動の記録がありません</p>',
-    budget:mgScopeBudget(scope?.payment),
-    users:mgMemberTable(records,scope??{tasks,activity:[]},writable),
+    budget:scope?'<div data-scope-reservations></div>':mgScopeBudget(null),
+    users:mgMemberTable([...records,...vendorRows(scope?.vendors)],scope??{tasks,activity:[]},writable),
   };
-  const reopen=()=>mgOpenProjectSheet(projectId,{back,tab,expanded});
+  const reopen=()=>mgOpenProjectSheet(projectId,{back,tab,expanded,budgetState});
   mgDialog(project.name,`<div data-project-sheet>
     <dl class="mg-sheet-metrics"><div><dt>フォルダ</dt><dd>${escHtml(folder?.name||'—')}</dd></div>
-    <div><dt>未完了 / 期日超過</dt><dd>${metrics.unfinished} / ${metrics.late}</dd></div>
+    <div><dt>未完了 / 期日超過</dt><dd data-scope-task-metrics>${metrics.unfinished} / ${metrics.late}</dd></div>
     <div><dt>参加メンバー</dt><dd>${records.length}名</dd></div>
-    <div><dt>確定実績 / 着地見込</dt><dd>${escHtml(scope?.payment.actual??'—')} / ${escHtml(scope?.payment.forecast??'—')}</dd></div></dl>
-    ${mgScopeTabMarkup(contents,tab)}</div>`,null,null,{versionSheet:true,kind:'プロジェクト',icon:'▦',back,reopen});
+    <div><dt>確定実績 / 着地見込</dt><dd data-scope-payment>${escHtml(scope?.payment.actual??'—')} / ${escHtml(scope?.payment.forecast??'—')}</dd></div></dl>
+    ${mgScopeTabMarkup(contents,tab)}</div>`,null,null,{versionSheet:true,plain:true,kind:'プロジェクト',icon:'▦',back,reopen});
   const root=mgDialogEl.querySelector('[data-project-sheet]');
   const gantt=root.querySelector('[data-project-gantt]');
-  const draw=()=>{gantt.innerHTML=mgVersionSchedule({id:null},catalog,tasks,expanded,false);};
+  const draw=current=>{gantt.innerHTML=mgVersionSchedule({id:null},catalog,current?.tasks??tasks,expanded,false);};
   draw();
-  mgBindScopeTabs(root,key=>{tab=key;});
+  let vendors=scope?.vendors?.join('\n');
+  mgBindScopeTabs(root,key=>{
+    tab=key;
+    if(key==='tasks'&&scope)draw(Hub.sheetScope(projectId));
+    if(key!=='users'||!scope)return;
+    const current=Hub.sheetScope(projectId);
+    if(!current||vendors===current.vendors.join('\n'))return;
+    vendors=current.vendors.join('\n');
+    root.querySelector('[data-scope-panel="users"]').innerHTML=mgMemberTable([...records,...vendorRows(current.vendors)],current,writable);
+  });
+  mgMountScopeBudget(root,projectId,null,reopen,budgetState);
+  if(scope)mgSubscribeSheet(root,()=>{
+    const current=Hub.sheetScope(projectId);
+    mgRefreshScopeMetrics(root,current);
+    if(tab==='tasks')draw(current);
+  });
   mgProjectActivation=node=>{
     if(!root.isConnected||Hub.who()!==openedActor||world!==openedWorld)return;
     if(node.dataset.ganttVersion!=null)return mgOpenVersionSummary(Number(node.dataset.ganttVersion),{back:reopen});
@@ -13450,7 +14315,7 @@ function mgOpenProjectSheet(projectId,{back,tab='tasks',expanded=new Set()}={}){
     if(summaryExpand!=null){
       const id=Number(summaryExpand);
       expanded.has(id)?expanded.delete(id):expanded.add(id);
-      draw();
+      draw(scope?Hub.sheetScope(projectId):null);
       gantt.querySelector(`[data-summary-expand="${id}"]`)?.focus();
       return;
     }
@@ -13467,7 +14332,8 @@ function mgOpenProjectSheet(projectId,{back,tab='tasks',expanded=new Set()}={}){
     }
     const row=button.closest('[data-member-index]');
     if(!row)return;
-    const {name}=records[Number(row.dataset.memberIndex)];
+    const name=records[Number(row.dataset.memberIndex)]?.name;
+    if(!name)return;
     if(button.hasAttribute('data-member-remove'))return save({type:'remove',name});
     if(button.hasAttribute('data-member-save'))return save({type:'update',name,
       role:row.querySelector('[data-member-role]').value,memo:row.querySelector('[data-member-memo]').value});
@@ -18814,7 +19680,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
 <script>(function () {
   'use strict';
 
-  function mountInbox(root, { inbox, who, canViewIssue, canEditIssue, issueHistory, openIssue, issueHref, addComment }) {
+  function mountInbox(root, { inbox, who, canViewIssue, canEditIssue, issueHistory, openIssue, issueHref, addComment, trialExecution }) {
     const get = name => root.querySelector('#mock-inbox-' + name);
     const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
       '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -18867,9 +19733,10 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
       const invalid = keepText && oldReply?.getAttribute('aria-invalid') === 'true';
       const scroll = same ? panel.scrollTop : 0;
       rendered = item;
+      const trial = review && trialExecution(item.issueId);
       const actions = review ? `
-        <button type="button" class="primary" id="mock-inbox-complete">✓ コメント付きで検収完了</button>
-        <button type="button" id="mock-inbox-return">コメント付きで差し戻し</button>`
+        <button type="button" class="primary" id="mock-inbox-complete" ${trial?'disabled':''}>✓ コメント付きで検収完了</button>
+        <button type="button" id="mock-inbox-return" ${trial?'disabled':''}>コメント付きで差し戻し</button>`
         : '<button type="button" class="primary" id="mock-inbox-send">返信を登録</button>';
       panel.innerHTML = `<div class="inbox-detail-meta"><small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId} ↗</a></small>
         <span class="inbox-kind" data-kind="${item.kind}">${escape(kinds[item.kind])}</span>
@@ -19010,7 +19877,8 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     issueHistory:hub.issueHistory,
     openIssue:hub.openIssue,
     issueHref:hub.issueHref,
-    addComment:hub.addComment
+    addComment:hub.addComment,
+    trialExecution:id=>hub.reservationBudget.mode==='trial'&&Boolean(hub.issueExecutionCheck(id).rows)
   }));
 })();
 </script>
@@ -19059,7 +19927,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
   }
 
   function paymentLines(row) {
-    return `実績 ${row.payment.actual}<br>着地見込 ${row.payment.forecast}`;
+    return `実績 ${row.payment.actual}<br>未執行予定 ${row.payment.soft??'—'}<br>着地見込 ${row.payment.forecast}`;
   }
 
   function showManaged(year) {

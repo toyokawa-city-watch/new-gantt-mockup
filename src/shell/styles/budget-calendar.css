@@ -6,6 +6,9 @@
 }
 
 .budget-calendar [hidden] { display: none; }
+.budget-slice { min-width: 0; }
+.budget-slice .budget-calendar-tools { padding-inline: 0; }
+.budget-slice .budget-calendar-scroll { margin-inline: 0; max-height: 54dvh; }
 .budget-calendar-tools {
   flex: none;
   padding: 9px 16px;
@@ -40,6 +43,14 @@
 }
 .budget-calendar-filters select { margin-inline-start: 3px; max-width: 45vw; }
 .budget-calendar-filters [data-budget-year], .budget-view-legend { color: var(--muted); }
+.budget-mode-note { margin: 0; color: var(--blue); font-weight: 600; }
+[data-budget-aux] .hbtn + .hbtn { margin-inline-start: 8px; }
+.budget-calendar-scroll caption { padding: 8px 12px; text-align: start; font-weight: 650; }
+.budget-calendar-scroll .budget-obic-difference :is(th,td) { background: var(--warning-bg, #fff4ce); }
+.budget-obic-input { margin-inline-start: 8px; font-size: .9em; }
+.budget-obic-input input { width: 100px; }
+.budget-version-records { padding: 8px 12px; }
+.budget-version-records details + details { margin-block-start: 8px; }
 
 .budget-calendar-scroll {
   --budget-row-heading-width: clamp(168px, 24vw, 278px);
@@ -155,6 +166,21 @@
 .budget-exec-status:empty, .budget-exec-import pre:empty { display: none; }
 .budget-exec-status { color: var(--ink); font-weight: 600; }
 .budget-calendar-scroll .budget-exec-group { text-align: start; }
+.budget-calendar-scroll .budget-exec-red :is(th, td) { background: var(--error-bg, #fdf0ef); }
+.budget-confirm-dialog {
+  width: min(1000px, 94vw);
+  max-height: 90dvh;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ng-surface-panel, white);
+  color: var(--ink);
+}
+.budget-confirm-dialog::backdrop { background: rgb(0 0 0 / 35%); }
+.budget-confirm-dialog h2 { margin-block: 0 8px; }
+.budget-confirm-dialog .budget-calendar-scroll { margin-inline: 0; max-height: 49dvh; }
+.budget-confirm-dialog footer { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+.budget-confirm-dialog [data-confirm-error] { color: var(--error-text, #a4262c); }
 .budget-calendar-scroll [data-exec-id] td { text-align: start; }
 .budget-calendar-scroll [data-exec-id] input { max-width: 210px; width: 100%; }
 .budget-calendar-scroll [data-exec-id] input[type="number"] { width: 112px; text-align: end; }
