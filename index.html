@@ -318,7 +318,7 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 #f-inbox {margin:0;background:#eef1f6;color:#202a3a;font:13px Inter,'IBM Plex Sans JP','Yu Gothic UI',sans-serif}
 #f-inbox button, #f-inbox input, #f-inbox textarea, #f-inbox select { font:inherit }
 #f-inbox button { cursor:pointer;background:white;border:1px solid #d1dae5;border-radius:calc(6px * var(--ng-style-radius-scale, 1));padding:7px 11px;color:#334761 }
-#f-inbox main { height:100%;display:grid;grid-template-columns:200px 365px minmax(0,1fr);gap:calc(12px * var(--ng-style-spacing-scale, 1));padding:12px }
+#f-inbox main { height:100%;display:grid;grid-template-columns:minmax(112px,160px) minmax(240px,min(33vw,365px)) minmax(0,1fr);gap:calc(12px * var(--ng-style-spacing-scale, 1));padding:12px }
 #f-inbox aside, #f-inbox section, #f-inbox article { background:white;border:1px solid #c5cedd;border-radius:calc(8px * var(--ng-style-radius-scale, 1));overflow:hidden;display:flex;flex-direction:column;min-width:0 }
 #f-inbox h2 { font-size:calc(15px * var(--ng-style-font-scale, 1));margin:0;padding:14px;border-bottom:1px solid #e3e7ed;background:#f8fafd }
 #f-inbox aside button { text-align:left;border:0;border-radius:calc(4px * var(--ng-style-radius-scale, 1));margin:4px 9px }
@@ -350,6 +350,26 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 #f-inbox .thread-meta { display:flex;align-items:center;gap:calc(12px * var(--ng-style-spacing-scale, 1));flex-wrap:wrap }
 #f-inbox .thread-body { white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px }
 #f-inbox .thread-current-label { color:#246fc4;font-size:calc(11px * var(--ng-style-font-scale, 1));margin-left:auto }
+#f-inbox .inbox-title { display:block; margin-block:5px 0; overflow-wrap:anywhere }
+#f-inbox .inbox-kind,#f-inbox .inbox-state,#f-inbox .inbox-due { display:inline-block; padding:2px 6px; border-radius:calc(4px * var(--ng-style-radius-scale, 1)); background:#edf2f9; color:#354e70; font-size:calc(11px * var(--ng-style-font-scale, 1)); font-weight:600 }
+#f-inbox [data-kind="inspection"],#f-inbox [data-due-tone="today"] { color:#754b0e; background:#fff0cb }
+#f-inbox [data-kind="return"],#f-inbox [data-due-tone="overdue"] { color:#95383e; background:#fce9e8 }
+#f-inbox [data-kind="completed"],#f-inbox .inbox-state[data-state="完了"] { color:#246044; background:#e5f4eb }
+#f-inbox .inbox-detail-meta,#f-inbox .inbox-actions { display:flex; flex-wrap:wrap; gap:calc(6px * var(--ng-style-spacing-scale, 1)); align-items:center }
+#f-inbox .thread-compose { gap:calc(8px * var(--ng-style-spacing-scale, 1)); margin-top:14px; padding:12px; border-color:#e3e7ed }
+#f-inbox .thread-compose label { font-weight:600 }
+#f-inbox .thread-compose textarea { min-height:74px; resize:vertical }
+#f-inbox .thread-compose textarea[aria-invalid="true"] { border-color:#95383e }
+#f-inbox .inbox-actions { justify-content:flex-start; padding:0; border:0 }
+#f-inbox #mock-inbox-sent { margin:0 }
+#f-inbox #mock-inbox-sent:empty { display:none }
+@media (max-width:680px) {
+  #f-inbox main { grid-template-columns:1fr; grid-template-rows:auto minmax(130px,2fr) minmax(160px,3fr); gap:calc(6px * var(--ng-style-spacing-scale, 1)); padding:6px }
+  #f-inbox aside { flex-direction:row; flex-wrap:wrap }
+  #f-inbox aside h2 { padding:7px 9px; border:0 }
+  #f-inbox aside button { margin:2px }
+  #f-inbox #mock-inbox-detail { padding:10px }
+}
 </style>
 <style>#mock-appearance {
   position: fixed;
@@ -825,11 +845,11 @@ SOFTWARE.
   <div id="f-inbox" data-mock-view role="region" aria-label="通知" inert aria-hidden="true">
   <main>
     <aside>
-      <h2>通知受信トレイ</h2>
-      <button type="button" data-type="unread" class="on">未読</button>
-      <button type="button" data-type="all">すべて</button>
+      <h2>Inbox</h2>
+      <button type="button" data-type="action" class="on">⚡ 要アクション</button>
+      <button type="button" data-type="unread">未読</button>
       <button type="button" data-type="comments">コメント</button>
-      <button type="button" data-type="updates">アクティビティ</button>
+      <button type="button" data-type="all">すべて</button>
     </aside>
     <section>
       <h2>通知一覧</h2>
@@ -3755,6 +3775,53 @@ function createUserDirectory(getState, transact) {
   };
 }
 </script>
+<script>const INBOX_DEMO_INSPECTION = '確認用の成果を揃えました。実施内容と未解決事項を説明に反映しています。検収をお願いします。';
+
+function inboxEventKind(journal) {
+  if (journal.action === '復命' || (!journal.action && journal.text === INBOX_DEMO_INSPECTION) ||
+    (journal.action === '変更' && /^状態：[^\n]+ → 承認待ち$/m.test(journal.text))) return 'inspection';
+  if (journal.action === '差し戻し' ||
+    (journal.action === '変更' && /^状態：[^\n]+ → 差し戻し$/m.test(journal.text))) return 'return';
+  if (journal.action === '検収') return 'completed';
+  if (journal.action === 'ブロック解除') return 'released';
+  return ['変更','作成','更新'].includes(journal.action) ? 'shared' : 'comment';
+}
+
+function inboxActions(items, actor) {
+  const handled = new Set(), result = new Map();
+  for (const item of items) {
+    const row = item.row;
+    if (handled.has(row.id)) continue;
+    const action = item.kind === 'inspection' && row.status === '承認待ち' && row.requester === actor ? 'review'
+      : item.kind === 'return' && row.status === '差し戻し' && row.who === actor ? 'returned' : null;
+    if (action) {
+      handled.add(row.id);
+      result.set(item.key, action);
+    }
+  }
+  return result;
+}
+
+function inboxMatches(item, filter, reads, actions) {
+  if (filter === 'action') return actions.has(item.key);
+  if (filter === 'unread') return !reads.has(item.key);
+  if (filter === 'comments' || filter === 'updates') return item.type === filter;
+  return true;
+}
+
+function inboxReviewChange(row, actor, action, comment) {
+  if (!row) return {error:'このタスクを閲覧できません'};
+  const text = String(comment ?? '').trim();
+  if (action === 'report') {
+    if (row.who !== actor || ['承認待ち','完了'].includes(row.status)) return {error:'復命できる担当者と状態を確認してください'};
+    return text ? {status:'承認待ち', label:'承認依頼', journal:'復命', text} : {error:'成果・対応内容を入力してください'};
+  }
+  if (action !== 'approve' && action !== 'return') return {error:'操作を確認してください'};
+  if (row.requester !== actor || row.status !== '承認待ち') return {error:'検収待ちの依頼者が操作できます'};
+  if (action === 'return') return text ? {status:'差し戻し', label:'差し戻し', journal:'差し戻し', text} : {error:'差し戻し理由を入力してください'};
+  return {status:'完了', label:'検収完了', journal:'検収', text:text || '成果を確認し、検収しました。'};
+}
+</script>
 <script>(function () {
   'use strict';
   const KEY = 'new-gantt-municipal-complete-v1';
@@ -4028,7 +4095,9 @@ function createUserDirectory(getState, transact) {
     const before=next.status==='完了'&&statusChanged&&!options.deferBlockNotices?state.rows.map(row=>row===r?{...r}:row):null;
     Object.assign(r,next);if(statusChanged)r.status_updated_on=new Date().toISOString();if(next.status==='完了')r.done=100;
     if(before)blockReleaseNotices(before);
-    journal(id,text);notify(label);return r;
+    journal(id,text);
+    if (!options.deferPersistence) notify(label);
+    return r;
   }
   function nextTemplateIssueId(){
     const drafts=[...Object.values(state.workingPlans),...state.drafts];
@@ -4362,10 +4431,10 @@ function createUserDirectory(getState, transact) {
         if((j.by===state.actor&&!j.blockRelease)||j.private)return;
         const reasons=inboxReasons(row,j);if(!reasons.length)return;
         const type=isInboxUpdate(j)?'updates':'comments';
-        items.push({key:String(j.uid||`${issueId}_${index}`),row,j,type,reasons,time:inboxTime(j.at)});
+        items.push({key:String(j.uid||`${issueId}_${index}`),row,j,type,kind:inboxEventKind(j),reasons,time:inboxTime(j.at),index});
       });
     }
-    items.sort((a,b)=>b.time-a.time||a.key.localeCompare(b.key,'ja'));
+    items.sort((a,b)=>b.time-a.time||b.index-a.index||a.key.localeCompare(b.key,'ja'));
     inboxCache={state,actor:state.actor,revision:inboxRevision,items};return items;
   }
   function getInboxView(){
@@ -4386,35 +4455,107 @@ function createUserDirectory(getState, transact) {
   }
   function queryInbox(options={}){
     const view={...getInboxView(),...options},all=inboxIndex(),reads=new Set(state.notificationReads?.[state.actor]||[]);
+    const actions=inboxActions(all,state.actor);
+    const candidates=view.unreadOnly && view.type!=='action'?all.filter(item=>!reads.has(item.key)):all;
+    const selected = name => candidates.filter(item=>inboxMatches(item,name,reads,actions));
+    const counts={all:candidates.length,comments:selected('comments').length,updates:selected('updates').length,action:actions.size};
     const unreadTotal=all.filter(item=>!reads.has(item.key)).length;
-    const candidates=view.unreadOnly?all.filter(item=>!reads.has(item.key)):all;
-    const counts={all:candidates.length,comments:candidates.filter(item=>item.type==='comments').length,updates:candidates.filter(item=>item.type==='updates').length};
-    const filtered=['comments','updates'].includes(view.type)?candidates.filter(item=>item.type===view.type):candidates;
+    const filtered=selected(view.type);
     const total=filtered.length,pageSize=+view.pageSize===50?50:20,pages=Math.max(1,Math.ceil(total/pageSize)),page=Math.max(1,Math.min(pages,Math.floor(+view.page)||1));
     const offset=(page-1)*pageSize;
-    const items=filtered.slice(offset,offset+pageSize).map(item=>{
-      const project=state.projects.find(p=>+p.id===+item.row.p);
-      return {key:item.key,issueId:item.row.id,issueTitle:item.row.subject,projectId:item.row.p,projectName:project?.name||'プロジェクト未設定',projectColor:project?.color||'#7a8fa8',by:item.j.by||'利用者',timeLabel:item.time?new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(item.time)):String(item.j.at||''),action:item.j.action||'コメント',excerpt:String(item.j.text||''),type:item.type,unread:!reads.has(item.key),reasons:[...item.reasons]};
-    });
+    const items=filtered.slice(offset,offset+pageSize).map(item=>inboxItemView(item,reads,actions));
     return {items,total,page,pageSize,pages,unreadTotal,counts,rangeStart:total?offset+1:0,rangeEnd:Math.min(total,offset+items.length),recipient:state.actor};
+  }
+  function inboxItemView(item, reads, actions) {
+    const project=state.projects.find(p=>+p.id===+item.row.p);
+    const due=item.row.d||null, status=item.row.status;
+    const dueTone=!due?'none':due===state.today?'today':due<state.today&&status!=='完了'?'overdue':'scheduled';
+    return {key:item.key,issueId:item.row.id,issueTitle:item.row.subject,projectId:item.row.p,
+      projectName:project?.name||'プロジェクト未設定',projectColor:project?.color||'#7a8fa8',by:item.j.by||'利用者',
+      timeLabel:item.time?new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(item.time)):String(item.j.at||''),
+      action:item.j.action||'コメント',excerpt:String(item.j.text||''),type:item.type,kind:item.kind,
+      status,due,dueTone,pending:actions.get(item.key)||null,unread:!reads.has(item.key),reasons:[...item.reasons]};
+  }
+  function inboxItem(key) {
+    const items=inboxIndex(), item=items.find(entry=>entry.key===String(key));
+    if (!item || !canViewIssue(item.row.id)) return null;
+    return inboxItemView(item,new Set(state.notificationReads?.[state.actor]||[]),inboxActions(items,state.actor));
+  }
+  function markInboxKeys(keys) {
+    const reads=state.notificationReads??={};
+    reads[state.actor]=[...new Set([...(reads[state.actor]||[]),...keys])];
+  }
+  function saveInboxReads(keys) {
+    const previous=state.notificationReads?.[state.actor];
+    markInboxKeys(keys);
+    if (save()===false) {
+      if (previous) state.notificationReads[state.actor]=previous;
+      else delete state.notificationReads[state.actor];
+      toast('通知の既読を保存できませんでした');
+      return false;
+    }
+    emitInbox();
+    return true;
   }
   function openInboxItem(key){
     const item=inboxIndex().find(item=>item.key===String(key));
     if(!item||!canViewIssue(item.row.id)){toast('この通知を閲覧できません');return false;}
     if(openIssue(item.row.id)===false)return false;
-    state.notificationReads??={};const reads=state.notificationReads[state.actor]??=[];
-    if(!reads.includes(item.key))reads.push(item.key);
-    save();emitInbox();return true;
+    return saveInboxReads([item.key]);
   }
-  function readInbox(key){const item=inboxIndex().find(x=>x.key===String(key));if(!item||!canViewIssue(item.row.id))return false;state.notificationReads??={};const reads=state.notificationReads[state.actor]??=[];if(!reads.includes(item.key))reads.push(item.key);save();emitInbox();return true;}
+  function readInbox(key) {
+    const item=inboxItem(key);
+    return Boolean(item && (!item.unread || saveInboxReads([item.key])));
+  }
   function readAllInbox(){
-    const keys=inboxIndex().map(item=>item.key);
-    state.notificationReads??={};
-    state.notificationReads[state.actor]=[...new Set([...(state.notificationReads[state.actor]??[]),...keys])];
-    save();
-    emitInbox();
+    return saveInboxReads(inboxIndex().map(item=>item.key));
   }
-  const inbox={timestamp:inboxTime,isUpdate:isInboxUpdate,read:readInbox,readAll:readAllInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
+  function reviewIssue(id, action, comment, readKey) {
+    const row=canViewIssue(id) ? state.rows.find(item=>Number(item.id)===Number(id)) : null;
+    const change=inboxReviewChange(row,state.actor,action,comment);
+    if (change.error) { toast(change.error); return false; }
+    let updated=false;
+    const result=transact(change.label,()=>{
+      if (!updateIssue(id,{status:change.status},change.label,{deferPersistence:true})) return false;
+      journal(id,change.text,change.journal);
+      if (readKey) markInboxKeys([readKey]);
+      updated=true;
+      return true;
+    });
+    if (updated && !result) toast('検収の変更をこのブラウザに保存できませんでした');
+    return Boolean(result);
+  }
+  function reviewInbox(key, action, comment) {
+    const item=inboxItem(key);
+    if (item?.pending!=='review' || !['approve','return'].includes(action)) {
+      toast('検収待ちの通知を確認してください');
+      return false;
+    }
+    if (action==='approve' && (state.payments||[]).some(payment=>Number(payment.issueId)===Number(item.issueId))) {
+      openInboxExecutionCheck(item,comment);
+      return false;
+    }
+    return reviewIssue(item.issueId,action,comment,item.key);
+  }
+  function openInboxExecutionCheck(item,comment) {
+    const amount=payments.read(item.issueId)?.actual?.amount;
+    const amountEntered=Number.isSafeInteger(amount)&&amount>=0;
+    const actor=state.actor;
+    dialog('執行額の確認',`<p>#${item.issueId} ${esc(item.issueTitle)}</p><p>${amountEntered
+      ? `登録済みの執行額 <strong>${amount.toLocaleString('ja-JP')}円</strong>`
+      : '執行額を確認できません。支払明細で執行額を登録してから検収してください。'}</p><p id="inbox-execution-error" role="status"></p>`,
+      button('キャンセル','inbox-execution-cancel') +
+      `<button type="button" class="hbtn primary" id="inbox-execution-confirm" ${amountEntered?'':'disabled'}>確認して検収完了</button>`, 'narrow');
+    document.getElementById('inbox-execution-cancel').onclick=closePanel;
+    document.getElementById('inbox-execution-confirm').onclick=()=>{
+      if (state.actor!==actor || inboxItem(item.key)?.pending!=='review' || payments.read(item.issueId)?.actual?.amount!==amount) {
+        document.getElementById('inbox-execution-error').textContent='通知か執行額が変わりました。閉じて確認してください。';
+        return;
+      }
+      if (reviewIssue(item.issueId,'approve',comment,item.key)) closePanel();
+    };
+  }
+  const inbox={timestamp:inboxTime,isUpdate:isInboxUpdate,read:readInbox,readAll:readAllInbox,getView:getInboxView,setView:setInboxView,query:queryInbox,item:inboxItem,review:reviewInbox,open:openInboxItem,watchersFor,subscribe(fn){inboxSubscribers.add(fn);return()=>inboxSubscribers.delete(fn);}};
   let entryOverlay=false;
   function openWorkEntry(uid){
     const cal=getCalendar();if(!cal?.openEntryByUid){toast('ホームを読み込み中です。もう一度開いてください');return false;}
@@ -4466,7 +4607,7 @@ function createUserDirectory(getState, transact) {
       return false;
     },
   };
-  window.MockHub={ganttViews,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
+  window.MockHub={ganttViews,reviewIssue,getDesignScenario:()=>designOriginal&&designScenario==='normal'?'date':designScenario,setDesignScenario,getDesignCalendar:()=>getCalendar()?.getRange?.(),registerScreen,receiveViewMessage,openWorkEntry,directory,groupsFor,directoryGroup,directoryPerson,openUserGroup,managedDepartments,departmentBudget,portalManaged,hasPortalManaged,unitPaymentTotals,openPortalUnit,get state(){return state;},getState:()=>state,who:()=>state.actor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},inbox,issueTodos,activity,budgets,payments,costs,workComment:{split:splitWorkComment,join:joinWorkComment},updateIssue,blockReleaseNotices,editBlockRelation,editDraftBlockRelation,addIssue,addComment,addVersion,updateVersion,validateVersion,canManageVersions,setEntries,setTodo,checkpoint,batch,notify,save,toast,canViewProject,canViewIssue,isProjectManager,managedPeople,openPanel,openIssue,openBudgetRecord,openIssueFromUrl,issueHref,setIssueUrl,openNewIssue,undo:undoLast,switchTab};
 
   function dialog(title,body,footer='',size='wide'){
     closeGuide(false);
@@ -4680,7 +4821,7 @@ function createUserDirectory(getState, transact) {
     const contexts={
       'ポータル':['ポータル','今週のタスクと活動、管理している対象を確認できます。'],
       '稼働日':['カレンダー','予定を時間帯へ配置し、作業後に実績を登録できます。'],
-      '通知':['Inbox','未読やコメントで絞り込み、対象のタスクを開けます。'],
+      '通知':['Inbox','要アクションから検収・差し戻しに対応できます。全て既読にしても、未解決の仕事は要アクションとポータルに残ります。'],
       'ガント':['タスク','表とガントを使って、担当・期日・依存関係を確認できます。'],
       '工数管理':['活動','担当者、日付、工数カテゴリから登録済みの実績を確認できます。'],
       '予算':['予算','年度・プロジェクト・指標を選び、科目ごとの金額を確認できます。'],
@@ -8048,8 +8189,9 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
       return hasContent?`<details class="wl-record">${row}<div class="wl-content">${escHtml(comment.body)}</div></details>`:row;
     }).join('');
     const journal = isSnap(world) ? [] : (JOURNALS[r.id] || []);
-    const comments = journal.filter(j => j[2].includes('コメント') || (!j[2] && j[3]));
-    const history = journal.filter(j => !comments.includes(j));
+    const note = j => j[2].includes('コメント') || (!j[2] && j[3]);
+    const comments = journal.filter(j => note(j) || (j[3] && ['復命','検収','差し戻し'].includes(j[2])));
+    const history = journal.filter(j => !note(j));
     const entries = imJournalTab === 'comments' ? comments : history;
     const journalScroll = mdl.querySelector('.im-jscroll')?.scrollTop || 0;
     const ticketScroll = mdl.querySelector(`.im-ticket-scroll[data-issue="${r.id}"]`)?.scrollTop || 0;
@@ -9546,7 +9688,7 @@ function mgWorkflow(action){
   }
   mgDialog(label,`<p class="mg-hint">#${r.id} ${escHtml(r.subject)}<br>担当者：${escHtml(r.who||'未割当')} ／ 依頼者：${escHtml(r.requester||'未設定')}</p><label class="mg-field">${action==='report'?'成果・対応内容':action==='return'?'差し戻し理由':'検収コメント（任意）'}<textarea name="comment" ${action==='approve'?'':'required'} placeholder="${action==='return'?'再対応してほしい点を記入':'成果と確認事項を記入'}"></textarea></label><p class="mg-flow-note">${action==='report'?'検収待ちへ進めます。完了は依頼者の承認時です。':action==='return'?'担当者に再対応を依頼し、理由を会話に残します。':'成果を受け入れ、タスクを完了にします。'}</p>`,label,fd=>{
     const text=String(fd.get('comment')||'').trim();if(action!=='approve'&&!text)return mgDialogError('コメントを入力してください');
-    const result=mgBatch(label,()=>{const changed=Hub.updateIssue(r.id,{status},label);if(changed===false)return false;mgAppendJournal(r.id,text||'成果を確認し、検収しました。',action==='report'?'復命':action==='approve'?'検収':'差し戻し');return changed;});
+    const result=Hub.reviewIssue(r.id,action,text);
     if(result===false)return mgDialogError('現在の状態または操作権限が変わりました。タスクを確認してください。');
     imDirty=false;mgReceive('workflow');toast(label+'しました');
   });
@@ -16902,112 +17044,171 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
       '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
     })[char]);
-    const empty = '<p class="muted">通知を選択してください。</p>';
-    const labels = {unread:'未読', all:'すべて', comments:'コメント', updates:'アクティビティ'};
-    let view = {type:'all', unreadOnly:true, page:1, pageSize:20};
-    let actor = null;
-    let pinned = null;
-    let items = [];
-    let showUpdates = false;
+    const filters = {action:'⚡ 要アクション', unread:'未読', comments:'コメント', all:'すべて'};
+    const kinds = {inspection:'検収依頼', return:'差し戻し', completed:'検収完了', shared:'進捗共有', comment:'コメント', released:'ブロック解除'};
+    let view = {type:'action', unreadOnly:false, page:1, pageSize:20};
+    let actor = null, selectedKey = null, rendered = null, items = [], showUpdates = false;
+
+    function dueMarkup(item) {
+      if (!item.due) return '';
+      const label = item.dueTone === 'today' ? '期日 本日' : item.dueTone === 'overdue' ? `超過 ${item.due}` : `期日 ${item.due}`;
+      return `<span class="inbox-due" data-due-tone="${item.dueTone}">${escape(label)}</span>`;
+    }
+    function stateMarkup(item) {
+      return `<span class="inbox-state" data-state="${escape(item.status)}">${escape(item.status)}</span>`;
+    }
 
     function threadMarkup(item) {
       if (!canViewIssue(item.issueId)) return '';
       return issueHistory(item.issueId)
-        .map((entry, index) => ({...entry, key:String(entry.uid || item.issueId + '_' + index)}))
+        .map((entry, index) => ({...entry, index, key:String(entry.uid || item.issueId + '_' + index)}))
         .filter(entry => !entry.private && (showUpdates || !inbox.isUpdate(entry)))
-        .sort((a,b) => inbox.timestamp(b.at) - inbox.timestamp(a.at))
+        .sort((a,b) => inbox.timestamp(b.at) - inbox.timestamp(a.at) || b.index - a.index)
         .map(entry => {
           const current = entry.key === item.key;
           return `<div class="thread-item ${current ? 'thread-current' : ''}">
             <div class="thread-meta"><b>${escape(entry.by)}</b><small>${escape(entry.at)}　${escape(entry.action || 'コメント')}</small>
             ${current ? '<span class="thread-current-label">この通知</span>' : ''}</div>
             <div class="thread-body">${escape(entry.text)}</div></div>`;
-        }).join('') || `<p class="muted">${showUpdates ? 'コメント・更新履歴はありません。' : 'コメントはありません。'}</p>`;
+        }).join('') || '<p class="muted">表示するコメントはありません。</p>';
+    }
+
+    function detail(item) {
+      const panel = get('detail');
+      if (!item) {
+        rendered = null;
+        panel.innerHTML = '<p class="muted">通知を選択してください。</p>';
+        return;
+      }
+      const same = rendered?.key === item.key;
+      const review = item.pending === 'review';
+      const oldReply = get('reply'), oldActive = document.activeElement;
+      const active = same && panel.contains(oldActive) ? oldActive.id : null;
+      const keepText = same && review === (rendered.pending === 'review');
+      const draft = keepText ? oldReply?.value || '' : '';
+      const selection = keepText && oldReply && oldReply === oldActive ? [oldReply.selectionStart, oldReply.selectionEnd] : null;
+      const previousStatus = same && keepText ? get('sent')?.textContent || '' : '';
+      const invalid = keepText && oldReply?.getAttribute('aria-invalid') === 'true';
+      const scroll = same ? panel.scrollTop : 0;
+      rendered = item;
+      const actions = review ? `
+        <button type="button" class="primary" id="mock-inbox-complete">✓ コメント付きで検収完了</button>
+        <button type="button" id="mock-inbox-return">コメント付きで差し戻し</button>`
+        : '<button type="button" class="primary" id="mock-inbox-send">返信を登録</button>';
+      panel.innerHTML = `<div class="inbox-detail-meta"><small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId} ↗</a></small>
+        <span class="inbox-kind" data-kind="${item.kind}">${escape(kinds[item.kind])}</span>
+        ${stateMarkup(item)}${dueMarkup(item)}</div>
+        <h3>${escape(item.issueTitle)}</h3>
+        <div class="thread-header">
+          <h4>コメント・更新履歴</h4>
+          <label><input type="checkbox" id="mock-inbox-showUpdates" aria-controls="mock-inbox-thread" ${showUpdates ? 'checked' : ''}> 更新履歴を表示</label>
+        </div>
+        <div id="mock-inbox-thread">${threadMarkup(item)}</div>
+        <section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
+          <label id="mock-inbox-compose-title" for="mock-inbox-reply">${review ? '検収コメント・差し戻し理由' : 'コメントを追加'}</label>
+          <textarea id="mock-inbox-reply" aria-describedby="mock-inbox-sent" aria-invalid="${Boolean(invalid)}"></textarea>
+          <div class="toolbar inbox-actions">${actions}<button type="button" id="mock-inbox-viewIssue">単票で開く ↗</button></div>
+          <p id="mock-inbox-sent" role="status"></p>
+        </section>`;
+      const reply = get('reply');
+      reply.value = draft;
+      get('sent').textContent = previousStatus;
+      get('openIssue').onclick = event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        openIssue(item.issueId);
+      };
+      get('viewIssue').onclick = () => openIssue(item.issueId);
+      get('showUpdates').onchange = event => {
+        showUpdates = event.target.checked;
+        get('thread').innerHTML = threadMarkup(item);
+      };
+      reply.oninput = () => {
+        reply.setAttribute('aria-invalid','false');
+        get('sent').textContent = '';
+      };
+      if (review) {
+        get('complete').onclick = () => inbox.review(item.key, 'approve', reply.value);
+        get('return').onclick = () => {
+          if (!reply.value.trim()) {
+            reply.setAttribute('aria-invalid','true');
+            get('sent').textContent = '差し戻し理由を入力してください';
+            reply.focus();
+            return;
+          }
+          inbox.review(item.key, 'return', reply.value);
+        };
+      } else {
+        get('send').onclick = () => {
+          if (!addComment(item.issueId, reply.value)) return;
+          reply.value = '';
+          get('sent').textContent = '登録しました';
+          get('thread').innerHTML = threadMarkup(item);
+          reply.focus();
+        };
+      }
+      if (active) (document.getElementById(active) || get('viewIssue')).focus({preventScroll:true});
+      if (selection) reply.setSelectionRange(...selection);
+      panel.scrollTop = scroll;
     }
 
     function render() {
       if (actor !== who()) {
         actor = who();
-        pinned = null;
+        selectedKey = null;
         showUpdates = false;
-        view = {...view, type:'all', unreadOnly:true, page:1};
+        view = {...view, type:'action', page:1};
       }
-      const result = inbox.query(view);
+      const result = inbox.query(view), list = get('list'), scroll = list.scrollTop;
+      const activeKey = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+      view.page = result.page;
       items = result.items;
       root.querySelectorAll('[data-type]').forEach(button => {
-        const type = button.dataset.type;
-        button.classList.toggle('on', type === (view.unreadOnly ? 'unread' : view.type));
-        button.textContent = labels[type] + ' (' + (type === 'unread' ? result.unreadTotal : result.counts[type]) + ')';
+        const type = button.dataset.type, active = type === view.type;
+        button.classList.toggle('on', active);
+        button.setAttribute('aria-pressed', active);
+        button.textContent = filters[type] + ' (' + (type === 'unread' ? result.unreadTotal : result.counts[type]) + ')';
       });
       get('range').textContent = `${result.rangeStart}–${result.rangeEnd} / ${result.total}件`;
       get('read-all').disabled = result.unreadTotal === 0;
       get('prev').disabled = result.page <= 1;
       get('next').disabled = result.page >= result.pages;
       get('pageSize').value = result.pageSize;
-      get('list').innerHTML = items.map(item => `<button type="button" class="${item.key === pinned?.key ? 'selected' : ''} ${item.unread ? 'unread' : ''}" data-key="${escape(item.key)}">
+      list.innerHTML = items.map(item => `<button type="button" class="${item.key === selectedKey ? 'selected' : ''} ${item.unread ? 'unread' : ''}" data-key="${escape(item.key)}" aria-pressed="${item.key === selectedKey}">
         <small>${escape(item.projectName)} ・ ${escape(item.timeLabel)}</small>
-        ${item.unread ? '<i class="dot"></i>' : ''}#${item.issueId} ${escape(item.issueTitle)}
-        <small>${escape(item.by)} ・ ${escape(item.action)}</small><p>${escape(item.excerpt)}</p>
+        <span class="inbox-kind" data-kind="${item.kind}">${escape(kinds[item.kind])}</span>
+        ${['inspection','return','completed'].includes(item.kind) ? stateMarkup(item) : ''} ${dueMarkup(item)}
+        <span class="inbox-title">${item.unread ? '<i class="dot" aria-hidden="true"></i>' : ''}#${item.issueId} ${escape(item.issueTitle)}</span>
+        <small>${escape(item.by)}</small><p>${escape(item.excerpt)}</p>
       </button>`).join('') || '<p class="muted">該当する通知がありません。</p>';
-      if (pinned && get('thread')) get('thread').innerHTML = threadMarkup(pinned);
-      if (!pinned) get('detail').innerHTML = empty;
-    }
-
-    function show(item) {
-      pinned = item;
-      get('detail').innerHTML = `<small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId}</a></small>
-        <h3>${escape(item.issueTitle)}</h3>
-        <section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
-          <h4 id="mock-inbox-compose-title">コメントを追加</h4>
-          <textarea id="mock-inbox-reply" aria-labelledby="mock-inbox-compose-title" placeholder="タスクにコメントを追加"></textarea>
-          <div class="toolbar"><button type="button" class="primary" id="mock-inbox-send">返信を登録</button>
-          <span id="mock-inbox-sent" role="status"></span></div>
-        </section>
-        <div class="thread-header">
-          <h4>コメント・更新履歴</h4>
-          <label><input type="checkbox" id="mock-inbox-showUpdates" aria-controls="mock-inbox-thread" ${showUpdates ? 'checked' : ''}> 更新履歴を表示</label>
-        </div>
-        <div id="mock-inbox-thread">${threadMarkup(item)}</div>`;
-      get('openIssue').onclick = event => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        openIssue(item.issueId);
-      };
-      get('showUpdates').onchange = event => {
-        showUpdates = event.target.checked;
-        get('thread').innerHTML = threadMarkup(item);
-      };
-      get('send').onclick = () => {
-        const reply = get('reply');
-        if (!addComment(item.issueId, reply.value)) return;
-        reply.value = '';
-        get('sent').textContent = '登録しました';
-        get('thread').innerHTML = threadMarkup(item);
-        reply.focus();
-      };
-      inbox.read(item.key);
-      render();
-      get('detail').scrollTop = 0;
+      list.scrollTop = scroll;
+      if (activeKey) [...list.querySelectorAll('[data-key]')].find(button => button.dataset.key === activeKey)?.focus({preventScroll:true});
+      detail(selectedKey && inbox.item(selectedKey));
     }
 
     root.addEventListener('click', event => {
       const filter = event.target.closest('[data-type]');
       if (filter) {
-        view.type = filter.dataset.type === 'unread' ? 'all' : filter.dataset.type;
-        view.unreadOnly = filter.dataset.type === 'unread';
+        view.type = filter.dataset.type;
         view.page = 1;
+        get('list').scrollTop = 0;
         return render();
       }
       const row = event.target.closest('[data-key]');
       const item = row && items.find(entry => entry.key === row.dataset.key);
-      if (item) show(item);
+      if (!item) return;
+      selectedKey = item.key;
+      showUpdates = false;
+      if (item.unread && !item.pending && inbox.read(item.key)) return;
+      render();
     });
     get('read-all').onclick = () => inbox.readAll();
-    get('prev').onclick = () => { view.page--; render(); };
-    get('next').onclick = () => { view.page++; render(); };
+    get('prev').onclick = () => { view.page--; get('list').scrollTop=0; render(); };
+    get('next').onclick = () => { view.page++; get('list').scrollTop=0; render(); };
     get('pageSize').onchange = () => {
       view.pageSize = +get('pageSize').value;
       view.page = 1;
+      get('list').scrollTop=0;
       render();
     };
     inbox.subscribe(render);
@@ -17015,8 +17216,8 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     return {
       activate: render,
       reset() {
-        actor = pinned = null;
-        view = {type:'all', unreadOnly:true, page:1, pageSize:20};
+        actor = selectedKey = rendered = null;
+        view = {type:'action', unreadOnly:false, page:1, pageSize:20};
         inbox.subscribe(render);
         render();
       }

@@ -1241,8 +1241,9 @@
       return hasContent?`<details class="wl-record">${row}<div class="wl-content">${escHtml(comment.body)}</div></details>`:row;
     }).join('');
     const journal = isSnap(world) ? [] : (JOURNALS[r.id] || []);
-    const comments = journal.filter(j => j[2].includes('コメント') || (!j[2] && j[3]));
-    const history = journal.filter(j => !comments.includes(j));
+    const note = j => j[2].includes('コメント') || (!j[2] && j[3]);
+    const comments = journal.filter(j => note(j) || (j[3] && ['復命','検収','差し戻し'].includes(j[2])));
+    const history = journal.filter(j => !note(j));
     const entries = imJournalTab === 'comments' ? comments : history;
     const journalScroll = mdl.querySelector('.im-jscroll')?.scrollTop || 0;
     const ticketScroll = mdl.querySelector(`.im-ticket-scroll[data-issue="${r.id}"]`)?.scrollTop || 0;
