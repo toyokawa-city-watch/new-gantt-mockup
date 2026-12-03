@@ -70,12 +70,12 @@
         "instruction": ".agents/project/plans/2026-12-03_5/005_inbox-and-gantt-empty-states.md",
         "revision": "9869f8210af44347a8212a21d83815316ff2f0e2",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体107、ChromiumでInboxの未読幅/直接閲覧/下書き/失敗・取消・執行確定、ガントの未割当0件・未絞り込み0件・狭幅履歴保存を確認。集計値は絞り込み前後で一致。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "b274fcd6597c4e9037fd6bfa9bfe3b6168f988d3",
+        "review": "独立担当 /root/review が28b333cからcae5972を確認。未読の直接閲覧とフィルタなし0件構成行の指摘をbd905cbで解消し再レビュー済み。b274fcdは確定後の回帰のみ。",
+        "highImpact": true
       },
       {
         "id": "006",
@@ -92,7 +92,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "005",
+    "nextTask": "006",
     "stop": null
   }
 }

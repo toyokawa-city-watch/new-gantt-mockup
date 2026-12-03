@@ -227,7 +227,10 @@
   function render() {
     if (!overlayOptions().some(([k]) => k === overlay)) overlay = 'none';
     buildOverlay();
-    const cs = cols(), vr = visibleRows();
+    const cs = cols();
+    const visible = visibleRows();
+    const noMatches = !lastFS.match.size;
+    const vr = noMatches && !lastFS.all ? [] : visible;
     const summaries = ganttGroupSummaries(vr);
     document.getElementById('colBtn').textContent = `列 (${cs.length})`;
     const budgetVersions=typeof mgBudgetMarkedVersions==='function'?mgBudgetMarkedVersions():new Set();
@@ -256,6 +259,9 @@
               : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 + (x.versionDepth ?? 0) : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}${number}<span class="t">${escHtml(r.subject)}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したタスクの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
             return `<td class="${cls}" data-cell="${k}" ${changed.has(k) ? `title="変更前: ${changed.get(k).label}"` : ''}>${inner}</td>`; }).join('') + '</tr>';
       }
+    }
+    if (noMatches) {
+      h += `<tr class="gantt-empty"><td colspan="${cs.length + 1}"><span role="status">条件に一致するタスクはありません</span></td></tr>`;
     }
     const tbl = document.getElementById('tbl'); tbl.innerHTML = h + '</tbody>'; tbl.style.width = tableWidth() + 'px';
     // タイムライン

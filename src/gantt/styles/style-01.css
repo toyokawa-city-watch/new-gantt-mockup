@@ -309,6 +309,8 @@
 
   /* 評価の帯 */
   .foot .evhead { color: var(--faint); font-weight: 600; white-space: nowrap; }
+  .foot .evhead small { display: block; font-weight: 400; }
+  .gantt-empty span { position: sticky; inset-inline-start: 12px; color: var(--sub); }
   .evals { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
   .ev { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--sub); white-space: nowrap; cursor: default; }
   .ev .mk { display: inline-grid; place-items: center; width: 14px; font-size: 12px; font-weight: 700; line-height: 1; }
