@@ -58,7 +58,7 @@ function mountBudgetExecution(root, hub, refresh) {
       ` <button type="button" class="hbtn" data-exec-complete="${row.taskId}" ${current && !options.readOnly && hub.canEditIssue(row.taskId) ? '' : 'disabled'}>タスク完了で確定</button>`;
     if (row.confirmed && row.am && row.am <= model.closedUntil && !row.adjustment && !row.private) action +=
       ` <button type="button" class="hbtn" data-exec-correct ${current && permitted(row) ? '' : 'disabled'}>赤黒訂正</button>`;
-    return `<tr data-exec-id="${id}" ${row.adjustment === 'red' ? 'class="budget-exec-red"' : ''}><th scope="row" headers="${headers}">${box}${escape(row.name || row.id)}</th>
+    return `<tr data-exec-id="${id}" class="budget-line${row.adjustment === 'red' ? ' budget-exec-red' : ''}"><th scope="row" headers="${headers}">${box}${escape(row.name || row.id)}</th>
       <td>${field(row,'name',headers)}</td><td>${field(row,'vendor',headers)}</td><td>${task}</td><td>${field(row,'pm',headers)}</td>
       <td>${field(row,'pa',headers)}</td><td>${field(row,'am',headers)}</td><td>${field(row,'aa',headers)}</td><td>${field(row,'memo',headers)}</td><td>${action}</td></tr>`;
   }
