@@ -253,3 +253,46 @@ test('private records contribute to department totals while the title and vendor
   await expect(screen.getByText('非公開の取引先', { exact:true })).toBeVisible();
   await expect(screen.getByText('非公開の取引先名サンプル')).toHaveCount(0);
 });
+
+test('件名と明細の親見出しを一度だけ表示して子行を識別できる', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '予算', exact: true }).click();
+  const budget = page.locator('#f-budget');
+  await budget.getByRole('button', { name: '件名別', exact: true }).click();
+  const table = budget.locator('[data-budget-table]');
+  for (const view of ['予実概観', '月次予実']) {
+    await budget.getByRole('button', { name: view, exact: true }).click();
+    await expect(table.getByRole('rowheader', { name: /I-014 基幹システム更新/ })).toHaveCount(1);
+    for (const title of [/基幹SW開発/, /基幹サーバ機器/, /電源・ラック設備工事/]) {
+      const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: title }) });
+      await expect(row).toHaveCount(1);
+      await expect(row).not.toContainText('I-014');
+    }
+  }
+  await budget.getByRole('button', { name: '科目別', exact: true }).click();
+  await budget.getByRole('button', { name: '執行一覧', exact: true }).click();
+  const card = table.getByRole('button', { name: /^B-101 / });
+  await expect(table.getByRole('button', { name: 'B-104 通信費', exact: true })).toHaveCount(1);
+  await expect(table.getByRole('rowheader', { name: /^L-141 / })).toHaveCount(1);
+  const execution = table.locator('[data-exec-id="E-001"]');
+  await expect(execution).not.toContainText('L-141');
+  const rowHeader = execution.getByRole('rowheader');
+  await expect(rowHeader).toHaveText(/第1期開発検収/);
+  const headers = await rowHeader.getAttribute('headers');
+  expect(headers.split(' ')).toHaveLength(2);
+  await expect(table.locator('[id]').filter({ hasText: 'L-141' }).first()).toBeVisible();
+  const forecast = table.locator('[data-exec-id="E-002"]');
+  const date = forecast.getByLabel('予定年月', { exact: true });
+  await expect(date).toHaveAccessibleDescription(/B-101.*L-141/);
+  await expect(forecast.getByLabel('予定額（万円・税抜）')).toHaveValue('1400');
+  await expect(table.locator('tfoot')).toContainText((await table.locator('[data-exec-id]').count()) + '件');
+
+  const scroll = budget.locator('.budget-calendar-scroll');
+  const left = (await rowHeader.boundingBox()).x;
+  await scroll.evaluate(element => { element.scrollLeft = 640; });
+  expect((await rowHeader.boundingBox()).x).toBeCloseTo(left, 0);
+  await card.press('Enter');
+  await expect(page.locator('#mgDialog')).toHaveAccessibleName(/予算カード単票/);
+});

@@ -1,10 +1,11 @@
 function mountBudgetExecution(root, hub, refresh) {
-  const { escape } = budgetReportTables;
+  const { escape, cardTitle, link } = budgetReportTables;
   const model = hub.reservationBudget;
   const store = model.executions;
   const tools = root.querySelector('[data-budget-execution-tools]');
   const table = root.querySelector('[data-budget-table]');
   const dialog = root.querySelector('dialog');
+  const headingPrefix = dialog.getAttribute('aria-labelledby') + '-execution';
   const labels = { name:'執行明細名', vendor:'取引先', pm:'予定年月', pa:'予定額（万円・税抜）',
     am:'執行年月（期日連動）', aa:'執行額（万円・税抜）', memo:'メモ' };
   let options;
@@ -26,7 +27,7 @@ function mountBudgetExecution(root, hub, refresh) {
   const format = value => budgetReservations.format(value, options.unit);
   const sum = (rows, amount) => rows.reduce((total, row) => budgetReservations.add(total, amount(row)), undefined);
 
-  function field(row, key) {
+  function field(row, key, headers) {
     const money = ['pa','aa'].includes(key);
     const value = row[key];
     const editable = permitted(row) && (key !== 'pm' || !row.recurring) &&
@@ -38,12 +39,10 @@ function mountBudgetExecution(root, hub, refresh) {
     if (!editable) return money ? format(value) : escape(value) || '—';
     const type = money ? 'number' : ['pm','am'].includes(key) ? 'month' : 'text';
     const raw = money && value != null ? value / 10000 : value;
-    return `<input type="${type}" ${money ? 'step="0.0001"' : ''} data-exec-field="${key}" aria-label="${labels[key]}" value="${escape(raw)}">`;
+    return `<input type="${type}" ${money ? 'step="0.0001"' : ''} data-exec-field="${key}" aria-describedby="${headers}" aria-label="${labels[key]}" value="${escape(raw)}">`;
   }
 
-  function entry(row) {
-    const line = lineFor(row);
-    const reference = [line.id, line.card.id, line.item?.id].filter(Boolean).join(' / ');
+  function entry(row, headers) {
     const task = row.private ? '非公開タスク' : row.taskId == null ? '<strong>未設定</strong>' : (() => {
       const found = hub.state.rows.find(task => task.id === row.taskId);
       if (!found || !hub.canViewIssue(found.id)) return '非公開タスク';
@@ -51,7 +50,7 @@ function mountBudgetExecution(root, hub, refresh) {
         `<button type="button" class="budget-text-button" data-exec-task="${found.id}">${escape(found.subject)}</button> <small>${escape(found.d)}</small>`;
     })();
     const id = escape(row.id);
-    const box = canBundle(row) ? `<input type="checkbox" data-exec-select aria-label="${escape(row.name)}を選択" ${selected.has(row.id) ? 'checked' : ''}>` : '';
+    const box = canBundle(row) ? `<input type="checkbox" data-exec-select aria-describedby="${headers}" aria-label="${escape(row.name)}を選択" ${selected.has(row.id) ? 'checked' : ''}>` : '';
     const current = options.mode === 'live';
     let action = row.confirmed ? '確定' : row.aa != null ? '未確定（下書き済）' : '';
     if (canBundle(row) && unset(row)) action = '<button type="button" class="hbtn" data-exec-create>タスク作成</button>';
@@ -59,9 +58,9 @@ function mountBudgetExecution(root, hub, refresh) {
       ` <button type="button" class="hbtn" data-exec-complete="${row.taskId}" ${current && !options.readOnly && hub.canEditIssue(row.taskId) ? '' : 'disabled'}>タスク完了で確定</button>`;
     if (row.confirmed && row.am && row.am <= model.closedUntil && !row.adjustment && !row.private) action +=
       ` <button type="button" class="hbtn" data-exec-correct ${current && permitted(row) ? '' : 'disabled'}>赤黒訂正</button>`;
-    return `<tr data-exec-id="${id}" ${row.adjustment === 'red' ? 'class="budget-exec-red"' : ''}><th scope="row">${box}<small>${escape(reference)}</small>${escape(line.name)}</th>
-      <td>${field(row,'name')}</td><td>${field(row,'vendor')}</td><td>${task}</td><td>${field(row,'pm')}</td>
-      <td>${field(row,'pa')}</td><td>${field(row,'am')}</td><td>${field(row,'aa')}</td><td>${field(row,'memo')}</td><td>${action}</td></tr>`;
+    return `<tr data-exec-id="${id}" ${row.adjustment === 'red' ? 'class="budget-exec-red"' : ''}><th scope="row" headers="${headers}">${box}${escape(row.name || row.id)}</th>
+      <td>${field(row,'name',headers)}</td><td>${field(row,'vendor',headers)}</td><td>${task}</td><td>${field(row,'pm',headers)}</td>
+      <td>${field(row,'pa',headers)}</td><td>${field(row,'am',headers)}</td><td>${field(row,'aa',headers)}</td><td>${field(row,'memo',headers)}</td><td>${action}</td></tr>`;
   }
 
   function renderTools() {
@@ -89,6 +88,10 @@ function mountBudgetExecution(root, hub, refresh) {
       <p class="budget-exec-status" data-exec-status role="status">${escape(lastResult)}</p>`;
   }
 
+  function heading(id, label, parent = '') {
+    return `<tr class="budget-group${parent ? ' budget-exec-line-heading' : ''}"><th id="${id}" scope="row"${parent ? ` headers="${parent}"` : ''}>${label}</th><td colspan="9"></td></tr>`;
+  }
+
   function render(report, axis, config) {
     options = config;
     data = report;
@@ -98,19 +101,36 @@ function mountBudgetExecution(root, hub, refresh) {
     const visible = report.executions.filter(matches);
     selected = new Set(visible.filter(row => selected.has(row.id) && canBundle(row)).map(row => row.id));
     renderTools();
-    const first = '選択 / 予算明細（カード / 件名）';
+    const first = '選択 / 執行明細';
     const amountHeading = name => name + '（表示 ' + config.unit + ' / 入力 万円）';
     const columns = [first, labels.name, labels.vendor, '執行タスク（期日）', labels.pm, amountHeading('予定額'),
       labels.am, amountHeading('執行額'), labels.memo, '操作'];
-    const bodies = report[axis].map(group => {
+    const bodies = report[axis].map((group, index) => {
       const rows = group.executions.filter(matches);
       if (!rows.length) return '';
-      const label = axis === 'cards' ? [group.id, group.acct, group.sub].filter(Boolean).join(' ') : [axis === 'items' && group.id, group.name].filter(Boolean).join(' ');
+      const label = axis === 'cards' ? cardTitle(group) : [axis === 'items' && group.id, group.name].filter(Boolean).join(' ');
       const planned = sum(rows, row => row.excluded ? undefined : row.pa);
       const execution = sum(rows, row => row.excluded ? undefined : row.aa);
       const forecast = sum(rows, row => row.excluded ? undefined : row.amount);
-      return `<tbody><tr class="budget-group"><th scope="row">${escape(label)}</th><td colspan="9" class="budget-exec-group">
-        ${rows.length}件 ｜ 予定計 ${format(planned)} ｜ 執行計 ${format(execution)} ｜ 着地見込 ${format(forecast)}（${options.unit}）</td></tr>${rows.map(entry).join('')}</tbody>`;
+      const groupId = headingPrefix + '-' + index;
+      const title = axis === 'cards' && group.id !== report.cardId ? link('cards',group.id,label) : escape(label);
+      let cardIndex = 0;
+      const lines = Map.groupBy(rows, lineFor);
+      const cards = Map.groupBy(lines, ([line]) => line.card);
+      const children = Array.from(cards, ([card, cardLines]) => {
+        const cardId = axis === 'cards' ? groupId : groupId + '-card-' + cardIndex++;
+        const cardHeading = axis === 'cards' ? '' :
+          heading(cardId, card.id === report.cardId ? escape(cardTitle(card)) : link('cards',card.id,cardTitle(card)));
+        const lineRows = cardLines.map(([line, entries], index) => {
+          const lineId = cardId + '-line-' + index;
+          const item = line.item && !line.private && axis !== 'items' ? ' / ' + line.item.id : '';
+          return heading(lineId, escape(line.id + ' ' + line.name + item), cardId) +
+            entries.map(row => entry(row, cardId + ' ' + lineId)).join('');
+        }).join('');
+        return cardHeading + lineRows;
+      }).join('');
+      return `<tbody><tr class="budget-group"><th scope="row" id="${groupId}">${title}</th><td colspan="9" class="budget-exec-group">
+        ${rows.length}件 ｜ 予定計 ${format(planned)} ｜ 執行計 ${format(execution)} ｜ 着地見込 ${format(forecast)}（${options.unit}）</td></tr>${children}</tbody>`;
     }).join('');
     return `<thead><tr>${columns.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>${bodies}
       <tfoot><tr><th scope="row">表示件数</th><td colspan="9" class="budget-exec-group">${visible.length}件
