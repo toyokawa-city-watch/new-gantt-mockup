@@ -58,6 +58,15 @@ test('Inboxの未読が0件・1桁・2桁と変わってもタブ幅と選択を
   await expect(tab).toHaveAccessibleName('Inbox (10)');
   await expect(tab).toHaveAttribute('aria-current', 'page');
   await expect(inbox(page)).toBeVisible();
+
+  await inbox(page).getByRole('button', { name: '未読 (10)', exact: true }).click();
+  await notice(page,'badge-width-9').click();
+  await expect(tab).toHaveAccessibleName('Inbox (9)');
+  await expect(notice(page,'badge-width-9')).toHaveCount(0);
+  await expect(detail(page)).toContainText('開いた通知を既読にしました');
+  await expect(detail(page).locator('#mock-inbox-thread')).toContainText('未読件数を確認する架空通知');
+  await inbox(page).getByRole('button', { name: '未読 (9)', exact: true }).click();
+  await expect(detail(page)).not.toContainText('開いた通知を既読にしました');
 });
 
 test('keeps actions after read-all, then saves approval and return across the workspace', async ({ page }) => {

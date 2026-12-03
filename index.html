@@ -9733,15 +9733,13 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
     buildOverlay();
     const cs = cols();
     const visible = visibleRows();
-    const vr = lastFS.match.size ? visible : [];
+    const noMatches = !lastFS.match.size;
+    const vr = noMatches && !lastFS.all ? [] : visible;
     const summaries = ganttGroupSummaries(vr);
     document.getElementById('colBtn').textContent = `列 (${cs.length})`;
     const budgetVersions=typeof mgBudgetMarkedVersions==='function'?mgBudgetMarkedVersions():new Set();
     let h = `<colgroup><col style="width:44px">${cs.map(k => `<col data-colw="${k}" style="width:${COLS[k][1]}px">`).join('')}</colgroup>
       <thead><tr><th class="ckcol"><label class="ck"><input type="checkbox" id="all" aria-label="すべて選択">${CK}</label></th>${cs.map(k => `<th class="${k === 'estimated_hours' ? 'r-est' : ''}">${COLS[k][0]}<span class="colrs" data-rs="${k}" title="ドラッグで幅を変更・ダブルクリックで初期の幅" aria-hidden="true"></span></th>`).join('')}</tr></thead><tbody>`;
-    if (!lastFS.match.size) {
-      h += `<tr class="gantt-empty"><td colspan="${cs.length + 1}"><span role="status">条件に一致するタスクはありません</span></td></tr>`;
-    }
     for (const x of vr) {
       if (x.kind === 'project') {
         const summary = summaries.get(x.key);
@@ -9765,6 +9763,9 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
               : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 + (x.versionDepth ?? 0) : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}${number}<span class="t">${escHtml(r.subject)}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したタスクの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
             return `<td class="${cls}" data-cell="${k}" ${changed.has(k) ? `title="変更前: ${changed.get(k).label}"` : ''}>${inner}</td>`; }).join('') + '</tr>';
       }
+    }
+    if (noMatches) {
+      h += `<tr class="gantt-empty"><td colspan="${cs.length + 1}"><span role="status">条件に一致するタスクはありません</span></td></tr>`;
     }
     const tbl = document.getElementById('tbl'); tbl.innerHTML = h + '</tbody>'; tbl.style.width = tableWidth() + 'px';
     // タイムライン
@@ -19939,6 +19940,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"ng-subtabs\" ari
     const kinds = {inspection:'検収依頼', return:'差し戻し', completed:'検収完了', shared:'進捗共有', comment:'コメント', released:'ブロック解除'};
     let view = {type:'action', unreadOnly:false, page:1, pageSize:20};
     let actor = null, selectedKey = null, rendered = null, items = [], showUpdates = false;
+    let openedUnreadKey = null;
 
     function dueMarkup(item) {
       if (!item.due) return '';
@@ -19964,7 +19966,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"ng-subtabs\" ari
         }).join('') || '<p class="muted">表示するコメントはありません。</p>';
     }
 
-    function detail(item, outside = false) {
+    function detail(item, outside = '') {
       const panel = get('detail');
       if (!item) {
         rendered = null;
@@ -19991,7 +19993,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"ng-subtabs\" ari
         <button type="button" id="mock-inbox-return" ${trial?'disabled':''}>コメント付きで差し戻し</button>`
         : '<button type="button" class="primary" id="mock-inbox-send">返信を登録</button>';
       const notice = outside ? `<p id="mock-inbox-outside" class="inbox-outside" role="status">
-        一覧の対象外：#${item.issueId} ${escape(item.issueTitle)}（${escape(kinds[item.kind])}）の未送信編集</p>` : '';
+        一覧の対象外：#${item.issueId} ${escape(item.issueTitle)}（${escape(kinds[item.kind])}） · ${outside === 'draft' ? '未送信編集' : '開いた通知を既読にしました'}</p>` : '';
       panel.innerHTML = `${notice}<div class="inbox-detail-meta"><small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId} ↗</a></small>
         <span class="inbox-kind" data-kind="${item.kind}">${escape(kinds[item.kind])}</span>
         ${item.status !== kinds[item.kind] ? stateMarkup(item) : ''}${dueMarkup(item)}</div>
@@ -20054,6 +20056,8 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"ng-subtabs\" ari
       if (actor !== who()) {
         actor = who();
         selectedKey = null;
+        rendered = null;
+        openedUnreadKey = null;
         showUpdates = false;
         view = {...view, type:'action', page:1};
       }
@@ -20063,9 +20067,11 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"ng-subtabs\" ari
       items = result.items;
       const listed = items.find(item => item.key === selectedKey);
       const previous = !listed && selectedKey ? inbox.item(selectedKey) : null;
-      const outside = Boolean(previous && rendered?.key === previous.key &&
+      const hasDraft = previous && rendered?.key === previous.key &&
         (previous.pending === 'review') === (rendered.pending === 'review') &&
-        canEditIssue(previous.issueId) && get('reply')?.value);
+        canEditIssue(previous.issueId) && get('reply')?.value;
+      const openedUnread = previous && view.type === 'unread' && previous.key === openedUnreadKey && !previous.unread;
+      const outside = hasDraft ? 'draft' : openedUnread ? 'read' : '';
       const selection = listed ?? (outside ? previous : selectedKey ? null : items[0]);
       selectedKey = selection?.key ?? null;
       root.querySelectorAll('[data-type]').forEach(button => {
@@ -20097,6 +20103,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"ng-subtabs\" ari
     root.addEventListener('click', event => {
       const filter = event.target.closest('[data-type]');
       if (filter) {
+        openedUnreadKey = null;
         view.type = filter.dataset.type;
         view.page = 1;
         get('list').scrollTop = 0;
@@ -20106,14 +20113,16 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"ng-subtabs\" ari
       const item = row && items.find(entry => entry.key === row.dataset.key);
       if (!item) return;
       selectedKey = item.key;
+      openedUnreadKey = view.type === 'unread' && item.unread && !item.pending ? item.key : null;
       showUpdates = false;
       if (item.unread && !item.pending && inbox.read(item.key)) return;
       render();
     });
     get('read-all').onclick = () => inbox.readAll();
-    get('prev').onclick = () => { view.page--; get('list').scrollTop=0; render(); };
-    get('next').onclick = () => { view.page++; get('list').scrollTop=0; render(); };
+    get('prev').onclick = () => { openedUnreadKey=null; view.page--; get('list').scrollTop=0; render(); };
+    get('next').onclick = () => { openedUnreadKey=null; view.page++; get('list').scrollTop=0; render(); };
     get('pageSize').onchange = () => {
+      openedUnreadKey = null;
       view.pageSize = +get('pageSize').value;
       view.page = 1;
       get('list').scrollTop=0;
@@ -20124,7 +20133,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"ng-subtabs\" ari
     return {
       activate: render,
       reset() {
-        actor = selectedKey = rendered = null;
+        actor = selectedKey = rendered = openedUnreadKey = null;
         view = {type:'action', unreadOnly:false, page:1, pageSize:20};
         inbox.subscribe(render);
         render();

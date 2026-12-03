@@ -273,4 +273,11 @@ test('未割当が0件なら一覧に該当なしと評価の集計範囲が出�
   await quick.click();
   await expect(gantt.locator('#tbl')).not.toContainText('条件に一致するタスクはありません');
   await expect(gantt.locator('#tbl a.idlink').first()).toBeVisible();
+
+  await page.evaluate(() => {
+    MockHub.state.rows = [];
+    MockHub.notify('タスク0件の架空データ');
+  });
+  await expect(gantt.locator('#tbl [data-sheet-project]').first()).toBeVisible();
+  await expect(gantt.locator('#tbl')).toContainText('条件に一致するタスクはありません');
 });
