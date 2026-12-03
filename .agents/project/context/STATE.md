@@ -6,28 +6,54 @@
 {
   "version": 1,
   "run": {
-    "batch": "2026-12-02_6",
+    "batch": "2026-12-02_7",
     "mode": "batch",
-    "executor": "codex",
-    "baseBranch": "day/2026-12-02_6",
-    "baseSha": "04fa6a18371d440da1f7a3b1f103e099d2881732",
+    "executor": "antigravity",
+    "baseBranch": "day/2026-12-02_7",
+    "baseSha": "5efb428e5f90c781133cbf27f2ba65a9d1edc2f9",
     "tasks": [
       {
-        "id": "017",
-        "branch": "codex/2026-12-02_6/017-replace-mock-test-data-and-reset-legacy",
-        "instruction": ".agents/project/plans/2026-12-02_6/017_replace-mock-test-data-and-reset-legacy.md",
-        "revision": "ab983efcee4f8904a46d21a829d7c5a1d3426bbe",
+        "id": "018",
+        "branch": "codex/2026-12-02_7/018-unify-subtabs-controls-and-portal-user-density",
+        "instruction": ".agents/project/plans/2026-12-02_7/018_unify-subtabs-controls-and-portal-user-density.md",
+        "revision": "9613c726d9be068a43e12b4360e114e1234d7cc8",
         "authorization": null,
         "status": "ready",
-        "summary": "架空業務データ刷新と旧保存の一回限りの移行。build/checkおよび単体106件が成功。Chromium 82件、Edge 82件、WebKit 80件成功、既存のCDP専用2件はChromium系で成功。手動ブラウザで11月171万円、10月差異-2万円、調整後0円を確認。",
+        "summary": "build/check・単体106件・関連Playwright 15件成功。Chromium/Edge/WebKitでポータル2カラム、カレンダー1行日サマリとボタン重なり0、Inbox初期選択と重複バッジ解消、単票タブとコメント欄枠線撤去、ユーザー2ペイン、全6種単票の共通枠と820px狭幅を確認。",
         "unverified": [],
-        "verifiedRevision": "11a50605f9c247c30199e9ce73c2991c80511875",
-        "review": "独立レビュー担当が移行・権限・予算と別タブ保存を確認。指摘された古いタブによる上書きと成功表示を修正し、再レビューで阻害指摘なし。",
+        "verifiedRevision": "9d8641e96b34aa9574d9d08cfab825fae8d8bdbc",
+        "review": "独立レビュー担当が 5efb428e..9d8641e9 全差分を確認。タスク単票タブのsyncSegThumbG残存と.im-task-tabs間隔を修正後、阻害指摘なし。",
         "highImpact": true
+      },
+      {
+        "id": "019",
+        "branch": "codex/2026-12-02_7/019-budget-toolbar-cleanup-and-table-readability",
+        "instruction": ".agents/project/plans/2026-12-02_7/019_budget-toolbar-cleanup-and-table-readability.md",
+        "revision": "bee2d6dfb78feac8b9586c94918da52c3a1a11f0",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
+      },
+      {
+        "id": "020",
+        "branch": "codex/2026-12-02_7/020-gantt-and-activity-toolbar-column-polish",
+        "instruction": ".agents/project/plans/2026-12-02_7/020_gantt-and-activity-toolbar-column-polish.md",
+        "revision": "06803dd0b8f4995916ead729c6734f89bfa6d712",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
       }
     ],
     "currentTask": null,
-    "nextTask": null,
+    "nextTask": "019",
     "stop": null
   }
 }

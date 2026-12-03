@@ -9,11 +9,14 @@ function mountHomePortal(root, hub) {
   let actor = hub.who();
   let managed = [];
 
-  function tasksTable(rows, empty) {
+  function tasksTable(rows, empty, today) {
     if (!rows.length) return '<p class="portal-empty">' + empty + '</p>';
     return `<div class="portal-table"><table><thead><tr><th>タスク</th><th>担当</th><th>期日</th><th>状態</th></tr></thead><tbody>
-      ${rows.map(row => `<tr><th scope="row"><button type="button" class="portal-link" data-portal-task="${row.id}">#${row.id} ${escape(row.subject)}</button></th>
-        <td>${escape(row.who || '未割当')}</td><td>${escape(row.d || '未設定')}</td><td><span class="portal-status">${escape(row.status)}</span></td></tr>`).join('')}
+      ${rows.map(row => {
+        const overdue = today && row.d && row.d < today && row.status !== '完了';
+        return `<tr><th scope="row"><button type="button" class="portal-link" data-portal-task="${row.id}">#${row.id} ${escape(row.subject)}</button></th>
+        <td>${escape(row.who || '未割当')}</td><td class="${overdue ? 'portal-due-late' : ''}">${escape(row.d || '未設定')}</td><td><span class="portal-status">${escape(row.status)}</span></td></tr>`;
+      }).join('')}
       </tbody></table></div>`;
   }
 
@@ -26,20 +29,24 @@ function mountHomePortal(root, hub) {
     const metrics = [
       ['late', '期日超過'], ['week', '今週が期日'], ['returned', '差し戻し'], ['inspection', '検収待ち']
     ];
-    return `<section class="portal-section" aria-labelledby="portal-task-title">
+    return `<div class="portal-own-grid"><section class="portal-section" aria-labelledby="portal-task-title">
       <h2 id="portal-task-title" tabindex="-1">タスク</h2>
-      <dl class="portal-metrics">${metrics.map(([key, label]) => `<div><dt>${label}</dt><dd data-portal-count="${key}">${tasks.counts[key]}件</dd></div>`).join('')}</dl>
+      <dl class="portal-metrics">${metrics.map(([key, label]) => {
+        const count = tasks.counts[key];
+        const alert = key === 'late' && count > 0;
+        return `<div class="${alert ? 'is-alert' : ''}"><dt>${label}</dt><dd data-portal-count="${key}">${count}件</dd></div>`;
+      }).join('')}</dl>
       <h3>優先対応タスク</h3>
-      ${tasksTable(tasks.priority, '優先対応のタスクはありません。')}
+      ${tasksTable(tasks.priority, '優先対応のタスクはありません。', state.today)}
       <h3>検収待ち</h3>
-      <div data-portal-inspections>${tasksTable(tasks.inspection, '検収待ちのタスクはありません。')}</div>
+      <div data-portal-inspections>${tasksTable(tasks.inspection, '検収待ちのタスクはありません。', state.today)}</div>
       </section>
-      <section class="portal-section" aria-labelledby="portal-activity-title">
+      <section class="portal-section portal-activity-card" aria-labelledby="portal-activity-title">
         <h2 id="portal-activity-title">活動 <small>${period.start}〜${period.end}</small></h2>
-        <dl class="portal-metrics"><div><dt>今週実績</dt><dd>${hours(activity.total)}</dd></div><div><dt>内・定常活動</dt><dd>${hours(activity.routine)}</dd></div></dl>
+        <dl class="portal-metrics portal-metrics-compact"><div><dt>今週実績</dt><dd>${hours(activity.total)}</dd></div><div><dt>内・定常活動</dt><dd>${hours(activity.routine)}</dd></div></dl>
         <div class="portal-actions"><button type="button" class="hbtn" data-portal-route="稼働日">カレンダーを開く</button>
         <button type="button" class="hbtn" data-portal-route="活動">活動を開く</button></div>
-      </section>`;
+      </section></div>`;
   }
 
   function paymentLines(row) {

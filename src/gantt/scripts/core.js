@@ -1089,16 +1089,16 @@
               </section>
           </div>
           <div class="im-lhead">
-            <div class="seg im-lseg" role="group" aria-label="タスク詳細切替">
+            <div class="ng-subtabs im-lseg" role="group" aria-label="タスク詳細切替">
               ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) =>
                 `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}${key==='budget' && !isNew && world==='live' ? mgExecutionMissingBadge(r.id) : ''}</button>`).join('')}
             </div>
           </div>
           <div class="im-main">
             ${['todo','related'].includes(imLeftTab) ? `
-              <div class="im-task-tabs" role="group" aria-label="タスクの内訳">
-                <button type="button" class="btn sm" data-ltab="todo" aria-pressed="${imLeftTab==='todo'}">TODO</button>
-                <button type="button" class="btn sm" data-ltab="related" aria-pressed="${imLeftTab==='related'}">関連タスク</button>
+              <div class="im-task-tabs ng-seg" role="group" aria-label="タスクの内訳">
+                <button type="button" data-ltab="todo" aria-pressed="${imLeftTab==='todo'}" class="${imLeftTab==='todo'?'on':''}">TODO</button>
+                <button type="button" data-ltab="related" aria-pressed="${imLeftTab==='related'}" class="${imLeftTab==='related'?'on':''}">関連タスク</button>
               </div>
               ${imLeftTab==='todo'?issueTodoMarkup(r, world !== 'live' || ro, isNew):`
               <div class="im-related-grid">
@@ -1185,7 +1185,6 @@
       </aside>`;
     const descriptionInput=document.getElementById('imDescTa');
     if(descriptionInput)descriptionInput.value=imDraft.desc||'';
-    syncSegThumbG(mdl.querySelector('.im-lseg'));
     const commentInput = document.getElementById('imCmtTa');
     if (commentInput) commentInput.value = imCmtText;
     mdl.querySelector('.im-jscroll').scrollTop = journalScroll;

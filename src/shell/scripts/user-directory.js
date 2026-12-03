@@ -32,32 +32,93 @@ function mountUserDirectory(root, hub) {
   const history = [];
   let fromPortal = false;
   let editor = null;
+  let selectedGroup = null;
+  let selectedPerson = null;
 
-  function peopleRows(people, group, withStats) {
+  function peopleRows(people, group, withStats, previewMode = false) {
     return people.map(person => {
       const profile = directory.canViewPerson(person.name) && (withStats ? hub.directoryPerson(person.name) : true);
       const manager = person.managedDepts?.includes(group);
-      const staff = (profile ? link('person', person.name) : esc(person.name)) +
+      const active = previewMode && selectedPerson === person.name;
+      const staff = (profile
+        ? (previewMode
+          ? `<button type="button" class="portal-link directory-select-btn" data-directory-preview-person="${esc(person.name)}" aria-current="${active ? 'true' : 'false'}">${esc(person.name)}</button>`
+          : link('person', person.name))
+        : esc(person.name)) +
         (manager ? ' <span class="portal-status">管理者</span>' : '');
-      return `<tr><th scope="row">${staff}</th>${withStats ?
-        `<td>${profile ? profile.metrics.unfinished + ' / ' + profile.metrics.late : '—'}</td><td>${profile ? rate(profile.visibleActivity) : '—'}</td>` :
-        `<td>${esc(userGroupNames(person).filter(group => directory.canEdit() || directory.canViewGroup(group)).join(' ／ '))}</td>`}</tr>`;
+      const late = profile && profile.metrics.late > 0;
+      return `<tr class="${active ? 'is-selected' : ''}"><th scope="row">${staff}</th>${withStats ?
+        `<td class="${late ? 'portal-due-late' : ''}">${profile ? profile.metrics.unfinished + ' / ' + profile.metrics.late : '—'}</td><td>${profile ? rate(profile.visibleActivity) : '—'}</td>` :
+        `<td>${esc(userGroupNames(person).filter(g => directory.canEdit() || directory.canViewGroup(g)).join(' ／ '))}</td>`}</tr>`;
     }).join('');
+  }
+
+  function personPreview(name) {
+    const profile = name && directory.canViewPerson(name) ? hub.directoryPerson(name) : null;
+    if (!profile) return `<section class="portal-section directory-preview" aria-label="ユーザー概要"><p class="portal-empty">ユーザーを選択すると、担当タスクと今週の稼働概要が表示されます。</p></section>`;
+    const { person, tasks, activity, days, metrics, execution } = profile;
+    const overdueCount = metrics?.late ?? 0;
+    return `<section class="portal-section directory-preview" aria-labelledby="directory-preview-title">
+      <div class="directory-preview-head">
+        <div>
+          <h2 id="directory-preview-title">${esc(person.name)}</h2>
+          <small>${esc(userGroupNames(person).join(' ／ ') || '未所属')}${person.name !== hub.who() ? ' ・ 管理者閲覧' : ''}</small>
+        </div>
+        <button type="button" class="hbtn" data-directory-person="${esc(person.name)}">ユーザー単票を開く ↗</button>
+      </div>
+      <dl class="portal-metrics">
+        <div><dt>担当タスク</dt><dd>${tasks.length}件</dd></div>
+        <div class="${overdueCount > 0 ? 'is-alert' : ''}"><dt>期日超過</dt><dd>${overdueCount}件</dd></div>
+        <div><dt>今週実績</dt><dd>${hour(activity.total)}</dd></div>
+        <div><dt>定常比</dt><dd>${rate(profile.visibleActivity)}</dd></div>
+      </dl>
+      <h3>担当タスク</h3>
+      ${tasks.length ? `<div class="portal-table"><table><thead><tr><th>タスク</th><th>期日</th><th>状態</th></tr></thead>
+      <tbody>${tasks.slice(0, 8).map(task => {
+        const overdue = task.d && task.d < hub.state.today && task.status !== '完了';
+        return `<tr><th scope="row">${link('task', task.id, '#' + task.id + ' ' + task.subject)}</th>
+        <td class="${overdue ? 'portal-due-late' : ''}">${esc(task.d || '未設定')}</td><td><span class="portal-status">${esc(task.status)}</span></td></tr>`;
+      }).join('')}</tbody></table></div>` : '<p class="portal-empty">閲覧できる未完了タスクはありません。</p>'}
+      <h3>今週の稼働概要</h3>
+      <div class="directory-week-compact">${days.map(day => {
+        const pct = Math.min(100, Math.round(day.hours / 7.75 * 100));
+        return `<div class="directory-day-bar">
+          <div class="directory-day-bar-head"><span>${day.date.slice(5).replace('-', '/')}</span><strong class="${day.hours > 7.75 ? 'directory-overtime' : ''}">${hour(day.hours)}</strong></div>
+          <div class="directory-bar-track"><i style="width:${pct}%" class="${day.hours > 7.75 ? 'over' : ''}"></i></div>
+          <small>${day.records.length ? day.records.length + '件の記録' : '記録なし'}</small>
+        </div>`;
+      }).join('')}</div>
+      ${execution ? `<p class="directory-preview-exec">担当タスクの執行：実績 <strong>${execution.actual}</strong> ／ 着地見込 <strong>${execution.forecast}</strong></p>` : ''}
+    </section>`;
   }
 
   function list() {
     const groups = directory.groups();
-    const people = [...new Map(groups.flatMap(group => directory.members(group)).map(person => [person.name, person])).values()];
+    if (!selectedGroup || !groups.includes(selectedGroup)) selectedGroup = groups[0] ?? null;
+    const members = selectedGroup ? directory.members(selectedGroup) : [];
+    const allPeople = [...new Map(groups.flatMap(group => directory.members(group)).map(person => [person.name, person])).values()];
+    const activePeople = members.length ? members : allPeople;
+    const viewable = activePeople.filter(person => directory.canViewPerson(person.name));
+    if (!selectedPerson || !viewable.some(person => person.name === selectedPerson)) {
+      selectedPerson = viewable[0]?.name ?? null;
+    }
     return `<header class="directory-heading"><h1 tabindex="-1">ユーザー</h1>${directory.canEdit() ?
       '<div class="portal-actions">' + (directory.canCreateGroup() ? '<button class="hbtn primary" type="button" data-directory-editor="group">＋ グループ登録</button>' : '') + '<button class="hbtn" type="button" data-directory-editor="member">＋ ユーザー登録・組合せ</button></div>' : ''}</header>
-      <div class="directory-grid">
-      <section class="portal-section" aria-labelledby="directory-groups"><h2 id="directory-groups">グループ</h2>
-      <div class="portal-table"><table><thead><tr><th>グループ</th><th>所属</th></tr></thead><tbody>
-      ${groups.map(group => `<tr><th scope="row">${link('group', group)}</th><td>${directory.members(group).length}名</td></tr>`).join('')}
-      </tbody></table></div></section>
-      <section class="portal-section" aria-labelledby="directory-people"><h2 id="directory-people">所属ユーザー</h2>
-      <div class="portal-table"><table><thead><tr><th>ユーザー</th><th>所属グループ</th></tr></thead><tbody>
-      ${peopleRows(people, null, false)}</tbody></table></div></section>
+      <div class="directory-workspace">
+      <div class="directory-sidebar">
+        <section class="portal-section" aria-labelledby="directory-groups"><h2 id="directory-groups">グループ</h2>
+        <div class="portal-table"><table><thead><tr><th>グループ</th><th>所属</th><th></th></tr></thead><tbody>
+        ${groups.map(group => {
+          const isSelected = group === selectedGroup;
+          return `<tr class="${isSelected ? 'is-selected' : ''}"><th scope="row">${link('group', group)}</th><td>${directory.members(group).length}名</td>
+          <td class="directory-row-action"><button type="button" class="directory-pick-btn" data-directory-preview-group="${esc(group)}" aria-pressed="${isSelected}">${isSelected ? '選択中' : '表示'}</button></td></tr>`;
+        }).join('')}
+        </tbody></table></div></section>
+        <section class="portal-section" aria-labelledby="directory-people"><h2 id="directory-people">所属ユーザー${selectedGroup ? ` <small>${esc(selectedGroup)}</small>` : ''}</h2>
+        <div class="portal-table"><table><thead><tr><th>ユーザー</th><th>未完 / 超過</th><th>定常比</th></tr></thead><tbody>
+        ${peopleRows(activePeople, selectedGroup, true, true)}</tbody></table></div></section>
+      </div>
+      ${personPreview(selectedPerson)}
       </div>`;
   }
 
@@ -125,6 +186,7 @@ function mountUserDirectory(root, hub) {
       actor = hub.who();
       history.length=0;
       detail = editor = null;
+      selectedGroup = selectedPerson = null;
       fromPortal = false;
     }
     if (!directory.canOpen()) {
@@ -170,7 +232,18 @@ function mountUserDirectory(root, hub) {
   root.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
-    const { directoryGroup, directoryPerson, directoryTask, directoryEditor } = button.dataset;
+    const { directoryGroup, directoryPerson, directoryTask, directoryEditor, directoryPreviewGroup, directoryPreviewPerson } = button.dataset;
+    if (directoryPreviewGroup != null) {
+      selectedGroup = directoryPreviewGroup;
+      selectedPerson = null;
+      render();
+      return;
+    }
+    if (directoryPreviewPerson != null) {
+      selectedPerson = directoryPreviewPerson;
+      render();
+      return;
+    }
     if (directoryGroup != null) return selectGroup(directoryGroup,fromPortal,!!detail);
     if (directoryTask != null) {
       sheet.close();

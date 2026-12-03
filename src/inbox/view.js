@@ -61,7 +61,7 @@
         : '<button type="button" class="primary" id="mock-inbox-send">返信を登録</button>';
       panel.innerHTML = `<div class="inbox-detail-meta"><small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId} ↗</a></small>
         <span class="inbox-kind" data-kind="${item.kind}">${escape(kinds[item.kind])}</span>
-        ${stateMarkup(item)}${dueMarkup(item)}</div>
+        ${item.status !== kinds[item.kind] ? stateMarkup(item) : ''}${dueMarkup(item)}</div>
         <h3>${escape(item.issueTitle)}</h3>
         <div class="thread-header">
           <h4>コメント・更新履歴</h4>
@@ -128,6 +128,11 @@
       const activeKey = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
       view.page = result.page;
       items = result.items;
+      if (items.length > 0 && (!selectedKey || !inbox.item(selectedKey))) {
+        selectedKey = items[0].key;
+      } else if (items.length === 0 && !inbox.item(selectedKey)) {
+        selectedKey = null;
+      }
       root.querySelectorAll('[data-type]').forEach(button => {
         const type = button.dataset.type, active = type === view.type;
         button.classList.toggle('on', active);
@@ -139,13 +144,16 @@
       get('prev').disabled = result.page <= 1;
       get('next').disabled = result.page >= result.pages;
       get('pageSize').value = result.pageSize;
-      list.innerHTML = items.map(item => `<button type="button" class="${item.key === selectedKey ? 'selected' : ''} ${item.unread ? 'unread' : ''}" data-key="${escape(item.key)}" aria-pressed="${item.key === selectedKey}">
+      list.innerHTML = items.map(item => {
+        const showState = ['inspection','return','completed'].includes(item.kind) && item.status !== kinds[item.kind];
+        return `<button type="button" class="${item.key === selectedKey ? 'selected' : ''} ${item.unread ? 'unread' : ''}" data-key="${escape(item.key)}" aria-pressed="${item.key === selectedKey}">
         <small>${escape(item.projectName)} ・ ${escape(item.timeLabel)}</small>
         <span class="inbox-kind" data-kind="${item.kind}">${escape(kinds[item.kind])}</span>
-        ${['inspection','return','completed'].includes(item.kind) ? stateMarkup(item) : ''} ${dueMarkup(item)}
+        ${showState ? stateMarkup(item) : ''} ${dueMarkup(item)}
         <span class="inbox-title">${item.unread ? '<i class="dot" aria-hidden="true"></i>' : ''}#${item.issueId} ${escape(item.issueTitle)}</span>
         <small>${escape(item.by)}</small><p>${escape(item.excerpt)}</p>
-      </button>`).join('') || '<p class="muted">該当する通知がありません。</p>';
+      </button>`;
+      }).join('') || '<p class="muted">該当する通知がありません。</p>';
       list.scrollTop = scroll;
       if (activeKey) [...list.querySelectorAll('[data-key]')].find(button => button.dataset.key === activeKey)?.focus({preventScroll:true});
       detail(selectedKey && inbox.item(selectedKey));

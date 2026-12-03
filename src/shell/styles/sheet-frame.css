@@ -45,7 +45,8 @@ html {
 .directory-sheet[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .directory-sheet-nav {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--ng-divider, #d8dee7);
 }
