@@ -139,11 +139,16 @@ function mountBudgetCalendar(root, hub, scope) {
     if (executionTools.hidden) executions.reset();
     const renderTable = view === 'execution' ? executions.render : budgetReportTables[view];
     table.hidden = !renderTable;
+    table.classList.toggle('budget-overview-table', view === 'overview');
     table.classList.toggle('budget-monthly-table', view === 'monthly');
     table.setAttribute('aria-label', title[view]);
     table.innerHTML = renderTable?.(report, axis, { ...config, unit, editable, closedUntil:model.closedUntil, cell, reconciled,
       readOnly:scope?.readOnly?.(),taskOnly:Boolean(scope?.taskOnly),taskScoped:Boolean(scope?.taskIds),scoped:Boolean(scope),
       openTask:scope?.openTask,differences:view==='history'?model.compare(config):[] }) ?? '';
+    if (view === 'overview') {
+      table.style.setProperty('--budget-overview-amount-chars', table.firstElementChild.dataset.amountChars + 'ch');
+    }
+    else table.style.removeProperty('--budget-overview-amount-chars');
     renderAuxiliary(config, reconciled, unit);
     message.hidden = !!renderTable && report[axis].length > 0;
     message.textContent = renderTable ? '条件に一致する予算はありません' : title[view] + 'は準備中です';
@@ -249,6 +254,17 @@ function mountBudgetCalendar(root, hub, scope) {
     const id = button.dataset.id;
     if (button.dataset.budgetOpen) {
       const type=button.dataset.budgetOpen;
+      if (type === 'overview-text') {
+        dialogOpener = buttonKey(button);
+        dialog.querySelector('h2').textContent = button.textContent;
+        const basis = button.closest('tr').querySelector('.budget-meta-text').textContent;
+        const detail = dialog.querySelector('[data-budget-detail]');
+        const paragraph = document.createElement('p');
+        paragraph.textContent = basis;
+        detail.replaceChildren(...(basis ? [paragraph] : []));
+        dialog.showModal();
+        return;
+      }
       if(scope?.[type==='cards'?'cardId':'itemId']===id)return;
       if(scope?.openRecord)scope.openRecord(type,id);
       else hub.openReservationRecord(type,id);
