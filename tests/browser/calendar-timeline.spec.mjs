@@ -5,6 +5,71 @@ const openCalendar = page => page.getByRole('navigation', { name: 'ホームの�
 const button = (page, name) => screen(page).getByRole('button', { name, exact: true });
 const routine = page => page.evaluate(() => window.MockHub.state.entries.filter(entry => entry.calendarRoutine));
 
+test('狭幅でも週移動、表示切替、日常活動の登録ができる', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  await openCalendar(page);
+  const cal = screen(page);
+  await button(page, '週').click();
+  const range = cal.locator('.toolbar .range');
+  const current = await range.innerText();
+  const next = button(page, '次の週');
+  const withinCalendar = control => control.evaluate(node => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    return node.contains(hit) ? 'button' : hit?.className ?? 'outside viewport';
+  });
+  await expect.poll(() => withinCalendar(next)).toBe('button');
+  await next.click();
+  await expect(range).not.toHaveText(current);
+  await button(page, '今週').click();
+  await expect(range).toHaveText(current);
+  const actual = button(page, '実績のみ');
+  await expect.poll(() => withinCalendar(actual)).toBe('button');
+  await actual.click();
+  await expect(actual).toHaveAttribute('aria-pressed', 'true');
+  await expect(cal.locator('.ev[data-timeline-entry="plan"], .ev[data-timeline-entry="outlook"]')).toHaveCount(0);
+  await cal.locator('[data-routine-add]').first().click();
+  await expect.poll(async () => (await routine(page)).length).toBe(1);
+  await expect(range).toHaveText(current);
+});
+
+test.describe('820pxのカレンダーのタッチ操作', () => {
+  test.use({ viewport: { width: 820, height: 900 }, hasTouch: true });
+
+  test('日常活動を着地プレビューと同じ時刻に登録できる', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'タッチジェスチャーの送信に Chromium CDP を使用');
+    await page.goto('/');
+    await openCalendar(page);
+    const cal = screen(page);
+    const source = cal.locator('[data-calendar-routine]').first();
+    const track = cal.locator('.unified-track');
+    const target = await track.evaluate(node => {
+      const wrapper = node.closest('.calwrap');
+      const halfHour = parseFloat(getComputedStyle(node.querySelector('.grid-lines')).backgroundSize.split(',')[1].trim().split(' ')[1]);
+      const offset = 24.5 * halfHour;
+      const visible = wrapper.getBoundingClientRect();
+      wrapper.scrollTop += node.getBoundingClientRect().top + offset - (visible.top + visible.height * 0.65);
+      const rect = node.getBoundingClientRect();
+      return { x: rect.left + 40, y: rect.top + offset + 2 };
+    });
+    const box = await source.boundingBox();
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: box.x + 20, y: box.y + box.height / 2 }],
+    });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [target] });
+    const preview = track.locator('.v68-aligned .paint-badge');
+    await expect(preview).toHaveText(/^\d{2}:\d{2}–/);
+    const [hours, minutes] = (await preview.innerText()).slice(0, 5).split(':').map(Number);
+    expect(minutes % 15).toBe(0);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(async () => (await routine(page))[0]?.s).toBe(hours * 60 + minutes);
+  });
+});
+
 test('週5日が1列ずつ収まり、＋の即実績・別週・選択日・Undoが動作する', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 960 });
