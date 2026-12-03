@@ -176,3 +176,14 @@
     outline-offset: -1px;
   }
 }
+
+/* Screen styles share border declarations with selects and numeric inputs.
+   Keep the text-field shape consistent across those declarations and themes. */
+:where(
+  input:not([type]),
+  input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"]),
+  textarea,
+  [contenteditable]:is([contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"])
+) {
+  border-radius: 0 !important;
+}

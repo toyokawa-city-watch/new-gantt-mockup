@@ -1,3 +1,4 @@
+import { expectSquareTextField } from './text-field-assertions.mjs';
 import { expect, test } from '@playwright/test';
 
 const screen = page => page.locator('#f-users');
@@ -47,6 +48,7 @@ test('グループ・ユーザー登録と所属・管理者の変更を保存�
   await expect(users.getByRole('heading', { name: 'ユーザー', exact: true })).toBeVisible();
   await users.getByRole('button', { name: /グループ登録/ }).click();
   let form = users.locator('[data-directory-form="group"]');
+  await expectSquareTextField(form.getByLabel('グループ名'));
   await form.getByLabel('グループ名').fill('架空の検算班');
   await form.getByRole('button', { name: '登録', exact: true }).click();
   await expect(users.getByRole('button', { name: '架空の検算班', exact: true })).toBeVisible();

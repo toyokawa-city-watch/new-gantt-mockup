@@ -1,3 +1,4 @@
+import { expectSquareTextField } from './text-field-assertions.mjs';
 import { expect, test } from '@playwright/test';
 
 test('予実概観の金額列と明細行は幅に左右されず、長い根拠を開ける', async ({ page, browserName }) => {
@@ -200,6 +201,7 @@ test('a manager creates a budget, expands B and revises only the open months', a
   await screen.getByRole('button', { name: '＋ 予算明細' }).click();
   await dialog.getByRole('combobox', { name:'予算カード', exact:true }).selectOption({ label: '検証用通信費' });
   await dialog.getByLabel('予算明細名').fill('新規検証回線');
+  await expectSquareTextField(dialog.getByLabel('予算明細名'));
   await dialog.getByRole('combobox', { name:'管理濃淡', exact:true }).selectOption('B');
   await dialog.getByLabel('補正・流用（円）', { exact: true }).fill('5000');
   await dialog.getByRole('button', { name: '保存', exact: true }).click();

@@ -1,3 +1,4 @@
+import { expectSquareTextField } from './text-field-assertions.mjs';
 import { expect, test } from '@playwright/test';
 
 const screen = page => page.locator('#f-cal');
@@ -170,6 +171,8 @@ test('自分の作業予定を昇格し、Outlookは元の予定を保って別�
   const entry = cal.locator('#entryDlg');
   await expect(entry).toBeVisible();
   await expect(entry.getByLabel('タスク進捗率')).toHaveCount(0);
+  await expectSquareTextField(entry.locator('#eT'));
+  await expectSquareTextField(entry.locator('#eContent'));
   await entry.locator('#eSave').click();
   await expect(entry).toBeHidden();
   await expect(outlook).toHaveCount(0);
