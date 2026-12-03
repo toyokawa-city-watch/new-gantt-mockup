@@ -479,6 +479,34 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 .budget-calendar-scroll .budget-line [scope="row"] { padding-inline-start: 22px; font-weight: 500; }
 .budget-calendar-scroll .budget-row-meta { text-align: start; min-width: 170px; white-space: normal; font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--muted); }
 .budget-calendar-scroll .budget-row-meta .budget-meta-text { display: inline; }
+.budget-calendar-scroll:has(> .budget-overview-table) {
+  --budget-row-heading-width: 196px;
+}
+.budget-calendar-scroll .budget-overview-table {
+  --budget-overview-amount-width: max(112px, calc(var(--budget-overview-amount-chars, 0ch) + 24px));
+  width: 100%;
+  min-width: max(100%, calc(var(--budget-row-heading-width) + 180px + 9 * var(--budget-overview-amount-width)));
+  table-layout: fixed;
+}
+.budget-overview-heading { width: var(--budget-row-heading-width); }
+.budget-overview-amount { width: var(--budget-overview-amount-width); }
+.budget-overview-meta {
+  display: flex;
+  align-items: center;
+  gap:calc(4px * var(--ng-style-spacing-scale, 1));
+  white-space: nowrap;
+}
+.budget-overview-meta .budget-meta-text,
+.budget-overview-table .budget-overview-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.budget-overview-meta .budget-meta-text { flex: 1; }
+.budget-overview-meta > :not(.budget-meta-text) { flex: none; }
+.budget-overview-table .budget-overview-title { display: block; }
 .budget-line-edit {
   margin-inline-start: 6px;
   padding: 1px 7px;
@@ -6656,12 +6684,14 @@ function sheetDialogOutside(dialog, event) {
       const groupRow = { label, totals: group.totals, group: true, multiYear: axis === 'items' && !data.executionOnly ? group.multiYearTotal : null };
       const children = axis === 'vendors' ? group.executions.map(row => {
         const execution = row.excluded ? {} : { [row.confirmed ? 'actual' : 'soft']: row.amount, landing: row.amount };
-        return { label: escape(row.name), totals: { ...execution, months: { [row.month]: execution } } };
+        return { id: row.id, label: escape(row.name), totals: { ...execution, months: { [row.month]: execution } } };
       }) : group.lines.map(line => {
         const action = !line.private && editable(line.card.dept) ? `<button type="button" class="budget-line-edit" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
         const item = line.item && !line.private ? (line.item.id===data.itemId ? escape(line.item.id) :
           link('items', line.item.id, line.item.id)) : '';
-        return { label: escape(line.name), meta: [escape(line.basis), item, escape(modeLabel[line.mode])].filter(Boolean).join(' · '),
+        const basis = escape(line.basis);
+        const mode = escape(modeLabel[line.mode]);
+        return { id: line.id, label: escape(line.name), basis, item, mode, meta: [basis, item, mode].filter(Boolean).join(' · '),
           action, totals: line.totals };
       });
       return [groupRow, ...children];
@@ -6669,19 +6699,31 @@ function sheetDialogOutside(dialog, event) {
   }
 
   function overview(data, axis, { unit, editable, mode }) {
-    const format = value => budgetReservations.format(value, unit);
+    let amountChars = 0;
+    function format(value, prefix = '') {
+      const text = prefix + budgetReservations.format(value, unit);
+      amountChars = Math.max(amountChars, text.replace(/[^\x00-\x7F]/g, '00').length);
+      return text;
+    }
     function row(item) {
       const cells = fields.map(([key]) => {
         const value = item.totals[key];
-        const total = key === 'hard' && item.multiYear != null ? ` <small>総枠 ${format(item.multiYear)}</small>` : '';
-        const outside = key === 'frameLeft' && item.totals.outside !== undefined ? ` <small>枠外 ${format(item.totals.outside)}</small>` : '';
+        const total = key === 'hard' && item.multiYear != null ? ` <small>${format(item.multiYear, '総枠 ')}</small>` : '';
+        const outside = key === 'frameLeft' && item.totals.outside !== undefined ? ` <small>${format(item.totals.outside, '枠外 ')}</small>` : '';
         return `<td class="${value < 0 ? 'budget-negative' : ''}">${format(value)}${total}${outside}</td>`;
       }).join('');
-      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${item.label}</th><td class="budget-row-meta"><span class="budget-meta-text">${item.meta ?? ''}</span>${item.action ?? ''}</td>${cells}</tr>`;
+      const label = item.id
+        ? `<button type="button" class="budget-text-button budget-overview-title" data-budget-open="overview-text" data-id="${escape(item.id)}" aria-haspopup="dialog">${item.label}</button>`
+        : item.label;
+      const meta = `<div class="budget-overview-meta"><span class="budget-meta-text">${item.basis ?? ''}</span>${item.item ?? ''}${item.mode ? `<span>${item.mode}</span>` : ''}${item.action ?? ''}</div>`;
+      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${label}</th><td class="budget-row-meta">${meta}</td>${cells}</tr>`;
     }
     const axisTotal = axis === 'vendors' ? Object.fromEntries(['actual','soft','landing'].map(key => [key, data.total[key]])) : data.total;
-    return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th><th scope="col">積算根拠 / 紐づけ / 濃淡</th>${fields.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
-      <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: axisTotal })}</tfoot>`;
+    const body = rows(data, axis, editable).map(row).join('');
+    const footer = row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: axisTotal });
+    return `<colgroup data-amount-chars="${amountChars}"><col class="budget-overview-heading"><col><col span="${fields.length}" class="budget-overview-amount"></colgroup>
+      <thead><tr><th scope="col">${headings[axis]}（${unit}）</th><th scope="col">積算根拠 / 紐づけ / 濃淡</th>${fields.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+      <tbody>${body}</tbody><tfoot>${footer}</tfoot>`;
   }
 
   function monthly(data, axis, { unit, year, closedUntil, cell, editable, mode }) {
@@ -7276,11 +7318,16 @@ function mountBudgetCalendar(root, hub, scope) {
     if (executionTools.hidden) executions.reset();
     const renderTable = view === 'execution' ? executions.render : budgetReportTables[view];
     table.hidden = !renderTable;
+    table.classList.toggle('budget-overview-table', view === 'overview');
     table.classList.toggle('budget-monthly-table', view === 'monthly');
     table.setAttribute('aria-label', title[view]);
     table.innerHTML = renderTable?.(report, axis, { ...config, unit, editable, closedUntil:model.closedUntil, cell, reconciled,
       readOnly:scope?.readOnly?.(),taskOnly:Boolean(scope?.taskOnly),taskScoped:Boolean(scope?.taskIds),scoped:Boolean(scope),
       openTask:scope?.openTask,differences:view==='history'?model.compare(config):[] }) ?? '';
+    if (view === 'overview') {
+      table.style.setProperty('--budget-overview-amount-chars', table.firstElementChild.dataset.amountChars + 'ch');
+    }
+    else table.style.removeProperty('--budget-overview-amount-chars');
     renderAuxiliary(config, reconciled, unit);
     message.hidden = !!renderTable && report[axis].length > 0;
     message.textContent = renderTable ? '条件に一致する予算はありません' : title[view] + 'は準備中です';
@@ -7386,6 +7433,17 @@ function mountBudgetCalendar(root, hub, scope) {
     const id = button.dataset.id;
     if (button.dataset.budgetOpen) {
       const type=button.dataset.budgetOpen;
+      if (type === 'overview-text') {
+        dialogOpener = buttonKey(button);
+        dialog.querySelector('h2').textContent = button.textContent;
+        const basis = button.closest('tr').querySelector('.budget-meta-text').textContent;
+        const detail = dialog.querySelector('[data-budget-detail]');
+        const paragraph = document.createElement('p');
+        paragraph.textContent = basis;
+        detail.replaceChildren(...(basis ? [paragraph] : []));
+        dialog.showModal();
+        return;
+      }
       if(scope?.[type==='cards'?'cardId':'itemId']===id)return;
       if(scope?.openRecord)scope.openRecord(type,id);
       else hub.openReservationRecord(type,id);

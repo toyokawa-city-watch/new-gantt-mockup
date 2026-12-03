@@ -20,12 +20,14 @@ const budgetReportTables = (() => {
       const groupRow = { label, totals: group.totals, group: true, multiYear: axis === 'items' && !data.executionOnly ? group.multiYearTotal : null };
       const children = axis === 'vendors' ? group.executions.map(row => {
         const execution = row.excluded ? {} : { [row.confirmed ? 'actual' : 'soft']: row.amount, landing: row.amount };
-        return { label: escape(row.name), totals: { ...execution, months: { [row.month]: execution } } };
+        return { id: row.id, label: escape(row.name), totals: { ...execution, months: { [row.month]: execution } } };
       }) : group.lines.map(line => {
         const action = !line.private && editable(line.card.dept) ? `<button type="button" class="budget-line-edit" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
         const item = line.item && !line.private ? (line.item.id===data.itemId ? escape(line.item.id) :
           link('items', line.item.id, line.item.id)) : '';
-        return { label: escape(line.name), meta: [escape(line.basis), item, escape(modeLabel[line.mode])].filter(Boolean).join(' · '),
+        const basis = escape(line.basis);
+        const mode = escape(modeLabel[line.mode]);
+        return { id: line.id, label: escape(line.name), basis, item, mode, meta: [basis, item, mode].filter(Boolean).join(' · '),
           action, totals: line.totals };
       });
       return [groupRow, ...children];
@@ -33,19 +35,31 @@ const budgetReportTables = (() => {
   }
 
   function overview(data, axis, { unit, editable, mode }) {
-    const format = value => budgetReservations.format(value, unit);
+    let amountChars = 0;
+    function format(value, prefix = '') {
+      const text = prefix + budgetReservations.format(value, unit);
+      amountChars = Math.max(amountChars, text.replace(/[^\x00-\x7F]/g, '00').length);
+      return text;
+    }
     function row(item) {
       const cells = fields.map(([key]) => {
         const value = item.totals[key];
-        const total = key === 'hard' && item.multiYear != null ? ` <small>総枠 ${format(item.multiYear)}</small>` : '';
-        const outside = key === 'frameLeft' && item.totals.outside !== undefined ? ` <small>枠外 ${format(item.totals.outside)}</small>` : '';
+        const total = key === 'hard' && item.multiYear != null ? ` <small>${format(item.multiYear, '総枠 ')}</small>` : '';
+        const outside = key === 'frameLeft' && item.totals.outside !== undefined ? ` <small>${format(item.totals.outside, '枠外 ')}</small>` : '';
         return `<td class="${value < 0 ? 'budget-negative' : ''}">${format(value)}${total}${outside}</td>`;
       }).join('');
-      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${item.label}</th><td class="budget-row-meta"><span class="budget-meta-text">${item.meta ?? ''}</span>${item.action ?? ''}</td>${cells}</tr>`;
+      const label = item.id
+        ? `<button type="button" class="budget-text-button budget-overview-title" data-budget-open="overview-text" data-id="${escape(item.id)}" aria-haspopup="dialog">${item.label}</button>`
+        : item.label;
+      const meta = `<div class="budget-overview-meta"><span class="budget-meta-text">${item.basis ?? ''}</span>${item.item ?? ''}${item.mode ? `<span>${item.mode}</span>` : ''}${item.action ?? ''}</div>`;
+      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${label}</th><td class="budget-row-meta">${meta}</td>${cells}</tr>`;
     }
     const axisTotal = axis === 'vendors' ? Object.fromEntries(['actual','soft','landing'].map(key => [key, data.total[key]])) : data.total;
-    return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th><th scope="col">積算根拠 / 紐づけ / 濃淡</th>${fields.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
-      <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: axisTotal })}</tfoot>`;
+    const body = rows(data, axis, editable).map(row).join('');
+    const footer = row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: axisTotal });
+    return `<colgroup data-amount-chars="${amountChars}"><col class="budget-overview-heading"><col><col span="${fields.length}" class="budget-overview-amount"></colgroup>
+      <thead><tr><th scope="col">${headings[axis]}（${unit}）</th><th scope="col">積算根拠 / 紐づけ / 濃淡</th>${fields.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+      <tbody>${body}</tbody><tfoot>${footer}</tfoot>`;
   }
 
   function monthly(data, axis, { unit, year, closedUntil, cell, editable, mode }) {

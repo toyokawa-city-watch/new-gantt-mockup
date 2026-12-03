@@ -70,12 +70,12 @@
         "instruction": ".agents/project/plans/2026-12-03_2/005_budget-overview-table-density.md",
         "revision": "c56e3611d2044647de150e90445775767a23c50c",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体107件。Chromium・WebKitで1440/1920pxの金額列・明細行、長文の全文とフォーカス、390/820pxの識別列、高桁円表示を実測し、金額と集計を照合。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "340eb435ae5881b01c7ef416e1ddcec7ded29d2e",
+        "review": "/root/review が実base 3602ee3の全差分を独立レビュー。高桁円表示の幅を修正し、既存の単票・紐づけ・権限と最終回帰を確認。阻害指摘なし。",
+        "highImpact": true
       },
       {
         "id": "006",
@@ -105,7 +105,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "005",
+    "nextTask": "006",
     "stop": null
   }
 }
