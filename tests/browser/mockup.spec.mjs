@@ -2,8 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
 // Each case gets a fresh browser storage context and uses the built-in fictional seed.
-const ticket = 1214;
-const todoParent = 8010;
+const ticket = 7102;
 const titleField = page => page.getByPlaceholder('タスクの題名');
 const nav = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 
@@ -37,7 +36,7 @@ test('B02 @smoke saves a directly linked ticket and reflects the same ID in the 
   const changedTitle = 'ブラウザ検証用の架空タスク名';
   await page.goto(`/?issue=${ticket}`);
   await expect(page.locator('.im-head .im-num')).toHaveText(`#${ticket}`);
-  await expect(titleField(page)).toHaveValue('庁内説明会の質問への回答（庁内掲示板）');
+  await expect(titleField(page)).toHaveValue('開通連携の検収項目を調整');
   await titleField(page).fill(changedTitle);
   await page.locator('#imSave').click();
   await expect(titleField(page)).toHaveValue(changedTitle);
@@ -52,6 +51,17 @@ test('B02 @smoke saves a directly linked ticket and reflects the same ID in the 
 test('B03 saves an editable TODO and refuses to complete its parent while TODOs remain', async ({ page }) => {
   test.setTimeout(60_000);
   const memo = '試験用の架空メモ';
+  await page.goto('/');
+  const todoParent = await page.evaluate(()=>{
+    const hub=MockHub;
+    const row=hub.addIssue({p:1,subject:'設置機器の照合',who:'佐藤 花子',requester:'佐藤 花子',status:'進行中',d:hub.state.today});
+    hub.state.issueTodos[row.id]=[
+      {id:'facility',who:'山田 太郎',d:hub.state.today,status:'完了',memo:'機器番号を照合済み'},
+      {id:'reception',who:'佐藤 花子',d:hub.state.today,status:'進行中',memo:'添付書類を確認中'},
+    ];
+    hub.notify('検証フィクスチャ');
+    return row.id;
+  });
   await page.goto(`/?issue=${todoParent}`);
   await expect(page.getByRole('textbox', { name: 'TODO 1のメモ', exact: true })).toBeEditable();
   await expect(page.getByRole('textbox', { name: 'TODO 2のメモ', exact: true })).toHaveCount(0);
@@ -95,30 +105,30 @@ test('B04 shows the fixed day result for one person and updates it when the peri
   await nav(page, '活動').click();
   await nav(page, '業務分担').click();
   const panel = page.locator('#activity-assignment');
-  await panel.getByRole('combobox', { name: 'グループ' }).selectOption('管財課');
+  await panel.getByRole('combobox', { name: 'グループ' }).selectOption('システムG');
   await panel.getByRole('combobox', { name: '粒度' }).selectOption('day');
   await panel.getByRole('button', { name: '全解除', exact: true }).click();
   await panel.getByRole('checkbox', { name: '山田 太郎', exact: true }).check();
   const total = panel.getByRole('row', { name: /^合計 \(h\)/ });
-  await expect(panel.getByText('2026-11-17', { exact: true })).toBeVisible();
-  await expect(total.getByRole('cell').first()).toHaveText('1.83');
+  await expect(panel.getByText('2027-11-16', { exact: true })).toBeVisible();
+  await expect(total.getByRole('cell').first()).toHaveText('2.5');
   await panel.getByRole('button', { name: '次へ' }).click();
-  await expect(panel.getByText('2026-11-18', { exact: true })).toBeVisible();
+  await expect(panel.getByText('2027-11-17', { exact: true })).toBeVisible();
   await expect(total.getByRole('cell').first()).toHaveText('0');
 });
 
 test('B05 drags a calendar card one 15-minute step on a 30-minute visual grid', async ({ page }) => {
   await page.goto('/');
   await nav(page, 'カレンダー').click();
-  const track = page.locator('#f-cal .track[data-kind="plan"][data-day="17"]');
-  const card = track.locator('.ev[data-issue="2103"]');
+  const track = page.locator('#f-cal .track[data-kind="plan"][data-day="16"]');
+  const card = track.locator('.ev[data-issue="7102"]');
   await card.scrollIntoViewIfNeeded();
   const [hourSize, ruleSize] = (await track.locator('.grid-lines').evaluate(node => getComputedStyle(node).backgroundSize))
     .split(',').map(layer => parseFloat(layer.trim().split(' ')[1]));
   expect(hourSize).toBeGreaterThan(0);
   expect(ruleSize * 2).toBeCloseTo(hourSize);
   const top = await card.evaluate(node => parseFloat(node.style.top));
-  expect((top - 1) / hourSize).toBeCloseTo(13);
+  expect((top - 1) / hourSize).toBeCloseTo(12.5);
   const box = await card.boundingBox();
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
@@ -152,7 +162,7 @@ test('B06 switches the design theme in place and restores it from storage', asyn
   await page.mouse.up();
   await settings.click();
   const theme = page.locator('[data-lab-control="theme"]');
-  const record = page.locator('#f-cal .ev[data-issue="2103"]').first();
+  const record = page.locator('#f-cal .ev[data-issue="7102"]').first();
   await expect(record).toBeAttached();
   await record.evaluate(node => { node.dataset.themeTestSentinel = 'retained'; });
   await theme.selectOption('current');
@@ -224,9 +234,9 @@ test.describe('Calendar touch placement', () => {
       await nav(page, 'カレンダー').click();
       await expect(page.locator('html')).toHaveAttribute('data-ng-theme',theme);
       await page.locator('.routine-task-list > summary').tap();
-      const shelfCard = page.locator('#f-cal #shelf .task[data-issue="1212"]:visible').first();
-      const track = page.locator('#f-cal .track[data-kind="plan"][data-day="17"]');
-      const placed = track.locator('.ev[data-issue="1212"]');
+      const shelfCard = page.locator('#f-cal #shelf .task[data-issue="7101"]:visible').first();
+      const track = page.locator('#f-cal .track[data-kind="plan"][data-day="16"]');
+      const placed = track.locator('.ev[data-timeline-entry="plan"][data-issue="7101"]');
       await expect(placed).toHaveCount(0);
       await expect(shelfCard).toBeVisible();
       await shelfCard.scrollIntoViewIfNeeded();

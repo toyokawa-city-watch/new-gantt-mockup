@@ -3,7 +3,7 @@
   'use strict';
   const Hub = window.parent && window.parent !== window ? window.parent.MockHub : null;
   const DAY_H = ACTIVITY_DAY_HOURS;
-  const HOLIDAYS = {'2026-11-03':'文化の日','2026-11-23':'勤労感謝の日','2026-12-29':'年末休暇','2026-12-30':'年末休暇','2026-12-31':'年末休暇'};
+  const HOLIDAYS = {'2027-11-03':'文化の日','2027-11-23':'勤労感謝の日','2027-12-29':'年末休暇','2027-12-30':'年末休暇','2027-12-31':'年末休暇'};
   const CLOSED = ['完了','承認待ち'];
   const WD = ['日','月','火','水','木','金','土'];
   const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

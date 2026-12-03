@@ -1,0 +1,82 @@
+import {expect,test} from '@playwright/test';
+
+const exact=(scope,name)=>scope.getByRole('button',{name,exact:true});
+const app=(page,name)=>exact(page.locator('#app-header'),name);
+const view=(page,id)=>page.locator('#f-'+id);
+
+test('the East Beach cutover is traceable across the workspace and roles',async({page,baseURL},testInfo)=>{
+  test.setTimeout(90000);
+  const errors=[], failures=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  page.on('response',response=>{if(response.url().startsWith(baseURL)&&response.status()>=400)failures.push(response.url());});
+  await page.goto('/');
+  await expect(page).toHaveTitle(/凪浜ケーブルネット/);
+  expect(await page.locator('meta[name="robots"]').getAttribute('content')).toContain('noindex');
+  expect(await page.locator('meta[name="noai"]').getAttribute('content')).toBe('true');
+  await expect(view(page,'portal')).toContainText('東浜18棟の光切替');
+  await page.getByRole('navigation',{name:'ホームの表示'}).getByRole('button',{name:/^Inbox/}).click();
+  await view(page,'inbox').locator('[data-key="cable-review-cutover"]').click();
+  await expect(view(page,'inbox').locator('#mock-inbox-detail')).toContainText('開通連携');
+  await exact(view(page,'inbox'),'✓ コメント付きで検収完了').click();
+  const detail=view(page,'inbox').locator('#mock-inbox-detail');
+  await expect(detail).toContainText('承認待ち');
+
+  await app(page,'タスク').click();
+  const picker=view(page,'gantt').locator('#projectPicker');
+  await picker.locator('summary').click();
+  await exact(picker,'自分が参加').click();
+  await expect(view(page,'gantt').locator('#tbl [data-key="i7004"]')).toContainText('東浜18棟の光切替');
+  await expect(view(page,'gantt').locator('#tbl [data-key="i7006"]')).toContainText('部材到着後の残棟切替');
+  await view(page,'gantt').locator('#tbl a.idlink[href*="issue=7004"]').click();
+  await expect(page.locator('#issueModal')).toContainText('棟番号と機器番号の連携');
+  await page.locator('#imCloseFoot').click();
+
+  await page.locator('#actor').selectOption('朝倉 麻衣');
+  await app(page,'ホーム').click();
+  await exact(page.getByRole('navigation',{name:'ホームの表示'}),'カレンダー').click();
+  await expect(view(page,'cal').locator('.ev[data-issue="7003"]')).toContainText('12棟分');
+  await app(page,'活動').click();
+  await expect(view(page,'kousu')).toBeVisible();
+  await page.locator('#actor').selectOption('伊藤 美咲');
+  expect(await page.evaluate(()=>MockHub.state.entries.some(row=>row.id===7002&&row.kind==='act'&&row.user===MockHub.who()))).toBe(true);
+  await app(page,'予算').click();
+  await view(page,'budget').getByRole('combobox',{name:'部署',exact:true}).selectOption('営業部');
+  await view(page,'budget').getByRole('combobox',{name:'集計軸',exact:true}).selectOption('items');
+  await view(page,'budget').locator('[data-budget-open="items"][data-id="I-C29"]').first().click();
+  await expect(page.locator('#mgDialog')).toHaveAccessibleName(/東浜18棟の光切替/);
+  await exact(page.locator('#mgDialog'),'執行一覧').click();
+  await expect(page.locator('#mgDialog')).toContainText('再訪問分の委託工事');
+  await page.locator('#mgDialog').getByRole('button',{name:'閉じる',exact:true}).first().click();
+  await page.locator('#actor').selectOption('渡辺 彩');
+  await view(page,'budget').getByRole('combobox',{name:'部署',exact:true}).selectOption('');
+  await exact(view(page,'budget'),'執行一覧').click();
+  const privateRow=view(page,'budget').locator('[data-exec-id="E-CHECK-unknown"]');
+  await expect(privateRow).toContainText('非公開タスク');
+  await expect(privateRow.locator('[data-exec-task]')).toHaveCount(0);
+  await expect(exact(view(page,'budget'),'Excel / CSV一括登録')).toHaveCount(0);
+  await view(page,'budget').getByRole('button',{name:/^OBIC突合/}).click();
+  await expect(exact(view(page,'budget'),'差異を突合調整行として反映')).toBeDisabled();
+  await page.screenshot({path:testInfo.outputPath('cable-budget-observer.png')});
+  expect(errors).toEqual([]);
+  expect(failures).toEqual([]);
+});
+
+test('initial trials, snapshots and zero or unknown boundary amounts are discoverable',async({page})=>{
+  await page.goto('/');
+  await app(page,'予算').click();
+  const budget=view(page,'budget');
+  await exact(budget,'版比較・履歴').click();
+  await expect(budget.locator('[data-trial-change="E-002"]')).toContainText('1,250');
+  await expect(budget.locator('[data-trial-change="E-099"]')).toContainText('BI連携オプション');
+  await expect(budget.locator('[data-budget-snapshot="initial-approved"]')).toContainText('2027年度 期初承認版');
+  await expect(budget.locator('[data-budget-snapshot="initial-close"]')).toContainText('2027年10月締め時点');
+  await expect(budget.getByRole('table',{name:'変更履歴'}).locator('tbody tr')).toHaveCount(2);
+  await exact(budget,'執行一覧').click();
+  await budget.getByRole('combobox',{name:'表示単位',exact:true}).selectOption('円');
+  await page.locator('#actor').selectOption('渡辺 彩');
+  await budget.getByRole('combobox',{name:'部署',exact:true}).selectOption('');
+  const amount=id=>budget.locator('[data-exec-id="E-CHECK-'+id+'"] td').nth(4);
+  await expect(amount('fraction')).toHaveText('5,000');
+  await expect(amount('zero')).toHaveText('0');
+  await expect(amount('unknown')).toHaveText('未定');
+});

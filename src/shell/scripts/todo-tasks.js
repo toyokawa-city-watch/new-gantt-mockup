@@ -1,24 +1,6 @@
 const TODO_STATES = ['新規', '進行中', '承認待ち', '差し戻し', '完了'];
 const todoIsClosed = status => status === TODO_STATES.at(-1);
 
-function seedTodoTasks(state) {
-  if (state.todoTasksVersion) return;
-  const id = 8010;
-  const staff = state.people.slice(0, 10);
-  if (!state.rows.some(row => +row.id === id)) {
-    const p = state.settings.indirectProject;
-    state.rows.push({id, p, v:null, parent:null, subject:'年末調整書類の提出', who:'佐藤 花子', requester:'佐藤 花子',
-      status:'進行中', s:'2026-11-16', d:'2026-11-30', done:0, est:null, priority:'通常',
-      tracker:'検討・問合せ', category:'庁舎全体・共通', desc:'職員ごとに提出状況を記録します。',
-      created_on:'2026-11-16T00:00:00Z', status_updated_on:'2026-11-16T00:00:00Z'});
-    (state.issueTodos ??= {})[id] = staff.map((person,i) => ({
-      id:'sample-'+i, who:person.name, d:i<3?'2026-11-24':'2026-11-30',
-      status:i%3===0?'完了':i%3===1?'進行中':'新規', memo:i===0?'提出済み':i===1?'添付書類を確認中':''
-    }));
-  }
-  state.todoTasksVersion = 1;
-}
-
 function createIssueTodoStore({state, canView, canEdit=canView, toast, save, checkpoint, notify}) {
   const rows = id => canView(id) ? state().issueTodos?.[id] || [] : [];
   const hasOpen = id => rows(id).some(task => !todoIsClosed(task.status));

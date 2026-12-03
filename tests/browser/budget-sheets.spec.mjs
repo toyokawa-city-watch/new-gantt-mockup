@@ -126,7 +126,7 @@ test('readonly sheets suppress private task links and disable budget actions',as
   await page.goto('/');
   await page.evaluate(()=>{
     const hub=MockHub;
-    hub.state.projects.push({id:981,name:'架空の非公開作業',dept:'管財課',parent:1,public:false,
+    hub.state.projects.push({id:981,name:'架空の非公開作業',dept:'システムG',parent:1,public:false,
       managers:[hub.who()],members:[hub.who()]});
     const privateTask=hub.addIssue({p:981,subject:'架空の非公開予算タスク',d:'2027-11-12'});
     const entry=hub.state.reservationBudget.executions.find(row=>row.id==='E-009:2027-12');

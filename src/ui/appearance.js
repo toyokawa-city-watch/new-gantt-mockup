@@ -75,7 +75,7 @@ function mountAppearance(panel, opener, surface, storage) {
     return `<p class="lab-detail">シナリオは一時作業です。通常に戻ると、元のデータと取り消し履歴に戻ります。</p>
       ${select('scenario','シナリオ',hub.getDesignScenario()==='date'?{...labScenarios,date:'通常データ（基準日を変更中）'}:labScenarios,hub.getDesignScenario())}
       ${select('actor','操作する人',Object.fromEntries(state.people.map(p=>[p.name,p.name+' · '+p.dept])),state.actor)}
-      <label>基準日 <input type="date" data-lab-control="date" value="${esc(state.today)}" min="2026-04-01" max="2027-09-30"></label>
+      <label>基準日 <input type="date" data-lab-control="date" value="${esc(state.today)}" min="2027-04-01" max="2028-09-30"></label>
       ${select('device','疑似画面幅',labDevices,device)}
       ${select('input','検証する入力',inputs,input)}
       <p class="lab-detail">ウィンドウ内で幅を制限します。実端末の描画と入力方式の確認は個別に記録してください。</p>`;
