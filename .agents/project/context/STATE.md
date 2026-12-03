@@ -57,12 +57,12 @@
         "instruction": ".agents/project/plans/2026-12-03_2/004_gantt-narrow-plan-actions.md",
         "revision": "d6d25d4efa1957c08b63a8821068a466962cc451",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体107件。Chromium/WebKitで390pxの履歴保存と通知後の各スクロール位置、履歴一覧を確認。Chromiumで820/1440pxの比較・ドラフトと820pxの関連タッチ回帰も確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "d8f43043303f01f9c83a660c6b25c4589cbf6f2b",
+        "review": "/root/review が実base a109530以降の全差分を確認。resize購読の寿命、WebKitの保存通知後の行位置と最終回帰を再確認し阻害指摘なし。",
+        "highImpact": true
       },
       {
         "id": "005",
@@ -105,7 +105,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "004",
+    "nextTask": "005",
     "stop": null
   }
 }
