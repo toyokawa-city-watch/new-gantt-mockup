@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-12-03_5/002_activity-navigation-and-settings-focus.md",
         "revision": "dfbd7886b8cb5f77130599b7585d66eb1b970335",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/checkと単体107件。Chromiumで対象2件と周辺2件、WebKitで狭幅の対象2件が成功。WebKit追加の周辺2件は各時間上限で未完了、Chromiumでは成功。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "f1d8304d49225c8310289b447a4f3727abdfff1e",
+        "review": "独立担当 /root/review がb77a3a0からd49b3d7の全差分・起点管理・CSS範囲・生成物を確認。阻害指摘なし。その後は同じテストの時間上限のみ変更。",
+        "highImpact": true
       },
       {
         "id": "003",
@@ -92,7 +92,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "002",
+    "nextTask": "003",
     "stop": null
   }
 }
