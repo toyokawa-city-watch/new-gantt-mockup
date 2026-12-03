@@ -76,9 +76,9 @@ function mgMountTaskBudget(root, id) {
   });
 }
 
-function mgExecutionMissingBadge(id) {
+function mgExecutionMissingCount(id) {
   const { missing, rows } = Hub.issueExecutionCheck(id);
-  return missing && rows?.length ? ` <span class="cnt" aria-label="執行額未入力 ${missing}件">${missing}</span>` : '';
+  return rows?.length ? missing : 0;
 }
 
 function mgExecutionSheetActions(row) {

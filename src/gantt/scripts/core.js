@@ -982,6 +982,7 @@
   function renderIssue() {
     const r = imCurrentRow(); if (!r || !imDraft) return closeIssue();
     const isNew = !!imNewContext;
+    const budgetMissing = !isNew && world === 'live' ? mgExecutionMissingCount(r.id) : 0;
     const ro = isSnap(world) || (!isNew && !(r.isNew ? Hub.canEditProject(r.p) : Hub.canEditIssue(r.id)));
     const liveEdit = !isNew && !ro && world === 'live';
     const projectId = isNew ? Number(imDraft.p) : r.p;
@@ -1103,9 +1104,14 @@
           </div>
           <div class="im-lhead">
             <div class="ng-subtabs im-lseg" role="group" aria-label="タスク詳細切替">
-              ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) =>
-                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}${key==='budget' && !isNew && world==='live' ? mgExecutionMissingBadge(r.id) : ''}</button>`).join('')}
+              ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) => {
+                const selected = imLeftTab === key || (key === 'todo' && imLeftTab === 'related');
+                const hasBadge = key === 'budget' && budgetMissing > 0;
+                return `<button type="button" data-ltab="${key}" aria-pressed="${selected}" class="${selected ? 'on' : ''}"
+                  ${hasBadge ? 'aria-describedby="im-budget-missing-description"' : ''}>${label}${hasBadge ? ` <span class="im-budget-count num" aria-hidden="true">${budgetMissing}</span>` : ''}</button>`;
+              }).join('')}
             </div>
+            ${budgetMissing ? `<span id="im-budget-missing-description" class="im-budget-tooltip" role="tooltip">執行額未入力 ${budgetMissing}件</span>` : ''}
           </div>
           <div class="im-main">
             ${['todo','related'].includes(imLeftTab) ? `

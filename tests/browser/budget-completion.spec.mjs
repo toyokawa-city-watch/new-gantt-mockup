@@ -139,3 +139,41 @@ test('monthly close protects linked dates and adds an auditable open-month corre
       ['2027-11',-8000000,'架空の金額訂正'],['2027-11',8100000,'架空の金額訂正'],
     ]);
 });
+
+test('予算タブの数字の意味がホバーとTabで分かり、0件では数字が出ない', async ({ page }) => {
+  test.setTimeout(100_000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/?issue=822');
+  const sheet = page.locator('#issueModal');
+  const tabs = sheet.getByRole('group', { name: 'タスク詳細切替' });
+  const budget = tabs.getByRole('button', { name: '予算', exact: true });
+  const badge = budget.locator('.im-budget-count');
+  const tip = sheet.locator('#im-budget-missing-description');
+  await expect(badge).toHaveText('4');
+  await expect(budget).toHaveAccessibleDescription('執行額未入力 4件');
+  await expect(tip).toBeHidden();
+  const position = await budget.boundingBox();
+  await badge.hover();
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText('執行額未入力 4件');
+  expect(await budget.boundingBox()).toEqual(position);
+
+  await page.mouse.move(2, 2);
+  await expect(tip).toBeHidden();
+  await tabs.getByRole('button', { name: '活動', exact: true }).press('Tab');
+  await expect(budget).toBeFocused();
+  await expect(tip).toBeVisible();
+  await budget.press('Enter');
+  await expect(budget).toHaveAttribute('aria-pressed','true');
+  await expect(sheet.locator('[data-task-budget]')).toBeVisible();
+
+  await page.goto('/?issue=7102');
+  await expect(budget).toHaveText('予算');
+  await expect(badge).toHaveCount(0);
+  await expect(tip).toHaveCount(0);
+  await tabs.getByRole('button', { name: '活動', exact: true }).press('Tab');
+  await expect(budget).toBeFocused();
+  await budget.click();
+  await expect(budget).toHaveAttribute('aria-pressed','true');
+  await expect(sheet.locator('[data-issue-executions]')).toContainText('紐づく執行はありません');
+});

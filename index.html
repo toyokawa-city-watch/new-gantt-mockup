@@ -8899,6 +8899,35 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .im-jseg .num { margin-left: 3px; font-size:calc(11px * var(--ng-style-font-scale, 1)); }
   .im-lhead { padding: 4px 16px 0; border-bottom: 0; }
   .im-lhead .im-lseg { margin-block: 0; }
+  .im-lhead { position: relative; z-index: 1; }
+  .im-budget-count {
+    display: inline-block;
+    min-inline-size: 16px;
+    padding-inline: 4px;
+    border-radius:calc(999px * var(--ng-style-radius-scale, 1));
+    background: var(--ng-selected, var(--draft-tint));
+    color: var(--ng-accent-text, var(--accent-strong));
+    line-height: 16px;
+    font-size:calc(11px * var(--ng-style-font-scale, 1));
+    text-align: center;
+  }
+  .im-budget-tooltip {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-start: 16px;
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--ng-surface-panel, var(--panel));
+    color: var(--ng-text-primary, var(--text));
+    box-shadow: var(--shadow-pop);
+    font-size:calc(12px * var(--ng-style-font-scale, 1));
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .im-lhead:has(.im-budget-count:hover, [data-ltab="budget"]:focus-visible) .im-budget-tooltip {
+    visibility: visible;
+  }
   .im-task-tabs { width: max-content; }
   .im-jcompose { flex: none; padding: 10px 14px 12px; background: transparent; border-bottom: 1px solid rgba(16,24,40,.06); }
   .im-jcompose .cmt-box { border: 0; background: transparent; border-radius:0; overflow: visible; display: flex; flex-direction: column; gap:calc(8px * var(--ng-style-spacing-scale, 1)); }
@@ -10486,6 +10515,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
   function renderIssue() {
     const r = imCurrentRow(); if (!r || !imDraft) return closeIssue();
     const isNew = !!imNewContext;
+    const budgetMissing = !isNew && world === 'live' ? mgExecutionMissingCount(r.id) : 0;
     const ro = isSnap(world) || (!isNew && !(r.isNew ? Hub.canEditProject(r.p) : Hub.canEditIssue(r.id)));
     const liveEdit = !isNew && !ro && world === 'live';
     const projectId = isNew ? Number(imDraft.p) : r.p;
@@ -10607,9 +10637,14 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
           </div>
           <div class="im-lhead">
             <div class="ng-subtabs im-lseg" role="group" aria-label="タスク詳細切替">
-              ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) =>
-                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}${key==='budget' && !isNew && world==='live' ? mgExecutionMissingBadge(r.id) : ''}</button>`).join('')}
+              ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) => {
+                const selected = imLeftTab === key || (key === 'todo' && imLeftTab === 'related');
+                const hasBadge = key === 'budget' && budgetMissing > 0;
+                return `<button type="button" data-ltab="${key}" aria-pressed="${selected}" class="${selected ? 'on' : ''}"
+                  ${hasBadge ? 'aria-describedby="im-budget-missing-description"' : ''}>${label}${hasBadge ? ` <span class="im-budget-count num" aria-hidden="true">${budgetMissing}</span>` : ''}</button>`;
+              }).join('')}
             </div>
+            ${budgetMissing ? `<span id="im-budget-missing-description" class="im-budget-tooltip" role="tooltip">執行額未入力 ${budgetMissing}件</span>` : ''}
           </div>
           <div class="im-main">
             ${['todo','related'].includes(imLeftTab) ? `
@@ -11644,9 +11679,9 @@ function mgMountTaskBudget(root, id) {
   });
 }
 
-function mgExecutionMissingBadge(id) {
+function mgExecutionMissingCount(id) {
   const { missing, rows } = Hub.issueExecutionCheck(id);
-  return missing && rows?.length ? ` <span class="cnt" aria-label="執行額未入力 ${missing}件">${missing}</span>` : '';
+  return rows?.length ? missing : 0;
 }
 
 function mgExecutionSheetActions(row) {
