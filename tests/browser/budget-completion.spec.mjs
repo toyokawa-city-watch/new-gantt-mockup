@@ -152,6 +152,7 @@ test('予算タブの数字の意味がホバーとTabで分かり、0件では�
   await expect(badge).toHaveText('4');
   await expect(budget).toHaveAccessibleDescription('執行額未入力 4件');
   await expect(tip).toBeHidden();
+  await badge.scrollIntoViewIfNeeded();
   const position = await budget.boundingBox();
   await badge.hover();
   await expect(tip).toBeVisible();
