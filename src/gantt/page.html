@@ -37,37 +37,39 @@
   </aside>
   <section class="card">
     <div class="toolbar">
-      <button class="btn solid" type="button" id="addBtn" aria-haspopup="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>追加<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="width:12px;height:12px;margin-left:-2px"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div class="seg mode" role="group" aria-label="編集モード"><button type="button" data-mode="immediate" class="on">即時反映</button><button type="button" data-mode="draft">仮登録<span class="mbadge num" id="modeBadge" hidden>0</span></button></div>
-      <details class="gantt-project-picker" id="projectPicker">
-        <summary class="btn sm" id="projectFilterBtn" aria-controls="projectFilterPanel">PJ</summary>
-        <div id="projectFilterPanel" class="gantt-project-panel">
-          <div id="projectScopes" class="gantt-project-scopes" role="group" aria-label="プロジェクトの範囲">
-            <button type="button" class="btn sm" data-project-scope="all">全社</button>
-            <button type="button" class="btn sm" data-project-scope="mine">自部署</button>
-            <button type="button" class="btn sm" data-project-scope="member">自分が参加</button>
-            <button type="button" class="btn sm" data-project-scope="managed">自分が管理</button>
+      <div class="gantt-toolbar-group">
+        <button class="btn solid" type="button" id="addBtn" aria-haspopup="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>追加<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="width:12px;height:12px;margin-left:-2px"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="seg mode" role="group" aria-label="編集モード"><button type="button" data-mode="immediate" class="on">即時反映</button><button type="button" data-mode="draft">仮登録<span class="mbadge num" id="modeBadge" hidden>0</span></button></div>
+        <details class="gantt-project-picker" id="projectPicker">
+          <summary class="btn sm" id="projectFilterBtn" aria-controls="projectFilterPanel">PJ</summary>
+          <div id="projectFilterPanel" class="gantt-project-panel">
+            <div id="projectScopes" class="gantt-project-scopes" role="group" aria-label="プロジェクトの範囲">
+              <button type="button" class="btn sm" data-project-scope="all">全社</button>
+              <button type="button" class="btn sm" data-project-scope="mine">自部署</button>
+              <button type="button" class="btn sm" data-project-scope="member">自分が参加</button>
+              <button type="button" class="btn sm" data-project-scope="managed">自分が管理</button>
+            </div>
+            <label>検索 <input type="search" class="fp-in" id="fpPq" placeholder="フォルダ名・プロジェクト名"></label>
+            <label><input type="checkbox" id="projectSelectedOnly"> 選択済みのみ</label>
+            <div id="fpPres"></div>
           </div>
-          <label>検索 <input type="search" class="fp-in" id="fpPq" placeholder="フォルダ名・プロジェクト名"></label>
-          <label><input type="checkbox" id="projectSelectedOnly"> 選択済みのみ</label>
-          <div id="fpPres"></div>
+        </details>
+        <div class="gantt-quick" role="group" aria-label="クイックフィルタ">
+          <button class="btn sm" type="button" data-gantt-quick="overdue" aria-pressed="false">超過</button>
+          <button class="btn sm" type="button" data-gantt-quick="review" aria-pressed="false">承認待</button>
+          <button class="btn sm" type="button" data-gantt-quick="unassigned" aria-pressed="false">未割当</button>
         </div>
-      </details>
-      <div class="gantt-quick" role="group" aria-label="クイックフィルタ">
-        <button class="btn sm" type="button" data-gantt-quick="overdue" aria-pressed="false">超過</button>
-        <button class="btn sm" type="button" data-gantt-quick="review" aria-pressed="false">承認待</button>
-        <button class="btn sm" type="button" data-gantt-quick="unassigned" aria-pressed="false">未割当</button>
       </div>
       <span class="fsum" id="fsum"></span>
       <button class="selmark" type="button" id="selBtn" aria-haspopup="menu" hidden><b id="selcount" class="num">0</b>件を選択中<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
-      <span class="sp"></span>
-      <div class="seg" role="group" aria-label="並び" id="order"><button type="button" class="on" data-order="tree">階層</button><button type="button" data-order="person">担当者</button></div>
-      <div class="seg" role="group" aria-label="表示単位" id="scale"><button type="button">日</button><button type="button" class="on">週</button><button type="button">月</button></div>
-      <button class="btn sm" type="button" id="todayBtn">今日</button>
-      <label class="tg"><input type="checkbox" id="tlToggle" checked><span class="track"></span>タイムライン</label>
-      <button class="btn sm" type="button" id="colBtn" aria-haspopup="true">列 (4)</button>
-      <button class="btn sm" type="button" id="mgBudgetSheet">予実表</button>
-      <button class="btn sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>書き出し</button>
+      <div class="gantt-toolbar-group gantt-toolbar-view">
+        <div class="seg" role="group" aria-label="並び" id="order"><button type="button" class="on" data-order="tree">階層</button><button type="button" data-order="person">担当者</button></div>
+        <div class="seg" role="group" aria-label="表示単位" id="scale"><button type="button">日</button><button type="button" class="on">週</button><button type="button">月</button></div>
+        <button class="btn sm" type="button" id="todayBtn">今日</button>
+        <label class="tg"><input type="checkbox" id="tlToggle" checked><span class="track"></span>タイムライン</label>
+        <button class="btn sm" type="button" id="colBtn" aria-haspopup="true">列 (4)</button>
+        <button class="btn sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>書き出し</button>
+      </div>
     </div>
     <div class="worldbar" id="worldbar">
       <span class="wlabel">見ている計画</span>

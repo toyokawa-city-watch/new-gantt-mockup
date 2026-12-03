@@ -1,3 +1,4 @@
+import { openUnitBudgetTools } from './budget-tools.mjs';
 import { expect, test } from '@playwright/test';
 
 const taskTab = page => page.getByRole('button', { name: 'タスク', exact: true }).click();
@@ -109,7 +110,7 @@ test('keeps current, draft and fixed budgets aligned and creates the first card 
     await expect(summary.locator('td').nth(0)).toHaveText('5,000,000円');
     await expect(summary.locator('td').nth(1)).toHaveText(expected);
     await closeDialog(page);
-    await page.locator('#mgBudgetSheet').click();
+    await openUnitBudgetTools(page, ids.root);
     await dialog.getByLabel('対象ユニット').selectOption(String(ids.root));
     await expect(dialog.locator('[data-budget-rollup]')).toContainText(expected);
     await closeDialog(page);

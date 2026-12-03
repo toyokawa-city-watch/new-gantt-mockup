@@ -148,37 +148,65 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 }
 </style>
 <style>.frames > #f-portal { overflow: auto; background: var(--ng-surface-workspace, #eef1f6); }
-.home-portal { width: min(1360px, 100%); margin-inline: auto; padding: 20px 24px; }
+.home-portal { width: min(1400px, 100%); margin-inline: auto; padding: 14px 20px; }
 .home-portal [hidden] { display: none; }
-.home-portal h1 { font-size: 24px; margin: 0; }
-.home-portal h2 { font-size: 17px; margin: 0 0 12px; }
-.home-portal h3 { font-size: 14px; margin: 18px 0 8px; }
-.home-portal small { color: var(--ng-text-secondary, var(--muted)); font-size: 12px; font-weight: 400; }
-.portal-heading, .portal-actions { display: flex; align-items: center; gap: 10px; }
-.portal-heading { justify-content: space-between; margin-block-end: 14px; }
-.portal-heading [aria-pressed="true"] { background: var(--ng-selected, #eaf2fc); color: var(--ng-accent-text, var(--blue)); }
-.portal-section { margin-block-end: 14px; padding: 18px; background: var(--ng-surface-panel, white); border: 1px solid var(--ng-divider, var(--line)); border-radius: 8px; }
-.portal-metrics { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 14px; }
-.portal-metrics div { min-width: 126px; padding: 10px 12px; background: var(--ng-surface-subtle, var(--pale)); border-radius: 6px; }
-.portal-metrics dt { color: var(--ng-text-secondary, var(--muted)); }
-.portal-metrics dd { font-size: 18px; font-weight: 600; margin: 3px 0 0; }
+.home-portal h1 { font-size: 18px; font-weight: 700; margin: 0; line-height: 1.3; }
+.home-portal h2 { font-size: 14.5px; font-weight: 600; margin: 0 0 10px; line-height: 1.35; }
+.home-portal h3 { font-size: 12.5px; font-weight: 600; color: var(--ng-text-secondary, var(--muted)); margin: 12px 0 6px; }
+.home-portal small { color: var(--ng-text-secondary, var(--muted)); font-size: 11.5px; font-weight: 400; }
+.portal-heading, .portal-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.portal-heading { justify-content: space-between; margin-block-end: 10px; }
+.portal-own-grid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr); gap: 14px; align-items: start; }
+.portal-section { margin-block-end: 12px; padding: 14px 16px; background: var(--ng-surface-panel, white); border: 1px solid var(--ng-divider, var(--line)); border-radius: 8px; min-width: 0; }
+.portal-own-grid .portal-section { margin-block-end: 0; }
+.portal-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; margin: 0 0 12px; }
+.portal-metrics-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.portal-metrics div { padding: 8px 11px; background: var(--ng-surface-subtle, var(--pale)); border: 1px solid var(--ng-divider, var(--line)); border-radius: 6px; min-width: 0; }
+.portal-metrics dt { color: var(--ng-text-secondary, var(--muted)); font-size: 11px; line-height: 1.3; }
+.portal-metrics dd { font-size: 20px; font-weight: 700; line-height: 1.25; margin: 3px 0 0; color: var(--ng-text-primary, var(--ink)); font-variant-numeric: tabular-nums; }
+.portal-metrics .is-alert { background: #fdf4f4; border-color: #f0d4d4; }
+.portal-metrics .is-alert dd { color: var(--ng-status-danger-text, #a02725); }
 .portal-table { overflow: auto; }
-.portal-table table { border-collapse: collapse; width: 100%; white-space: nowrap; }
-.portal-table th, .portal-table td { text-align: start; padding: 8px 12px; border-block-end: 1px solid var(--ng-divider, var(--line)); }
-.portal-table thead { background: var(--ng-surface-subtle, var(--pale)); }
+.portal-table table { border-collapse: collapse; width: 100%; white-space: nowrap; font-size: 12.5px; }
+.portal-table th, .portal-table td { text-align: start; padding: 6px 10px; border-block-end: 1px solid var(--ng-divider, var(--line)); }
+.portal-table thead th { background: var(--ng-surface-subtle, var(--pale)); color: var(--ng-text-secondary, var(--muted)); font-size: 11.5px; font-weight: 600; }
+.portal-table tbody tr:last-child :is(th, td) { border-block-end: 0; }
 .portal-table td { font-variant-numeric: tabular-nums; }
 .portal-table small { display: block; }
-.portal-link { color: var(--ng-accent-text, var(--blue)); border: 0; background: none; padding: 5px 0; text-align: start; }
+.portal-link { color: var(--ng-accent-text, var(--blue)); border: 0; background: none; padding: 2px 0; text-align: start; font-weight: 500; }
 .portal-link:hover { text-decoration: underline; }
-.portal-status { display: inline-block; padding: 3px 7px; border: 1px solid var(--ng-divider, var(--line)); border-radius: 4px; }
-.portal-empty { color: var(--ng-text-secondary, var(--muted)); }
+.portal-status { display: inline-block; padding: 1px 7px; border: 1px solid var(--ng-divider, var(--line)); border-radius: 4px; background: var(--ng-surface-subtle, var(--pale)); color: var(--ng-text-primary, var(--ink)); font-size: 11px; font-weight: 500; }
+.portal-due-late { color: var(--ng-status-danger-text, #a02725); font-weight: 600; }
+.portal-empty { color: var(--ng-text-secondary, var(--muted)); margin: 6px 0; font-size: 12px; }
+@media (max-width: 1279px) {
+  .portal-own-grid { grid-template-columns: 1fr; }
+}
 </style>
 <style>.frames > #f-users {
   overflow: auto;
   padding: 0;
   background: var(--ng-surface-workspace, #eef1f6);
 }
-.user-directory .directory-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-block-end: 14px; }
+.user-directory .directory-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-block-end: 10px; }
+.directory-workspace { display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.directory-sidebar { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.directory-sidebar .portal-section, .directory-preview { margin-block-end: 0; }
+.directory-sidebar tr.is-selected :is(th, td) { background: var(--ng-selected, #eef4fc); }
+.directory-row-action { text-align: right; }
+.directory-pick-btn { border: 1px solid var(--ng-divider, var(--line)); background: var(--ng-surface-panel, #fff); color: var(--ng-text-secondary, var(--muted)); border-radius: 4px; padding: 2px 7px; font-size: 11px; }
+.directory-pick-btn[aria-pressed="true"] { border-color: transparent; background: transparent; color: var(--ng-accent-text, var(--blue)); font-weight: 600; }
+.directory-preview-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.directory-preview-head h2 { margin: 0 0 2px; font-size: 16px; }
+.directory-week-compact { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.directory-day-bar { padding: 6px 8px; border: 1px solid var(--ng-divider, var(--line)); border-radius: 6px; background: var(--ng-surface-subtle, var(--pale)); min-width: 0; }
+.directory-day-bar-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: 11px; margin-bottom: 4px; }
+.directory-day-bar-head strong { font-variant-numeric: tabular-nums; font-size: 11px; }
+.directory-bar-track { height: 5px; border-radius: 999px; background: var(--ng-divider, #dfe5ee); overflow: hidden; margin-bottom: 4px; }
+.directory-bar-track i { display: block; height: 100%; background: var(--ng-accent, #246fc4); border-radius: inherit; }
+.directory-bar-track i.over { background: var(--ng-status-danger-text, #a02725); }
+.directory-day-bar small { display: block; font-size: 10px; color: var(--ng-text-secondary, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.directory-preview-exec { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--ng-divider, var(--line)); font-size: 12px; color: var(--ng-text-secondary, var(--muted)); }
+.directory-preview-exec strong { color: var(--ng-text-primary, var(--ink)); }
 .directory-grid { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr); gap: 14px; }
 .directory-week { display: grid; grid-template-columns: repeat(7, minmax(105px, 1fr)); gap: 8px; overflow: auto; }
 .directory-day { min-height: 110px; padding: 8px; border: 1px solid var(--ng-divider, var(--line)); border-radius: 6px; }
@@ -191,6 +219,10 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 .directory-overtime, .directory-error { color: var(--ng-status-danger-text, #a02725); font-weight: 600; }
 .user-directory form { max-width: 480px; }
 .user-directory .directory-error:empty { display: none; }
+@media (max-width: 960px) {
+  .directory-workspace { grid-template-columns: 1fr; }
+  .directory-week-compact { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+}
 @media (max-width: 720px) {
   .directory-grid { grid-template-columns: 1fr; }
 }
@@ -242,7 +274,8 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 .directory-sheet[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .directory-sheet-nav {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--ng-divider, #d8dee7);
 }
@@ -262,37 +295,99 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 .budget-slice .budget-calendar-scroll { margin-inline: 0; max-height: 54dvh; }
 .budget-calendar-tools {
   flex: none;
-  padding: 9px 16px;
+  padding: 6px 16px 8px;
   display: grid;
-  gap:calc(8px * var(--ng-style-spacing-scale, 1));
+  gap:calc(7px * var(--ng-style-spacing-scale, 1));
   background: var(--ng-surface-panel, white);
   border-bottom: 1px solid var(--line);
 }
 
-.budget-calendar-filters, .budget-view-tabs {
+.budget-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap:calc(12px * var(--ng-style-spacing-scale, 1));
+  border-bottom: 1px solid var(--ng-divider, var(--line));
+}
+.budget-top-bar .budget-view-tabs {
+  margin-block: 0;
+  border-bottom: 0;
+  flex: 1;
+  min-width: 0;
+}
+.budget-add-menu {
+  position: relative;
+  flex: none;
+  margin-bottom: 4px;
+}
+.budget-add-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size:calc(12px * var(--ng-style-font-scale, 1));
+}
+.budget-add-menu > summary::-webkit-details-marker { display: none; }
+.budget-add-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 150px;
+  padding: 4px;
+  background: var(--ng-surface-panel, #fff);
+  border: 1px solid var(--ng-divider, var(--line));
+  border-radius:calc(6px * var(--ng-style-radius-scale, 1));
+  box-shadow: var(--ng-floating-shadow, 0 6px 20px rgba(16,24,40,.12));
+  display: flex;
+  flex-direction: column;
+  gap:calc(2px * var(--ng-style-spacing-scale, 1));
+}
+.budget-add-popover button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius:calc(4px * var(--ng-style-radius-scale, 1));
+  background: transparent;
+  color: var(--ink);
+  padding: 6px 10px;
+  font-size:calc(12px * var(--ng-style-font-scale, 1));
+  cursor: pointer;
+}
+.budget-add-popover button:hover:not(:disabled) { background: var(--ng-control-hover, #f0f3f8); }
+.budget-add-popover button:disabled { opacity: .45; cursor: default; }
+
+.budget-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.budget-calendar-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap:calc(8px * var(--ng-style-spacing-scale, 1));
+  gap:calc(6px * var(--ng-style-spacing-scale, 1)) calc(8px * var(--ng-style-spacing-scale, 1));
 }
-
-.budget-view-tabs [aria-pressed="true"] {
-  color: var(--blue);
-  background: var(--ng-control-selected, #e7f0ff);
-  border-color: currentColor;
-}
-
-.budget-calendar-filters label { font-weight: 600; }
+.budget-dept-select { display: inline-flex; align-items: center; }
 .budget-calendar :is(input, select, textarea) {
-  min-height: 32px;
+  min-height: 28px;
   border: 1px solid var(--ng-control-border, #cdd5e0);
   border-radius: var(--radius);
-  padding: 4px 6px;
+  padding: 3px 8px;
   color: var(--ink);
   background: var(--ng-surface-panel, white);
   font: inherit;
+  font-size:calc(12px * var(--ng-style-font-scale, 1));
 }
-.budget-calendar-filters select { margin-inline-start: 3px; max-width: 45vw; }
+.budget-calendar-filters select { max-width: 45vw; }
+.budget-year-label { margin-inline-start: auto; font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--muted); white-space: nowrap; }
 .budget-calendar-filters [data-budget-year], .budget-view-legend { color: var(--muted); }
 .budget-mode-note { margin: 0; color: var(--blue); font-weight: 600; }
 [data-budget-aux] .hbtn + .hbtn { margin-inline-start: 8px; }
@@ -343,15 +438,86 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 .budget-calendar-scroll thead th { inset-block-start: 0; }
 .budget-calendar-scroll tfoot :is(th, td) { inset-block-end: 0; font-weight: 700; border-block-start: 1px solid var(--line); }
 .budget-calendar-scroll :is(thead, tfoot) th:first-child { z-index: 3; }
-.budget-calendar-scroll :is(thead, tfoot, .budget-group) :is(th, td), .budget-calendar-scroll .budget-period-total {
-  background: var(--ng-surface-subtle, #f2f5f9);
+.budget-calendar-scroll :is(thead, tfoot, .budget-group) :is(th, td) {
+  background: var(--ng-surface-subtle, #f2f4f8);
+}
+.budget-calendar-scroll .budget-period-total {
+  background: rgba(16, 24, 40, .035);
+}
+.budget-calendar-scroll .budget-col-undecided {
+  background: rgba(16, 24, 40, .02);
 }
 .budget-calendar-scroll .budget-group { font-weight: 650; }
-.budget-calendar-scroll .budget-line [scope="row"] { padding-inline-start: 20px; font-weight: 500; }
-.budget-calendar-scroll .budget-row-meta { text-align: start; min-width: 170px; white-space: normal; }
-.budget-negative { color: var(--ng-text-danger, #a4262c); font-weight: 700; }
-.budget-actual { color: #176234; }
-.budget-landing { color: var(--blue); }
+.budget-calendar-scroll .budget-group td { font-weight: 650; }
+.budget-calendar-scroll .budget-line [scope="row"] { padding-inline-start: 22px; font-weight: 500; }
+.budget-calendar-scroll .budget-row-meta { text-align: start; min-width: 170px; white-space: normal; font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--muted); }
+.budget-calendar-scroll .budget-row-meta .budget-meta-text { display: inline; }
+.budget-line-edit {
+  margin-inline-start: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--ng-divider, var(--line));
+  border-radius:calc(4px * var(--ng-style-radius-scale, 1));
+  background: var(--ng-surface-panel, #fff);
+  color: var(--ng-text-secondary, var(--muted));
+  font-size:calc(11px * var(--ng-style-font-scale, 1));
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .12s ease, color .12s ease, border-color .12s ease;
+}
+.budget-calendar-scroll tr:hover .budget-line-edit,
+.budget-calendar-scroll tr:focus-within .budget-line-edit,
+.budget-line-edit:focus-visible {
+  opacity: 1;
+}
+.budget-line-edit:hover { color: var(--ng-accent-text, var(--blue)); border-color: var(--ng-accent, var(--blue)); }
+@media (hover: none) {
+  .budget-line-edit { opacity: 1; }
+}
+/* 数値の色数を抑え、無彩色基調＋超過マイナスのみ控えめな赤 */
+.budget-negative { color: var(--ng-status-danger-text, #a4262c); font-weight: 700; }
+.budget-actual { color: var(--ink); font-weight: 600; }
+.budget-landing { color: var(--ink); }
+.budget-sub-num { color: var(--muted); font-size:calc(10.5px * var(--ng-style-font-scale, 1)); }
+.budget-empty-cell { color: var(--ng-text-secondary, #98a2b3); opacity: .65; }
+/* 月次予実テーブル：1440px で全17列を一望できるコンパクト幅 */
+.budget-calendar-scroll table.budget-monthly-table {
+  --budget-row-heading-width: 196px;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 1220px;
+}
+.budget-calendar-scroll table.budget-monthly-table :is(th, td) {
+  min-width: 62px;
+  padding: 4px 5px;
+  font-size:calc(11.5px * var(--ng-style-font-scale, 1));
+  line-height: 1.3;
+  height: 32px;
+}
+.budget-calendar-scroll table.budget-monthly-table thead th {
+  text-align: center;
+  font-size:calc(11px * var(--ng-style-font-scale, 1));
+  font-weight: 600;
+  color: var(--muted);
+}
+.budget-calendar-scroll table.budget-monthly-table thead th:first-child { text-align: start; }
+.budget-calendar-scroll table.budget-monthly-table :is(thead, tfoot) th:first-child,
+.budget-calendar-scroll table.budget-monthly-table [scope="row"] {
+  width: 196px;
+  min-width: 196px;
+  max-width: 196px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.budget-calendar-scroll table.budget-monthly-table .budget-row-title {
+  display: inline;
+}
+.budget-calendar-scroll table.budget-monthly-table [scope="row"] small {
+  font-size:calc(10px * var(--ng-style-font-scale, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .budget-text-button {
   min-height: 30px;
   padding: 2px 4px;
@@ -473,21 +639,20 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 #f-inbox .toolbar select { font-size:calc(12px * var(--ng-style-font-scale, 1)) }
 #f-inbox .dot { display:inline-block;background:#246fc4;width:7px;height:7px;border-radius:50%;margin-right:5px }
 #f-inbox .thread-header { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:calc(8px * var(--ng-style-spacing-scale, 1));margin:16px 0 8px }
-#f-inbox .thread-header h4 { margin:0 }
-#f-inbox .thread-header label { display:inline-flex;align-items:center;gap:calc(5px * var(--ng-style-spacing-scale, 1));cursor:pointer }
-#f-inbox .thread-item { border-bottom:1px solid #e3e7ed;padding:14px 12px;line-height:1.7 }
-#f-inbox .thread-current { background:#f1f6fc;border-left:3px solid #246fc4 }
-#f-inbox .thread-meta { display:flex;align-items:center;gap:calc(12px * var(--ng-style-spacing-scale, 1));flex-wrap:wrap }
-#f-inbox .thread-body { white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px }
-#f-inbox .thread-current-label { color:#246fc4;font-size:calc(11px * var(--ng-style-font-scale, 1));margin-left:auto }
+#f-inbox .thread-header h4 { margin:0;font-size:calc(13px * var(--ng-style-font-scale, 1));font-weight:600 }
+#f-inbox .thread-header label { display:inline-flex;align-items:center;gap:calc(5px * var(--ng-style-spacing-scale, 1));cursor:pointer;font-size:calc(12px * var(--ng-style-font-scale, 1));color:#5a697d }
+#f-inbox .thread-item { border:0;border-bottom:1px solid rgba(16,24,40,.06);padding:10px 10px;line-height:1.65 }
+#f-inbox .thread-item:last-child { border-bottom:0 }
+#f-inbox .thread-current { background:#f4f6f9;border-left:0;border-radius:calc(6px * var(--ng-style-radius-scale, 1)) }
+#f-inbox .thread-meta { display:flex;align-items:center;gap:calc(10px * var(--ng-style-spacing-scale, 1));flex-wrap:wrap }
+#f-inbox .thread-body { white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px }
+#f-inbox .thread-current-label { color:#246fc4;font-size:calc(11px * var(--ng-style-font-scale, 1));font-weight:600;margin-left:auto }
 #f-inbox .inbox-title { display:block; margin-block:5px 0; overflow-wrap:anywhere }
-#f-inbox .inbox-kind,#f-inbox .inbox-state,#f-inbox .inbox-due { display:inline-block; padding:2px 6px; border-radius:calc(4px * var(--ng-style-radius-scale, 1)); background:#edf2f9; color:#354e70; font-size:calc(11px * var(--ng-style-font-scale, 1)); font-weight:600 }
-#f-inbox [data-kind="inspection"],#f-inbox [data-due-tone="today"] { color:#754b0e; background:#fff0cb }
-#f-inbox [data-kind="return"],#f-inbox [data-due-tone="overdue"] { color:#95383e; background:#fce9e8 }
-#f-inbox [data-kind="completed"],#f-inbox .inbox-state[data-state="完了"] { color:#246044; background:#e5f4eb }
+#f-inbox .inbox-kind,#f-inbox .inbox-state,#f-inbox .inbox-due { display:inline-block; padding:1px 6px; border-radius:calc(4px * var(--ng-style-radius-scale, 1)); background:#f2f4f7; color:#42526a; border:1px solid #e2e7ee; font-size:calc(11px * var(--ng-style-font-scale, 1)); font-weight:500 }
+#f-inbox [data-kind="return"],#f-inbox [data-due-tone="overdue"] { color:#95383e; background:#fdf2f2; border-color:#f0d2d4; font-weight:600 }
 #f-inbox .inbox-detail-meta,#f-inbox .inbox-actions { display:flex; flex-wrap:wrap; gap:calc(6px * var(--ng-style-spacing-scale, 1)); align-items:center }
-#f-inbox .thread-compose { gap:calc(8px * var(--ng-style-spacing-scale, 1)); margin-top:14px; padding:12px; border-color:#e3e7ed }
-#f-inbox .thread-compose label { font-weight:600 }
+#f-inbox .thread-compose { gap:calc(8px * var(--ng-style-spacing-scale, 1)); margin-top:14px; padding:14px 0 0; border:0; border-top:1px solid #e3e7ed; border-radius:0; background:transparent }
+#f-inbox .thread-compose label { font-weight:600; font-size:calc(12px * var(--ng-style-font-scale, 1)) }
 #f-inbox .thread-compose textarea { min-height:74px; resize:vertical }
 #f-inbox .thread-compose textarea[aria-invalid="true"] { border-color:#95383e }
 #f-inbox .inbox-actions { justify-content:flex-start; padding:0; border:0 }
@@ -720,6 +885,86 @@ SOFTWARE.
   background: var(--ng-selected);
   color: var(--blue);
 }
+/* 共通下線サブタブバー（全画面・全単票でタブとボタンを厳密分離） */
+.ng-subtabs,
+.mg-sheet-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  border-bottom: 1px solid var(--ng-divider, var(--line, #e3e7ed));
+  background: transparent;
+  padding: 0;
+  margin-block: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ng-subtabs > button,
+.mg-sheet-tabs > button {
+  position: relative;
+  flex: none;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 4px 4px 0 0;
+  background: transparent;
+  color: var(--ng-text-secondary, var(--sub, #5a6478));
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  margin-bottom: -1px;
+  box-shadow: none;
+  transition: color .14s ease, background-color .14s ease, border-color .14s ease;
+}
+.ng-subtabs > button:hover:not(:disabled),
+.mg-sheet-tabs > button:hover:not(:disabled) {
+  color: var(--ng-text-primary, var(--text, #1a1a2e));
+  background: var(--ng-control-hover, rgba(16, 24, 40, .04));
+}
+.ng-subtabs > button:is(.on, [aria-current], [aria-pressed="true"], [aria-selected="true"]),
+.mg-sheet-tabs > button:is(.on, [aria-current], [aria-pressed="true"], [aria-selected="true"]) {
+  color: var(--ng-accent-text, var(--accent-strong, var(--blue, #246fc4)));
+  border-bottom-color: var(--ng-accent, var(--accent, var(--blue, #246fc4)));
+  background: transparent;
+  font-weight: 600;
+  box-shadow: none;
+}
+/* 共通コンパクトセグメントコントロール */
+.ng-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--ng-surface-subtle, var(--pale, #f3f5f8));
+  border: 1px solid var(--ng-divider, var(--line, #dce2ea));
+  border-radius: 6px;
+}
+.ng-seg > button {
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ng-text-secondary, var(--sub, #5a6478));
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color .14s ease, color .14s ease;
+}
+.ng-seg > button:hover:not(:disabled) {
+  color: var(--ng-text-primary, var(--text, #1a1a2e));
+  background: var(--ng-control-hover, rgba(16, 24, 40, .04));
+}
+.ng-seg > button:is(.on, [aria-pressed="true"], [aria-selected="true"]) {
+  background: var(--ng-surface-panel, #fff);
+  color: var(--ng-text-primary, var(--text, #1a1a2e));
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
+}
 [data-ng-theme="fluent-teams"] #hub-toast {
   background: var(--ng-text-primary);
   color: var(--ng-on-accent);
@@ -772,7 +1017,7 @@ SOFTWARE.
   --font: var(--ng-font-family);
   --ease: var(--ng-curve);
 }
-[data-ng-theme="fluent-teams"] [data-ui] :is(header.app,.tabs,.seg,.assignment-tabs) {
+[data-ng-theme="fluent-teams"] [data-ui] :is(header.app,.tabs,.seg) {
   background: var(--panel-2);
   border-color: var(--line);
   box-shadow: none;
@@ -783,7 +1028,7 @@ SOFTWARE.
   transition-duration: var(--ng-duration);
   transition-timing-function: var(--ng-curve);
 }
-[data-ng-theme="fluent-teams"] [data-ui] :is(.tabs,.seg,.assignment-tabs,.im-tabs) > button:is(.on,[aria-pressed="true"],[aria-selected="true"]) {
+[data-ng-theme="fluent-teams"] [data-ui] :is(.tabs,.seg,.im-tabs) > button:is(.on,[aria-pressed="true"],[aria-selected="true"]) {
   color: var(--accent-strong);
   box-shadow: none;
 }
@@ -855,13 +1100,16 @@ SOFTWARE.
 [data-ng-theme="fluent-teams"] #f-inbox :is(small,.person,.muted,aside label,#mock-inbox-list p) {
   color: var(--muted);
 }
-[data-ng-theme="fluent-teams"] #f-inbox :is(#mock-inbox-list button.selected,aside button.on,.thread-current) {
+[data-ng-theme="fluent-teams"] #f-inbox :is(#mock-inbox-list button.selected,aside button.on) {
   background: var(--selected);
+}
+[data-ng-theme="fluent-teams"] #f-inbox .thread-current {
+  background: var(--panel-2);
 }
 [data-ng-theme="fluent-teams"] #f-inbox #mock-inbox-list button:hover:not(.selected) {
   background: var(--hover);
 }
-[data-ng-theme="fluent-teams"] #f-inbox :is(header button.on,.thread-current,.thread-current-label,#mock-inbox-openIssue) {
+[data-ng-theme="fluent-teams"] #f-inbox :is(header button.on,.thread-current-label,#mock-inbox-openIssue) {
   border-color: var(--accent);
   color: var(--accent-strong);
 }
@@ -928,9 +1176,9 @@ SOFTWARE.
   <div class="home-portal">
     <header class="portal-heading">
       <h1>ポータル</h1>
-      <div class="portal-actions" aria-label="ポータルの表示">
-        <button type="button" class="hbtn" data-portal-mode="own" aria-pressed="true">自分</button>
-        <button type="button" class="hbtn" data-portal-mode="managed" aria-pressed="false" hidden>管理対象</button>
+      <div class="portal-actions ng-seg" role="group" aria-label="ポータルの表示">
+        <button type="button" data-portal-mode="own" aria-pressed="true">自分</button>
+        <button type="button" data-portal-mode="managed" aria-pressed="false" hidden>管理対象</button>
       </div>
     </header>
     <div data-portal-content></div>
@@ -942,30 +1190,59 @@ SOFTWARE.
   <div data-mock-view data-ui="kousu" id="f-kousu" role="region" aria-label="活動" inert aria-hidden="true"></div>
   <section id="f-budget" class="budget-calendar" data-mock-view role="region" aria-label="予算" inert aria-hidden="true">
   <header class="budget-calendar-tools">
-    <nav class="budget-view-tabs" aria-label="予算のビュー">
-      <button type="button" class="hbtn" data-budget-view="overview" aria-pressed="true">予実概観</button>
-      <button type="button" class="hbtn" data-budget-view="monthly" aria-pressed="false">月次予実</button>
-      <button type="button" class="hbtn" data-budget-view="execution" aria-pressed="false">執行一覧</button>
-      <button type="button" class="hbtn" data-budget-view="obic" aria-pressed="false">OBIC突合</button>
-      <button type="button" class="hbtn" data-budget-view="history" aria-pressed="false">版比較・履歴</button>
-    </nav>
+    <div class="budget-top-bar">
+      <nav class="budget-view-tabs ng-subtabs" aria-label="予算のビュー">
+        <button type="button" data-budget-view="overview" aria-pressed="true">予実概観</button>
+        <button type="button" data-budget-view="monthly" aria-pressed="false">月次予実</button>
+        <button type="button" data-budget-view="execution" aria-pressed="false">執行一覧</button>
+        <button type="button" data-budget-view="obic" aria-pressed="false">OBIC突合</button>
+        <button type="button" data-budget-view="history" aria-pressed="false">版比較・履歴</button>
+      </nav>
+      <details class="budget-add-menu" data-budget-create>
+        <summary class="hbtn primary">＋ 追加 ▾</summary>
+        <div class="budget-add-popover" role="menu">
+          <button type="button" data-budget-edit="cards">＋ 予算カード</button>
+          <button type="button" data-budget-edit="items">＋ 件名</button>
+          <button type="button" data-budget-edit="lines">＋ 予算明細</button>
+        </div>
+      </details>
+    </div>
     <div class="budget-calendar-filters" data-budget-filters>
-      <label>登録区分 <select name="mode"><option value="live">本登録</option><option value="trial">試算モード</option></select></label>
-      <label>部署 <select name="department"></select></label>
-      <label>区分 <select name="category"><option value="">全体</option><option value="capex">設備投資</option><option value="opex">一般経費</option></select></label>
-      <label>集計軸 <select name="axis"><option value="cards">科目別</option><option value="items">件名別</option><option value="vendors">取引先別</option></select></label>
-      <label>表示単位 <select name="unit"><option>万円</option><option>千円</option><option>円</option></select></label>
-      <label data-monthly-only hidden>セル表示 <select name="cell">
+      <div class="ng-seg" role="group" aria-label="モード" data-budget-seg="mode">
+        <button type="button" data-seg-value="live" aria-pressed="true" class="on">本登録</button>
+        <button type="button" data-seg-value="trial" aria-pressed="false">試算</button>
+      </div>
+      <label class="budget-sr-only">登録区分 <select name="mode"><option value="live">本登録</option><option value="trial">試算モード</option></select></label>
+      <label class="budget-dept-select"><span class="budget-sr-only">部署</span><select name="department" aria-label="部署"></select></label>
+      <div class="ng-seg" role="group" aria-label="種別" data-budget-seg="category">
+        <button type="button" data-seg-value="" aria-pressed="true" class="on">全体</button>
+        <button type="button" data-seg-value="capex" aria-pressed="false">設備投資</button>
+        <button type="button" data-seg-value="opex" aria-pressed="false">一般経費</button>
+      </div>
+      <label class="budget-sr-only">区分 <select name="category"><option value="">全体</option><option value="capex">設備投資</option><option value="opex">一般経費</option></select></label>
+      <div class="ng-seg" role="group" aria-label="切替軸" data-budget-seg="axis">
+        <button type="button" data-seg-value="cards" aria-pressed="true" class="on">科目別</button>
+        <button type="button" data-seg-value="items" aria-pressed="false">件名別</button>
+        <button type="button" data-seg-value="vendors" aria-pressed="false">取引先別</button>
+      </div>
+      <label class="budget-sr-only">集計軸 <select name="axis"><option value="cards">科目別</option><option value="items">件名別</option><option value="vendors">取引先別</option></select></label>
+      <div class="ng-seg" role="group" aria-label="金額単位" data-budget-seg="unit">
+        <button type="button" data-seg-value="万円" aria-pressed="true" class="on">万円</button>
+        <button type="button" data-seg-value="千円" aria-pressed="false">千円</button>
+        <button type="button" data-seg-value="円" aria-pressed="false">円</button>
+      </div>
+      <label class="budget-sr-only">表示単位 <select name="unit"><option>万円</option><option>千円</option><option>円</option></select></label>
+      <div class="ng-seg" role="group" aria-label="月次セル" data-budget-seg="cell" data-monthly-only hidden>
+        <button type="button" data-seg-value="smart" aria-pressed="true" class="on">実・予算・差異</button>
+        <button type="button" data-seg-value="all" aria-pressed="false">予算・実績・着地</button>
+        <button type="button" data-seg-value="revised" aria-pressed="false">修正予算のみ</button>
+      </div>
+      <label class="budget-sr-only" data-monthly-only hidden>セル表示 <select name="cell">
         <option value="smart">実・予算・差異</option><option value="all">予算・実績・着地</option><option value="revised">修正予算のみ</option>
       </select></label>
-      <span data-budget-year></span>
+      <span class="budget-year-label" data-budget-year></span>
     </div>
     <p class="budget-mode-note" data-budget-mode-note hidden>試算モード（本登録へ影響なし・タスク作成と検収は本登録で実行）</p>
-    <div class="budget-view-tabs" data-budget-create>
-      <button type="button" class="hbtn" data-budget-edit="cards">＋ 予算カード</button>
-      <button type="button" class="hbtn" data-budget-edit="items">＋ 件名</button>
-      <button type="button" class="hbtn" data-budget-edit="lines">＋ 予算明細</button>
-    </div>
     <div data-budget-execution-tools hidden></div>
     <div data-budget-aux hidden></div>
   </header>
@@ -1800,8 +2077,11 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
       const groups = new Map();
       for (const line of groupLines) {
         const key = frameBasis === 'item' && line.item ? line.item.id : line.id;
-        if (!groups.has(key)) groups.set(key, { hard: key === line.item?.id ? line.item.apprAmount : line.frame, target: undefined });
+        const rawHard = key === line.item?.id ? line.item.apprAmount : line.frame;
+        const effectiveHard = rawHard > 0 ? rawHard : undefined;
+        if (!groups.has(key)) groups.set(key, { hard: effectiveHard, target: undefined });
         const scope = groups.get(key);
+        if (scope.hard == null) continue;
         for (const row of line.executions) {
           if (row.excluded) continue;
           if (line.item || row.matched !== false) scope.target = add(scope.target, row.amount);
@@ -1809,6 +2089,7 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
         }
       }
       for (const { hard, target } of groups.values()) {
+        if (hard == null) continue;
         totals.hard = add(totals.hard, hard);
         totals.frameLeft = add(totals.frameLeft, approval(hard, target));
       }
@@ -1824,6 +2105,7 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
       if (taskIds) return result;
       for (const item of items) {
         if (result.lines.some(line => line.itemId === item.id)) continue;
+        if (!(item.apprAmount > 0)) continue;
         result.totals.hard = add(result.totals.hard, item.apprAmount);
         result.totals.frameLeft = add(result.totals.frameLeft, item.apprAmount);
       }
@@ -6349,11 +6631,11 @@ function sheetDialogOutside(dialog, event) {
         const execution = row.excluded ? {} : { [row.confirmed ? 'actual' : 'soft']: row.amount, landing: row.amount };
         return { label: escape(row.name), totals: { ...execution, months: { [row.month]: execution } } };
       }) : group.lines.map(line => {
-        const action = !line.private && editable(line.card.dept) ? ` <button type="button" class="budget-text-button" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
+        const action = !line.private && editable(line.card.dept) ? `<button type="button" class="budget-line-edit" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
         const item = line.item && !line.private ? (line.item.id===data.itemId ? escape(line.item.id) :
           link('items', line.item.id, line.item.id)) : '';
-        return { label: escape(line.name), meta: [escape(line.basis), item, escape(modeLabel[line.mode]), action].filter(Boolean).join(' · '),
-          totals: line.totals };
+        return { label: escape(line.name), meta: [escape(line.basis), item, escape(modeLabel[line.mode])].filter(Boolean).join(' · '),
+          action, totals: line.totals };
       });
       return [groupRow, ...children];
     });
@@ -6368,7 +6650,7 @@ function sheetDialogOutside(dialog, event) {
         const outside = key === 'frameLeft' && item.totals.outside !== undefined ? ` <small>枠外 ${format(item.totals.outside)}</small>` : '';
         return `<td class="${value < 0 ? 'budget-negative' : ''}">${format(value)}${total}${outside}</td>`;
       }).join('');
-      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${item.label}</th><td class="budget-row-meta">${item.meta ?? ''}</td>${cells}</tr>`;
+      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${item.label}</th><td class="budget-row-meta"><span class="budget-meta-text">${item.meta ?? ''}</span>${item.action ?? ''}</td>${cells}</tr>`;
     }
     const axisTotal = axis === 'vendors' ? Object.fromEntries(['actual','soft','landing'].map(key => [key, data.total[key]])) : data.total;
     return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th><th scope="col">積算根拠 / 紐づけ / 濃淡</th>${fields.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
@@ -6391,21 +6673,25 @@ function sheetDialogOutside(dialog, event) {
     function values(totals, periods) {
       const at = month => totals.months[month] ?? {};
       const revised = sum(periods, month => at(month).revised);
-      if (cell === 'revised') return [[revised, '']];
       const actual = sum(periods, month => at(month).actual);
       const landing = sum(periods, month => at(month).landing);
+      if (actual === undefined && landing === undefined && (revised === undefined || revised === 0)) {
+        return [[undefined, 'budget-empty-cell']];
+      }
+      if (cell === 'revised') return [[revised, '']];
       if (cell === 'all') return [[revised, ''], [actual, 'budget-actual'], [landing, 'budget-landing']];
       const used = sum(periods, month => month && month <= closedUntil ? at(month).actual : at(month).landing);
       const delta = revised == null ? revised : budgetReservations.add(revised, -(used ?? 0));
-      return [[used, periods.every(month => month && month <= closedUntil) ? 'budget-actual' : 'budget-landing'], [revised, ''], [delta, delta < 0 ? 'budget-negative' : '']];
+      return [[used, periods.every(month => month && month <= closedUntil) ? 'budget-actual' : 'budget-landing'], [revised, 'budget-sub-num'], [delta, delta < 0 ? 'budget-negative' : 'budget-sub-num']];
     }
+    const colClass = name => name.endsWith('計') ? 'budget-period-total' : name === '未定' ? 'budget-col-undecided' : '';
     function row(item) {
       const cells = columns.map(([name, periods]) =>
-        `<td class="${name.endsWith('計') ? 'budget-period-total' : ''}">${values(item.totals, periods).map(([value, color]) => `<span class="${color}">${format(value)}</span>`).join('')}</td>`).join('');
-      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${item.label}${item.meta ? `<small>${item.meta}</small>` : ''}</th>${cells}</tr>`;
+        `<td class="${colClass(name)}">${values(item.totals, periods).map(([value, color]) => `<span class="${color}">${format(value)}</span>`).join('')}</td>`).join('');
+      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row"><span class="budget-row-title">${item.label}</span>${item.action ?? ''}${item.meta ? `<small>${item.meta}</small>` : ''}</th>${cells}</tr>`;
     }
     const total = axis === 'vendors' ? { months: Object.fromEntries(Object.entries(data.total.months).map(([month, { actual, landing }]) => [month, { actual, landing }])) } : data.total;
-    return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th>${columns.map(([name]) => `<th scope="col">${name}</th>`).join('')}</tr></thead>
+    return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th>${columns.map(([name]) => `<th scope="col" class="${colClass(name)}">${name}</th>`).join('')}</tr></thead>
       <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: total })}</tfoot>`;
   }
 
@@ -6643,8 +6929,8 @@ function sheetDialogOutside(dialog, event) {
       <label>期日 <input name="due" type="date" value="${escape(taskFields.due)}" required></label>
       <button type="submit" class="hbtn">1つの執行タスクにまとめる</button>
       <button type="button" class="hbtn" data-exec-clear>選択解除</button></form>` : '';
-    tools.innerHTML = `<div class="budget-exec-controls budget-view-tabs">${filters.map(([value,name]) =>
-      `<button type="button" class="hbtn" data-exec-filter="${value}" aria-pressed="${value === quick}">${name}</button>`).join('')}${add}</div>
+    tools.innerHTML = `<div class="budget-exec-controls"><div class="ng-seg" role="group" aria-label="執行の絞り込み">${filters.map(([value,name]) =>
+      `<button type="button" data-exec-filter="${value}" aria-pressed="${value === quick}" class="${value === quick ? 'on' : ''}">${name}</button>`).join('')}</div>${add}</div>
       ${bundle}${!current && lines.length ? '<p>タスク作成・検収は本登録で実行</p>' : ''}
       <p class="budget-exec-status" data-exec-status role="status">${escape(lastResult)}</p>`;
   }
@@ -6869,10 +7155,26 @@ function mountBudgetCalendar(root, hub, scope) {
   let dialogOpener;
   let auxiliaryMessage = '';
   if(scope){
-    for(const name of ['mode','department','category',...(!scope.axes?['axis']:[])]) select(name).closest('label').hidden=true;
+    for(const name of ['mode','department','category',...(!scope.axes?['axis']:[])]) {
+      select(name).closest('label').hidden=true;
+      const seg=filters.querySelector(`[data-budget-seg="${name}"]`);
+      if(seg)seg.hidden=true;
+    }
     select('axis').value=scope.axis??'cards';
     for(const button of root.querySelectorAll('[data-budget-view]'))button.hidden=!scope.views.includes(button.dataset.budgetView);
     for(const button of root.querySelectorAll('[data-budget-create] button'))button.hidden=true;
+  }
+
+  function syncSegments() {
+    for (const seg of filters.querySelectorAll('[data-budget-seg]')) {
+      const target = select(seg.dataset.budgetSeg);
+      if (!target) continue;
+      for (const btn of seg.querySelectorAll('[data-seg-value]')) {
+        const active = btn.dataset.segValue === target.value;
+        btn.setAttribute('aria-pressed', String(active));
+        btn.classList.toggle('on', active);
+      }
+    }
   }
 
   function buttonKey(button) {
@@ -6934,8 +7236,11 @@ function mountBudgetCalendar(root, hub, scope) {
     }
     get('[data-budget-year]').textContent = model.year + '年度 · 税抜';
     get('[data-budget-mode-note]').hidden = mode!=='trial';
-    get('[data-monthly-only]').hidden = view !== 'monthly';
-    get('[data-budget-create]').hidden = !create || !['overview', 'monthly'].includes(view);
+    for (const node of root.querySelectorAll('[data-monthly-only]')) node.hidden = view !== 'monthly';
+    syncSegments();
+    const createMenu = get('[data-budget-create]');
+    createMenu.hidden = !create || !['overview', 'monthly'].includes(view);
+    if (createMenu.hidden) createMenu.open = false;
     get('[data-budget-edit="lines"]').disabled = !report.cards.some(card => editable(card.dept));
     legend.hidden = view !== 'monthly';
     legend.textContent = view === 'monthly' ? modes[cell] + ' · — は対象なし' : '';
@@ -6944,6 +7249,7 @@ function mountBudgetCalendar(root, hub, scope) {
     if (executionTools.hidden) executions.reset();
     const renderTable = view === 'execution' ? executions.render : budgetReportTables[view];
     table.hidden = !renderTable;
+    table.classList.toggle('budget-monthly-table', view === 'monthly');
     table.setAttribute('aria-label', title[view]);
     table.innerHTML = renderTable?.(report, axis, { ...config, unit, editable, closedUntil:model.closedUntil, cell, reconciled,
       readOnly:scope?.readOnly?.(),taskOnly:Boolean(scope?.taskOnly),taskScoped:Boolean(scope?.taskIds),scoped:Boolean(scope),
@@ -7003,8 +7309,19 @@ function mountBudgetCalendar(root, hub, scope) {
     }
   });
   root.addEventListener('click', event => {
+    const addMenu = get('[data-budget-create]');
+    if (addMenu?.open && !event.target.closest('[data-budget-create]')) addMenu.open = false;
     const button = event.target.closest('button');
     if (!button) return;
+    const segGroup = button.closest('[data-budget-seg]');
+    if (segGroup && button.dataset.segValue != null) {
+      const target = select(segGroup.dataset.budgetSeg);
+      if (target && target.value !== button.dataset.segValue) {
+        target.value = button.dataset.segValue;
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
     if (button.hasAttribute('data-close-detail')) dialog.close();
     if (button.dataset.budgetView) {
       view = button.dataset.budgetView;
@@ -7048,6 +7365,8 @@ function mountBudgetCalendar(root, hub, scope) {
       return;
     }
     if (button.dataset.budgetEdit && model.mode === 'live' && !scope?.readOnly?.()) {
+      const addMenu = get('[data-budget-create]');
+      if (addMenu?.open) addMenu.open = false;
       const line=report.lines.find(line=>line.id===id);
       const dept = line?.card.dept||select('department').value || actorDepartment;
       if (!model.canEdit(dept)) return;
@@ -7324,10 +7643,6 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .status i { width: 6px; height: 6px; border-radius:50%; background: var(--faint); }
   .status.s-doing { background: #eef5fe; border-color: #cfe0f6; color: var(--accent-strong); } .status.s-doing i { background: var(--accent); }
   .status.s-done { background: var(--success-tint); border-color: #c7e6d3; color: #227441; } .status.s-done i { background: var(--success); }
-  td[data-cell$=":status"] .status.s-new { background: var(--success-tint); border-color: #c7e6d3; color: #227441; }
-  td[data-cell$=":status"] .status.s-new i { background: var(--success); }
-  td[data-cell$=":status"] .status.s-done { background: var(--panel-2); border-color: var(--line); color: inherit; }
-  td[data-cell$=":status"] .status.s-done i { background: var(--faint); }
   .who { display: inline-flex; align-items: center; gap:calc(6px * var(--ng-style-spacing-scale, 1)); }
   .who i { width: 20px; height: 20px; border-radius:50%; font-style: normal; font-size:calc(10px * var(--ng-style-font-scale, 1)); display: grid; place-items: center; color: #fff; flex: none; }
   .who.none { color: var(--faint); }
@@ -7493,7 +7808,8 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   /* 重ね表示：比べる相手の位置を行の下端に細い線で出す（行 36px のまま。バー 8〜28px の下、30〜34px） */
   .tlghost { position: absolute; z-index: 1; top: 30px; height: 4px; border-radius:calc(999px * var(--ng-style-radius-scale, 1)); background: #8b95a7; opacity: .7; pointer-events: auto; }
   .tlghost.parent { opacity: .45; }
-  .dlt { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size:calc(10px * var(--ng-style-font-scale, 1)); font-weight: 700; line-height: 1; }
+  .gantt-due { display:inline-flex; align-items:center; gap:calc(3px * var(--ng-style-spacing-scale, 1)); }
+  .dlt { font-size:calc(10px * var(--ng-style-font-scale, 1)); font-weight: 700; line-height: 1; }
   .dlt.up { color: var(--error-text); } .dlt.dn { color: #227441; }
 
   /* 仮登録の作成後の変更（知らせるだけ） */
@@ -7613,14 +7929,18 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   .wl-h { text-align: right; } .wl-who { min-width: 0; white-space: nowrap; overflow: hidden; } .wl-who i { width: 18px; height: 18px; }
   .wl-foot { display: flex; align-items: center; gap:calc(8px * var(--ng-style-spacing-scale, 1)); color: var(--faint); font-size:calc(11px * var(--ng-style-font-scale, 1)); } .wl-foot .btn { margin-left: auto; }
   .im-actions { display: flex; align-items: center; padding-top: 6px; } .im-actions .sp { flex: 1; }
-  .im-journal { display: flex; flex-direction: column; gap:calc(8px * var(--ng-style-spacing-scale, 1)); min-width: 0; padding-left: 12px; border-left: 1px solid var(--line); }
-  .im-tabs { display: flex; gap:calc(4px * var(--ng-style-spacing-scale, 1)); border-bottom: 1px solid var(--line); }
-  .im-tabs button { border: 0; background: transparent; padding: 6px 10px; font: inherit; font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--sub); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-  .im-tabs button.on { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
-  .im-j { padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size:calc(12px * var(--ng-style-font-scale, 1)); }
-  .im-j .jh { display: flex; align-items: center; justify-content: space-between; } .im-j ul { margin: 4px 0 0 18px; padding: 0; color: var(--sub); } .im-j p { margin: 4px 0 0; }
-  .im-composer { margin-top: auto; display: flex; flex-direction: column; gap:calc(6px * var(--ng-style-spacing-scale, 1)); }
-  .im-composer textarea { height: 64px; padding: 6px 9px; border: 1px solid var(--control-border); border-radius: var(--r-md); font: inherit; resize: vertical; }
+  .im-journal { display: flex; flex-direction: column; gap:calc(8px * var(--ng-style-spacing-scale, 1)); min-width: 0; padding-left: 14px; border-left: 1px solid var(--line-soft); }
+  .im-tabs { display: flex; gap:calc(2px * var(--ng-style-spacing-scale, 1)); border-bottom: 1px solid var(--line); }
+  .im-tabs button { border: 0; background: transparent; padding: 7px 12px; font: inherit; font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--sub); cursor: pointer; border-bottom: 2px solid transparent; border-radius:calc(4px * var(--ng-style-radius-scale, 1)) calc(4px * var(--ng-style-radius-scale, 1)) 0 0; margin-bottom: -1px; }
+  .im-tabs button:hover { color: var(--text); background: var(--hover); }
+  .im-tabs button.on { color: var(--accent-strong); font-weight: 600; border-bottom-color: var(--accent); background: transparent; }
+  .im-j { padding: 8px 10px; border: 0; border-radius:calc(6px * var(--ng-style-radius-scale, 1)); background: var(--panel-2); margin-bottom: 6px; font-size:calc(12px * var(--ng-style-font-scale, 1)); line-height: 1.55; }
+  .im-j:last-child { margin-bottom: 0; }
+  .im-j .jh { display: flex; align-items: center; justify-content: space-between; color: var(--sub); font-size:calc(11px * var(--ng-style-font-scale, 1)); }
+  .im-j .jh b { color: var(--text); font-size:calc(12px * var(--ng-style-font-scale, 1)); }
+  .im-j ul { margin: 4px 0 0 18px; padding: 0; color: var(--sub); } .im-j p { margin: 4px 0 0; color: var(--text); }
+  .im-composer { margin-top: auto; display: flex; flex-direction: column; gap:calc(6px * var(--ng-style-spacing-scale, 1)); padding-top: 8px; border-top: 1px solid var(--line-soft); }
+  .im-composer textarea { height: 64px; padding: 7px 10px; border: 1px solid var(--control-border); border-radius: var(--r-md); font: inherit; resize: vertical; background: var(--panel); }
   .im-composer > div { display: flex; align-items: center; gap:calc(8px * var(--ng-style-spacing-scale, 1)); font-size:calc(12px * var(--ng-style-font-scale, 1)); } .im-composer .sp { flex: 1; }
   /* ===== フィルターペイン（現物の shell_panes.css / gantt.css / gantt_timeline.css の並び・大きさに合わせる。色はこのモックの変数） ===== */
   main { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap:calc(12px * var(--ng-style-spacing-scale, 1)); }
@@ -8310,7 +8630,7 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
     max-height: var(--sheet-height);
     max-width: var(--sheet-width);
   }
-  .im-task-tabs { display: flex; gap:calc(6px * var(--ng-style-spacing-scale, 1)); }
+  .im-task-tabs { width: max-content; }
   .im-jchanges { white-space: pre-line; }
   :is(#imSaveError,[data-view-id="imSaveError"]) { color: var(--error-text, #9e2626); margin: 0; }
   .im-top {
@@ -8392,9 +8712,18 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
   }
   .im-jseg button[aria-pressed="true"] { color: var(--accent-strong); border-bottom-color: var(--accent); font-weight: 600; }
   .im-jseg .num { margin-left: 3px; font-size:calc(11px * var(--ng-style-font-scale, 1)); }
-  .im-jcompose { flex: none; padding: 12px 16px; background: var(--panel-2); border-bottom: 1px solid var(--line-soft); }
-  .im-jscroll { flex: 1; min-height: 0; overflow: auto; padding: 0 16px; }
-  .im-jcard { display: flex; gap:calc(9px * var(--ng-style-spacing-scale, 1)); padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-size:calc(12.5px * var(--ng-style-font-scale, 1)); }
+  .im-lhead { padding: 4px 16px 0; border-bottom: 0; }
+  .im-lhead .im-lseg { margin-block: 0; }
+  .im-task-tabs { width: max-content; }
+  .im-jcompose { flex: none; padding: 10px 14px 12px; background: transparent; border-bottom: 1px solid rgba(16,24,40,.06); }
+  .im-jcompose .cmt-box { border: 0; background: transparent; border-radius:0; overflow: visible; display: flex; flex-direction: column; gap:calc(8px * var(--ng-style-spacing-scale, 1)); }
+  .im-jcompose .cmt-box:focus-within { border-color: transparent; box-shadow: none; }
+  .im-jcompose .cmt-box textarea { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); padding: 8px 10px; min-height: 64px; }
+  .im-jcompose .cmt-box textarea:focus { border-color: var(--accent); box-shadow: var(--focus); }
+  .im-jcompose .cmt-bar { border-top: 0; background: transparent; padding: 0; }
+  .im-jscroll { flex: 1; min-height: 0; overflow: auto; padding: 6px 14px 14px; }
+  .im-jcard { display: flex; gap:calc(9px * var(--ng-style-spacing-scale, 1)); padding: 10px 4px; border-bottom: 1px solid rgba(16,24,40,.06); font-size:calc(12.5px * var(--ng-style-font-scale, 1)); }
+  .im-jcard:last-child { border-bottom: 0; }
   .im-javatar { flex: none; width: 28px; height: 28px; border-radius:50%; display: grid; place-items: center; color: #fff; font-size:calc(11px * var(--ng-style-font-scale, 1)); }
   .im-jcontent { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .im-jcard .jh { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap:calc(2px * var(--ng-style-spacing-scale, 1)) calc(8px * var(--ng-style-spacing-scale, 1)); margin-bottom: 3px; }
@@ -8566,7 +8895,9 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
 .im-new-context{font-size:calc(11.5px * var(--ng-style-font-scale, 1));color:var(--sub);padding:0 0 1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.do-send-btn.on{background:var(--accent)!important;border-color:var(--accent)!important;color:white!important}
 .mg-context{display:inline-flex;align-items:center;max-width:220px;padding:3px 8px;font-size:calc(11px * var(--ng-style-font-scale, 1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:calc(5px * var(--ng-style-radius-scale, 1));color:#385d84;background:#edf4fc;border:1px solid #c7d8ed}
 .mg-context.working{background:#fff2d8;color:#8a5313;border-color:#e6c788}.mg-context.saved{background:#eef0f4;color:#576475;border-color:#cbd2dd}
-.status.s-review{background:#fff3d7;color:#8e5908}.status.s-review i{background:#c08b21}.status.s-return{background:#fcecea;color:#ad4a36}.status.s-return i{background:#c45c47}
+:is(#tbl,[data-view-id="tbl"]) .status { padding-inline:6px; gap:calc(4px * var(--ng-style-spacing-scale, 1)); color:var(--text); background:var(--panel-2); border-color:var(--line); }
+:is(#tbl,[data-view-id="tbl"]) .status i { background:var(--faint); }
+:is(#tbl,[data-view-id="tbl"]) .status:is(.s-review,.s-return) { font-weight:600; }
 .im-props-bar2{display:flex;gap:calc(16px * var(--ng-style-spacing-scale, 1));align-items:center;flex-wrap:wrap}.im-watchers-inline{margin-left:auto}
 .im-foot{gap:calc(8px * var(--ng-style-spacing-scale, 1));min-height:54px;flex-wrap:wrap}.mg-flow-note{font-size:calc(11px * var(--ng-style-font-scale, 1));color:var(--sub);line-height:1.5}.btn.mg-report{border-color:#93b6e4;color:#205d9b;background:#eff6ff}.btn.mg-approve{background:#16785e;border-color:#16785e;color:white}.btn.mg-return{border-color:#ddaa91;color:#914721;background:#fff6f0}
 .mg-assign-link{border:1px solid #bfd0e4;border-radius:calc(4px * var(--ng-style-radius-scale, 1));background:#f5f9ff;color:#285d97;font:inherit;font-size:calc(10px * var(--ng-style-font-scale, 1));line-height:18px;margin-left:6px;padding:0 6px;cursor:pointer;white-space:nowrap}
@@ -8771,7 +9102,7 @@ function mountMockView(root, name, bridge, {embedded = false} = {}) {
 }
 .mg-sheet-metrics dt { font-size:calc(11px * var(--ng-style-font-scale, 1)); color: var(--sub); }
 .mg-sheet-metrics dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.mg-sheet-tabs { width: max-content; max-width: 100%; margin-block: 10px; }
+.mg-sheet-tabs { width: 100%; margin-block: 8px 12px; }
 .mg-member-table { min-width: 700px; }
 .mg-member-table :is(select,input), .mg-member-actions select {
   font: inherit;
@@ -8884,7 +9215,15 @@ main,.ng-view-body.ng-inbox-gantt main.ng-inbox-layout{grid-template-columns:280
 tr.project .subj .dot{display:none}
 
 
-.toolbar{gap:calc(4px * var(--ng-style-spacing-scale, 1));padding:6px 8px}
+.toolbar{flex-wrap:wrap;gap:calc(4px * var(--ng-style-spacing-scale, 1)) calc(8px * var(--ng-style-spacing-scale, 1));padding:6px 8px}
+.gantt-toolbar-group{display:flex;flex-wrap:wrap;align-items:center;gap:calc(4px * var(--ng-style-spacing-scale, 1));min-width:0;max-width:100%}
+.gantt-toolbar-view{margin-inline-start:auto;padding-inline-start:8px;border-inline-start:1px solid var(--line)}
+@media (max-width: 1279px) {
+  .toolbar { max-inline-size:calc(100cqw - 82px); }
+  .gantt-toolbar-view { margin-inline-start:0; padding-inline-start:0; border-inline-start:0; }
+}
+.gantt-toolbar-group .seg button{padding-inline:6px}
+:is(#projectFilterBtn,[data-view-id="projectFilterBtn"]){max-width:12em}
 .toolbar > .fsum:empty,.toolbar > .sp{display:none}
 .toolbar > .fsum{flex:1 1 0;min-width:0}
 .toolbar .btn.sm{padding-inline:6px;white-space:nowrap}
@@ -8916,10 +9255,8 @@ tr.project .subj .dot{display:none}
 
 /* v61: quiet, square, flat Gantt bars */
 .gbar{border-radius:var(--lab-bar-radius,var(--ng-gantt-bar-radius,0))!important;background:var(--lab-planned,var(--ng-gantt-bar-fill,#91adc9))!important;border:1px solid var(--ng-gantt-bar-border,#a9b9ca)!important;box-shadow:none!important;filter:none!important;transform:none!important;}
-.gbar.done{background:var(--ng-gantt-bar-done,#a1b9a8)!important;border-color:var(--ng-gantt-bar-done,#a7b9ab)!important;}
+.gbar.done{background:var(--line,#c6cbd2)!important;border-color:var(--line,#c6cbd2)!important;}
 .gbar.late{background:var(--ng-gantt-bar-late,#cba7a3)!important;border-color:var(--ng-gantt-bar-late,#c8b0ad)!important;}
-.gbar.review{background:var(--warning-tint,#f2d49b)!important;border-color:var(--warning,#9c641c)!important;}
-.gbar.returned{background:#e5bfd0!important;border-color:#96667d!important;}
 .gbar.unstarted{background:var(--panel-2,#e6e9ee)!important;border-color:var(--ng-gantt-bar-border,#a9b9ca)!important;}
 .gbar.parent{background:var(--ng-gantt-bar-parent,#d0dce8)!important;border-color:var(--ng-gantt-bar-border,#bcc9d7)!important;}
 .gbar:hover,.gbar.drag{border-color:#728ba8!important;box-shadow:none!important;transform:none!important;}
@@ -8928,7 +9265,7 @@ tr.project .subj .dot{display:none}
 
 }</style>
 <script>
-registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでタスクのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n      \u003cdetails class=\"gantt-project-picker\" id=\"projectPicker\">\n        \u003csummary class=\"btn sm\" id=\"projectFilterBtn\" aria-controls=\"projectFilterPanel\">PJ\u003c/summary>\n        \u003cdiv id=\"projectFilterPanel\" class=\"gantt-project-panel\">\n          \u003cdiv id=\"projectScopes\" class=\"gantt-project-scopes\" role=\"group\" aria-label=\"プロジェクトの範囲\">\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"all\">全社\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"mine\">自部署\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"member\">自分が参加\u003c/button>\n            \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"managed\">自分が管理\u003c/button>\n          \u003c/div>\n          \u003clabel>検索 \u003cinput type=\"search\" class=\"fp-in\" id=\"fpPq\" placeholder=\"フォルダ名・プロジェクト名\">\u003c/label>\n          \u003clabel>\u003cinput type=\"checkbox\" id=\"projectSelectedOnly\"> 選択済みのみ\u003c/label>\n          \u003cdiv id=\"fpPres\">\u003c/div>\n        \u003c/div>\n      \u003c/details>\n      \u003cdiv class=\"gantt-quick\" role=\"group\" aria-label=\"クイックフィルタ\">\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"overdue\" aria-pressed=\"false\">超過\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"review\" aria-pressed=\"false\">承認待\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"unassigned\" aria-pressed=\"false\">未割当\u003c/button>\n      \u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n      \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n      \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\" aria-haspopup=\"true\">列 (4)\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\" id=\"mgBudgetSheet\">予実表\u003c/button>\n      \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったタスク\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">ユニット\u003cselect id=\"impVer\">\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdialog class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\" aria-labelledby=\"imTitle\">\n  \u003cdiv class=\"im-panel sheet-frame\">\u003c/div>\n  \u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003c/dialog>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
+registerMockView("gantt", "\n\u003cdiv class=\"mockbar\">\u003cb>ガント・表 一体化モック v3\u003c/b>\u003cspan class=\"hint\">架空データ ／ 「見ている計画」で現在・仮登録・記録を切替・「重ねて比べる」で相手の位置を細い線で重ねる・並びを「担当者」にすると重なりが見える・表の番号をクリックでタスクのポップアップ（作業の記録）\u003c/span>\u003cspan style=\"flex:1\">\u003c/span>\u003cbutton class=\"mockbtn\" type=\"button\" id=\"extBtn\">（モック用）他の人が Redmine で変更する\u003c/button>\u003c/div>\n\n\n\u003cmain>\n  \u003caside class=\"fpane\" id=\"fpane\" aria-labelledby=\"fpTitle\">\n    \u003cdiv class=\"fp-in-wrap\">\n      \u003cdiv class=\"fp-head\">\u003ch2 id=\"fpTitle\">フィルターペイン\u003c/h2>\u003cbutton type=\"button\" class=\"fp-collapse\" id=\"fpCollapse\" aria-controls=\"fpBody\" aria-expanded=\"true\" aria-label=\"フィルターペインを折り畳む\" title=\"フィルターペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"2.8\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"8\" y1=\"3.5\" x2=\"8\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\u003c/div>\n      \u003clabel class=\"fp-block-filter\">ブロック関係 \u003cselect id=\"blockFilter\">\u003coption value=\"\">すべて\u003c/option>\u003coption value=\"blocked\">ブロック中\u003c/option>\u003coption value=\"blocking\">他をブロック中\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"fp-body\" id=\"fpBody\" data-pane-body=\"filter\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n  \u003csection class=\"card\">\n    \u003cdiv class=\"toolbar\">\n      \u003cdiv class=\"gantt-toolbar-group\">\n        \u003cbutton class=\"btn solid\" type=\"button\" id=\"addBtn\" aria-haspopup=\"menu\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"M12 5v14M5 12h14\"/>\u003c/svg>追加\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" style=\"width:12px;height:12px;margin-left:-2px\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n        \u003cdiv class=\"seg mode\" role=\"group\" aria-label=\"編集モード\">\u003cbutton type=\"button\" data-mode=\"immediate\" class=\"on\">即時反映\u003c/button>\u003cbutton type=\"button\" data-mode=\"draft\">仮登録\u003cspan class=\"mbadge num\" id=\"modeBadge\" hidden>0\u003c/span>\u003c/button>\u003c/div>\n        \u003cdetails class=\"gantt-project-picker\" id=\"projectPicker\">\n          \u003csummary class=\"btn sm\" id=\"projectFilterBtn\" aria-controls=\"projectFilterPanel\">PJ\u003c/summary>\n          \u003cdiv id=\"projectFilterPanel\" class=\"gantt-project-panel\">\n            \u003cdiv id=\"projectScopes\" class=\"gantt-project-scopes\" role=\"group\" aria-label=\"プロジェクトの範囲\">\n              \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"all\">全社\u003c/button>\n              \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"mine\">自部署\u003c/button>\n              \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"member\">自分が参加\u003c/button>\n              \u003cbutton type=\"button\" class=\"btn sm\" data-project-scope=\"managed\">自分が管理\u003c/button>\n            \u003c/div>\n            \u003clabel>検索 \u003cinput type=\"search\" class=\"fp-in\" id=\"fpPq\" placeholder=\"フォルダ名・プロジェクト名\">\u003c/label>\n            \u003clabel>\u003cinput type=\"checkbox\" id=\"projectSelectedOnly\"> 選択済みのみ\u003c/label>\n            \u003cdiv id=\"fpPres\">\u003c/div>\n          \u003c/div>\n        \u003c/details>\n        \u003cdiv class=\"gantt-quick\" role=\"group\" aria-label=\"クイックフィルタ\">\n          \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"overdue\" aria-pressed=\"false\">超過\u003c/button>\n          \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"review\" aria-pressed=\"false\">承認待\u003c/button>\n          \u003cbutton class=\"btn sm\" type=\"button\" data-gantt-quick=\"unassigned\" aria-pressed=\"false\">未割当\u003c/button>\n        \u003c/div>\n      \u003c/div>\n      \u003cspan class=\"fsum\" id=\"fsum\">\u003c/span>\n      \u003cbutton class=\"selmark\" type=\"button\" id=\"selBtn\" aria-haspopup=\"menu\" hidden>\u003cb id=\"selcount\" class=\"num\">0\u003c/b>件を選択中\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cdiv class=\"gantt-toolbar-group gantt-toolbar-view\">\n        \u003cdiv class=\"seg\" role=\"group\" aria-label=\"並び\" id=\"order\">\u003cbutton type=\"button\" class=\"on\" data-order=\"tree\">階層\u003c/button>\u003cbutton type=\"button\" data-order=\"person\">担当者\u003c/button>\u003c/div>\n        \u003cdiv class=\"seg\" role=\"group\" aria-label=\"表示単位\" id=\"scale\">\u003cbutton type=\"button\">日\u003c/button>\u003cbutton type=\"button\" class=\"on\">週\u003c/button>\u003cbutton type=\"button\">月\u003c/button>\u003c/div>\n        \u003cbutton class=\"btn sm\" type=\"button\" id=\"todayBtn\">今日\u003c/button>\n        \u003clabel class=\"tg\">\u003cinput type=\"checkbox\" id=\"tlToggle\" checked>\u003cspan class=\"track\">\u003c/span>タイムライン\u003c/label>\n        \u003cbutton class=\"btn sm\" type=\"button\" id=\"colBtn\" aria-haspopup=\"true\">列 (4)\u003c/button>\n        \u003cbutton class=\"btn sm\" type=\"button\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 3v12m0 0-4-4m4 4 4-4M5 21h14\"/>\u003c/svg>書き出し\u003c/button>\n      \u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"worldbar\" id=\"worldbar\">\n      \u003cspan class=\"wlabel\">見ている計画\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"worldBtn\" aria-haspopup=\"menu\">\u003ci class=\"wdot\" id=\"worldDot\">\u003c/i>\u003cb id=\"worldName\">現在（Redmine）\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n      \u003cspan class=\"ro\" id=\"roTag\" hidden>読むだけ\u003c/span>\n      \u003cspan class=\"prov\" id=\"prov\">\u003c/span>\n      \u003cspan class=\"dgroup\" id=\"dgroup\" hidden>\u003cspan id=\"draftcount\">変更はまだありません\u003c/span>\u003cbutton class=\"stalemark\" type=\"button\" id=\"staleBtn\" hidden title=\"仮登録の作成後に Redmine で変わったタスク\">\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>\u003c/svg>作成後の変更 \u003cb id=\"staleN\" class=\"num\">0\u003c/b>\u003c/button>\u003cbutton class=\"btn sm ghost\" type=\"button\" id=\"discard\">破棄\u003c/button>\u003cbutton class=\"btn sm draft\" type=\"button\" id=\"review\">差分を確認して反映\u003c/button>\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton class=\"wchip\" type=\"button\" id=\"ovBtn\" aria-haspopup=\"menu\" title=\"相手の位置は行の下端の灰色の線。期日のセルに差（+n 遅れ／−n 早まり）\">重ねて比べる：\u003cb id=\"ovName\">なし\u003c/b>\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"split auto\" id=\"split\">\n      \u003cdiv class=\"gridpane\" id=\"gridpane\">\u003ctable id=\"tbl\">\u003c/table>\u003c/div>\n      \u003cdiv class=\"gutter\" id=\"gutter\" aria-hidden=\"true\">\u003c/div>\n      \u003cdiv class=\"tlpane\" id=\"tlpane\">\u003cdiv class=\"tl\" id=\"tl\">\u003c/div>\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"foot\">\n      \u003cspan>合計 \u003cb class=\"num\" id=\"cnt\">9\u003c/b> 件\u003c/span>\u003cspan>予定工数 \u003cb class=\"num\" id=\"esum\">52.0h\u003c/b>\u003c/span>\n      \u003cspan class=\"vsep\">\u003c/span>\n      \u003cspan class=\"evhead\" id=\"evhead\">評価\u003c/span>\u003cspan class=\"evals\" id=\"evals\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cspan class=\"evkey\">✓ 確かめた ・ △ 注意 ・ ？ 未検証\u003c/span>\n    \u003c/div>\n  \u003c/section>\n  \u003caside class=\"npane\" id=\"npane\" aria-labelledby=\"npTitle\">\n    \u003cdiv class=\"np-in-wrap\">\n      \u003cdiv class=\"np-head\">\n        \u003cbutton type=\"button\" class=\"fp-collapse np-collapse\" id=\"npCollapse\" aria-controls=\"npBody\" aria-expanded=\"true\" aria-label=\"コメントペインを折り畳む\" title=\"コメントペインを折り畳む\">\u003csvg class=\"sb-ic\" viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" aria-hidden=\"true\">\u003crect x=\"2\" y=\"3\" width=\"16\" height=\"14\" rx=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"/>\u003crect class=\"sb-fill\" x=\"12\" y=\"3.8\" width=\"5.2\" height=\"12.4\" rx=\"1.8\" fill=\"currentColor\"/>\u003cline x1=\"12\" y1=\"3.5\" x2=\"12\" y2=\"16.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/>\u003c/svg>\u003c/button>\n        \u003ch2 id=\"npTitle\">コメント・通知\u003c/h2>\n        \u003cspan class=\"np-unread-badge num\" id=\"npUnreadBadge\">3\u003c/span>\n      \u003c/div>\n      \u003cdiv class=\"np-body\" id=\"npBody\">\u003c/div>\n    \u003c/div>\n  \u003c/aside>\n\u003c/main>\n\n\n\u003cdiv class=\"backdrop\" id=\"impDlg\" aria-hidden=\"true\">\n  \u003cdiv class=\"dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"impTitle\">\n    \u003cheader>\u003ch2 id=\"impTitle\">ファイル・貼り付けから追加\u003c/h2>\u003cspan class=\"tagd\">仮登録に入ります\u003c/span>\u003cbutton class=\"btn ghost sm\" type=\"button\" data-close aria-label=\"閉じる\">✕\u003c/button>\u003c/header>\n    \u003cdiv class=\"dbody\">\n      \u003cdiv class=\"imp-left\">\n        \u003cdiv class=\"seg\" role=\"tablist\">\u003cbutton type=\"button\" class=\"on\">貼り付け\u003c/button>\u003cbutton type=\"button\">ファイル（Excel・CSV）\u003c/button>\u003c/div>\n        \u003clabel class=\"f\">字下げで階層、「,」の後ろは日数\n          \u003ctextarea id=\"impText\" spellcheck=\"false\">照明器具の発注\n  カタログの比較, 2\n  見積の取得, 3\n  発注手続き, 1\n仮設照明の設置, 2\n撤去後の点検, 1\u003c/textarea>\u003c/label>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">プロジェクト\u003cselect id=\"impProj\">\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">ユニット\u003cselect id=\"impVer\">\u003c/select>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"frow\">\n          \u003clabel class=\"f\">親\u003cselect id=\"impParent\">\u003coption value=\"\">なし（最上位）\u003c/option>\u003coption value=\"201\">#201 施工\u003c/option>\u003coption value=\"101\">#101 設計\u003c/option>\u003c/select>\u003c/label>\n          \u003clabel class=\"f\">開始日\u003cinput type=\"date\" id=\"impStart\">\u003c/label>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"imp-right\">\n        \u003cdiv class=\"ph\">\u003cb>確認\u003c/b>\u003cspan id=\"impCount\" class=\"num\">\u003c/span>\u003c/div>\n        \u003cdiv class=\"prevwrap\">\u003ctable class=\"prev\" id=\"impPrev\">\u003c/table>\u003c/div>\n        \u003cp class=\"hint\">日数から開始日・期日を\u003cb>稼働日だけで\u003c/b>順に割り当てます（土日・休日は飛ばす）。追加した行は仮登録の中で直せます。\u003c/p>\n      \u003c/div>\n    \u003c/div>\n    \u003cfooter>\u003cbutton class=\"btn\" type=\"button\" data-close>キャンセル\u003c/button>\u003cbutton class=\"btn draft\" type=\"button\" id=\"impAdd\">仮登録に追加\u003c/button>\u003c/footer>\n  \u003c/div>\n\u003c/div>\n\n\u003cdialog class=\"im-backdrop\" id=\"issueModal\" aria-hidden=\"true\" aria-labelledby=\"imTitle\">\n  \u003cdiv class=\"im-panel sheet-frame\">\u003c/div>\n  \u003cdiv class=\"lb-backdrop\" id=\"lightbox\" aria-hidden=\"true\">\u003cdiv class=\"lb-box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"添付ファイルプレビュー\">\u003c/div>\u003c/div>\n\u003c/dialog>\n\u003cdiv class=\"pop\" id=\"pop\" role=\"menu\">\u003c/div>\n\u003cdiv class=\"dragtip\" id=\"dragtip\">\u003c/div>\n\u003cdiv class=\"toast\" id=\"gantt-toast\" role=\"status\">\u003cspan class=\"ic\">\u003csvg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M2 6.3 4.8 9 10 3.2\"/>\u003c/svg>\u003c/span>\u003cspan id=\"toastText\">\u003c/span>\u003cbutton type=\"button\" class=\"toast-act\" id=\"toastAct\" hidden>元に戻す\u003c/button>\u003c/div>\n\n\n\n\u003cdialog id=\"mgDialog\" class=\"mg-dialog\">\u003c/dialog>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 function ganttProjectCatalog(projects, canViewProject) {
   const permitted = new Map(projects.filter(project => canViewProject(project.id))
@@ -8979,7 +9316,7 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
   const CK = '<span class="box"><svg viewBox="0 0 12 12"><path class="tick" d="M2 6.3 4.8 9 10 3.2"/><path class="dash" d="M3 6h6"/></svg></span>';
   const people = {};
   const statuses = { '新規': 's-new', '進行中': 's-doing', '承認待ち': 's-review', '差し戻し': 's-return', '完了': 's-done' };
-  const COLS = { id: ['番号', 78], subject: ['題名', 272], description: ['説明', 300], status: ['状態', 96], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 104], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 80],
+  const COLS = { id: ['番号', 78], subject: ['題名', 272], description: ['説明', 300], status: ['状態', 104], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 104], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 94],
     estimated_hours: ['予定工数', 86], project: ['プロジェクト名', 200], fixed_version: ['ユニット', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
   const DEF_W = Object.fromEntries(Object.entries(COLS).map(([k, v]) => [k, v[1]]));
   const ORDER = Object.keys(COLS);
@@ -9036,6 +9373,10 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
   const idx = d => Math.round((Date.parse(d + 'T00:00:00Z') - t0) / dayMs);
   const add = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * dayMs).toISOString().slice(0, 10);
   const fd = v => !v ? '<span class="muted">—</span>' : v.startsWith(YEAR) ? `${+v.slice(5, 7)}/${+v.slice(8, 10)}` : `${v.slice(0, 4)}/${+v.slice(5, 7)}/${+v.slice(8, 10)}`;
+  const shortDueDate = date => {
+    const [year, month, day] = date.split('-');
+    return (year === TODAY.slice(0, 4) ? '' : year.slice(-2) + '/') + (+month) + '/' + (+day);
+  };
   const fdt = v => fd(v).replace(/<[^>]+>/g, '');
   // 期日超過の基準日：記録を見ている時は記録した日（その時点の計画として見る）
   const refDay = () => isSnap(world) ? SNAPS[world].date : TODAY;
@@ -9152,7 +9493,10 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
       case 'start_date': case 'due_date': { const [s, d] = kids(r.id).length ? span(r) : [r.s, r.d];
         let dl = ''; const o = c === 'due_date' && oth.get(r.id);
         if (o && d && o[1] !== d) { const n = idx(d) - idx(o[1]); dl = `<small class="dlt ${n > 0 ? 'up' : 'dn'}" title="${ovLabel(overlay)}では ${fdt(o[1])}">${n > 0 ? '+' : '−'}${Math.abs(n)}</small>`; }
-        return `<span class="num">${fd(c === 'start_date' ? s : d)}</span>${dl}`; }
+        if (c === 'due_date' && d) {
+          return `<span class="gantt-due num" title="${escHtml(d)}">${shortDueDate(d)}${dl}</span>`;
+        }
+        return `<span class="num">${fd(c === 'start_date' ? s : d)}</span>`; }
       case 'estimated_hours': return kids(r.id).length ? `<span class="agg num"><em>Σ</em>${(total(r) || 0).toFixed(1)}h</span>` : r.est == null ? '<span class="muted">—</span>' : `<span class="num">${r.est.toFixed(1)}h</span>`;
       case 'description': return r.desc ? `<span class="desc" title="${r.desc.replace(/"/g, '&quot;')}">${r.desc.split('\n')[0]}</span>${r.desc.includes('\n') ? '<span class="more">…</span>' : ''}` : '<span class="muted">—</span>';
       case 'project': { const p = projects.find(p => Number(p.id) === Number(r.p)); return p ? `<span class="project-cell" title="${escHtml(p.name)}"><i style="background:${p.color || '#64748b'}"></i><span>${escHtml(p.name)}</span></span>` : '<span class="muted">未設定</span>'; }
@@ -10062,16 +10406,16 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
               </section>
           </div>
           <div class="im-lhead">
-            <div class="seg im-lseg" role="group" aria-label="タスク詳細切替">
+            <div class="ng-subtabs im-lseg" role="group" aria-label="タスク詳細切替">
               ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) =>
                 `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}${key==='budget' && !isNew && world==='live' ? mgExecutionMissingBadge(r.id) : ''}</button>`).join('')}
             </div>
           </div>
           <div class="im-main">
             ${['todo','related'].includes(imLeftTab) ? `
-              <div class="im-task-tabs" role="group" aria-label="タスクの内訳">
-                <button type="button" class="btn sm" data-ltab="todo" aria-pressed="${imLeftTab==='todo'}">TODO</button>
-                <button type="button" class="btn sm" data-ltab="related" aria-pressed="${imLeftTab==='related'}">関連タスク</button>
+              <div class="im-task-tabs ng-seg" role="group" aria-label="タスクの内訳">
+                <button type="button" data-ltab="todo" aria-pressed="${imLeftTab==='todo'}" class="${imLeftTab==='todo'?'on':''}">TODO</button>
+                <button type="button" data-ltab="related" aria-pressed="${imLeftTab==='related'}" class="${imLeftTab==='related'?'on':''}">関連タスク</button>
               </div>
               ${imLeftTab==='todo'?issueTodoMarkup(r, world !== 'live' || ro, isNew):`
               <div class="im-related-grid">
@@ -10158,7 +10502,6 @@ function ganttProjectSelection(catalog, actor, scope, customIds = []) {
       </aside>`;
     const descriptionInput=document.getElementById('imDescTa');
     if(descriptionInput)descriptionInput.value=imDraft.desc||'';
-    syncSegThumbG(mdl.querySelector('.im-lseg'));
     const commentInput = document.getElementById('imCmtTa');
     if (commentInput) commentInput.value = imCmtText;
     mdl.querySelector('.im-jscroll').scrollTop = journalScroll;
@@ -11791,7 +12134,7 @@ const mgActions=document.createElement('span');mgActions.className='mg-plan-acti
 mgWorldBar.insertBefore(mgActions,document.getElementById('ovBtn'));
 document.getElementById('mgSavePlan').onclick=()=>mgSaveSnapshot(world==='draft'?'draft':'history');
 document.getElementById('mgLoadPlan').onclick=()=>mgLoadSnapshot();document.getElementById('mgDiffPlan').onclick=mgShowDiff;
-const mgAssignmentBtn=document.createElement('button');mgAssignmentBtn.id='mgAssignBtn';mgAssignmentBtn.type='button';mgAssignmentBtn.className='btn sm';mgAssignmentBtn.textContent='割当';mgAssignmentBtn.hidden=true;document.querySelector('.toolbar').insertBefore(mgAssignmentBtn,document.getElementById('order'));
+const mgAssignmentBtn=document.createElement('button');mgAssignmentBtn.id='mgAssignBtn';mgAssignmentBtn.type='button';mgAssignmentBtn.className='btn sm';mgAssignmentBtn.textContent='割当';mgAssignmentBtn.hidden=true;document.getElementById('order').before(mgAssignmentBtn);
 mgAssignmentBtn.onclick=()=>mgAssign(checked.size?[...checked]:rows.filter(r=>!r.who&&fsets().match.has(r.id)&&!kids(r.id).length).map(r=>r.id));
 document.getElementById('worldBtn').onclick=e=>{mgRebuildSnapshots();if(pop.classList.contains('show'))return closePop();const it=k=>`<button class="opt world" type="button" data-world="${k}"><i class="wdot ${WORLD[k].dot}"></i><span><b>${escHtml(WORLD[k].name)}</b><small>${escHtml(WORLD[k].sub)}</small></span>${world===k?'<span class="chk">✓</span>':''}</button>`;const ds=Object.keys(SNAPS).filter(k=>SNAPS[k].type==='draft'),hs=Object.keys(SNAPS).filter(k=>SNAPS[k].type==='history');openPop(e.currentTarget,it('live')+it('draft')+'<hr><h5>自分のドラフト（仮登録の保存）</h5>'+ (ds.length?ds.map(it).join(''):'<p class="pophint">仮登録で「ドラフト保存」を使います。</p>')+'<hr><h5>履歴（本登録の保存）</h5>'+(hs.length?hs.map(it).join(''):'<p class="pophint">現在で「履歴を保存」を使います。</p>'));};
 document.getElementById('ovBtn').onclick=e=>{if(pop.classList.contains('show'))return closePop();openPop(e.currentTarget,`<h5>${escHtml(WORLD[world].name)}と比べる</h5>`+overlayOptions().map(([k,l])=>`<button type="button" class="opt" data-ov="${k}">${escHtml(l)}${overlay===k?'<span class="chk">✓</span>':''}</button>`).join('')+'<p class="pophint">相手の日程を細い線で重ねます。属性の違いは「差分一覧」から確認できます。</p>',true);};
@@ -12993,7 +13336,7 @@ function mgBudgetMarkedVersions(){
   return Hub.budgets.markedVersions(mgBudgetSource());
 }
 
-function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=null}={}){
+function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=null,back=null}={}){
   const openedWorld=world,openedActor=Hub.who(),source=mgBudgetSource();
   const catalog=sheet?Hub.budgets.read(source).versions:[];
   if(sheet&&versionId==null){
@@ -13013,7 +13356,7 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
       <label class="mg-field">対象年度（空欄で全年度）<input name="budgetYear" type="number" min="1" max="9999" value="${fiscalYear??''}"></label>
       <label class="mg-field">対象月（空欄で全月）<input name="budgetMonth" type="number" min="1" max="12" value="${monthNumber??''}"></label>
     </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button> <button class="btn sm" type="button" data-budget-revisions>予算版を比較</button>':''}
-    ${sheet&&world==='live'?'<button class="btn sm" type="button" data-budget-templates>案件テンプレート</button> <button class="btn sm" type="button" data-recurring-budgets>月次保守</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
+    ${sheet&&world==='live'?'<button class="btn sm" type="button" data-budget-templates>案件テンプレート</button> <button class="btn sm" type="button" data-recurring-budgets>月次保守</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true,back});
   const body=mgDialogEl.querySelector('[data-budget-rollup]');
   const year=mgDialogEl.querySelector('[name="budgetYear"]');
   const month=mgDialogEl.querySelector('[name="budgetMonth"]');
@@ -13070,7 +13413,6 @@ function mgIssueBudget(versionId){
   return mgBudgetTable(Hub.budgets.rollup(mgBudgetSource(),{versionId}));
 }
 
-document.getElementById('mgBudgetSheet').onclick=()=>mgOpenBudgetRollup(null,{sheet:true});
 document.addEventListener('click',event=>{
   const aggregate=event.target.closest('[data-budget-rollup-version]');
   if(aggregate){
@@ -13528,7 +13870,8 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
     ${mgScopeTabMarkup({
       tasks:'<div data-summary-payment-editor></div><div data-summary-gantt></div>',
       activity:scope?mgScopeActivity(scope.activity):'<p class="mg-empty">この保存には活動の記録がありません</p>',
-      budget:scope&&!editor?'<div data-scope-reservations></div>':mgScopeBudget(scope?.payment),
+      budget:(scope&&!editor?'<div data-scope-reservations></div>':mgScopeBudget(scope?.payment))+
+        (editor?'':'<button class="btn sm" type="button" data-summary-budget-tools>予算の集計・管理</button>'),
     },tab)}
     </div>`,editor?.submit,editor?fields=>{
       if(editor.save(fields)!=null)reopen();
@@ -13570,6 +13913,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
       return mgOpenVersionSummary(versionId,{...context,tab,edit:true,returnScroll:body.scrollTop});
     }
     if(button.hasAttribute('data-summary-budget-workspace'))return mgOpenUnitBudgetWorkspace(versionId,reopen);
+    if(button.hasAttribute('data-summary-budget-tools'))return mgOpenBudgetRollup(versionId,{sheet:true,back:reopen});
     if(button.dataset.scopeTask!=null)return openIssue(Number(button.dataset.scopeTask),'todo',undefined,reopen);
     if(button.dataset.summaryLink!=null&&linkable){
       const issue=byId[Number(button.dataset.summaryLink)];
@@ -13688,7 +14032,7 @@ const mgSheetHours = hours => new Intl.NumberFormat('ja-JP',{maximumFractionDigi
 
 function mgScopeTabMarkup(contents,active){
   const tabs=mgScopeTabs.filter(([key])=>Object.hasOwn(contents,key));
-  return `<nav class="mg-sheet-tabs seg" aria-label="単票の表示">
+  return `<nav class="mg-sheet-tabs ng-subtabs" aria-label="単票の表示">
     ${tabs.map(([key,label])=>`<button type="button" data-scope-tab="${key}" aria-pressed="${key===active}" class="${key===active?'on':''}">${label}</button>`).join('')}
     </nav>${tabs.map(([key,label])=>`<section data-scope-panel="${key}" aria-label="${key==='tasks'?'配下のガント':label}" ${key===active?'':'hidden'}>${contents[key]}</section>`).join('')}`;
 }
@@ -13703,11 +14047,9 @@ function mgBindScopeTabs(root,onPick){
       tab.classList.toggle('on',active);
     }
     for(const panel of panels)panel.hidden=panel.dataset.scopePanel!==key;
-    syncSegThumbG(root.querySelector('.mg-sheet-tabs'));
     onPick(key);
   };
   for(const tab of tabs)tab.onclick=()=>select(tab.dataset.scopeTab);
-  syncSegThumbG(root.querySelector('.mg-sheet-tabs'));
 }
 
 function mgScopeRowLink(event,activate){
@@ -15680,12 +16022,91 @@ document.addEventListener('change',event=>{
 .home-calendar-main .calendar-view-controls { flex-wrap: wrap; }
 .timeline-day { min-width: 0; width: 100%; border: 0; border-bottom: 1px solid var(--line); color: inherit; cursor: pointer; }
 .timeline-day[aria-pressed="true"] { box-shadow: inset 0 -2px var(--ng-accent, var(--accent)); }
-.outlook-key i { background: transparent; border: 1px dashed var(--sub); }
-.unified-track .ev[data-timeline-entry="outlook"] { border-style: dashed; }
+/* 1列統合用のすっきりした1行日サマリ */
+.home-calendar-main .lanes.unified-lanes { grid-template-columns: 1fr; }
+.home-calendar-main .lh.unified-lh {
+  height: 26px;
+  padding: 2px 8px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  background: var(--ng-surface-subtle, var(--panel-2));
+  background-image: none;
+}
+.home-calendar-main .lh.unified-lh .top { font-size:calc(11px * var(--ng-style-font-scale, 1)); color: var(--ng-text-secondary, var(--sub)); }
+.home-calendar-main .lh.unified-lh .top b { font-size:calc(11.5px * var(--ng-style-font-scale, 1)); color: var(--ng-text-primary, var(--text)); }
+.home-calendar-main .lh.unified-lh.over .top b { color: var(--ng-status-danger-text, #a02725); }
+/* タイムライン上のカード識別性（形・線種・控えめな面トーン） */
+.outlook-key i { background: var(--ng-surface-subtle, #f4f5f7); border: 1px dashed #9aa5b5; }
+.unified-track .ev[data-timeline-entry="act"] {
+  background: var(--ng-surface-panel, #fff);
+  box-shadow: inset 3px 0 0 var(--ng-accent, #246fc4), 0 0 0 1px var(--ng-divider, #d8dee7);
+}
+.unified-track .ev[data-timeline-entry="plan"] {
+  background: var(--ng-selected, #eef4fc);
+  box-shadow: 0 0 0 1px #c3d5ec;
+}
+.unified-track .ev[data-timeline-entry="outlook"] {
+  background: var(--ng-surface-subtle, #f4f5f7);
+  border: 1px dashed #9aa5b5;
+  box-shadow: none;
+}
 .unified-track .routine-highlight { outline: 2px solid var(--ng-accent, #2b6fca); outline-offset: -2px; }
-.unified-track .plan-copy { width: auto; min-width: 18px; max-width: calc(100% - 8px); font-size:calc(9px * var(--ng-style-font-scale, 1)); padding-inline: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 本文とアクションボタンの重なりゼロレイアウト */
+.unified-track .ev.plan-with-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap:calc(2px * var(--ng-style-spacing-scale, 1));
+  padding: 3px 6px 3px 8px;
+}
+.unified-track .ev.plan-with-copy .tt,
+.unified-track .ev.plan-with-copy .iss {
+  padding-right: 0;
+}
+.unified-track .ev.plan-with-copy .tt {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.unified-track .ev.plan-with-copy .plan-copy {
+  position: static;
+  align-self: flex-end;
+  margin-top: auto;
+  flex: none;
+  width: auto;
+  height: auto;
+  min-width: 18px;
+  min-height: 16px;
+  max-width: 100%;
+  font-size:calc(9.5px * var(--ng-style-font-scale, 1));
+  line-height: 1.25;
+  font-weight: 600;
+  padding: 1px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.unified-track .ev.plan-with-copy:is(.inline-action, .compact, .tiny) {
+  flex-direction: row;
+  align-items: center;
+  gap:calc(4px * var(--ng-style-spacing-scale, 1));
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+.unified-track .ev.plan-with-copy:is(.inline-action, .compact, .tiny) .tt {
+  flex: 1 1 auto;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.unified-track .ev.plan-with-copy:is(.inline-action, .compact, .tiny) .plan-copy {
+  align-self: center;
+  margin-top: 0;
+  max-width: 55%;
+}
 .timeline-actual-only :is(:is(#v59-week,[data-view-id="v59-week"]), .v70-week-rail) { display: none; }
-.timeline-actual-only .col .lanes > .lh:first-child { display: none; }
+.timeline-actual-only .col .lanes > .lh:not(.unified-lh):first-child { display: none; }
 .timeline-actual-only .col .lanes { grid-template-columns: 1fr; }
 
 .ni-recipient{display:none!important}
@@ -16449,11 +16870,14 @@ function calendarCardSlots(items) {
   function ev(f, kind, dd, i, slot=null) {
     const k = f.id && canReadEntry(f) ? issues[f.id] : null, title = boxTitle(f), sub = f.t && k && canReadEntry(f) ? issueLine(f) : '';
     const top = y(f.s), rawH = (f.e - f.s) * PPM, tiny = rawH <= 15, h = tiny ? Math.max(12, rawH - 1) : rawH - 2;
-    const compact = !tiny && h < 22, showSub = sub && h >= 34;
-    const lines = Math.max(1, Math.floor((h - 6 - (showSub ? 12 : 0)) / 13));
     const copyState = kind === 'plan' ? planCopyState(f, dd) : null;
+    const inlineAction = Boolean(HOME_TIMELINE && copyState && h < 38);
+    const compact = (!tiny && h < 22) || inlineAction;
+    const showSub = sub && h >= (HOME_TIMELINE && copyState ? 50 : 34);
+    const actionReserve = HOME_TIMELINE && copyState && !inlineAction ? 20 : 0;
+    const lines = Math.max(1, Math.floor((h - 6 - actionReserve - (showSub ? 12 : 0)) / 13));
     const copy = copyState ? `<button type="button" class="plan-copy${copyState.registered?' registered':''}" data-copy-plan="${esc(f.uid||'')}" title="${esc(copyState.label)}" aria-label="${esc(copyState.label)}${canReadEntry(f)?'：'+esc(title):''}" ${copyState.blocked?'disabled':''}>${HOME_TIMELINE?(copyState.registered?'登録済みの実績':f.outlook?'別レコードで実績化':'✓ 実績へ昇格'):'＞'}</button>` : '';
-    const cls = ['ev', kind === 'act' ? (f.ind ? 'ind' : 'act') : 'plan-with-copy', f.outlook ? 'outlook' : '', f.logged ? 'done-logged' : '', f.uid && f.uid === highlightedRoutine ? 'routine-highlight' : '', tiny ? 'tiny' : compact ? 'compact' : '', f.stack ? 'stack' : '', k?.late ? 'late' : '', !f.id && !f.outlook && !f.ind ? 'noissue' : ''].join(' ');
+    const cls = ['ev', kind === 'act' ? (f.ind ? 'ind' : 'act') : 'plan-with-copy', f.outlook ? 'outlook' : '', f.logged ? 'done-logged' : '', f.uid && f.uid === highlightedRoutine ? 'routine-highlight' : '', tiny ? 'tiny' : compact ? 'compact' : '', inlineAction ? 'inline-action' : '', f.stack ? 'stack' : '', k?.late ? 'late' : '', !f.id && !f.outlook && !f.ind ? 'noissue' : ''].join(' ');
     const laneStyle = slot
       ? 'left:calc(' + (slot.lane * 100 / slot.width) + '% + 2px);right:calc(' +
         ((slot.width - slot.lane - 1) * 100 / slot.width) + '% + 2px);'
@@ -16883,7 +17307,7 @@ function calendarCardSlots(items) {
       `<span class="num ${m === 0 ? 'h0' : m === 1440 ? 'h24' : ''}" style="top:${y(m)}px">${fm(m)}</span>`
     ).join('');
     const nowPill = days.some(d=>d.today) && (calendarUnit==='week'||selectedDayISO===FIXED_TODAY) ? `<span class="now-pill num" style="top:${y(NOW)}px" title="現在時刻">${fm(NOW)}</span>` : '';
-    let html = `<div class="v70-week-rail">今週やる</div><div id="v59-week" data-v59-drop="week" data-kind="plan"></div><div class="col rail"><div class="dh"></div>${v59Rail()}<div class="lh"></div>
+    let html = `<div class="v70-week-rail">今週やる</div><div id="v59-week" data-v59-drop="week" data-kind="plan"></div><div class="col rail"><div class="dh"></div>${v59Rail()}<div class="lh ${HOME_TIMELINE ? 'unified-lh' : ''}"></div>
       <div class="hours" style="height:${y(END)}px">${hourMarks}${nowPill}</div></div>`;
     const shownDays = shownCalendarDays();
     if(HOME_TIMELINE&&calendarUnit==='week'&&!shownDays.some(day=>day.date===selectedDayISO)){
@@ -16897,7 +17321,9 @@ function calendarCardSlots(items) {
       if (false && d.off && !(plans[d.d]?.length || acts[d.d]?.length)) { html += `<div class="col off">${head}${v59Day(d)}<div class="lh"></div><div class="body" style="height:${y(END)}px;flex:none"><span class="tot num" style="position:sticky;top:${84 + 10}px">0.0h</span><span class="lbl" style="position:sticky;top:${84 + 36}px">非稼働日</span></div></div>`; continue; }
       const plan = dayPlan(d), act = dayAct(d);
       const pct = Math.min(100, plan / 7.5 * 100), over = plan > 7.5;
-      const lh = `<div class="lanes"><div class="lh ${over ? 'over' : ''}"><div class="top num">予定 <b>${fh(plan).replace('h', '')}</b><span class="of">/ 7.5h</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>
+      const lh = HOME_TIMELINE
+        ? `<div class="lanes unified-lanes"><div class="lh unified-lh ${act > 7.75 ? 'over' : ''}"><div class="top num">実績 <b>${d.future && !act ? '—' : fh(act)}</b></div></div></div>`
+        : `<div class="lanes"><div class="lh ${over ? 'over' : ''}"><div class="top num">予定 <b>${fh(plan).replace('h', '')}</b><span class="of">/ 7.5h</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>
         <div class="lh ${d.future ? 'future' : ''}" title="${d.future ? '未来の日' : ''}"><div class="top num">実績 <b>${d.future && !act ? '—' : fh(act)}</b></div></div></div>`;
       const now = d.today ? `<div class="now" style="top:${y(NOW)}px"></div>` : '';
       const away = d.away ? `<div class="away" style="top:${y(d.away[0])}px;height:${(d.away[1] - d.away[0]) * PPM}px" ${tip({ t: '不在', rows: [['時刻', `${fm(d.away[0])}–${fm(d.away[1])}`]] })}><b>不在</b></div>` : '';
@@ -18494,7 +18920,7 @@ window.v59Mount?.();
   }
   * { box-sizing: border-box; }
   :scope, .ng-view-body { margin: 0; height: 100%; }
-  .ng-view-body { font-family: var(--font); font-size:calc(13px * var(--ng-style-font-scale, 1)); line-height: 1.6; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; min-width: 1100px; display: flex; flex-direction: column; }
+  .ng-view-body { font-family: var(--font); font-size:calc(13px * var(--ng-style-font-scale, 1)); line-height: 1.6; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; display: flex; flex-direction: column; }
   button, input, select { font: inherit; color: inherit; }
   button:focus-visible, select:focus-visible { outline: 2px solid #397ee8; outline-offset: 2px; }
   .num { font-variant-numeric: tabular-nums; }
@@ -18505,9 +18931,9 @@ window.v59Mount?.();
   .tabs button.on { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(16,24,40,.11), 0 1px 1px rgba(16,24,40,.06); }
   .avatar { width: 32px; height: 32px; border-radius:50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size:calc(12px * var(--ng-style-font-scale, 1)); font-weight: 600; }
 
-  main { flex: 1; min-height: 0; padding: 12px; display: flex; flex-direction: column; gap:calc(10px * var(--ng-style-spacing-scale, 1)); }
+  main { flex: 1; min-height: 0; padding: 12px; display: flex; flex-direction: column; gap:calc(6px * var(--ng-style-spacing-scale, 1)); }
   .card { background: var(--panel); border: 1px solid #c5cedd; border-radius: var(--r-lg); box-shadow: var(--shadow-card); }
-  .toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap:calc(10px * var(--ng-style-spacing-scale, 1)) calc(14px * var(--ng-style-spacing-scale, 1)); padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
+  .toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap:calc(6px * var(--ng-style-spacing-scale, 1)) calc(12px * var(--ng-style-spacing-scale, 1)); padding: 7px 12px; border-bottom: 1px solid var(--line-soft); }
   .toolbar h1 { font-size:calc(15px * var(--ng-style-font-scale, 1)); font-weight: 600; margin: 0 4px 0 0; }
   .field { display: flex; align-items: center; gap:calc(7px * var(--ng-style-spacing-scale, 1)); color: var(--sub); font-size:calc(12px * var(--ng-style-font-scale, 1)); }
   select { height: 30px; border: 1px solid var(--control-border); border-radius: var(--r-md); background: #fff; padding: 2px 8px; font-size:calc(12.5px * var(--ng-style-font-scale, 1)); color: var(--text); max-width: 360px; }
@@ -18517,7 +18943,10 @@ window.v59Mount?.();
   .sp { flex: 1; }
   .btn { display: inline-flex; align-items: center; gap:calc(6px * var(--ng-style-spacing-scale, 1)); height: 30px; padding: 0 12px; border: 1px solid var(--control-border); border-radius: var(--r-md); background: #fff; cursor: pointer; font-size:calc(12.5px * var(--ng-style-font-scale, 1)); }
   .btn:hover { background: var(--hover); }
-  .activity-alerts { padding: 7px 14px; border-bottom: 1px solid var(--line-soft); background: var(--panel-2); color: var(--sub); font-size:calc(12px * var(--ng-style-font-scale, 1)); }
+  .activity-alerts { display:flex; flex-wrap:wrap; align-items:center; gap:calc(4px * var(--ng-style-spacing-scale, 1)) calc(8px * var(--ng-style-spacing-scale, 1)); margin:6px 12px; padding:4px 8px; border-radius:var(--r-md); background:var(--panel-2); color:var(--sub); font-size:calc(12px * var(--ng-style-font-scale, 1)); }
+  .activity-alerts strong { color:var(--text); }
+  .activity-alert { border-radius:calc(999px * var(--ng-style-radius-scale, 1)); padding:1px 7px; background:var(--panel); }
+  .activity-alert-overtime { background:var(--crit-tint); color:var(--crit); }
   .summary { display: flex; flex-wrap: wrap; gap:calc(8px * var(--ng-style-spacing-scale, 1)); padding: 10px 14px; }
   .chip { display: flex; gap:calc(8px * var(--ng-style-spacing-scale, 1)); align-items: baseline; border: 1px solid var(--line-soft); border-left: 3px solid var(--faint); border-radius: var(--r-md); padding: 4px 11px; font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--sub); background: #fff; }
   .chip b { color: var(--text); font-size:calc(14px * var(--ng-style-font-scale, 1)); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -18547,7 +18976,7 @@ window.v59Mount?.();
   .who small { display: block; font-size:calc(11px * var(--ng-style-font-scale, 1)); color: var(--faint); line-height: 1.3; }
   .badge { display: inline-block; font-size:calc(10.5px * var(--ng-style-font-scale, 1)); border-radius:calc(3px * var(--ng-style-radius-scale, 1)); padding: 0 5px; margin-left: 4px; font-weight: 600; vertical-align: 1px; }
   .badge.warn { background: var(--warn-tint); color: var(--warn); }
-  .badge.ind { background: var(--ind-bg); color: var(--ind); }
+  .badge.ind { background:var(--panel-2); color:var(--sub); }
   .badge.self { background: var(--accent-tint,#e8edfb); color: var(--accent); }
 
   .day { min-width: 38px; }
@@ -18627,7 +19056,8 @@ window.v59Mount?.();
   tr.lv0 .name { background: #f7f9fc; }
   tr.lv0 td, tr.lv0 th { border-top: 1px solid var(--line); }
   tr.lv1 .name, tr.lv2 .name { background: var(--panel); }
-  .grid .name { width: 600px; min-width: 600px; max-width: 600px; white-space: normal; }
+  .activity-name-column { width:600px; }
+  .grid .name { white-space: normal; }
   .rowbtn { display: flex; gap:calc(7px * var(--ng-style-spacing-scale, 1)); align-items: center; width: 100%; border: 0; background: transparent; text-align: left; padding: 5px 10px; cursor: pointer; min-height: 34px; }
   .caretbtn { border: 0; background: none; padding: 2px; cursor: pointer; display: inline-flex; }
   .caretbtn[aria-expanded="true"] .caret { transform: rotate(90deg); }
@@ -18714,25 +19144,29 @@ window.v59Mount?.();
   .cp-ev .catbadge { width: auto; margin: 1px 0; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
-.assignment-tabs { display:flex; gap:calc(8px * var(--ng-style-spacing-scale, 1)); margin-bottom:8px; }
-.assignment-tabs button[aria-pressed="true"] { background:#e5effc; color:#185798; border-color:#a6c5ea; }
+@media (max-width:1000px) {
+  .activity-name-column { width:340px; }
+  .namectl { flex-wrap:wrap; }
+  .namectl button { white-space:nowrap; }
+}
+
 :is(#activity-assignment,[data-view-id="activity-assignment"])[hidden], main > section[hidden] { display:none; }
 .assignment-toolbar, .assignment-people { display:flex; flex-wrap:wrap; align-items:center; gap:calc(8px * var(--ng-style-spacing-scale, 1)) calc(12px * var(--ng-style-spacing-scale, 1)); }
 .assignment-toolbar label, .assignment-people label { display:inline-flex; align-items:center; gap:calc(5px * var(--ng-style-spacing-scale, 1)); white-space:nowrap; }
 .assignment-toolbar select { border:1px solid #ccd6e3; border-radius:calc(5px * var(--ng-style-radius-scale, 1)); background:white; padding:4px 6px; color:inherit; font:inherit; }
-.assignment-people { padding:8px 14px; border-bottom:1px solid #e0e6ee; }
+.assignment-people { padding:6px 12px 2px; }
 .assignment-scroll { overflow:auto; max-height:calc(100cqh - 225px); min-height:160px; }
 .assignment-table { width:100%; border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums; }
 .assignment-table th, .assignment-table td { padding:5px 10px; border-bottom:1px solid #e0e6ee; white-space:nowrap; text-align:right; }
 .assignment-table th { background:#fff; font-weight:600; }
 .assignment-table th:first-child { position:sticky; inset-inline-start:0; text-align:left; z-index:1; }
 .assignment-table tbody th:first-child { min-width:235px; }
-.assignment-table thead th { position:sticky; top:0; z-index:2; background:#edf3fa; }
+.assignment-table thead th { position:sticky; top:0; z-index:2; background:var(--panel-2); }
 .assignment-table tfoot th, .assignment-table tfoot td { position:sticky; bottom:0; z-index:2; background:#f0f5fb; font-weight:600; }
 .assignment-table thead th:first-child, .assignment-table tfoot th:first-child { z-index:3; }
-.assignment-band th, .assignment-block th, .assignment-block td { background:#edf3fa; }
-.assignment-band th { color:#345679; }
-.assignment-folder th, .assignment-folder td { background:#f6f8fb; }
+.assignment-band th, .assignment-block th, .assignment-block td { background:var(--panel-2); }
+.assignment-band th { color:var(--sub); }
+.assignment-folder th, .assignment-folder td { background:var(--panel-2); }
 .assignment-row-label { display:flex; align-items:center; gap:calc(4px * var(--ng-style-spacing-scale, 1)); }
 .assignment-row-label button, .assignment-grip { border:0; background:none; color:#3c6084; font:inherit; cursor:pointer; }
 .assignment-grip { touch-action:none; cursor:grab; padding-inline:6px; }
@@ -18740,19 +19174,19 @@ window.v59Mount?.();
 .assignment-ratio { min-width:105px; }
 .assignment-bar { display:inline-block; width:52px; height:6px; margin-inline-start:6px; border-radius:calc(4px * var(--ng-style-radius-scale, 1)); background:#e1e8f1; vertical-align:middle; }
 .assignment-bar i { display:block; height:100%; border-radius:inherit; background:#4786c6; }
-.assignment-distribution,.assignment-concentration { display:flex; flex-wrap:wrap; align-items:center; gap:calc(6px * var(--ng-style-spacing-scale, 1)) calc(12px * var(--ng-style-spacing-scale, 1)); padding:8px 14px; color:var(--sub); font-size:calc(12px * var(--ng-style-font-scale, 1)); }
+.assignment-distribution,.assignment-concentration { display:flex; flex-wrap:wrap; align-items:center; gap:calc(6px * var(--ng-style-spacing-scale, 1)) calc(12px * var(--ng-style-spacing-scale, 1)); padding:6px 12px; color:var(--sub); font-size:calc(12px * var(--ng-style-font-scale, 1)); }
 .assignment-distribution-bar { display:block; width:min(240px,45cqw); height:8px; border-radius:calc(4px * var(--ng-style-radius-scale, 1)); background:var(--ind-bg,#c8d6f1); overflow:hidden; }
 .assignment-distribution-bar.empty { background:var(--line-soft); }
 .assignment-distribution-bar i { display:block; height:100%; background:var(--accent,#246fc4); }
 .assignment-kind { padding:1px 5px; border-radius:calc(3px * var(--ng-style-radius-scale, 1)); background:var(--panel-2); color:var(--sub); font-size:calc(11px * var(--ng-style-font-scale, 1)); }
-.assignment-table td.assignment-concentrated { background:var(--warn-tint,#fff0d1); color:var(--warn,#804a0b); font-weight:600; }
+.assignment-table td.assignment-concentrated { background:var(--ind-bg,#f1eefb); color:var(--text); font-weight:600; }
 
 
 .mg-today{font-size:calc(17px * var(--ng-style-font-scale, 1));font-weight:600;color:var(--text,#1a1a2e);letter-spacing:.02em;white-space:nowrap;margin-right:14px;font-variant-numeric:tabular-nums}
 
 }</style>
 <script>
-registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\" aria-label=\"活動の表示\">\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"record\" aria-pressed=\"true\">活動記録\u003c/button>\n    \u003cbutton type=\"button\" class=\"btn\" data-activity-tab=\"assignment\" aria-pressed=\"false\">業務分担\u003c/button>\n  \u003c/nav>\n  \u003csection id=\"activity-assignment\" class=\"card\" hidden>\u003c/section>\n  \u003csection class=\"card gridcard\">\n    \u003cdiv class=\"toolbar\">\n      \u003ch1>活動\u003c/h1>\n      \u003clabel class=\"field\">表示する範囲 \u003cselect id=\"scope\">\u003c/select>\u003c/label>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\u003cbutton type=\"button\" id=\"prevWeek\" aria-label=\"前の週\">◀\u003c/button>\u003cbutton type=\"button\" id=\"thisWeek\">今週\u003c/button>\u003cbutton type=\"button\" id=\"nextWeek\" aria-label=\"次の週\">▶\u003c/button>\u003c/div>\n      \u003cspan class=\"wkrange num\" id=\"wkrange\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openWorkload\">内訳・CSV・AI出力\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"activity-alerts\" id=\"activityAlerts\" role=\"status\">\u003c/div>\n    \u003cdiv class=\"scroll\" id=\"gridscroll\">\u003ctable class=\"grid\" id=\"grid\">\u003c/table>\u003csection class=\"calpane\" id=\"calpane\" hidden>\u003c/section>\u003c/div>\n  \u003c/section>\n\n\u003c/main>\n\n\n\n\n", function (view) {
+registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"ng-subtabs\" aria-label=\"活動の表示\">\n    \u003cbutton type=\"button\" data-activity-tab=\"record\" aria-pressed=\"true\">活動記録\u003c/button>\n    \u003cbutton type=\"button\" data-activity-tab=\"assignment\" aria-pressed=\"false\">業務分担\u003c/button>\n  \u003c/nav>\n  \u003csection id=\"activity-assignment\" class=\"card\" hidden>\u003c/section>\n  \u003csection class=\"card gridcard\">\n    \u003cdiv class=\"toolbar\">\n      \u003ch1>活動\u003c/h1>\n      \u003clabel class=\"field\">表示する範囲 \u003cselect id=\"scope\">\u003c/select>\u003c/label>\n      \u003cdiv class=\"vsep\">\u003c/div>\n      \u003cdiv class=\"seg nav\" role=\"group\" aria-label=\"週の移動\">\u003cbutton type=\"button\" id=\"prevWeek\" aria-label=\"前の週\">◀\u003c/button>\u003cbutton type=\"button\" id=\"thisWeek\">今週\u003c/button>\u003cbutton type=\"button\" id=\"nextWeek\" aria-label=\"次の週\">▶\u003c/button>\u003c/div>\n      \u003cspan class=\"wkrange num\" id=\"wkrange\">\u003c/span>\n      \u003cspan class=\"sp\">\u003c/span>\n      \u003cbutton type=\"button\" class=\"btn\" id=\"openWorkload\">内訳・CSV・AI出力\u003c/button>\n    \u003c/div>\n    \u003cdiv class=\"activity-alerts\" id=\"activityAlerts\" role=\"status\">\u003c/div>\n    \u003cdiv class=\"scroll\" id=\"gridscroll\">\u003ctable class=\"grid\" id=\"grid\">\u003c/table>\u003csection class=\"calpane\" id=\"calpane\" hidden>\u003c/section>\u003c/div>\n  \u003c/section>\n\n\u003c/main>\n\n\n\n\n", function (view) {
   const { document, window, parent, mountCalendar, localPoint, ResizeObserver, MutationObserver, setTimeout, requestAnimationFrame } = view;
 
 (function(){
@@ -18882,10 +19316,13 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
       .map(tree => tree.person.name + ' ' + tree.load.longDays.length + '日');
     const routineHigh = trees.filter(tree => tree.load.highRoutine)
       .map(tree => tree.person.name + ' ' + Math.round(tree.load.routineRatio * 100) + '%');
-    const alerts = [overtime.length && ('超過稼働 ' + overtime.join('、')), routineHigh.length && ('定常活動60%以上 ' + routineHigh.join('、'))].filter(Boolean);
-    $('activityAlerts').textContent = (R.start === monday(R.today) ? '今週' : '表示週') + 'のアラート　' + (alerts.join(' ／ ') || '該当なし');
+    const alertTitle = R.start === monday(R.today) ? '今週のアラート' : '表示週のアラート';
+    $('activityAlerts').innerHTML = `<strong>${alertTitle}</strong>
+      ${overtime.length ? `<span class="activity-alert activity-alert-overtime">超過稼働 ${esc(overtime.join('、'))}</span>` : ''}
+      ${routineHigh.length ? `<span class="activity-alert">定常活動60%以上 ${esc(routineHigh.join('、'))}</span>` : ''}
+      ${overtime.length || routineHigh.length ? '' : '<span>該当なし</span>'}`;
 
-    let h=`<colgroup><col style="width:600px">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(7)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","タスク別"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'タスク':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="7">行の合計とタスクの値</th></tr><tr class="days">`;
+    let h=`<colgroup><col class="activity-name-column">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(7)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","タスク別"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'タスク':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="7">行の合計とタスクの値</th></tr><tr class="days">`;
     R.days.forEach(d=>{ const we=dow(d)===0||dow(d)===6; h+=`<th class="day ${d===R.today?'today':''} ${we||HOLIDAYS[d]?'we':''}">${md(d)}<br>${d===R.today?'今日':WD[dow(d)]+(HOLIDAYS[d]?'祝':'')}</th>`; });
     h+=`<th class="tot">期間の<br>実績</th><th class="tot">内・定常</th><th class="tot pct">比率</th><th class="tot">予定工数</th><th class="tot">実績の<br>累計</th><th class="tot">見積残</th><th class="tot">期日</th></tr></thead>`;
 
@@ -19316,7 +19753,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
         : '<button type="button" class="primary" id="mock-inbox-send">返信を登録</button>';
       panel.innerHTML = `<div class="inbox-detail-meta"><small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId} ↗</a></small>
         <span class="inbox-kind" data-kind="${item.kind}">${escape(kinds[item.kind])}</span>
-        ${stateMarkup(item)}${dueMarkup(item)}</div>
+        ${item.status !== kinds[item.kind] ? stateMarkup(item) : ''}${dueMarkup(item)}</div>
         <h3>${escape(item.issueTitle)}</h3>
         <div class="thread-header">
           <h4>コメント・更新履歴</h4>
@@ -19383,6 +19820,11 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
       const activeKey = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
       view.page = result.page;
       items = result.items;
+      if (items.length > 0 && (!selectedKey || !inbox.item(selectedKey))) {
+        selectedKey = items[0].key;
+      } else if (items.length === 0 && !inbox.item(selectedKey)) {
+        selectedKey = null;
+      }
       root.querySelectorAll('[data-type]').forEach(button => {
         const type = button.dataset.type, active = type === view.type;
         button.classList.toggle('on', active);
@@ -19394,13 +19836,16 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
       get('prev').disabled = result.page <= 1;
       get('next').disabled = result.page >= result.pages;
       get('pageSize').value = result.pageSize;
-      list.innerHTML = items.map(item => `<button type="button" class="${item.key === selectedKey ? 'selected' : ''} ${item.unread ? 'unread' : ''}" data-key="${escape(item.key)}" aria-pressed="${item.key === selectedKey}">
+      list.innerHTML = items.map(item => {
+        const showState = ['inspection','return','completed'].includes(item.kind) && item.status !== kinds[item.kind];
+        return `<button type="button" class="${item.key === selectedKey ? 'selected' : ''} ${item.unread ? 'unread' : ''}" data-key="${escape(item.key)}" aria-pressed="${item.key === selectedKey}">
         <small>${escape(item.projectName)} ・ ${escape(item.timeLabel)}</small>
         <span class="inbox-kind" data-kind="${item.kind}">${escape(kinds[item.kind])}</span>
-        ${['inspection','return','completed'].includes(item.kind) ? stateMarkup(item) : ''} ${dueMarkup(item)}
+        ${showState ? stateMarkup(item) : ''} ${dueMarkup(item)}
         <span class="inbox-title">${item.unread ? '<i class="dot" aria-hidden="true"></i>' : ''}#${item.issueId} ${escape(item.issueTitle)}</span>
         <small>${escape(item.by)}</small><p>${escape(item.excerpt)}</p>
-      </button>`).join('') || '<p class="muted">該当する通知がありません。</p>';
+      </button>`;
+      }).join('') || '<p class="muted">該当する通知がありません。</p>';
       list.scrollTop = scroll;
       if (activeKey) [...list.querySelectorAll('[data-key]')].find(button => button.dataset.key === activeKey)?.focus({preventScroll:true});
       detail(selectedKey && inbox.item(selectedKey));
@@ -19469,11 +19914,14 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
   let actor = hub.who();
   let managed = [];
 
-  function tasksTable(rows, empty) {
+  function tasksTable(rows, empty, today) {
     if (!rows.length) return '<p class="portal-empty">' + empty + '</p>';
     return `<div class="portal-table"><table><thead><tr><th>タスク</th><th>担当</th><th>期日</th><th>状態</th></tr></thead><tbody>
-      ${rows.map(row => `<tr><th scope="row"><button type="button" class="portal-link" data-portal-task="${row.id}">#${row.id} ${escape(row.subject)}</button></th>
-        <td>${escape(row.who || '未割当')}</td><td>${escape(row.d || '未設定')}</td><td><span class="portal-status">${escape(row.status)}</span></td></tr>`).join('')}
+      ${rows.map(row => {
+        const overdue = today && row.d && row.d < today && row.status !== '完了';
+        return `<tr><th scope="row"><button type="button" class="portal-link" data-portal-task="${row.id}">#${row.id} ${escape(row.subject)}</button></th>
+        <td>${escape(row.who || '未割当')}</td><td class="${overdue ? 'portal-due-late' : ''}">${escape(row.d || '未設定')}</td><td><span class="portal-status">${escape(row.status)}</span></td></tr>`;
+      }).join('')}
       </tbody></table></div>`;
   }
 
@@ -19486,20 +19934,24 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
     const metrics = [
       ['late', '期日超過'], ['week', '今週が期日'], ['returned', '差し戻し'], ['inspection', '検収待ち']
     ];
-    return `<section class="portal-section" aria-labelledby="portal-task-title">
+    return `<div class="portal-own-grid"><section class="portal-section" aria-labelledby="portal-task-title">
       <h2 id="portal-task-title" tabindex="-1">タスク</h2>
-      <dl class="portal-metrics">${metrics.map(([key, label]) => `<div><dt>${label}</dt><dd data-portal-count="${key}">${tasks.counts[key]}件</dd></div>`).join('')}</dl>
+      <dl class="portal-metrics">${metrics.map(([key, label]) => {
+        const count = tasks.counts[key];
+        const alert = key === 'late' && count > 0;
+        return `<div class="${alert ? 'is-alert' : ''}"><dt>${label}</dt><dd data-portal-count="${key}">${count}件</dd></div>`;
+      }).join('')}</dl>
       <h3>優先対応タスク</h3>
-      ${tasksTable(tasks.priority, '優先対応のタスクはありません。')}
+      ${tasksTable(tasks.priority, '優先対応のタスクはありません。', state.today)}
       <h3>検収待ち</h3>
-      <div data-portal-inspections>${tasksTable(tasks.inspection, '検収待ちのタスクはありません。')}</div>
+      <div data-portal-inspections>${tasksTable(tasks.inspection, '検収待ちのタスクはありません。', state.today)}</div>
       </section>
-      <section class="portal-section" aria-labelledby="portal-activity-title">
+      <section class="portal-section portal-activity-card" aria-labelledby="portal-activity-title">
         <h2 id="portal-activity-title">活動 <small>${period.start}〜${period.end}</small></h2>
-        <dl class="portal-metrics"><div><dt>今週実績</dt><dd>${hours(activity.total)}</dd></div><div><dt>内・定常活動</dt><dd>${hours(activity.routine)}</dd></div></dl>
+        <dl class="portal-metrics portal-metrics-compact"><div><dt>今週実績</dt><dd>${hours(activity.total)}</dd></div><div><dt>内・定常活動</dt><dd>${hours(activity.routine)}</dd></div></dl>
         <div class="portal-actions"><button type="button" class="hbtn" data-portal-route="稼働日">カレンダーを開く</button>
         <button type="button" class="hbtn" data-portal-route="活動">活動を開く</button></div>
-      </section>`;
+      </section></div>`;
   }
 
   function paymentLines(row) {
@@ -19597,32 +20049,93 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
   const history = [];
   let fromPortal = false;
   let editor = null;
+  let selectedGroup = null;
+  let selectedPerson = null;
 
-  function peopleRows(people, group, withStats) {
+  function peopleRows(people, group, withStats, previewMode = false) {
     return people.map(person => {
       const profile = directory.canViewPerson(person.name) && (withStats ? hub.directoryPerson(person.name) : true);
       const manager = person.managedDepts?.includes(group);
-      const staff = (profile ? link('person', person.name) : esc(person.name)) +
+      const active = previewMode && selectedPerson === person.name;
+      const staff = (profile
+        ? (previewMode
+          ? `<button type="button" class="portal-link directory-select-btn" data-directory-preview-person="${esc(person.name)}" aria-current="${active ? 'true' : 'false'}">${esc(person.name)}</button>`
+          : link('person', person.name))
+        : esc(person.name)) +
         (manager ? ' <span class="portal-status">管理者</span>' : '');
-      return `<tr><th scope="row">${staff}</th>${withStats ?
-        `<td>${profile ? profile.metrics.unfinished + ' / ' + profile.metrics.late : '—'}</td><td>${profile ? rate(profile.visibleActivity) : '—'}</td>` :
-        `<td>${esc(userGroupNames(person).filter(group => directory.canEdit() || directory.canViewGroup(group)).join(' ／ '))}</td>`}</tr>`;
+      const late = profile && profile.metrics.late > 0;
+      return `<tr class="${active ? 'is-selected' : ''}"><th scope="row">${staff}</th>${withStats ?
+        `<td class="${late ? 'portal-due-late' : ''}">${profile ? profile.metrics.unfinished + ' / ' + profile.metrics.late : '—'}</td><td>${profile ? rate(profile.visibleActivity) : '—'}</td>` :
+        `<td>${esc(userGroupNames(person).filter(g => directory.canEdit() || directory.canViewGroup(g)).join(' ／ '))}</td>`}</tr>`;
     }).join('');
+  }
+
+  function personPreview(name) {
+    const profile = name && directory.canViewPerson(name) ? hub.directoryPerson(name) : null;
+    if (!profile) return `<section class="portal-section directory-preview" aria-label="ユーザー概要"><p class="portal-empty">ユーザーを選択すると、担当タスクと今週の稼働概要が表示されます。</p></section>`;
+    const { person, tasks, activity, days, metrics, execution } = profile;
+    const overdueCount = metrics?.late ?? 0;
+    return `<section class="portal-section directory-preview" aria-labelledby="directory-preview-title">
+      <div class="directory-preview-head">
+        <div>
+          <h2 id="directory-preview-title">${esc(person.name)}</h2>
+          <small>${esc(userGroupNames(person).join(' ／ ') || '未所属')}${person.name !== hub.who() ? ' ・ 管理者閲覧' : ''}</small>
+        </div>
+        <button type="button" class="hbtn" data-directory-person="${esc(person.name)}">ユーザー単票を開く ↗</button>
+      </div>
+      <dl class="portal-metrics">
+        <div><dt>担当タスク</dt><dd>${tasks.length}件</dd></div>
+        <div class="${overdueCount > 0 ? 'is-alert' : ''}"><dt>期日超過</dt><dd>${overdueCount}件</dd></div>
+        <div><dt>今週実績</dt><dd>${hour(activity.total)}</dd></div>
+        <div><dt>定常比</dt><dd>${rate(profile.visibleActivity)}</dd></div>
+      </dl>
+      <h3>担当タスク</h3>
+      ${tasks.length ? `<div class="portal-table"><table><thead><tr><th>タスク</th><th>期日</th><th>状態</th></tr></thead>
+      <tbody>${tasks.slice(0, 8).map(task => {
+        const overdue = task.d && task.d < hub.state.today && task.status !== '完了';
+        return `<tr><th scope="row">${link('task', task.id, '#' + task.id + ' ' + task.subject)}</th>
+        <td class="${overdue ? 'portal-due-late' : ''}">${esc(task.d || '未設定')}</td><td><span class="portal-status">${esc(task.status)}</span></td></tr>`;
+      }).join('')}</tbody></table></div>` : '<p class="portal-empty">閲覧できる未完了タスクはありません。</p>'}
+      <h3>今週の稼働概要</h3>
+      <div class="directory-week-compact">${days.map(day => {
+        const pct = Math.min(100, Math.round(day.hours / 7.75 * 100));
+        return `<div class="directory-day-bar">
+          <div class="directory-day-bar-head"><span>${day.date.slice(5).replace('-', '/')}</span><strong class="${day.hours > 7.75 ? 'directory-overtime' : ''}">${hour(day.hours)}</strong></div>
+          <div class="directory-bar-track"><i style="width:${pct}%" class="${day.hours > 7.75 ? 'over' : ''}"></i></div>
+          <small>${day.records.length ? day.records.length + '件の記録' : '記録なし'}</small>
+        </div>`;
+      }).join('')}</div>
+      ${execution ? `<p class="directory-preview-exec">担当タスクの執行：実績 <strong>${execution.actual}</strong> ／ 着地見込 <strong>${execution.forecast}</strong></p>` : ''}
+    </section>`;
   }
 
   function list() {
     const groups = directory.groups();
-    const people = [...new Map(groups.flatMap(group => directory.members(group)).map(person => [person.name, person])).values()];
+    if (!selectedGroup || !groups.includes(selectedGroup)) selectedGroup = groups[0] ?? null;
+    const members = selectedGroup ? directory.members(selectedGroup) : [];
+    const allPeople = [...new Map(groups.flatMap(group => directory.members(group)).map(person => [person.name, person])).values()];
+    const activePeople = members.length ? members : allPeople;
+    const viewable = activePeople.filter(person => directory.canViewPerson(person.name));
+    if (!selectedPerson || !viewable.some(person => person.name === selectedPerson)) {
+      selectedPerson = viewable[0]?.name ?? null;
+    }
     return `<header class="directory-heading"><h1 tabindex="-1">ユーザー</h1>${directory.canEdit() ?
       '<div class="portal-actions">' + (directory.canCreateGroup() ? '<button class="hbtn primary" type="button" data-directory-editor="group">＋ グループ登録</button>' : '') + '<button class="hbtn" type="button" data-directory-editor="member">＋ ユーザー登録・組合せ</button></div>' : ''}</header>
-      <div class="directory-grid">
-      <section class="portal-section" aria-labelledby="directory-groups"><h2 id="directory-groups">グループ</h2>
-      <div class="portal-table"><table><thead><tr><th>グループ</th><th>所属</th></tr></thead><tbody>
-      ${groups.map(group => `<tr><th scope="row">${link('group', group)}</th><td>${directory.members(group).length}名</td></tr>`).join('')}
-      </tbody></table></div></section>
-      <section class="portal-section" aria-labelledby="directory-people"><h2 id="directory-people">所属ユーザー</h2>
-      <div class="portal-table"><table><thead><tr><th>ユーザー</th><th>所属グループ</th></tr></thead><tbody>
-      ${peopleRows(people, null, false)}</tbody></table></div></section>
+      <div class="directory-workspace">
+      <div class="directory-sidebar">
+        <section class="portal-section" aria-labelledby="directory-groups"><h2 id="directory-groups">グループ</h2>
+        <div class="portal-table"><table><thead><tr><th>グループ</th><th>所属</th><th></th></tr></thead><tbody>
+        ${groups.map(group => {
+          const isSelected = group === selectedGroup;
+          return `<tr class="${isSelected ? 'is-selected' : ''}"><th scope="row">${link('group', group)}</th><td>${directory.members(group).length}名</td>
+          <td class="directory-row-action"><button type="button" class="directory-pick-btn" data-directory-preview-group="${esc(group)}" aria-pressed="${isSelected}">${isSelected ? '選択中' : '表示'}</button></td></tr>`;
+        }).join('')}
+        </tbody></table></div></section>
+        <section class="portal-section" aria-labelledby="directory-people"><h2 id="directory-people">所属ユーザー${selectedGroup ? ` <small>${esc(selectedGroup)}</small>` : ''}</h2>
+        <div class="portal-table"><table><thead><tr><th>ユーザー</th><th>未完 / 超過</th><th>定常比</th></tr></thead><tbody>
+        ${peopleRows(activePeople, selectedGroup, true, true)}</tbody></table></div></section>
+      </div>
+      ${personPreview(selectedPerson)}
       </div>`;
   }
 
@@ -19690,6 +20203,7 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
       actor = hub.who();
       history.length=0;
       detail = editor = null;
+      selectedGroup = selectedPerson = null;
       fromPortal = false;
     }
     if (!directory.canOpen()) {
@@ -19735,7 +20249,18 @@ registerMockView("kousu", "\n\n\u003cmain>\n  \u003cnav class=\"assignment-tabs\
   root.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
-    const { directoryGroup, directoryPerson, directoryTask, directoryEditor } = button.dataset;
+    const { directoryGroup, directoryPerson, directoryTask, directoryEditor, directoryPreviewGroup, directoryPreviewPerson } = button.dataset;
+    if (directoryPreviewGroup != null) {
+      selectedGroup = directoryPreviewGroup;
+      selectedPerson = null;
+      render();
+      return;
+    }
+    if (directoryPreviewPerson != null) {
+      selectedPerson = directoryPreviewPerson;
+      render();
+      return;
+    }
     if (directoryGroup != null) return selectGroup(directoryGroup,fromPortal,!!detail);
     if (directoryTask != null) {
       sheet.close();

@@ -23,10 +23,89 @@ body.ng-inbox-calendar #modernView > main.v59-main.home-calendar-main {
 .home-calendar-main .calendar-view-controls { flex-wrap: wrap; }
 .timeline-day { min-width: 0; width: 100%; border: 0; border-bottom: 1px solid var(--line); color: inherit; cursor: pointer; }
 .timeline-day[aria-pressed="true"] { box-shadow: inset 0 -2px var(--ng-accent, var(--accent)); }
-.outlook-key i { background: transparent; border: 1px dashed var(--sub); }
-.unified-track .ev[data-timeline-entry="outlook"] { border-style: dashed; }
+/* 1列統合用のすっきりした1行日サマリ */
+.home-calendar-main .lanes.unified-lanes { grid-template-columns: 1fr; }
+.home-calendar-main .lh.unified-lh {
+  height: 26px;
+  padding: 2px 8px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  background: var(--ng-surface-subtle, var(--panel-2));
+  background-image: none;
+}
+.home-calendar-main .lh.unified-lh .top { font-size: 11px; color: var(--ng-text-secondary, var(--sub)); }
+.home-calendar-main .lh.unified-lh .top b { font-size: 11.5px; color: var(--ng-text-primary, var(--text)); }
+.home-calendar-main .lh.unified-lh.over .top b { color: var(--ng-status-danger-text, #a02725); }
+/* タイムライン上のカード識別性（形・線種・控えめな面トーン） */
+.outlook-key i { background: var(--ng-surface-subtle, #f4f5f7); border: 1px dashed #9aa5b5; }
+.unified-track .ev[data-timeline-entry="act"] {
+  background: var(--ng-surface-panel, #fff);
+  box-shadow: inset 3px 0 0 var(--ng-accent, #246fc4), 0 0 0 1px var(--ng-divider, #d8dee7);
+}
+.unified-track .ev[data-timeline-entry="plan"] {
+  background: var(--ng-selected, #eef4fc);
+  box-shadow: 0 0 0 1px #c3d5ec;
+}
+.unified-track .ev[data-timeline-entry="outlook"] {
+  background: var(--ng-surface-subtle, #f4f5f7);
+  border: 1px dashed #9aa5b5;
+  box-shadow: none;
+}
 .unified-track .routine-highlight { outline: 2px solid var(--ng-accent, #2b6fca); outline-offset: -2px; }
-.unified-track .plan-copy { width: auto; min-width: 18px; max-width: calc(100% - 8px); font-size: 9px; padding-inline: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 本文とアクションボタンの重なりゼロレイアウト */
+.unified-track .ev.plan-with-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 3px 6px 3px 8px;
+}
+.unified-track .ev.plan-with-copy .tt,
+.unified-track .ev.plan-with-copy .iss {
+  padding-right: 0;
+}
+.unified-track .ev.plan-with-copy .tt {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.unified-track .ev.plan-with-copy .plan-copy {
+  position: static;
+  align-self: flex-end;
+  margin-top: auto;
+  flex: none;
+  width: auto;
+  height: auto;
+  min-width: 18px;
+  min-height: 16px;
+  max-width: 100%;
+  font-size: 9.5px;
+  line-height: 1.25;
+  font-weight: 600;
+  padding: 1px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.unified-track .ev.plan-with-copy:is(.inline-action, .compact, .tiny) {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+.unified-track .ev.plan-with-copy:is(.inline-action, .compact, .tiny) .tt {
+  flex: 1 1 auto;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.unified-track .ev.plan-with-copy:is(.inline-action, .compact, .tiny) .plan-copy {
+  align-self: center;
+  margin-top: 0;
+  max-width: 55%;
+}
 .timeline-actual-only :is(#v59-week, .v70-week-rail) { display: none; }
-.timeline-actual-only .col .lanes > .lh:first-child { display: none; }
+.timeline-actual-only .col .lanes > .lh:not(.unified-lh):first-child { display: none; }
 .timeline-actual-only .col .lanes { grid-template-columns: 1fr; }

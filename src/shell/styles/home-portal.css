@@ -1,25 +1,34 @@
 .frames > #f-portal { overflow: auto; background: var(--ng-surface-workspace, #eef1f6); }
-.home-portal { width: min(1360px, 100%); margin-inline: auto; padding: 20px 24px; }
+.home-portal { width: min(1400px, 100%); margin-inline: auto; padding: 14px 20px; }
 .home-portal [hidden] { display: none; }
-.home-portal h1 { font-size: 24px; margin: 0; }
-.home-portal h2 { font-size: 17px; margin: 0 0 12px; }
-.home-portal h3 { font-size: 14px; margin: 18px 0 8px; }
-.home-portal small { color: var(--ng-text-secondary, var(--muted)); font-size: 12px; font-weight: 400; }
-.portal-heading, .portal-actions { display: flex; align-items: center; gap: 10px; }
-.portal-heading { justify-content: space-between; margin-block-end: 14px; }
-.portal-heading [aria-pressed="true"] { background: var(--ng-selected, #eaf2fc); color: var(--ng-accent-text, var(--blue)); }
-.portal-section { margin-block-end: 14px; padding: 18px; background: var(--ng-surface-panel, white); border: 1px solid var(--ng-divider, var(--line)); border-radius: 8px; }
-.portal-metrics { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 14px; }
-.portal-metrics div { min-width: 126px; padding: 10px 12px; background: var(--ng-surface-subtle, var(--pale)); border-radius: 6px; }
-.portal-metrics dt { color: var(--ng-text-secondary, var(--muted)); }
-.portal-metrics dd { font-size: 18px; font-weight: 600; margin: 3px 0 0; }
+.home-portal h1 { font-size: 18px; font-weight: 700; margin: 0; line-height: 1.3; }
+.home-portal h2 { font-size: 14.5px; font-weight: 600; margin: 0 0 10px; line-height: 1.35; }
+.home-portal h3 { font-size: 12.5px; font-weight: 600; color: var(--ng-text-secondary, var(--muted)); margin: 12px 0 6px; }
+.home-portal small { color: var(--ng-text-secondary, var(--muted)); font-size: 11.5px; font-weight: 400; }
+.portal-heading, .portal-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.portal-heading { justify-content: space-between; margin-block-end: 10px; }
+.portal-own-grid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr); gap: 14px; align-items: start; }
+.portal-section { margin-block-end: 12px; padding: 14px 16px; background: var(--ng-surface-panel, white); border: 1px solid var(--ng-divider, var(--line)); border-radius: 8px; min-width: 0; }
+.portal-own-grid .portal-section { margin-block-end: 0; }
+.portal-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; margin: 0 0 12px; }
+.portal-metrics-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.portal-metrics div { padding: 8px 11px; background: var(--ng-surface-subtle, var(--pale)); border: 1px solid var(--ng-divider, var(--line)); border-radius: 6px; min-width: 0; }
+.portal-metrics dt { color: var(--ng-text-secondary, var(--muted)); font-size: 11px; line-height: 1.3; }
+.portal-metrics dd { font-size: 20px; font-weight: 700; line-height: 1.25; margin: 3px 0 0; color: var(--ng-text-primary, var(--ink)); font-variant-numeric: tabular-nums; }
+.portal-metrics .is-alert { background: #fdf4f4; border-color: #f0d4d4; }
+.portal-metrics .is-alert dd { color: var(--ng-status-danger-text, #a02725); }
 .portal-table { overflow: auto; }
-.portal-table table { border-collapse: collapse; width: 100%; white-space: nowrap; }
-.portal-table th, .portal-table td { text-align: start; padding: 8px 12px; border-block-end: 1px solid var(--ng-divider, var(--line)); }
-.portal-table thead { background: var(--ng-surface-subtle, var(--pale)); }
+.portal-table table { border-collapse: collapse; width: 100%; white-space: nowrap; font-size: 12.5px; }
+.portal-table th, .portal-table td { text-align: start; padding: 6px 10px; border-block-end: 1px solid var(--ng-divider, var(--line)); }
+.portal-table thead th { background: var(--ng-surface-subtle, var(--pale)); color: var(--ng-text-secondary, var(--muted)); font-size: 11.5px; font-weight: 600; }
+.portal-table tbody tr:last-child :is(th, td) { border-block-end: 0; }
 .portal-table td { font-variant-numeric: tabular-nums; }
 .portal-table small { display: block; }
-.portal-link { color: var(--ng-accent-text, var(--blue)); border: 0; background: none; padding: 5px 0; text-align: start; }
+.portal-link { color: var(--ng-accent-text, var(--blue)); border: 0; background: none; padding: 2px 0; text-align: start; font-weight: 500; }
 .portal-link:hover { text-decoration: underline; }
-.portal-status { display: inline-block; padding: 3px 7px; border: 1px solid var(--ng-divider, var(--line)); border-radius: 4px; }
-.portal-empty { color: var(--ng-text-secondary, var(--muted)); }
+.portal-status { display: inline-block; padding: 1px 7px; border: 1px solid var(--ng-divider, var(--line)); border-radius: 4px; background: var(--ng-surface-subtle, var(--pale)); color: var(--ng-text-primary, var(--ink)); font-size: 11px; font-weight: 500; }
+.portal-due-late { color: var(--ng-status-danger-text, #a02725); font-weight: 600; }
+.portal-empty { color: var(--ng-text-secondary, var(--muted)); margin: 6px 0; font-size: 12px; }
+@media (max-width: 1279px) {
+  .portal-own-grid { grid-template-columns: 1fr; }
+}

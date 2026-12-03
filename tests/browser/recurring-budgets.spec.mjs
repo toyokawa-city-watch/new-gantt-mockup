@@ -1,7 +1,8 @@
+import { openUnitBudgetTools } from './budget-tools.mjs';
 import { expect, test } from '@playwright/test';
 
 async function openBudget(page, versionId) {
-  await page.locator('#mgBudgetSheet').click();
+  await openUnitBudgetTools(page, versionId);
   const dialog = page.locator('#mgDialog');
   await dialog.getByLabel('対象ユニット').selectOption(String(versionId));
   return dialog;

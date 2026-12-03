@@ -129,10 +129,6 @@
   .status i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
   .status.s-doing { background: #eef5fe; border-color: #cfe0f6; color: var(--accent-strong); } .status.s-doing i { background: var(--accent); }
   .status.s-done { background: var(--success-tint); border-color: #c7e6d3; color: #227441; } .status.s-done i { background: var(--success); }
-  td[data-cell$=":status"] .status.s-new { background: var(--success-tint); border-color: #c7e6d3; color: #227441; }
-  td[data-cell$=":status"] .status.s-new i { background: var(--success); }
-  td[data-cell$=":status"] .status.s-done { background: var(--panel-2); border-color: var(--line); color: inherit; }
-  td[data-cell$=":status"] .status.s-done i { background: var(--faint); }
   .who { display: inline-flex; align-items: center; gap: 6px; }
   .who i { width: 20px; height: 20px; border-radius: 50%; font-style: normal; font-size: 10px; display: grid; place-items: center; color: #fff; flex: none; }
   .who.none { color: var(--faint); }
@@ -298,7 +294,8 @@
   /* 重ね表示：比べる相手の位置を行の下端に細い線で出す（行 36px のまま。バー 8〜28px の下、30〜34px） */
   .tlghost { position: absolute; z-index: 1; top: 30px; height: 4px; border-radius: 999px; background: #8b95a7; opacity: .7; pointer-events: auto; }
   .tlghost.parent { opacity: .45; }
-  .dlt { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 10px; font-weight: 700; line-height: 1; }
+  .gantt-due { display:inline-flex; align-items:center; gap:3px; }
+  .dlt { font-size: 10px; font-weight: 700; line-height: 1; }
   .dlt.up { color: var(--error-text); } .dlt.dn { color: #227441; }
 
   /* 仮登録の作成後の変更（知らせるだけ） */
@@ -418,14 +415,18 @@
   .wl-h { text-align: right; } .wl-who { min-width: 0; white-space: nowrap; overflow: hidden; } .wl-who i { width: 18px; height: 18px; }
   .wl-foot { display: flex; align-items: center; gap: 8px; color: var(--faint); font-size: 11px; } .wl-foot .btn { margin-left: auto; }
   .im-actions { display: flex; align-items: center; padding-top: 6px; } .im-actions .sp { flex: 1; }
-  .im-journal { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-left: 12px; border-left: 1px solid var(--line); }
-  .im-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
-  .im-tabs button { border: 0; background: transparent; padding: 6px 10px; font: inherit; font-size: 12px; color: var(--sub); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-  .im-tabs button.on { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
-  .im-j { padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: 12px; }
-  .im-j .jh { display: flex; align-items: center; justify-content: space-between; } .im-j ul { margin: 4px 0 0 18px; padding: 0; color: var(--sub); } .im-j p { margin: 4px 0 0; }
-  .im-composer { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
-  .im-composer textarea { height: 64px; padding: 6px 9px; border: 1px solid var(--control-border); border-radius: var(--r-md); font: inherit; resize: vertical; }
+  .im-journal { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-left: 14px; border-left: 1px solid var(--line-soft); }
+  .im-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+  .im-tabs button { border: 0; background: transparent; padding: 7px 12px; font: inherit; font-size: 12px; color: var(--sub); cursor: pointer; border-bottom: 2px solid transparent; border-radius: 4px 4px 0 0; margin-bottom: -1px; }
+  .im-tabs button:hover { color: var(--text); background: var(--hover); }
+  .im-tabs button.on { color: var(--accent-strong); font-weight: 600; border-bottom-color: var(--accent); background: transparent; }
+  .im-j { padding: 8px 10px; border: 0; border-radius: 6px; background: var(--panel-2); margin-bottom: 6px; font-size: 12px; line-height: 1.55; }
+  .im-j:last-child { margin-bottom: 0; }
+  .im-j .jh { display: flex; align-items: center; justify-content: space-between; color: var(--sub); font-size: 11px; }
+  .im-j .jh b { color: var(--text); font-size: 12px; }
+  .im-j ul { margin: 4px 0 0 18px; padding: 0; color: var(--sub); } .im-j p { margin: 4px 0 0; color: var(--text); }
+  .im-composer { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+  .im-composer textarea { height: 64px; padding: 7px 10px; border: 1px solid var(--control-border); border-radius: var(--r-md); font: inherit; resize: vertical; background: var(--panel); }
   .im-composer > div { display: flex; align-items: center; gap: 8px; font-size: 12px; } .im-composer .sp { flex: 1; }
   /* ===== フィルターペイン（現物の shell_panes.css / gantt.css / gantt_timeline.css の並び・大きさに合わせる。色はこのモックの変数） ===== */
   main { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; }
@@ -1115,7 +1116,7 @@
     max-height: var(--sheet-height);
     max-width: var(--sheet-width);
   }
-  .im-task-tabs { display: flex; gap: 6px; }
+  .im-task-tabs { width: max-content; }
   .im-jchanges { white-space: pre-line; }
   #imSaveError { color: var(--error-text, #9e2626); margin: 0; }
   .im-top {
@@ -1197,9 +1198,18 @@
   }
   .im-jseg button[aria-pressed="true"] { color: var(--accent-strong); border-bottom-color: var(--accent); font-weight: 600; }
   .im-jseg .num { margin-left: 3px; font-size: 11px; }
-  .im-jcompose { flex: none; padding: 12px 16px; background: var(--panel-2); border-bottom: 1px solid var(--line-soft); }
-  .im-jscroll { flex: 1; min-height: 0; overflow: auto; padding: 0 16px; }
-  .im-jcard { display: flex; gap: 9px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
+  .im-lhead { padding: 4px 16px 0; border-bottom: 0; }
+  .im-lhead .im-lseg { margin-block: 0; }
+  .im-task-tabs { width: max-content; }
+  .im-jcompose { flex: none; padding: 10px 14px 12px; background: transparent; border-bottom: 1px solid rgba(16,24,40,.06); }
+  .im-jcompose .cmt-box { border: 0; background: transparent; border-radius: 0; overflow: visible; display: flex; flex-direction: column; gap: 8px; }
+  .im-jcompose .cmt-box:focus-within { border-color: transparent; box-shadow: none; }
+  .im-jcompose .cmt-box textarea { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); padding: 8px 10px; min-height: 64px; }
+  .im-jcompose .cmt-box textarea:focus { border-color: var(--accent); box-shadow: var(--focus); }
+  .im-jcompose .cmt-bar { border-top: 0; background: transparent; padding: 0; }
+  .im-jscroll { flex: 1; min-height: 0; overflow: auto; padding: 6px 14px 14px; }
+  .im-jcard { display: flex; gap: 9px; padding: 10px 4px; border-bottom: 1px solid rgba(16,24,40,.06); font-size: 12.5px; }
+  .im-jcard:last-child { border-bottom: 0; }
   .im-javatar { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 11px; }
   .im-jcontent { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .im-jcard .jh { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; margin-bottom: 3px; }

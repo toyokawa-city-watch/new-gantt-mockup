@@ -1,29 +1,58 @@
 <section id="f-budget" class="budget-calendar" data-mock-view role="region" aria-label="予算" inert aria-hidden="true">
   <header class="budget-calendar-tools">
-    <nav class="budget-view-tabs" aria-label="予算のビュー">
-      <button type="button" class="hbtn" data-budget-view="overview" aria-pressed="true">予実概観</button>
-      <button type="button" class="hbtn" data-budget-view="monthly" aria-pressed="false">月次予実</button>
-      <button type="button" class="hbtn" data-budget-view="execution" aria-pressed="false">執行一覧</button>
-      <button type="button" class="hbtn" data-budget-view="obic" aria-pressed="false">OBIC突合</button>
-      <button type="button" class="hbtn" data-budget-view="history" aria-pressed="false">版比較・履歴</button>
-    </nav>
+    <div class="budget-top-bar">
+      <nav class="budget-view-tabs ng-subtabs" aria-label="予算のビュー">
+        <button type="button" data-budget-view="overview" aria-pressed="true">予実概観</button>
+        <button type="button" data-budget-view="monthly" aria-pressed="false">月次予実</button>
+        <button type="button" data-budget-view="execution" aria-pressed="false">執行一覧</button>
+        <button type="button" data-budget-view="obic" aria-pressed="false">OBIC突合</button>
+        <button type="button" data-budget-view="history" aria-pressed="false">版比較・履歴</button>
+      </nav>
+      <details class="budget-add-menu" data-budget-create>
+        <summary class="hbtn primary">＋ 追加 ▾</summary>
+        <div class="budget-add-popover" role="menu">
+          <button type="button" data-budget-edit="cards">＋ 予算カード</button>
+          <button type="button" data-budget-edit="items">＋ 件名</button>
+          <button type="button" data-budget-edit="lines">＋ 予算明細</button>
+        </div>
+      </details>
+    </div>
     <div class="budget-calendar-filters" data-budget-filters>
-      <label>登録区分 <select name="mode"><option value="live">本登録</option><option value="trial">試算モード</option></select></label>
-      <label>部署 <select name="department"></select></label>
-      <label>区分 <select name="category"><option value="">全体</option><option value="capex">設備投資</option><option value="opex">一般経費</option></select></label>
-      <label>集計軸 <select name="axis"><option value="cards">科目別</option><option value="items">件名別</option><option value="vendors">取引先別</option></select></label>
-      <label>表示単位 <select name="unit"><option>万円</option><option>千円</option><option>円</option></select></label>
-      <label data-monthly-only hidden>セル表示 <select name="cell">
+      <div class="ng-seg" role="group" aria-label="モード" data-budget-seg="mode">
+        <button type="button" data-seg-value="live" aria-pressed="true" class="on">本登録</button>
+        <button type="button" data-seg-value="trial" aria-pressed="false">試算</button>
+      </div>
+      <label class="budget-sr-only">登録区分 <select name="mode"><option value="live">本登録</option><option value="trial">試算モード</option></select></label>
+      <label class="budget-dept-select"><span class="budget-sr-only">部署</span><select name="department" aria-label="部署"></select></label>
+      <div class="ng-seg" role="group" aria-label="種別" data-budget-seg="category">
+        <button type="button" data-seg-value="" aria-pressed="true" class="on">全体</button>
+        <button type="button" data-seg-value="capex" aria-pressed="false">設備投資</button>
+        <button type="button" data-seg-value="opex" aria-pressed="false">一般経費</button>
+      </div>
+      <label class="budget-sr-only">区分 <select name="category"><option value="">全体</option><option value="capex">設備投資</option><option value="opex">一般経費</option></select></label>
+      <div class="ng-seg" role="group" aria-label="切替軸" data-budget-seg="axis">
+        <button type="button" data-seg-value="cards" aria-pressed="true" class="on">科目別</button>
+        <button type="button" data-seg-value="items" aria-pressed="false">件名別</button>
+        <button type="button" data-seg-value="vendors" aria-pressed="false">取引先別</button>
+      </div>
+      <label class="budget-sr-only">集計軸 <select name="axis"><option value="cards">科目別</option><option value="items">件名別</option><option value="vendors">取引先別</option></select></label>
+      <div class="ng-seg" role="group" aria-label="金額単位" data-budget-seg="unit">
+        <button type="button" data-seg-value="万円" aria-pressed="true" class="on">万円</button>
+        <button type="button" data-seg-value="千円" aria-pressed="false">千円</button>
+        <button type="button" data-seg-value="円" aria-pressed="false">円</button>
+      </div>
+      <label class="budget-sr-only">表示単位 <select name="unit"><option>万円</option><option>千円</option><option>円</option></select></label>
+      <div class="ng-seg" role="group" aria-label="月次セル" data-budget-seg="cell" data-monthly-only hidden>
+        <button type="button" data-seg-value="smart" aria-pressed="true" class="on">実・予算・差異</button>
+        <button type="button" data-seg-value="all" aria-pressed="false">予算・実績・着地</button>
+        <button type="button" data-seg-value="revised" aria-pressed="false">修正予算のみ</button>
+      </div>
+      <label class="budget-sr-only" data-monthly-only hidden>セル表示 <select name="cell">
         <option value="smart">実・予算・差異</option><option value="all">予算・実績・着地</option><option value="revised">修正予算のみ</option>
       </select></label>
-      <span data-budget-year></span>
+      <span class="budget-year-label" data-budget-year></span>
     </div>
     <p class="budget-mode-note" data-budget-mode-note hidden>試算モード（本登録へ影響なし・タスク作成と検収は本登録で実行）</p>
-    <div class="budget-view-tabs" data-budget-create>
-      <button type="button" class="hbtn" data-budget-edit="cards">＋ 予算カード</button>
-      <button type="button" class="hbtn" data-budget-edit="items">＋ 件名</button>
-      <button type="button" class="hbtn" data-budget-edit="lines">＋ 予算明細</button>
-    </div>
     <div data-budget-execution-tools hidden></div>
     <div data-budget-aux hidden></div>
   </header>

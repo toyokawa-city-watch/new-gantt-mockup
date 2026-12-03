@@ -6,7 +6,7 @@
   const CK = '<span class="box"><svg viewBox="0 0 12 12"><path class="tick" d="M2 6.3 4.8 9 10 3.2"/><path class="dash" d="M3 6h6"/></svg></span>';
   const people = {};
   const statuses = { '新規': 's-new', '進行中': 's-doing', '承認待ち': 's-review', '差し戻し': 's-return', '完了': 's-done' };
-  const COLS = { id: ['番号', 78], subject: ['題名', 272], description: ['説明', 300], status: ['状態', 96], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 104], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 80],
+  const COLS = { id: ['番号', 78], subject: ['題名', 272], description: ['説明', 300], status: ['状態', 104], status_updated_on: ['状態更新日', 110], assigned_to: ['担当', 104], requester: ['依頼者', 124], start_date: ['開始日', 88], due_date: ['期日', 94],
     estimated_hours: ['予定工数', 86], project: ['プロジェクト名', 200], fixed_version: ['ユニット', 110], tracker: ['トラッカー', 84], priority: ['優先度', 72] };
   const DEF_W = Object.fromEntries(Object.entries(COLS).map(([k, v]) => [k, v[1]]));
   const ORDER = Object.keys(COLS);
@@ -63,6 +63,10 @@
   const idx = d => Math.round((Date.parse(d + 'T00:00:00Z') - t0) / dayMs);
   const add = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * dayMs).toISOString().slice(0, 10);
   const fd = v => !v ? '<span class="muted">—</span>' : v.startsWith(YEAR) ? `${+v.slice(5, 7)}/${+v.slice(8, 10)}` : `${v.slice(0, 4)}/${+v.slice(5, 7)}/${+v.slice(8, 10)}`;
+  const shortDueDate = date => {
+    const [year, month, day] = date.split('-');
+    return (year === TODAY.slice(0, 4) ? '' : year.slice(-2) + '/') + (+month) + '/' + (+day);
+  };
   const fdt = v => fd(v).replace(/<[^>]+>/g, '');
   // 期日超過の基準日：記録を見ている時は記録した日（その時点の計画として見る）
   const refDay = () => isSnap(world) ? SNAPS[world].date : TODAY;
@@ -179,7 +183,10 @@
       case 'start_date': case 'due_date': { const [s, d] = kids(r.id).length ? span(r) : [r.s, r.d];
         let dl = ''; const o = c === 'due_date' && oth.get(r.id);
         if (o && d && o[1] !== d) { const n = idx(d) - idx(o[1]); dl = `<small class="dlt ${n > 0 ? 'up' : 'dn'}" title="${ovLabel(overlay)}では ${fdt(o[1])}">${n > 0 ? '+' : '−'}${Math.abs(n)}</small>`; }
-        return `<span class="num">${fd(c === 'start_date' ? s : d)}</span>${dl}`; }
+        if (c === 'due_date' && d) {
+          return `<span class="gantt-due num" title="${escHtml(d)}">${shortDueDate(d)}${dl}</span>`;
+        }
+        return `<span class="num">${fd(c === 'start_date' ? s : d)}</span>`; }
       case 'estimated_hours': return kids(r.id).length ? `<span class="agg num"><em>Σ</em>${(total(r) || 0).toFixed(1)}h</span>` : r.est == null ? '<span class="muted">—</span>' : `<span class="num">${r.est.toFixed(1)}h</span>`;
       case 'description': return r.desc ? `<span class="desc" title="${r.desc.replace(/"/g, '&quot;')}">${r.desc.split('\n')[0]}</span>${r.desc.includes('\n') ? '<span class="more">…</span>' : ''}` : '<span class="muted">—</span>';
       case 'project': { const p = projects.find(p => Number(p.id) === Number(r.p)); return p ? `<span class="project-cell" title="${escHtml(p.name)}"><i style="background:${p.color || '#64748b'}"></i><span>${escHtml(p.name)}</span></span>` : '<span class="muted">未設定</span>'; }
@@ -1089,16 +1096,16 @@
               </section>
           </div>
           <div class="im-lhead">
-            <div class="seg im-lseg" role="group" aria-label="タスク詳細切替">
+            <div class="ng-subtabs im-lseg" role="group" aria-label="タスク詳細切替">
               ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) =>
                 `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}${key==='budget' && !isNew && world==='live' ? mgExecutionMissingBadge(r.id) : ''}</button>`).join('')}
             </div>
           </div>
           <div class="im-main">
             ${['todo','related'].includes(imLeftTab) ? `
-              <div class="im-task-tabs" role="group" aria-label="タスクの内訳">
-                <button type="button" class="btn sm" data-ltab="todo" aria-pressed="${imLeftTab==='todo'}">TODO</button>
-                <button type="button" class="btn sm" data-ltab="related" aria-pressed="${imLeftTab==='related'}">関連タスク</button>
+              <div class="im-task-tabs ng-seg" role="group" aria-label="タスクの内訳">
+                <button type="button" data-ltab="todo" aria-pressed="${imLeftTab==='todo'}" class="${imLeftTab==='todo'?'on':''}">TODO</button>
+                <button type="button" data-ltab="related" aria-pressed="${imLeftTab==='related'}" class="${imLeftTab==='related'?'on':''}">関連タスク</button>
               </div>
               ${imLeftTab==='todo'?issueTodoMarkup(r, world !== 'live' || ro, isNew):`
               <div class="im-related-grid">
@@ -1185,7 +1192,6 @@
       </aside>`;
     const descriptionInput=document.getElementById('imDescTa');
     if(descriptionInput)descriptionInput.value=imDraft.desc||'';
-    syncSegThumbG(mdl.querySelector('.im-lseg'));
     const commentInput = document.getElementById('imCmtTa');
     if (commentInput) commentInput.value = imCmtText;
     mdl.querySelector('.im-jscroll').scrollTop = journalScroll;

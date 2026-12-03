@@ -1,3 +1,4 @@
+import { openUnitBudgetTools } from './budget-tools.mjs';
 import { expect, test } from '@playwright/test';
 
 test('creates a single payment directly from its card without an allocation form', async ({ page }) => {
@@ -10,7 +11,7 @@ test('creates a single payment directly from its card without an allocation form
     return version.id;
   });
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
-  await page.locator('#mgBudgetSheet').click();
+  await openUnitBudgetTools(page, version);
   const dialog = page.locator('#mgDialog');
   await dialog.getByLabel('対象ユニット').selectOption(String(version));
   await dialog.getByRole('button', { name: '一社一括', exact: true }).click();
@@ -43,7 +44,7 @@ test('creates a single payment and confirms it only after cross-version inspecti
     return { version: version.id, other: other.id, inspection: inspection.id };
   });
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
-  await page.locator('#mgBudgetSheet').click();
+  await openUnitBudgetTools(page, ids.version);
   const dialog = page.locator('#mgDialog');
   await dialog.getByLabel('対象ユニット').selectOption(String(ids.version));
   await dialog.getByRole('button', { name: '一社外注', exact: true }).click();
