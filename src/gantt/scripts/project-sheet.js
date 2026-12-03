@@ -4,7 +4,7 @@ const mgSheetHours = hours => new Intl.NumberFormat('ja-JP',{maximumFractionDigi
 
 function mgScopeTabMarkup(contents,active){
   const tabs=mgScopeTabs.filter(([key])=>Object.hasOwn(contents,key));
-  return `<nav class="mg-sheet-tabs seg" aria-label="単票の表示">
+  return `<nav class="mg-sheet-tabs ng-subtabs" aria-label="単票の表示">
     ${tabs.map(([key,label])=>`<button type="button" data-scope-tab="${key}" aria-pressed="${key===active}" class="${key===active?'on':''}">${label}</button>`).join('')}
     </nav>${tabs.map(([key,label])=>`<section data-scope-panel="${key}" aria-label="${key==='tasks'?'配下のガント':label}" ${key===active?'':'hidden'}>${contents[key]}</section>`).join('')}`;
 }
@@ -19,11 +19,9 @@ function mgBindScopeTabs(root,onPick){
       tab.classList.toggle('on',active);
     }
     for(const panel of panels)panel.hidden=panel.dataset.scopePanel!==key;
-    syncSegThumbG(root.querySelector('.mg-sheet-tabs'));
     onPick(key);
   };
   for(const tab of tabs)tab.onclick=()=>select(tab.dataset.scopeTab);
-  syncSegThumbG(root.querySelector('.mg-sheet-tabs'));
 }
 
 function mgScopeRowLink(event,activate){

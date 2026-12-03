@@ -114,13 +114,16 @@
 [data-ng-theme="fluent-teams"] #f-inbox :is(small,.person,.muted,aside label,#mock-inbox-list p) {
   color: var(--muted);
 }
-[data-ng-theme="fluent-teams"] #f-inbox :is(#mock-inbox-list button.selected,aside button.on,.thread-current) {
+[data-ng-theme="fluent-teams"] #f-inbox :is(#mock-inbox-list button.selected,aside button.on) {
   background: var(--selected);
+}
+[data-ng-theme="fluent-teams"] #f-inbox .thread-current {
+  background: var(--panel-2);
 }
 [data-ng-theme="fluent-teams"] #f-inbox #mock-inbox-list button:hover:not(.selected) {
   background: var(--hover);
 }
-[data-ng-theme="fluent-teams"] #f-inbox :is(header button.on,.thread-current,.thread-current-label,#mock-inbox-openIssue) {
+[data-ng-theme="fluent-teams"] #f-inbox :is(header button.on,.thread-current-label,#mock-inbox-openIssue) {
   border-color: var(--accent);
   color: var(--accent-strong);
 }

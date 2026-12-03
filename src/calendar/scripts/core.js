@@ -528,11 +528,14 @@
   function ev(f, kind, dd, i, slot=null) {
     const k = f.id && canReadEntry(f) ? issues[f.id] : null, title = boxTitle(f), sub = f.t && k && canReadEntry(f) ? issueLine(f) : '';
     const top = y(f.s), rawH = (f.e - f.s) * PPM, tiny = rawH <= 15, h = tiny ? Math.max(12, rawH - 1) : rawH - 2;
-    const compact = !tiny && h < 22, showSub = sub && h >= 34;
-    const lines = Math.max(1, Math.floor((h - 6 - (showSub ? 12 : 0)) / 13));
     const copyState = kind === 'plan' ? planCopyState(f, dd) : null;
+    const inlineAction = Boolean(HOME_TIMELINE && copyState && h < 38);
+    const compact = (!tiny && h < 22) || inlineAction;
+    const showSub = sub && h >= (HOME_TIMELINE && copyState ? 50 : 34);
+    const actionReserve = HOME_TIMELINE && copyState && !inlineAction ? 20 : 0;
+    const lines = Math.max(1, Math.floor((h - 6 - actionReserve - (showSub ? 12 : 0)) / 13));
     const copy = copyState ? `<button type="button" class="plan-copy${copyState.registered?' registered':''}" data-copy-plan="${esc(f.uid||'')}" title="${esc(copyState.label)}" aria-label="${esc(copyState.label)}${canReadEntry(f)?'：'+esc(title):''}" ${copyState.blocked?'disabled':''}>${HOME_TIMELINE?(copyState.registered?'登録済みの実績':f.outlook?'別レコードで実績化':'✓ 実績へ昇格'):'＞'}</button>` : '';
-    const cls = ['ev', kind === 'act' ? (f.ind ? 'ind' : 'act') : 'plan-with-copy', f.outlook ? 'outlook' : '', f.logged ? 'done-logged' : '', f.uid && f.uid === highlightedRoutine ? 'routine-highlight' : '', tiny ? 'tiny' : compact ? 'compact' : '', f.stack ? 'stack' : '', k?.late ? 'late' : '', !f.id && !f.outlook && !f.ind ? 'noissue' : ''].join(' ');
+    const cls = ['ev', kind === 'act' ? (f.ind ? 'ind' : 'act') : 'plan-with-copy', f.outlook ? 'outlook' : '', f.logged ? 'done-logged' : '', f.uid && f.uid === highlightedRoutine ? 'routine-highlight' : '', tiny ? 'tiny' : compact ? 'compact' : '', inlineAction ? 'inline-action' : '', f.stack ? 'stack' : '', k?.late ? 'late' : '', !f.id && !f.outlook && !f.ind ? 'noissue' : ''].join(' ');
     const laneStyle = slot
       ? 'left:calc(' + (slot.lane * 100 / slot.width) + '% + 2px);right:calc(' +
         ((slot.width - slot.lane - 1) * 100 / slot.width) + '% + 2px);'
@@ -962,7 +965,7 @@
       `<span class="num ${m === 0 ? 'h0' : m === 1440 ? 'h24' : ''}" style="top:${y(m)}px">${fm(m)}</span>`
     ).join('');
     const nowPill = days.some(d=>d.today) && (calendarUnit==='week'||selectedDayISO===FIXED_TODAY) ? `<span class="now-pill num" style="top:${y(NOW)}px" title="現在時刻">${fm(NOW)}</span>` : '';
-    let html = `<div class="v70-week-rail">今週やる</div><div id="v59-week" data-v59-drop="week" data-kind="plan"></div><div class="col rail"><div class="dh"></div>${v59Rail()}<div class="lh"></div>
+    let html = `<div class="v70-week-rail">今週やる</div><div id="v59-week" data-v59-drop="week" data-kind="plan"></div><div class="col rail"><div class="dh"></div>${v59Rail()}<div class="lh ${HOME_TIMELINE ? 'unified-lh' : ''}"></div>
       <div class="hours" style="height:${y(END)}px">${hourMarks}${nowPill}</div></div>`;
     const shownDays = shownCalendarDays();
     if(HOME_TIMELINE&&calendarUnit==='week'&&!shownDays.some(day=>day.date===selectedDayISO)){
@@ -976,7 +979,9 @@
       if (false && d.off && !(plans[d.d]?.length || acts[d.d]?.length)) { html += `<div class="col off">${head}${v59Day(d)}<div class="lh"></div><div class="body" style="height:${y(END)}px;flex:none"><span class="tot num" style="position:sticky;top:${84 + 10}px">0.0h</span><span class="lbl" style="position:sticky;top:${84 + 36}px">非稼働日</span></div></div>`; continue; }
       const plan = dayPlan(d), act = dayAct(d);
       const pct = Math.min(100, plan / 7.5 * 100), over = plan > 7.5;
-      const lh = `<div class="lanes"><div class="lh ${over ? 'over' : ''}"><div class="top num">予定 <b>${fh(plan).replace('h', '')}</b><span class="of">/ 7.5h</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>
+      const lh = HOME_TIMELINE
+        ? `<div class="lanes unified-lanes"><div class="lh unified-lh ${act > 7.75 ? 'over' : ''}"><div class="top num">実績 <b>${d.future && !act ? '—' : fh(act)}</b></div></div></div>`
+        : `<div class="lanes"><div class="lh ${over ? 'over' : ''}"><div class="top num">予定 <b>${fh(plan).replace('h', '')}</b><span class="of">/ 7.5h</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>
         <div class="lh ${d.future ? 'future' : ''}" title="${d.future ? '未来の日' : ''}"><div class="top num">実績 <b>${d.future && !act ? '—' : fh(act)}</b></div></div></div>`;
       const now = d.today ? `<div class="now" style="top:${y(NOW)}px"></div>` : '';
       const away = d.away ? `<div class="away" style="top:${y(d.away[0])}px;height:${(d.away[1] - d.away[0]) * PPM}px" ${tip({ t: '不在', rows: [['時刻', `${fm(d.away[0])}–${fm(d.away[1])}`]] })}><b>不在</b></div>` : '';

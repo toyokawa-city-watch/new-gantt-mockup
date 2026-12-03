@@ -7,7 +7,7 @@
 }
 .mg-sheet-metrics dt { font-size: 11px; color: var(--sub); }
 .mg-sheet-metrics dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.mg-sheet-tabs { width: max-content; max-width: 100%; margin-block: 10px; }
+.mg-sheet-tabs { width: 100%; margin-block: 8px 12px; }
 .mg-member-table { min-width: 700px; }
 .mg-member-table :is(select,input), .mg-member-actions select {
   font: inherit;
