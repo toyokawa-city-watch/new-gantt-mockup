@@ -1,3 +1,4 @@
+import { expectSquareTextField } from './text-field-assertions.mjs';
 import { expect, test } from '@playwright/test';
 
 const home = page => page.getByRole('navigation', {name:'ホームの表示'});
@@ -90,6 +91,7 @@ test('keeps actions after read-all, then saves approval and return across the wo
   await notice(page,'review-approve').click();
   await expect(detail(page).locator('.inbox-state')).toHaveText('承認待ち');
   const text = detail(page).getByRole('textbox', {name:'検収コメント・差し戻し理由'});
+  await expectSquareTextField(text);
   const complete = detail(page).getByRole('button', {name:/コメント付きで検収完了/});
   await text.fill('確認して受け入れました');
   const beforeFailure = await stateOf(page,ids.approve,'review-approve');

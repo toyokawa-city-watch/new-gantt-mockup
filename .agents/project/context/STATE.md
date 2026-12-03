@@ -6,28 +6,93 @@
 {
   "version": 1,
   "run": {
-    "batch": "2026-12-03_4",
+    "batch": "2026-12-03_5",
     "mode": "batch",
     "executor": "codex",
-    "baseBranch": "day/2026-12-03_4",
-    "baseSha": "75f2d4b73bc0ac2ad426a5d91b2f4570fbb60efc",
+    "baseBranch": "day/2026-12-03_5",
+    "baseSha": "18d38ec5d24721e2c446e4b0d2ff610a1671a751",
     "tasks": [
       {
         "id": "001",
-        "branch": "codex/2026-12-03_4/001-design-audit-observations-and-ui-rules",
-        "instruction": ".agents/project/plans/2026-12-03_4/001_design-audit-observations-and-ui-rules.md",
-        "revision": "8c937d59390728b239c667bb913d17f3cd36957c",
+        "branch": "codex/2026-12-03_5/001-text-input-square-corners",
+        "instruction": ".agents/project/plans/2026-12-03_5/001_text-input-square-corners.md",
+        "revision": "048c3f2c92f318f53e4ce9dff6d2b7ad41bfafa6",
         "authorization": null,
         "status": "ready",
-        "summary": "文書構造・参照先、同名別月・該当0件・バッジ4/0件の判定例を確認。390px Chromiumで活動表340px/47.09px、ガイドの起点復帰、活動記録への戻りのクリック遮蔽、単票題名欄の四隅6pxを観測。既存の画面指摘は_5で修正。",
+        "summary": "build/check、単体107、Chromiumの通常幅5画面の四隅と保存、390px別テーマの取消・フォーカス、直接見込額5px、WebKitの390px別テーマを確認。",
         "unverified": [],
-        "verifiedRevision": "219a41632c5c80878d1775f4b9c67ba905bd2751",
-        "review": "独立担当 /root/review が75f2d4bから219a416の全差分、適用例と既存ゲートを確認。統合阻害指摘なし。",
+        "verifiedRevision": "675d02dddfe33eb7bdafe7d14c8c1908ffc1e799",
+        "review": "独立担当 /root/review が実base 18d38ecから全差分を照合。数値入力の対象外違反を675d02dで修正し、再レビューで阻害指摘なし。",
         "highImpact": true
+      },
+      {
+        "id": "002",
+        "branch": "codex/2026-12-03_5/002-activity-navigation-and-settings-focus",
+        "instruction": ".agents/project/plans/2026-12-03_5/002_activity-navigation-and-settings-focus.md",
+        "revision": "dfbd7886b8cb5f77130599b7585d66eb1b970335",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
+      },
+      {
+        "id": "003",
+        "branch": "codex/2026-12-03_5/003-budget-row-hierarchy",
+        "instruction": ".agents/project/plans/2026-12-03_5/003_budget-row-hierarchy.md",
+        "revision": "8e5b8b55de0d3011436b19c4e23993a8a17aa138",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
+      },
+      {
+        "id": "004",
+        "branch": "codex/2026-12-03_5/004-execution-selection-filter-and-month",
+        "instruction": ".agents/project/plans/2026-12-03_5/004_execution-selection-filter-and-month.md",
+        "revision": "88a88369a929e6bdb7343aabf7e062aa463dff09",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
+      },
+      {
+        "id": "005",
+        "branch": "codex/2026-12-03_5/005-inbox-and-gantt-empty-states",
+        "instruction": ".agents/project/plans/2026-12-03_5/005_inbox-and-gantt-empty-states.md",
+        "revision": "9869f8210af44347a8212a21d83815316ff2f0e2",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
+      },
+      {
+        "id": "006",
+        "branch": "codex/2026-12-03_5/006-issue-budget-badge",
+        "instruction": ".agents/project/plans/2026-12-03_5/006_issue-budget-badge.md",
+        "revision": "74f785d1eb98027b0aa0d8e0408493adac147a3c",
+        "authorization": null,
+        "status": "planned",
+        "summary": null,
+        "unverified": [],
+        "verifiedRevision": null,
+        "review": null,
+        "highImpact": false
       }
     ],
     "currentTask": null,
-    "nextTask": null,
+    "nextTask": "002",
     "stop": null
   }
 }

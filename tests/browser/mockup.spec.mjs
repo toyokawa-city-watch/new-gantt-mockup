@@ -1,3 +1,4 @@
+import { expectSquareTextField } from './text-field-assertions.mjs';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
@@ -37,6 +38,7 @@ test('B02 @smoke saves a directly linked ticket and reflects the same ID in the 
   await page.goto(`/?issue=${ticket}`);
   await expect(page.locator('.im-head .im-num')).toHaveText(`#${ticket}`);
   await expect(titleField(page)).toHaveValue('開通連携の検収項目を調整');
+  await expectSquareTextField(titleField(page));
   await titleField(page).fill(changedTitle);
   await page.locator('#imSave').click();
   await expect(titleField(page)).toHaveValue(changedTitle);

@@ -1045,6 +1045,17 @@ SOFTWARE.
   }
 }
 
+/* Screen styles share border declarations with selects and numeric inputs.
+   Keep the text-field shape consistent across those declarations and themes. */
+:where(
+  input:not([type], [inputmode="numeric"], [inputmode="decimal"]),
+  input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"]):not([inputmode="numeric"], [inputmode="decimal"]),
+  textarea,
+  [contenteditable]:is([contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"])
+) {
+  border-radius: 0 !important;
+}
+
 [data-ng-theme="fluent-teams"] .mockbar {
   background: var(--ng-surface-subtle);
   border-color: var(--line);
