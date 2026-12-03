@@ -92,7 +92,11 @@ function mountHomePortal(root, hub) {
     if (button.dataset.portalRoute) return hub.switchTab(button.dataset.portalRoute);
     if (button.dataset.portalManaged != null) {
       const row = managed[Number(button.dataset.portalManaged)];
-      if (row.kind === 'department') return hub.openUserGroup(row.id, true);
+      if (row.kind === 'department') return hub.openUserGroup(row.id, true, () => {
+        const index = managed.findIndex(candidate => candidate.kind === row.kind && candidate.id === row.id);
+        const opener = content.querySelector('[data-portal-managed="' + index + '"]');
+        (opener || (managedButton.hidden ? ownButton : managedButton)).focus({preventScroll: true});
+      });
       if (row.kind === 'unit') return hub.openPortalUnit(row.id);
       return hub.openPortalProject(row.id);
     } else if (button.dataset.portalMode) {

@@ -882,10 +882,10 @@
     return {person,tasks,days,execution,metrics:portalTaskMetrics(tasks,state.today),
       activity:portalActivity(entries,period),visibleActivity:portalActivity(entries.filter(visible),period)};
   }
-  function openUserGroup(group,fromPortal=false){
+  function openUserGroup(group,fromPortal=false,focusPortal=null){
     if(!directory.canViewGroup(group))return false;
     switchTab('ユーザー');
-    screenApis.get('f-users')?.selectGroup(group,fromPortal);
+    screenApis.get('f-users')?.selectGroup(group,fromPortal,null,focusPortal);
     return true;
   }
   function prepareTicketSurface(){
