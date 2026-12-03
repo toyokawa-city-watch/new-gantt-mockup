@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<meta name="googlebot" content="noindex, nofollow">
+<title>05 全体と機能追加：概念モデルに機能を置き、はみ出しを外す｜2026-12-03_7 分析</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--line:#dde1e7;--text:#1f2328;--sub:#5b6470;--accent:#3b5bdb;--accent-soft:#e8edff;--good:#2b8a3e;--good-soft:#e6f4ea;--bad:#c92a2a;--bad-soft:#fdecec;--warn:#b25e09;--warn-soft:#fff4e0;
+--promise:#3b5bdb;--time:#0b7285;--money:#9c6500;--people:#862e9c;
+--font:"Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic UI","YuGothic","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP","Source Han Sans JP","IPAexGothic","IPAPGothic",sans-serif;
+--mono:ui-monospace,"Cascadia Mono","Consolas","BIZ UDGothic","Noto Sans Mono CJK JP","MS Gothic",monospace}
+*{box-sizing:border-box}
+html{font-family:var(--font);color:var(--text);background:var(--bg);line-height:1.7;font-size:15px}
+button,input,select,textarea{font-family:var(--font);font-size:14px}
+code,kbd,pre{font-family:var(--mono);font-size:.92em}
+body{margin:0}
+.topnav{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);display:flex;gap:4px;align-items:center;padding:8px 20px;flex-wrap:wrap}
+.topnav strong{margin-right:12px;font-size:14px}
+.topnav a{color:var(--sub);text-decoration:none;padding:4px 10px;border-radius:6px;font-size:13px}
+.topnav a[aria-current=page]{background:var(--accent-soft);color:var(--accent);font-weight:700}
+main{max-width:1440px;margin:0 auto;padding:24px 20px 80px}
+h1{font-size:26px;margin:8px 0 4px}
+h2{font-size:20px;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:20px 0 8px}
+p.lead{color:var(--sub);margin:4px 0 16px}
+.note{font-size:13px;color:var(--sub)}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--sub);vertical-align:middle}
+.badge.p1{background:var(--bad-soft);border-color:#f3b4b4;color:var(--bad)}
+.badge.p2{background:var(--warn-soft);border-color:#f0cf9c;color:var(--warn)}
+.badge.p3{background:#eef1f4;color:var(--sub)}
+.obj{display:inline-flex;align-items:center;gap:4px;font-weight:700}
+.obj.promise{color:var(--promise)}.obj.time{color:var(--time)}.obj.money{color:var(--money)}.obj.people{color:var(--people)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media (max-width:1000px){.grid2,.grid3,.grid4{grid-template-columns:1fr}}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:#f0f2f5;font-weight:700}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.kpi .label{font-size:12px;color:var(--sub)}
+.kpi .val{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi .val .from{color:var(--bad);text-decoration:line-through;font-size:16px;margin-right:6px;font-weight:400}
+.kpi .val .to{color:var(--good)}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+@media (max-width:1100px){.compare{grid-template-columns:1fr}}
+.side{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.side>header{padding:8px 14px;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center}
+.side.now>header{background:var(--bad-soft);color:var(--bad)}
+.side.next>header{background:var(--good-soft);color:var(--good)}
+.side .body{padding:12px 14px}
+figure.shot{position:relative;margin:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+figure.shot img{display:block;width:100%;height:auto}
+.mk{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:var(--bad);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;box-shadow:0 0 0 3px #fff}
+ol.marks{margin:10px 0 0;padding-left:22px;font-size:14px}
+ol.marks li::marker{color:var(--bad);font-weight:700}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.seg button{border:0;background:#fff;padding:6px 12px;cursor:pointer;color:var(--sub);min-height:36px}
+.seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 14px;cursor:pointer;min-height:36px}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px;background:#fff;cursor:pointer;min-height:34px;font-size:13px}
+.chip[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700}
+.chip .n{font-size:11px;background:#eef1f4;border-radius:999px;padding:0 6px;color:var(--sub)}
+.chip:disabled{opacity:.45;cursor:default}
+.diagram{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
+.flow{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+.flow .step{flex:1;min-width:160px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.flow .arrow{align-self:center;color:var(--sub);font-size:20px}
+.tag{font-size:12px;border-radius:4px;padding:0 6px;background:#eef1f4;color:var(--sub)}
+.tag.in{background:var(--good-soft);color:var(--good)}.tag.out{background:var(--bad-soft);color:var(--bad)}.tag.mid{background:var(--warn-soft);color:var(--warn)}
+details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--accent);font-size:14px}
+
+</style>
+</head>
+<body>
+<nav class="topnav" aria-label="分析資料"><strong>2026-12-03_7 分析（指示書ではありません・架空データ）</strong><a href="00_concept-model.md">概念モデル</a><a href="01_harness.html">01 ハーネス</a><a href="02_app-foundation.html">02 土台アプリ</a><a href="03_ux-cognitive-load.html">03 使い勝手</a><a href="04_ui-design-system.html">04 デザインシステム</a><a href="05_overall.html" aria-current="page">05 全体と機能追加</a><a href="README.md">索引</a></nav>
+<main>
+<h1>05 全体と機能追加：概念モデルに機能を置き、はみ出しを外す</h1>
+<p class="lead">評価の本文は <a href="05_overall.md">05_overall.md</a>。<strong>消し忘れの候補（下の表）は利用者の確認待ち</strong>。チェックを付けると、確認の結果を文章にしてコピーできる。</p>
+
+<h2>機能の地図：約束・時間・金・人 × 粒度</h2>
+<div class="diagram">
+  <div style="display:grid;grid-template-columns:150px repeat(4,1fr);gap:6px;font-size:13px">
+    <div></div><div class="obj promise" style="text-align:center">▤ 約束（タスク）</div><div class="obj time" style="text-align:center">◷ 時間（活動）</div><div class="obj money" style="text-align:center">¥ 金（予算）</div><div class="obj people" style="text-align:center">◉ 人（ユーザー）</div>
+    <div class="note">粒度</div><div class="note">プロジェクト → ユニット → タスク（親子・TODO）</div><div class="note">年度 → 月 → 週 → 日</div><div class="note">予算カード ← 明細（件名は設備投資）← 執行</div><div class="note">全体 → グループ → 個人</div>
+    <div><b>一覧</b></div><div class="card">ガント、Inbox</div><div class="card">活動記録、業務分担</div><div class="card">予実概観、月次予実、執行一覧、版比較・履歴</div><div class="card">ユーザー</div>
+    <div><b>単票</b></div><div class="card">プロジェクト、ユニット、タスク</div><div class="card" style="border-style:dashed">（なし → 時間の単票を実験）</div><div class="card">予算カード、件名</div><div class="card">ユーザー、グループ、自分（ホーム）</div>
+    <div><b>記録</b></div><div class="card">タスクの作成</div><div class="card">予定・実績の登録、日常活動カード</div><div class="card">執行の登録・確定</div><div class="card">グループ・ユーザー登録</div>
+    <div><b>版</b></div><div class="card">仮登録・ドラフト・履歴</div><div class="card" style="border-style:dashed">（予定と実績だけ）</div><div class="card">試算・版比較・履歴</div><div class="card">—</div>
+  </div>
+  <p style="margin:12px 0 6px"><b>つながり</b>：約束 → 金（執行タスクの完了で執行が確定）<span class="tag in">内</span>　時間 → 人（記録の「誰の」）<span class="tag in">内</span>　時間 → 金 <span class="tag out">つなげない（賃金は労務アプリ）</span></p>
+  <p style="margin:0"><b>はみ出し</b>：活動の原価・管理用単価・会議原価 <span class="tag out">外</span>　予算の旧系統 <span class="tag mid">概念は内・実装は消し忘れ</span>　処理件数 <span class="tag out">原則に反する</span>　<b>範疇外</b>：OBIC 突合、AI への出力、モックの道具　<b>未確定</b>：Outlook</p>
+</div>
+
+<h2>消し忘れの候補（確認用）</h2>
+<table id="leftovers">
+  <tr><th>確認</th><th>ID</th><th>候補</th><th>状態</th><th>残すもの</th></tr>
+  <tr><td><input type="checkbox" data-id="L-01" checked aria-label="L-01 を削除する"></td><td>L-01</td><td>予算の旧系統（ユニットの予算カード、支払・支払配分、定額予算、テンプレート、版）</td><td><span class="tag in">決定済み</span></td><td>ユニットの並びと親子の検査（約束の機能）。ユーザー単票の執行は新系統に読み替え</td></tr>
+  <tr><td><input type="checkbox" data-id="L-02" checked aria-label="L-02 を削除する"></td><td>L-02</td><td>活動の原価・管理用単価（AI への出力の <code>activity_cost</code> を含む）</td><td><span class="tag in">決定済み</span></td><td>なし</td></tr>
+  <tr><td><input type="checkbox" data-id="L-03" checked aria-label="L-03 を削除する"></td><td>L-03</td><td>会議原価</td><td><span class="tag in">決定済み</span></td><td>同じ会議の実績の重複防止（時間の機能）</td></tr>
+  <tr><td><input type="checkbox" data-id="L-04" aria-label="L-04 を削除する"></td><td>L-04</td><td>処理件数（任意）の欄と、日常活動カードの既定の件数</td><td><span class="tag mid">新しい候補</span></td><td>なし（使い道がない）</td></tr>
+  <tr><td><input type="checkbox" data-id="L-05" aria-label="L-05 を削除する"></td><td>L-05</td><td>使われていない <code>budgetCalendar</code>（<code>budget-calendar.js</code>）</td><td><span class="tag mid">新しい候補</span></td><td>なし</td></tr>
+  <tr><td><input type="checkbox" data-id="L-06" aria-label="L-06 を削除する"></td><td>L-06</td><td>ガント内の通知ペイン（統合後は必ず最初に戻る）</td><td><span class="tag mid">新しい候補</span></td><td>なし（Inbox が代わり）</td></tr>
+  <tr><td><input type="checkbox" data-id="L-07" aria-label="L-07 を削除する"></td><td>L-07</td><td>旧保存データ向けの移行コード</td><td><span class="tag mid">新しい候補（要精査）</span></td><td><code>2026-12-02_1</code> 以後に足した項目の補完</td></tr>
+  <tr><td><input type="checkbox" data-id="L-08" aria-label="L-08 を置き換える"></td><td>L-08</td><td>iframe 時代の通信（<code>parent.postMessage</code> など）</td><td><span class="tag mid">新しい候補（構造）</span></td><td>削除ではなく、hub の直接呼び出しへ置き換え</td></tr>
+  <tr><td><input type="checkbox" data-id="L-09" aria-label="L-09 を直す"></td><td>L-09</td><td>旧系統のラベル（「予算カレンダーへ戻る」など）</td><td><span class="tag mid">新しい候補（小）</span></td><td>L-01 と一緒に直す</td></tr>
+</table>
+<p><button type="button" class="btn primary" id="copy-leftovers">確認の結果をコピー</button> <span class="note" id="copy-msg"></span></p>
+<pre id="leftover-text" style="background:#f6f7f9;padding:10px;border-radius:8px;font-size:13px;white-space:pre-wrap"></pre>
+
+<h2>機能追加：原則を満たし、決めたことを試す</h2>
+<table>
+  <tr><th>ID</th><th>機能</th><th>ねらい</th><th>優先度</th></tr>
+  <tr><td>F1</td><td>記録の入れ先の自動化（タスクの候補5件、タスクから帰属先、同名のプロジェクトに部署名）</td><td>場面1の再現を防ぐ</td><td><span class="badge p1">P1</span></td></tr>
+  <tr><td>F2</td><td>「その他」と一括振り分け、カテゴリの開始日・終了日</td><td>決定（2026-12-04）の実装</td><td><span class="badge p1">P1</span></td></tr>
+  <tr><td>F3</td><td>グループ≠部署のデータ</td><td>グループの規約を試行錯誤で決める材料</td><td><span class="badge p1">P1</span></td></tr>
+  <tr><td>F4</td><td>親子のタスクと TODO のデータ</td><td>TODO は親子の特殊な実装、を試す</td><td><span class="badge p1">P1</span></td></tr>
+  <tr><td>F5</td><td>時間の単票（実験）</td><td>時間にだけ単票がない状態を埋める</td><td><span class="badge p2">P2</span></td></tr>
+  <tr><td>F6</td><td>版の言葉と規則をそろえる（実験。実装は別々のまま）</td><td>概念は共通、実装は未定、に沿う</td><td><span class="badge p2">P2</span></td></tr>
+  <tr><td>F7</td><td>シナリオの保存・共有</td><td>実験を同じ開始状態で比べる</td><td><span class="badge p2">P2</span></td></tr>
+  <tr><td>F8</td><td>時間を進める</td><td>月次の締め・年度の切り替えを試す</td><td><span class="badge p3">P3</span></td></tr>
+  <tr><td>F9</td><td>横断検索</td><td>候補を絞った後の逃げ道</td><td><span class="badge p2">P2</span></td></tr>
+</table>
+
+<h2>横断ロードマップ</h2>
+<div class="flow">
+  <div class="step"><b>短期：モックの検証を進める</b><br><span class="note">消し忘れの削除、specs への昇格と雛形の3欄（01）、監査の観点（06）、F1・F2、F3・F4 のデータ、古いテストの修正（02 A-02）</span></div><div class="arrow">→</div>
+  <div class="step"><b>中期：型をそろえる</b><br><span class="note">単票の枠（04 S-08）、一覧の枠（S-09）、時間の単票と版の言葉の実験（F5・F6）、hub のオブジェクト別の分割（02 A-06）、CI の2段化</span></div><div class="arrow">→</div>
+  <div class="step"><b>長期：本体へ移す準備</b><br><span class="note">トークンの3層化と CSS の統合、ES modules と保存層、本体への移行マップ</span></div>
+</div>
+
+<script>
+(() => {
+  const boxes = [...document.querySelectorAll('#leftovers input[type=checkbox]')];
+  const text = () => {
+    const yes = boxes.filter(b => b.checked).map(b => b.dataset.id), no = boxes.filter(b => !b.checked).map(b => b.dataset.id);
+    return `2026-12-03_7 消し忘れの候補の確認\n削除（または置き換え）する：${yes.join('、') || 'なし'}\n今は残す：${no.join('、') || 'なし'}`;
+  };
+  const out = document.getElementById('leftover-text');
+  const render = () => { out.textContent = text(); };
+  boxes.forEach(b => b.addEventListener('change', render)); render();
+  document.getElementById('copy-leftovers').onclick = async () => {
+    try { await navigator.clipboard.writeText(text()); document.getElementById('copy-msg').textContent = 'コピーしました'; }
+    catch { document.getElementById('copy-msg').textContent = '下の文章を選んでコピーしてください'; }
+  };
+})();
+</script>
+
+</main>
+</body>
+</html>
