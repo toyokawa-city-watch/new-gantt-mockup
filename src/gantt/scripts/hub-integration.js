@@ -207,7 +207,9 @@ function mgReceive(reason){
     else if(isSnap(world)){rows=snapRows(world);rels=SNAPS[world].relations||[];}
     else{world='live';rows=liveRows;rels=LIVE_RELS;}
     mgSyncVersionCatalog();mgUpdateFilterData();mode=world==='draft'?'draft':'immediate';byId=Object.fromEntries(rows.map(r=>[r.id,r]));
-    render();renderFP();renderNotifPane();
+    if (reason === 'snapshot' && !actorChanged) mgRenderSnapshot();
+    else render();
+    renderFP();renderNotifPane();
     if(reason!=='issue-todos' && modalId && !mgIssueHasEdits() && !imNewContext){const current=byId[modalId];if(current){imSheetExpected={...current};const left=imLeftTab,jtab=imJournalTab,kind=wlKind;const [s,d]=kids(current.id).length?span(current):[current.s,current.d];imDraft={...current,who:current.who||'未割当',requester:current.requester||Hub.who(),s:s||'',d:d||'',est:current.est??'',done:current.done??0,v:current.v||'',desc:current.desc||''};imLeftTab=left;imJournalTab=jtab;wlKind=kind;renderIssue();}else closeIssue();}
   }finally{mgReceiving=false;}
 }
@@ -492,6 +494,14 @@ function mgWorkflow(action){
   });
 }
 
+function mgRenderSnapshot() {
+  const rowScroll = gridpane.scrollTop;
+  const timelineScroll = tlpane.scrollLeft;
+  render();
+  gridpane.scrollTop = tlpane.scrollTop = rowScroll;
+  tlpane.scrollLeft = timelineScroll;
+}
+
 function mgSaveSnapshot(type){
   if(type==='draft'&&((world!=='draft'&&!setWorld('draft'))||!mgStoreWorking())){
     toast(MG_DRAFT_SAVE_ERROR);return;
@@ -524,7 +534,8 @@ function mgSaveSnapshot(type){
       st[target]=previous;
       return mgDialogError('このブラウザに保存できませんでした。空き容量を確認してください');
     }
-    mgRebuildSnapshots();render();toast(`${isDraft?'ドラフト':'履歴'}「${name}」を保存しました`);
+    mgRebuildSnapshots();mgRenderSnapshot();
+    toast(`${isDraft?'ドラフト':'履歴'}「${name}」を保存しました`);
   });
 }
 function mgLoadSnapshot(key=world){
@@ -661,8 +672,19 @@ function mgUseTemplate(){
 
 // Wire existing controls into actual shared operations.
 const mgWorldBar=document.getElementById('worldbar');
-const mgActions=document.createElement('span');mgActions.className='mg-plan-action';mgActions.innerHTML='<button type="button" class="btn sm" id="mgSavePlan">履歴を保存</button><button type="button" class="btn sm" id="mgLoadPlan" hidden>仮登録へ読み込む</button><button type="button" class="btn sm" id="mgDiffPlan" hidden>差分一覧</button>';
-mgWorldBar.insertBefore(mgActions,document.getElementById('ovBtn'));
+const mgWorkspace = mgWorldBar.closest('main');
+const mgSplit = document.getElementById('split');
+const mgNarrowPlan = window.matchMedia('screen and (max-width: 760px)');
+function mgPlacePlanBar() {
+  const narrow = mgNarrowPlan.matches;
+  const anchor = narrow ? mgWorkspace : mgSplit;
+  if (mgWorldBar.nextElementSibling === anchor) return;
+  const focused = document.activeElement;
+  anchor.before(mgWorldBar);
+  if (mgWorldBar.contains(focused)) focused.focus({ preventScroll: true });
+}
+window.addEventListener('resize', mgPlacePlanBar);
+mgPlacePlanBar();
 document.getElementById('mgSavePlan').onclick=()=>mgSaveSnapshot(world==='draft'?'draft':'history');
 document.getElementById('mgLoadPlan').onclick=()=>mgLoadSnapshot();document.getElementById('mgDiffPlan').onclick=mgShowDiff;
 const mgAssignmentBtn=document.createElement('button');mgAssignmentBtn.id='mgAssignBtn';mgAssignmentBtn.type='button';mgAssignmentBtn.className='btn sm';mgAssignmentBtn.textContent='割当';mgAssignmentBtn.hidden=true;document.getElementById('order').before(mgAssignmentBtn);

@@ -11,6 +11,54 @@ const stateOf = (page, issueId, key) => page.evaluate(({issueId,key}) => {
     journals:hub.state.journals[issueId], unread:hub.inbox.item(key)?.unread};
 }, {issueId,key});
 
+test('Inboxの未読が0件・1桁・2桁と変わってもタブ幅と選択を保つ', async ({ page, browserName }) => {
+  test.setTimeout(browserName === 'webkit' ? 120_000 : 60_000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  const tab = home(page).getByRole('button', { name: /^Inbox/ });
+  const calendar = home(page).getByRole('button', { name: 'カレンダー', exact: true });
+  const portal = home(page).getByRole('button', { name: 'ポータル', exact: true });
+  const badge = page.locator('#home-unread');
+  const positions = () => Promise.all([portal, calendar, tab].map(control => control.boundingBox()));
+  await openInbox(page);
+  await expect(badge).toHaveText(/^\([1-9]\d*\)$/);
+  const initial = await positions();
+  await inbox(page).getByRole('button', { name: '全て既読' }).click();
+  await expect(tab).toHaveAccessibleName('Inbox');
+  await expect(tab).toHaveAttribute('aria-current', 'page');
+  expect(await positions()).toEqual(initial);
+
+  async function appendNotices(first, count) {
+    await page.evaluate(({first, count}) => {
+      const hub = window.MockHub;
+      const row = hub.state.rows.find(item => hub.canViewIssue(item.id));
+      const journals = hub.state.journals[row.id] ??= [];
+      for (let i = first; i < first + count; i++) {
+        journals.push({uid: 'badge-width-' + i, by: '佐藤 花子', action: 'コメント',
+          at: hub.state.today + 'T09:00:00+09:00', text: '未読件数を確認する架空通知', recipient: hub.who()});
+      }
+      hub.notify('未読件数の幅を検証');
+    }, {first, count});
+  }
+  await appendNotices(0, 9);
+  await expect(tab).toHaveAccessibleName('Inbox (9)');
+  const nine = await positions();
+  expect(nine).toEqual(initial);
+  await appendNotices(9, 1);
+  await expect(tab).toHaveAccessibleName('Inbox (10)');
+  expect(await positions()).toEqual(nine);
+  expect(await page.evaluate(() => window.MockHub.inbox.query().unreadTotal)).toBe(10);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await calendar.press('Enter');
+  await expect(calendar).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#f-cal')).toBeVisible();
+  await tab.press('Enter');
+  await expect(tab).toHaveAccessibleName('Inbox (10)');
+  await expect(tab).toHaveAttribute('aria-current', 'page');
+  await expect(inbox(page)).toBeVisible();
+});
+
 test('keeps actions after read-all, then saves approval and return across the workspace', async ({ page }) => {
   test.setTimeout(100_000);
   await page.goto('/');

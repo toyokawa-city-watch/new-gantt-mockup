@@ -13,6 +13,7 @@
   flex: none;
   padding: 6px 16px 8px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   background: var(--ng-surface-panel, white);
   border-bottom: 1px solid var(--line);
@@ -31,6 +32,7 @@
   flex: 1;
   min-width: 0;
 }
+.budget-top-bar .budget-view-tabs > button:focus-visible { outline-offset: -3px; }
 .budget-add-menu {
   position: relative;
   flex: none;
@@ -168,6 +170,34 @@
 .budget-calendar-scroll .budget-line [scope="row"] { padding-inline-start: 22px; font-weight: 500; }
 .budget-calendar-scroll .budget-row-meta { text-align: start; min-width: 170px; white-space: normal; font-size: 12px; color: var(--muted); }
 .budget-calendar-scroll .budget-row-meta .budget-meta-text { display: inline; }
+.budget-calendar-scroll:has(> .budget-overview-table) {
+  --budget-row-heading-width: 196px;
+}
+.budget-calendar-scroll .budget-overview-table {
+  --budget-overview-amount-width: max(112px, calc(var(--budget-overview-amount-chars, 0ch) + 24px));
+  width: 100%;
+  min-width: max(100%, calc(var(--budget-row-heading-width) + 180px + 9 * var(--budget-overview-amount-width)));
+  table-layout: fixed;
+}
+.budget-overview-heading { width: var(--budget-row-heading-width); }
+.budget-overview-amount { width: var(--budget-overview-amount-width); }
+.budget-overview-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.budget-overview-meta .budget-meta-text,
+.budget-overview-table .budget-overview-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.budget-overview-meta .budget-meta-text { flex: 1; }
+.budget-overview-meta > :not(.budget-meta-text) { flex: none; }
+.budget-overview-table .budget-overview-title { display: block; }
 .budget-line-edit {
   margin-inline-start: 6px;
   padding: 1px 7px;

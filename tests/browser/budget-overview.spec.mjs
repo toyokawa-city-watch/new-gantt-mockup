@@ -1,5 +1,156 @@
 import { expect, test } from '@playwright/test';
 
+test('予実概観の金額列と明細行は幅に左右されず、長い根拠を開ける', async ({ page, browserName }) => {
+  test.setTimeout(browserName === 'webkit' ? 150_000 : 75_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '予算', exact: true }).click();
+  const screen = page.locator('#f-budget');
+  const table = screen.getByRole('table', { name: '予実概観' });
+  const first = table.getByRole('row', { name: /基幹SW開発（1期・2期）/ });
+  const second = table.getByRole('row', { name: /基幹サーバ機器一式/ });
+  const widths = ['当初予算', '修正予算'].map(name => table.getByRole('columnheader', { name, exact: true }));
+  const dimensions = async () => [
+    ...await Promise.all(widths.map(async column => (await column.boundingBox()).width)),
+    (await first.boundingBox()).height, (await second.boundingBox()).height,
+  ];
+  const before = await dimensions();
+  const totals = await table.locator('tfoot').innerText();
+  const amounts = await first.getByRole('cell').allTextContents();
+  expect(amounts).toContain('2,000');
+  await page.setViewportSize({ width: 1920, height: 900 });
+  const after = await dimensions();
+  expect(after.map((value, index) => Math.abs(value - before[index]))).toEqual([
+    expect.closeTo(0, 0), expect.closeTo(0, 0), expect.closeTo(0, 0), expect.closeTo(0, 0),
+  ]);
+  expect(await table.locator('tfoot').innerText()).toBe(totals);
+  expect(await first.getByRole('cell').allTextContents()).toEqual(amounts);
+  await expect(table.getByRole('columnheader').first()).toContainText('万円');
+
+  const name = '長い日本語の予算明細名を確認する通信設備更改作業'.repeat(4);
+  const basis = '伝送設備と監視設備の保守に係る積算根拠を確認する'.repeat(6);
+  await page.evaluate(({ name, basis }) => {
+    const line = MockHub.state.reservationBudget.lines.find(item => item.id === 'L-141');
+    Object.assign(line, { name, basis });
+    MockHub.notify();
+  }, { name, basis });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const detailTrigger = table.getByRole('button', { name, exact: true });
+  await expect(detailTrigger).toBeVisible();
+  const longRow = table.getByRole('row', { name: new RegExp(name) });
+  expect(Math.abs((await longRow.boundingBox()).height - before[2])).toBeLessThan(1);
+  await detailTrigger.focus();
+  await page.keyboard.press('Enter');
+  const dialog = screen.getByRole('dialog', { name, exact: true });
+  await expect(dialog).toContainText(basis);
+  await page.keyboard.press('Escape');
+  await expect(detailTrigger).toBeFocused();
+  expect(await table.locator('tfoot').innerText()).toBe(totals);
+
+  const scroller = screen.getByRole('region', { name: '予算の表' });
+  for (const width of [390, 820]) {
+    await page.setViewportSize({ width, height: 900 });
+    await scroller.evaluate(node => { node.scrollLeft = 0; });
+    const x = (await longRow.getByRole('rowheader').boundingBox()).x;
+    await scroller.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+    expect(await scroller.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+    expect(Math.abs((await longRow.getByRole('rowheader').boundingBox()).x - x)).toBeLessThan(1);
+  }
+  const largeTotal = await page.evaluate(() => {
+    const line = MockHub.state.reservationBudget.lines.find(item => item.id === 'L-141');
+    line.bud[3] = 8_000_000_000_000_000;
+    MockHub.notify();
+    return line.bud.reduce((sum, amount) => sum + amount, line.undecBud).toLocaleString('ja-JP');
+  });
+  await screen.getByRole('group', { name: '金額単位' }).getByRole('button', { name: '円', exact: true }).click();
+  const amountCell = longRow.getByRole('cell', { name: largeTotal, exact: true }).first();
+  await expect(amountCell).toBeVisible();
+  expect(await amountCell.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('狭幅で予算のタブと表が個別に横送りでき、追加と絞り込みに到達できる', async ({ page, browserName }) => {
+  test.setTimeout(browserName === 'webkit' ? 180_000 : 90_000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '予算', exact: true }).click();
+  const screen = page.locator('#f-budget');
+  const tabs = screen.getByRole('navigation', { name: '予算のビュー' });
+  const tableScroll = screen.getByRole('region', { name: '予算の表' });
+  const tools = screen.locator('.budget-calendar-tools');
+  const header = page.locator('#app-header');
+  const documentWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+  const add = screen.locator('[data-budget-create] > summary');
+  expect(await documentWidth()).toBeLessThanOrEqual(390);
+  const addBox = await add.boundingBox();
+  expect(addBox.x + addBox.width).toBeLessThanOrEqual(390);
+  await add.click();
+  await expect(screen.getByRole('button', { name: '＋ 予算カード' })).toBeVisible();
+  await add.click();
+
+  const tabButtons = tabs.getByRole('button');
+  await expect(tabButtons).toHaveCount(5);
+  for (let i = 0; i < 5; i++) {
+    const selected = tabButtons.nth(i);
+    await selected.click();
+    await expect(selected).toHaveAttribute('aria-pressed', 'true');
+    expect(await documentWidth()).toBeLessThanOrEqual(390);
+    if (i > 1) continue;
+    const heading = tableScroll.getByRole('columnheader').first();
+    await tableScroll.evaluate(node => { node.scrollLeft = 0; });
+    const x = (await heading.boundingBox()).x;
+    const headerBox = await header.boundingBox();
+    const toolsBox = await tools.boundingBox();
+    await tableScroll.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+    expect(await tableScroll.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+    expect(Math.abs((await heading.boundingBox()).x - x)).toBeLessThan(1);
+    expect(await header.boundingBox()).toEqual(headerBox);
+    expect(await tools.boundingBox()).toEqual(toolsBox);
+  }
+
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await tabButtons.first().click();
+    const unit = screen.getByRole('group', { name: '金額単位' });
+    const yen = unit.getByRole('button', { name: '円', exact: true });
+    await unit.getByRole('button', { name: '万円', exact: true }).click();
+    await yen.click();
+    await expect(yen).toHaveAttribute('aria-pressed', 'true');
+  }
+  await page.locator('#actor').selectOption('佐藤 花子');
+  await screen.getByRole('combobox', { name: '部署', exact: true }).selectOption('');
+  await expect(add).toBeHidden();
+});
+
+test('予算の部署切替と行見出しの固定を代表幅で確認できる', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('/');
+  await page.getByRole('button', { name: '予算', exact: true }).click();
+  const screen = page.locator('#f-budget');
+  const department = screen.getByRole('combobox', { name: '部署', exact: true });
+  for (const width of [820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await department.selectOption('');
+    await screen.getByRole('button', { name: '月次予実', exact: true }).click();
+    await expect(screen.getByRole('table', { name: '月次予実' })).toBeVisible();
+    await department.selectOption('システムG');
+    await expect(department).toHaveValue('システムG');
+    await screen.getByRole('button', { name: '予実概観', exact: true }).click();
+    await expect(screen.getByRole('table', { name: '予実概観' })).toBeVisible();
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
+  const scroller = screen.getByRole('region', { name: '予算の表' });
+  for (const view of ['予実概観', '月次予実']) {
+    await screen.getByRole('button', { name: view, exact: true }).click();
+    const rowHeading = scroller.locator('tbody [scope="row"]').first();
+    await expect(rowHeading).not.toBeEmpty();
+    await scroller.evaluate(node => { node.scrollLeft = 0; });
+    const x = (await rowHeading.boundingBox()).x;
+    await scroller.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+    expect(await scroller.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+    expect(Math.abs((await rowHeading.boundingBox()).x - x)).toBeLessThan(1);
+  }
+});
+
 test('the budget views share axes, filters, precise units and fiscal columns', async ({ page }, testInfo) => {
   await page.goto('/');
   await page.getByRole('button', { name: '予算', exact: true }).click();

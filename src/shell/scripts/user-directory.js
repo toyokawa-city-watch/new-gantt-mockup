@@ -3,18 +3,46 @@ function mountUserDirectory(root, hub) {
   const output = root.querySelector('[data-user-directory]');
   const sheet = root.querySelector('[data-directory-sheet]');
   const focusDetail = (selector = 'h1') => (sheet.open ? sheet : output).querySelector(selector)?.focus();
+  function openerFor(button, kind) {
+    return {button, kind, value: button.getAttribute('data-directory-' + kind)};
+  }
+  function restoreOpener(container, opener, fallback = container.querySelector('h1')) {
+    const attribute = opener && 'data-directory-' + opener.kind;
+    const button = opener && (container.contains(opener.button) ? opener.button :
+      [...container.querySelectorAll('[' + attribute + ']')].find(candidate => candidate.getAttribute(attribute) === opener.value));
+    (button || fallback)?.focus({preventScroll: true});
+  }
+  const sheetBody = () => sheet.querySelector('.directory-sheet-body');
+  function rememberOpener(opener) {
+    if (detail && opener) history.push({detail, opener, scroll: sheetBody()?.scrollTop ?? 0});
+    else {
+      history.length = 0;
+      listOpener = opener;
+    }
+  }
   const closeDetail = () => {
-    const anchor = detail?.group
-      ? [...output.querySelectorAll('[data-directory-group]')].find(button => button.dataset.directoryGroup === detail.group)
-      : null;
+    const opener = listOpener;
+    const {scrollTop, scrollLeft} = root;
     const returnToPortal = fromPortal;
+    const focusPortal = portalReturnFocus;
     history.length=0;
+    listOpener = null;
     detail = editor = null;
     fromPortal = false;
+    portalReturnFocus = null;
     sheet.close();
     output.inert=false;
-    if (returnToPortal) hub.switchTab('ポータル');
-    else { render(); (anchor?.isConnected ? anchor : output.querySelector('h1'))?.focus(); }
+    if (returnToPortal) {
+      hub.switchTab('ポータル');
+      focusPortal?.();
+    }
+    else {
+      render();
+      const fallback = output.querySelector('[data-directory-preview-person][aria-current="true"]') || output.querySelector('h1');
+      restoreOpener(output, opener, fallback);
+      root.scrollTop = scrollTop;
+      root.scrollLeft = scrollLeft;
+    }
   };
   bindSheetDismiss(sheet, event => sheetDialogOutside(sheet, event), closeDetail);
   sheet.addEventListener('cancel', event => { event.preventDefault(); closeDetail(); });
@@ -30,7 +58,9 @@ function mountUserDirectory(root, hub) {
   let actor = hub.who();
   let detail = null;
   const history = [];
+  let listOpener = null;
   let fromPortal = false;
+  let portalReturnFocus = null;
   let editor = null;
   let selectedGroup = null;
   let selectedPerson = null;
@@ -185,9 +215,11 @@ function mountUserDirectory(root, hub) {
     if (actor !== hub.who()) {
       actor = hub.who();
       history.length=0;
+      listOpener = null;
       detail = editor = null;
       selectedGroup = selectedPerson = null;
       fromPortal = false;
+      portalReturnFocus = null;
     }
     if (!directory.canOpen()) {
       output.replaceChildren();
@@ -206,7 +238,7 @@ function mountUserDirectory(root, hub) {
     }
     if (!output.hasChildNodes()) output.innerHTML = list();
     const screen = detail.kind === 'person' ? personSheet(detail.id) : groupSheet(detail.id);
-    const scroll = sheet.querySelector('.directory-sheet-body')?.scrollTop ?? 0;
+    const scroll = sheetBody()?.scrollTop ?? 0;
     const group=detail.kind==='group';
     const crumbs=group?'':hub.groupsFor(detail.id).filter(directory.canViewGroup).map(name=>link('group',name,name+' ↗')).join(' ');
     sheet.innerHTML = `<header class="directory-sheet-nav">${sheetBackButton(true)}
@@ -216,12 +248,12 @@ function mountUserDirectory(root, hub) {
       <div class="home-portal user-directory directory-sheet-body">${screen}${editor ? editorPanel() : ''}</div>`;
     if (!sheet.open) sheet.showModal();
     output.inert=true;
-    sheet.querySelector('.directory-sheet-body').scrollTop = scroll;
+    sheetBody().scrollTop = scroll;
   }
 
-  function selectGroup(group, portal = false, remember = false) {
-    if (remember && detail) history.push(detail);
-    else history.length=0;
+  function selectGroup(group, portal = false, opener = null, focusPortal = null) {
+    rememberOpener(opener);
+    if (!opener) portalReturnFocus = focusPortal;
     detail = { kind: 'group', id: group };
     editor = null;
     fromPortal = portal;
@@ -244,19 +276,23 @@ function mountUserDirectory(root, hub) {
       render();
       return;
     }
-    if (directoryGroup != null) return selectGroup(directoryGroup,fromPortal,!!detail);
+    if (directoryGroup != null) return selectGroup(directoryGroup, fromPortal, openerFor(button, 'group'));
     if (directoryTask != null) {
+      const opener = openerFor(button, 'task');
+      const scroll = sheetBody()?.scrollTop;
       sheet.close();
-      if (!hub.openIssue(Number(directoryTask), {back: () => {
+      const restore = () => {
         hub.switchTab('ユーザー');
         render();
-        focusDetail();
-      }})) render();
+        if (sheet.open) sheetBody().scrollTop = scroll ?? 0;
+        restoreOpener(sheet.open ? sheet : output, opener);
+      };
+      if (!hub.openIssue(Number(directoryTask), {back: restore})) restore();
       return;
     }
     if (directoryPerson != null) {
-      if (detail) history.push(detail);
-      detail = { kind: 'person', id: directoryPerson, group: detail?.kind === 'group' ? detail.id : null };
+      rememberOpener(openerFor(button, 'person'));
+      detail = { kind: 'person', id: directoryPerson };
       editor=null;
     }
     else if (directoryEditor) editor = directoryEditor;
@@ -264,8 +300,13 @@ function mountUserDirectory(root, hub) {
     else if (button.hasAttribute('data-directory-close')) return closeDetail();
     else if (button.hasAttribute('data-sheet-back')) {
       if (!history.length) return closeDetail();
-      detail=history.pop();
+      const previous = history.pop();
+      detail = previous.detail;
       editor=null;
+      render();
+      if (sheet.open) sheetBody().scrollTop = previous.scroll;
+      restoreOpener(sheet.open ? sheet : output, previous.opener);
+      return;
     } else return;
     render();
     focusDetail(editor ? '#directory-edit-title' : 'h1');
@@ -311,8 +352,10 @@ function mountUserDirectory(root, hub) {
 
   function subscribe() {
     history.length=0;
+    listOpener = null;
     detail = editor = null;
     fromPortal = false;
+    portalReturnFocus = null;
     sheet.close();
     output.inert=false;
     hub.subscribe(() => { if (!editor || actor !== hub.who() || !directory.canEdit()) render(); });

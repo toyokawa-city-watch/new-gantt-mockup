@@ -72,7 +72,9 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
   border-block-end: 1px solid var(--ng-divider, var(--line));
 }
 #app-header { height: var(--app-header-height); }
-#app-header nav { display: flex; align-self: stretch; }
+#app-header nav { display: flex; align-self: stretch; min-width: 0; overflow-x: auto; }
+#app-header nav button { flex: none; white-space: nowrap; }
+#app-header nav button:focus-visible { outline-offset: -3px; }
 .app-brand { font-size: 17px; padding-inline-end: 18px; white-space: nowrap; }
 .app-operator { margin-inline-start: auto; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 #app-today { color: var(--ng-text-secondary, var(--muted)); margin-inline-end: 8px; }
@@ -96,7 +98,13 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 #app-header #hub-settings svg { width: 20px; height: 20px; fill: currentColor; }
 #home-navigation { height: var(--home-nav-height); padding-inline-start: 18px; }
 #home-navigation[hidden], #app-header button[hidden], #app-settings[hidden], #app-guide[hidden] { display: none; }
-#home-unread:not(:empty) { font-weight: 600; }
+#home-unread {
+  display: inline-block;
+  min-inline-size: 4ch;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: start;
+}
 #f-users, #app-settings { padding: 18px 24px; }
 #app-settings { position: absolute; inset: 0; z-index: 20; overflow: auto; background: var(--ng-surface-panel, #fff); }
 #app-settings > header, #app-guide > footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -122,4 +130,27 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
   #app-header { padding-inline: 8px; }
   .app-brand { padding-inline-end: 6px; }
   #app-header nav button { padding-inline: 8px; }
+}
+@media screen and (max-width: 560px) {
+  :root { --app-header-height: 79px; }
+  #app-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 40px 40px;
+    grid-template-rows: 36px minmax(0, 1fr);
+    column-gap: 5px;
+    row-gap: 0;
+  }
+  #app-header nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  #app-header .app-operator {
+    min-width: 0;
+    margin-inline-start: 0;
+    justify-content: end;
+    gap: 4px;
+  }
+  #app-header #app-today { margin-inline-end: 0; }
+  #app-header #app-avatar { display: none; }
+  #app-header #app-actor-name { overflow: hidden; text-overflow: ellipsis; }
 }

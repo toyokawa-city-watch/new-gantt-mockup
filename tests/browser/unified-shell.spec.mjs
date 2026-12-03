@@ -1,5 +1,139 @@
 import { expect, test } from '@playwright/test';
 
+test('390pxのガントで時間軸の横位置を保ったまま履歴を保存できる', async ({ page, browserName }) => {
+  test.setTimeout(browserName === 'webkit' ? 180_000 : 90_000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  const gantt = page.locator('#f-gantt');
+  const save = gantt.getByRole('button', { name: '履歴を保存', exact: true });
+  const plan = gantt.locator('#worldBtn');
+  const bounds = await save.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  await expect(plan).toContainText('現在（本登録）');
+  const timeline = gantt.locator('#tlpane');
+  const grid = gantt.locator('#gridpane');
+  await grid.evaluate(node => { node.scrollTop += 140; });
+  const rowScroll = await grid.evaluate(node => node.scrollTop);
+  await expect.poll(() => timeline.evaluate(node => node.scrollTop)).toBe(rowScroll);
+  await timeline.evaluate(node => { node.scrollLeft += 300; });
+  await gantt.evaluate(node => { node.scrollLeft = 180; });
+  const before = {
+    frame: await gantt.evaluate(node => node.scrollLeft),
+    timeline: await timeline.evaluate(node => node.scrollLeft),
+    grid: await grid.evaluate(node => node.scrollTop),
+  };
+  expect(before.frame).toBeGreaterThan(0);
+  expect(before.timeline).toBeGreaterThan(0);
+  expect(before.grid).toBeGreaterThan(0);
+  const scrolled = await save.boundingBox();
+  expect(scrolled.x).toBeGreaterThanOrEqual(0);
+  expect(scrolled.x + scrolled.width).toBeLessThanOrEqual(390);
+  await save.click();
+  const dialog = gantt.locator('#mgDialog');
+  await dialog.locator('input[name="name"]').fill('狭幅で保存した履歴');
+  expect(await grid.evaluate(node => node.scrollTop)).toBe(before.grid);
+  await page.evaluate(() => {
+    window.snapshotRendered = new Promise(resolve => {
+      const unsubscribe = window.MockHub.subscribe(reason => {
+        if (reason !== 'snapshot') return;
+        unsubscribe();
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+    });
+  });
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.evaluate(() => window.snapshotRendered);
+  expect(await gantt.evaluate(node => node.scrollLeft)).toBe(before.frame);
+  expect(await timeline.evaluate(node => node.scrollLeft)).toBe(before.timeline);
+  expect(await grid.evaluate(node => node.scrollTop)).toBe(before.grid);
+  await plan.click();
+  await expect(gantt.getByRole('button', { name: /履歴「狭幅で保存した履歴」/ })).toBeVisible();
+  await gantt.getByRole('button', { name: /履歴「狭幅で保存した履歴」/ }).click();
+  await expect(save).toBeHidden();
+});
+
+test('ガントの計画・比較とドラフト保存を820pxと通常幅で使える', async ({ page, browserName }) => {
+  test.setTimeout(browserName === 'webkit' ? 180_000 : 90_000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  const gantt = page.locator('#f-gantt');
+  const plan = gantt.locator('#worldBtn');
+  const comparison = gantt.locator('#ovBtn');
+  const popup = gantt.locator('#pop');
+  await plan.focus();
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect(plan).toBeFocused();
+  for (const width of [820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await comparison.click();
+    await expect(popup).toHaveClass(/\bshow\b/);
+    await popup.getByRole('button', { name: /^なし/ }).click();
+    await expect(popup).not.toHaveClass(/\bshow\b/);
+    await plan.click();
+    await expect(popup.locator('[data-world="live"]')).toBeVisible();
+    await popup.locator('[data-world="draft"]').click();
+    const save = gantt.getByRole('button', { name: 'ドラフト保存', exact: true });
+    await save.click();
+    const dialog = gantt.locator('#mgDialog');
+    await expect(dialog).toHaveAccessibleName('仮登録をドラフトとして保存');
+    await dialog.locator('input[name="name"]').fill(width + 'pxのドラフト');
+    await dialog.getByRole('button', { name: '保存', exact: true }).click();
+    await plan.click();
+    await expect(popup.getByRole('button', { name: new RegExp(width + 'pxのドラフト') })).toBeVisible();
+    await popup.locator('[data-world="live"]').click();
+  }
+});
+
+test('390pxでも主ナビが一行で読め、権限と現在位置を保つ', async ({ page, browserName }) => {
+  test.setTimeout(browserName === 'webkit' ? 180_000 : 90_000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  const header = page.locator('#app-header');
+  const nav = header.getByRole('navigation', { name: 'アプリ' });
+  const tabs = nav.getByRole('button');
+  await expect(tabs).toHaveCount(5);
+  for (const width of [561, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const lineCounts = await tabs.evaluateAll(buttons => buttons.map(button => {
+      const label = document.createRange();
+      label.selectNodeContents(button);
+      return label.getClientRects().length;
+    }));
+    expect(lineCounts).toEqual([1, 1, 1, 1, 1]);
+  }
+  await tabs.first().focus();
+  for (let i = 1; i < 5; i++) await page.keyboard.press('Tab');
+  const users = nav.getByRole('button', { name: 'ユーザー' });
+  await expect(users).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(users).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#f-users')).toBeVisible();
+  await tabs.first().click();
+  await users.click();
+  await expect(page.locator('#f-users')).toBeVisible();
+  await page.locator('#actor').selectOption('佐藤 花子');
+  await expect(users).toBeHidden();
+  await expect(tabs.first()).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#f-portal')).toBeVisible();
+
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const bounds = await header.boundingBox();
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    expect(await header.evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width);
+    for (const [name, panel] of [['操作ガイド', '#app-guide'], ['設定', '#app-settings']]) {
+      await header.getByRole('button', { name, exact: true }).click();
+      await expect(page.locator(panel)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator(panel)).toBeHidden();
+    }
+  }
+});
+
 test('共通ヘッダー、ホーム内Inbox、設定とガイドの復帰', async ({ page }) => {
   test.setTimeout(60_000);
   const errors = [];
