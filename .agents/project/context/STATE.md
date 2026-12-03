@@ -96,16 +96,16 @@
         "instruction": ".agents/project/plans/2026-12-03_2/007_inbox-tab-badge-width.md",
         "revision": "6b098ba4446dfee69a536b7838db66847077cea9",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体107件。Chromium・WebKitの390pxで0/9/10件の矩形・隣接タブ・名前と選択、1440pxのキーボード往復、Chromiumで検収・差し戻しを確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "218df194d51fd351b3c9c91274e6117e992f3a2e",
+        "review": "/root/review が実base ba5be3d以降の全差分を独立確認。既読・表示・選択・アクセシブル名および幅の条件を照合し阻害指摘なし。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "007",
+    "nextTask": null,
     "stop": null
   }
 }

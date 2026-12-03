@@ -98,7 +98,13 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 #app-header #hub-settings svg { width: 20px; height: 20px; fill: currentColor; }
 #home-navigation { height: var(--home-nav-height); padding-inline-start: 18px; }
 #home-navigation[hidden], #app-header button[hidden], #app-settings[hidden], #app-guide[hidden] { display: none; }
-#home-unread:not(:empty) { font-weight: 600; }
+#home-unread {
+  display: inline-block;
+  min-inline-size: 4ch;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: start;
+}
 #f-users, #app-settings { padding: 18px 24px; }
 #app-settings { position: absolute; inset: 0; z-index: 20; overflow: auto; background: var(--ng-surface-panel, #fff); }
 #app-settings > header, #app-guide > footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
