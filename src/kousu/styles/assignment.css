@@ -1,4 +1,5 @@
 #activity-assignment[hidden], main > section[hidden] { display:none; }
+main > .ng-subtabs { flex: none; }
 .assignment-toolbar, .assignment-people { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
 .assignment-toolbar label, .assignment-people label { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
 .assignment-toolbar select { border:1px solid #ccd6e3; border-radius:5px; background:white; padding:4px 6px; color:inherit; font:inherit; }

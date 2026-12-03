@@ -79,3 +79,18 @@ test('shows routine concentration, hides zero rows, and keeps the operator first
   await help.click();
   await expect(page.locator('#app-guide')).toBeHidden();
 });
+
+test('390pxで活動記録と業務分担をポインターで往復できる', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '活動', exact: true }).click();
+  const activity = page.locator('#f-kousu');
+  const record = activity.getByRole('button', { name: '活動記録', exact: true });
+  const assignment = activity.getByRole('button', { name: '業務分担', exact: true });
+  await assignment.click();
+  await expect(assignment).toHaveAttribute('aria-pressed', 'true');
+  await expect(activity.locator('#activity-assignment')).toBeVisible();
+  await record.click({ timeout: 5_000 });
+  await expect(record).toHaveAttribute('aria-pressed', 'true');
+  await expect(activity.locator('#grid')).toBeVisible();
+});

@@ -2243,12 +2243,12 @@
   document.getElementById('workloadBtn')?.addEventListener('click',()=>HUB?.openPanel('workload',rangeOptions()));
   document.getElementById('reflectionBtn')?.addEventListener('click',()=>HUB?.openPanel('reflection',rangeOptions()));
   document.querySelectorAll('[data-calendar-settings]').forEach(button =>
-    button.addEventListener('click', () => HUB?.openPanel('settings', {tab:'calendar'})));
+    button.addEventListener('click', () => HUB?.openPanel('settings', {tab:'calendar',origin:button})));
   document.getElementById('outlookRefresh')?.addEventListener('click', () => {
     receiveHub();
     toast('Outlookのサンプル予定を再表示しました');
   });
-  document.getElementById('outlookSettings')?.addEventListener('click',()=>HUB?.openPanel('settings',{tab:'outlook'}));
+  document.getElementById('outlookSettings')?.addEventListener('click',event=>HUB?.openPanel('settings',{tab:'outlook',origin:event.currentTarget}));
   window.addEventListener('message',e=>{
     if(e.source!==parent)return;
     const req=e.data?.ngAddToDo;if(req?.id&&HUB){receiveHub();if(issues[req.id]&&editableViewer()&&!((req.bucket==='fav'?favList:doLists[req.bucket||'today'])||[]).includes(+req.id))setDoBucket(+req.id,req.bucket||'today');}

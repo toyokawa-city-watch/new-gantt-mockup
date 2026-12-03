@@ -222,3 +222,35 @@ test.describe('820pxタッチ表示', () => {
     await expect(page.locator('#app-settings')).toBeVisible();
   });
 });
+
+test('設定を閉じると開いたボタンへフォーカスが戻る', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'ホームの表示' }).getByRole('button', { name: 'カレンダー', exact: true }).click();
+  const settings = page.locator('#app-settings');
+  const calendar = page.locator('#f-cal');
+  const calendarSettings = calendar.locator('#calendarSettings');
+  const headerSettings = page.locator('#hub-settings');
+
+  await calendarSettings.press('Enter');
+  await expect(settings).toBeVisible();
+  await settings.getByRole('button', { name: '全体設定', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await expect(calendarSettings).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(calendar.getByRole('button', { name: '前の週', exact: true })).toBeFocused();
+
+  await calendarSettings.press('Enter');
+  await settings.getByRole('button', { name: '閉じる', exact: true }).click();
+  await expect(calendarSettings).toBeFocused();
+
+  await headerSettings.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(headerSettings).toBeFocused();
+  await headerSettings.press('Enter');
+  await settings.getByRole('button', { name: '閉じる', exact: true }).click();
+  await expect(headerSettings).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('navigation', { name: 'ホームの表示' }).getByRole('button', { name: 'ポータル', exact: true })).toBeFocused();
+});
