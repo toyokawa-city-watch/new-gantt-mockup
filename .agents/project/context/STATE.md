@@ -19,11 +19,11 @@
         "revision": "27f30b4bbf832df5075dac6c14157b12f395631d",
         "authorization": null,
         "status": "ready",
-        "summary": "文書構造・参照先・予実比較と単票復帰の適用例を確認。build/check、単体107件、別ポートでChromium smoke 2件が成功。",
+        "summary": "文書構造・参照先、build/check、単体107件、Chromium smoke 2件と予実寸法・単票復帰2件を確認。既定ポート競合は検証用別ポートで解消。",
         "unverified": [],
-        "verifiedRevision": "20a7f0b96518e0df4f51759aeaeedc6b5bbabe87",
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "46e6f13e1d9ba75353cf2e121b29bbd8c42e9ce1",
+        "review": "独立担当 /root/review が実base e353531 から head 46e6f13 までの全差分を確認。統合阻害指摘なし。",
+        "highImpact": true
       },
       {
         "id": "002",
