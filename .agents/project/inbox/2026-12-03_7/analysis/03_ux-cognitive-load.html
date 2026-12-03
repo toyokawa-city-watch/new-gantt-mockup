@@ -87,7 +87,7 @@ details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--acce
 <div class="kpis">
   <div class="kpi"><div class="label">記録：探す候補（タスク＋カテゴリ）</div><div class="val"><span class="from">227＋31</span><span class="to">5＋12</span></div></div>
   <div class="kpi"><div class="label">記録：黙って決まる分類</div><div class="val"><span class="from">あり</span><span class="to">なし</span></div></div>
-  <div class="kpi"><div class="label">記録：入力項目</div><div class="val"><span class="from">12</span><span class="to">8</span></div></div>
+  <div class="kpi"><div class="label">記録：最初に見える項目</div><div class="val"><span class="from">12</span><span class="to">9</span></div></div>
   <div class="kpi"><div class="label">単票：型が共通の単票</div><div class="val"><span class="from">4種</span><span class="to">9種</span></div></div>
   <div class="kpi"><div class="label">単票：保存の系統（タスク）</div><div class="val"><span class="from">2</span><span class="to">1</span></div></div>
   <div class="kpi"><div class="label">一覧：粒度・期間の部品</div><div class="val"><span class="from">4通り</span><span class="to">1通り</span></div></div>
@@ -135,7 +135,7 @@ details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--acce
 
 <!-- ======================= S3 記録 ======================= -->
 <h2 id="record">シナリオ3　記録の型：入れ先を選ばせない</h2>
-<p>カレンダーの枠をダブルクリックして、タスクに紐づく活動の実績を登録する。現状は12項目で、プロジェクト101件（同じ名前が6件）・タスク227件・カテゴリ31件から選ぶ。カテゴリには既定値「調整・連絡」が入っていて、タスクだけ選んで登録すると<strong>分類が黙って「調整・連絡」になる</strong>。改善後は、<strong>タスクの候補を「今日やる・自分の担当・最近」の順に5件だけ出し、タスクから帰属先とプロジェクトを決め、カテゴリは自分のグループの木に戻し、既定値をなくす</strong>。そのタスクで前回使ったカテゴリは先頭に「候補」として出すだけで、選ばれた状態にはしない（自動では決めないという決定どおり）。迷ったら「その他」。処理件数の欄はなくす。手数は4のままだが、探す候補が258件から17件に減り、黙って決まる分類がなくなる。</p>
+<p>カレンダーの枠をダブルクリックして、タスクに紐づく活動の実績を登録する。現状は12項目で、プロジェクト101件（同じ名前が6件）・タスク227件・カテゴリ31件から選ぶ。カテゴリには既定値「調整・連絡」が入っていて、タスクだけ選んで登録すると<strong>分類が黙って「調整・連絡」になる</strong>。改善後は、<strong>タスクの候補を「今日やる・自分の担当・最近」の順に5件だけ出し、タスクから帰属先とプロジェクトを決め、カテゴリは自分のグループの木に戻し、既定値をなくす</strong>。そのタスクで前回使ったカテゴリは先頭に「候補」として出すだけで、選ばれた状態にはしない（自動では決めないという決定どおり）。迷ったら「その他」。処理件数は意図した欄なので残し、「詳細（任意）」に畳む（使い道を作る案は 03 の U-05）。手数は4のままだが、探す候補が258件から17件に減り、黙って決まる分類がなくなる。</p>
 <div class="compare">
   <section class="side now"><header><span>現状</span><span>12項目・手数4・判断2（候補258）</span></header><div class="body">
     <figure class="shot"><img src="assets/20-input-activity-entry.jpg" alt="現状の予定・実績の登録画面。帰属先、プロジェクト、タスク、カテゴリ、時間、処理件数、タイトルの欄が並ぶ" loading="lazy">
@@ -146,7 +146,7 @@ details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--acce
       <li><b>プロジェクト 101件。</b>「2027年11月（定例）」が部署の数だけ6件、同じ名前で並ぶ。場面1の「これはどこに入れるの」の温床。</li>
       <li><b>タスク 227件</b>が平坦に並ぶ。自分の「今日やる」も他部署の完了済みも同じ扱い。</li>
       <li><b>カテゴリ。</b>タスクを選ぶと、グループの木（12件）から<b>全社31件</b>に広がる（<code>calendar/scripts/core.js:2057</code>）。既定値「調整・連絡」のまま登録でき、<b>分類が黙って決まる</b>。</li>
-      <li><b>処理件数（任意）。</b>保存されるが、集計・表示・出力のどこにも使われていない。場面1の「件数を入れて」に当たる。</li>
+      <li><b>処理件数（任意）。</b>意図した欄（消し忘れではない）。ただし保存されるだけで、集計・表示・出力のどこにも使われていない。担当者の得が見えないと、場面1の「件数を入れて」と受け取られうる。</li>
     </ol>
   </div></section>
   <section class="side next"><header><span>改善後（操作できます）</span><span id="rec-count">手数 0・判断 0</span></header><div class="body" id="rec"></div></section>
@@ -326,7 +326,8 @@ function renderRec(){
     <div class="rec-row"><span class="rec-l">カテゴリ</span><select data-cat aria-label="カテゴリ"><option value="" ${rec.cat?'':'selected'}>選んでください（既定値なし）</option>${first}${cats}</select></div>
     <div class="rec-row"><span class="rec-l">タイトル</span><input data-title value="${esc(rec.title)}" placeholder="空なら「カテゴリ · タスク名」を表示" style="flex:1"></div>
     <div class="rec-row"><span class="rec-l">メモ</span><textarea rows="2" style="flex:1" placeholder="任意"></textarea></div>
-    <div class="rec-actions"><span class="note">処理件数の欄はなし。プロジェクト101件の一覧は出さない。カテゴリを選ぶまで登録できない。</span><button type="button" class="btn primary" data-save ${rec.cat&&(rec.task||rec.noTask)?'':'disabled'}>登録（Ctrl+Enter）</button></div>
+    <details class="rec-more"><summary>詳細（任意）</summary><div class="rec-row" style="margin-top:6px"><span class="rec-l">処理件数</span><span><input type="number" min="0" style="width:100px" aria-label="処理件数"> <span class="note">入れると、自分の活動記録の週の合計と業務分担に件数が出る（U-05）</span></span></div></details>
+    <div class="rec-actions"><span class="note">プロジェクト101件の一覧は出さない。カテゴリを選ぶまで登録できない。</span><button type="button" class="btn primary" data-save ${rec.cat&&(rec.task||rec.noTask)?'':'disabled'}>登録（Ctrl+Enter）</button></div>
   </div>`;
   $('#rec-count').textContent = `手数 ${rec.ops + 1}・判断 ${rec.choices}（枠のダブルクリックを含む）`;
   const root = $('#rec');

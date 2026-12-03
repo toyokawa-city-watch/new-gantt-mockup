@@ -82,7 +82,7 @@ details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--acce
 <nav class="topnav" aria-label="分析資料"><strong>2026-12-03_7 分析（指示書ではありません・架空データ）</strong><a href="00_concept-model.md">概念モデル</a><a href="01_harness.html">01 ハーネス</a><a href="02_app-foundation.html">02 土台アプリ</a><a href="03_ux-cognitive-load.html">03 使い勝手</a><a href="04_ui-design-system.html">04 デザインシステム</a><a href="05_overall.html" aria-current="page">05 全体と機能追加</a><a href="README.md">索引</a></nav>
 <main>
 <h1>05 全体と機能追加：概念モデルに機能を置き、はみ出しを外す</h1>
-<p class="lead">評価の本文は <a href="05_overall.md">05_overall.md</a>。<strong>消し忘れの候補（下の表）は利用者の確認待ち</strong>。チェックを付けると、確認の結果を文章にしてコピーできる。</p>
+<p class="lead">評価の本文は <a href="05_overall.md">05_overall.md</a>。<strong>消し忘れの一覧（下の表）は利用者が確認済み</strong>（2026-12-04：処理件数以外はすべて消し忘れ）。</p>
 
 <h2>機能の地図：約束・時間・金・人 × 粒度</h2>
 <div class="diagram">
@@ -95,23 +95,23 @@ details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--acce
     <div><b>版</b></div><div class="card">仮登録・ドラフト・履歴</div><div class="card" style="border-style:dashed">（予定と実績だけ）</div><div class="card">試算・版比較・履歴</div><div class="card">—</div>
   </div>
   <p style="margin:12px 0 6px"><b>つながり</b>：約束 → 金（執行タスクの完了で執行が確定）<span class="tag in">内</span>　時間 → 人（記録の「誰の」）<span class="tag in">内</span>　時間 → 金 <span class="tag out">つなげない（賃金は労務アプリ）</span></p>
-  <p style="margin:0"><b>はみ出し</b>：活動の原価・管理用単価・会議原価 <span class="tag out">外</span>　予算の旧系統 <span class="tag mid">概念は内・実装は消し忘れ</span>　処理件数 <span class="tag out">原則に反する</span>　<b>範疇外</b>：OBIC 突合、AI への出力、モックの道具　<b>未確定</b>：Outlook</p>
+  <p style="margin:0"><b>はみ出し</b>：活動の原価・管理用単価・会議原価 <span class="tag out">外</span>　予算の旧系統 <span class="tag mid">概念は内・実装は消し忘れ</span>　処理件数 <span class="tag in">内（意図した欄。使い道を作る）</span>　<b>範疇外</b>：OBIC 突合、AI への出力、モックの道具　<b>未確定</b>：Outlook</p>
 </div>
 
-<h2>消し忘れの候補（確認用）</h2>
+<h2>消し忘れの一覧（確認済み、2026-12-04）</h2>
 <table id="leftovers">
   <tr><th>確認</th><th>ID</th><th>候補</th><th>状態</th><th>残すもの</th></tr>
-  <tr><td><input type="checkbox" data-id="L-01" checked aria-label="L-01 を削除する"></td><td>L-01</td><td>予算の旧系統（ユニットの予算カード、支払・支払配分、定額予算、テンプレート、版）</td><td><span class="tag in">決定済み</span></td><td>ユニットの並びと親子の検査（約束の機能）。ユーザー単票の執行は新系統に読み替え</td></tr>
-  <tr><td><input type="checkbox" data-id="L-02" checked aria-label="L-02 を削除する"></td><td>L-02</td><td>活動の原価・管理用単価（AI への出力の <code>activity_cost</code> を含む）</td><td><span class="tag in">決定済み</span></td><td>なし</td></tr>
-  <tr><td><input type="checkbox" data-id="L-03" checked aria-label="L-03 を削除する"></td><td>L-03</td><td>会議原価</td><td><span class="tag in">決定済み</span></td><td>同じ会議の実績の重複防止（時間の機能）</td></tr>
-  <tr><td><input type="checkbox" data-id="L-04" aria-label="L-04 を削除する"></td><td>L-04</td><td>処理件数（任意）の欄と、日常活動カードの既定の件数</td><td><span class="tag mid">新しい候補</span></td><td>なし（使い道がない）</td></tr>
-  <tr><td><input type="checkbox" data-id="L-05" aria-label="L-05 を削除する"></td><td>L-05</td><td>使われていない <code>budgetCalendar</code>（<code>budget-calendar.js</code>）</td><td><span class="tag mid">新しい候補</span></td><td>なし</td></tr>
-  <tr><td><input type="checkbox" data-id="L-06" aria-label="L-06 を削除する"></td><td>L-06</td><td>ガント内の通知ペイン（統合後は必ず最初に戻る）</td><td><span class="tag mid">新しい候補</span></td><td>なし（Inbox が代わり）</td></tr>
-  <tr><td><input type="checkbox" data-id="L-07" aria-label="L-07 を削除する"></td><td>L-07</td><td>旧保存データ向けの移行コード</td><td><span class="tag mid">新しい候補（要精査）</span></td><td><code>2026-12-02_1</code> 以後に足した項目の補完</td></tr>
-  <tr><td><input type="checkbox" data-id="L-08" aria-label="L-08 を置き換える"></td><td>L-08</td><td>iframe 時代の通信（<code>parent.postMessage</code> など）</td><td><span class="tag mid">新しい候補（構造）</span></td><td>削除ではなく、hub の直接呼び出しへ置き換え</td></tr>
-  <tr><td><input type="checkbox" data-id="L-09" aria-label="L-09 を直す"></td><td>L-09</td><td>旧系統のラベル（「予算カレンダーへ戻る」など）</td><td><span class="tag mid">新しい候補（小）</span></td><td>L-01 と一緒に直す</td></tr>
+  <tr><td><input type="checkbox" data-id="L-01" checked aria-label="L-01 を削除する"></td><td>L-01</td><td>予算の旧系統（ユニットの予算カード、支払・支払配分、定額予算、テンプレート、版）</td><td><span class="tag in">消し忘れ</span></td><td>ユニットの並びと親子の検査（約束の機能）。ユーザー単票の執行は新系統に読み替え</td></tr>
+  <tr><td><input type="checkbox" data-id="L-02" checked aria-label="L-02 を削除する"></td><td>L-02</td><td>活動の原価・管理用単価（AI への出力の <code>activity_cost</code> を含む）</td><td><span class="tag in">消し忘れ</span></td><td>なし</td></tr>
+  <tr><td><input type="checkbox" data-id="L-03" checked aria-label="L-03 を削除する"></td><td>L-03</td><td>会議原価</td><td><span class="tag in">消し忘れ</span></td><td>同じ会議の実績の重複防止（時間の機能）</td></tr>
+  <tr><td><input type="checkbox" data-id="L-04" aria-label="L-04 を削除する"></td><td>L-04</td><td><s>処理件数（任意）の欄と、日常活動カードの既定の件数</s></td><td><span class="tag in">消し忘れではない</span></td><td>欄は残し、使い道を作る（03 の U-05）</td></tr>
+  <tr><td><input type="checkbox" data-id="L-05" checked aria-label="L-05 を削除する"></td><td>L-05</td><td>使われていない <code>budgetCalendar</code>（<code>budget-calendar.js</code>）</td><td><span class="tag in">消し忘れ</span></td><td>なし</td></tr>
+  <tr><td><input type="checkbox" data-id="L-06" checked aria-label="L-06 を削除する"></td><td>L-06</td><td>ガント内の通知ペイン（統合後は必ず最初に戻る）</td><td><span class="tag in">消し忘れ</span></td><td>なし（Inbox が代わり）</td></tr>
+  <tr><td><input type="checkbox" data-id="L-07" checked aria-label="L-07 を削除する"></td><td>L-07</td><td>旧保存データ向けの移行コード</td><td><span class="tag in">消し忘れ（削除前に精査）</span></td><td><code>2026-12-02_1</code> 以後に足した項目の補完</td></tr>
+  <tr><td><input type="checkbox" data-id="L-08" checked aria-label="L-08 を置き換える"></td><td>L-08</td><td>iframe 時代の通信（<code>parent.postMessage</code> など）</td><td><span class="tag in">消し忘れ（置き換え）</span></td><td>削除ではなく、hub の直接呼び出しへ置き換え</td></tr>
+  <tr><td><input type="checkbox" data-id="L-09" checked aria-label="L-09 を直す"></td><td>L-09</td><td>旧系統のラベル（「予算カレンダーへ戻る」など）</td><td><span class="tag in">消し忘れ</span></td><td>L-01 と一緒に直す</td></tr>
 </table>
-<p><button type="button" class="btn primary" id="copy-leftovers">確認の結果をコピー</button> <span class="note" id="copy-msg"></span></p>
+<p class="note">チェックは確認の結果（削除・置き換えの対象）。変えると下の文章も変わり、コピーできる。</p><p><button type="button" class="btn" id="copy-leftovers">文章をコピー</button> <span class="note" id="copy-msg"></span></p>
 <pre id="leftover-text" style="background:#f6f7f9;padding:10px;border-radius:8px;font-size:13px;white-space:pre-wrap"></pre>
 
 <h2>機能追加：原則を満たし、決めたことを試す</h2>
