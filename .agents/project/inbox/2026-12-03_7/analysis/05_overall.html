@@ -88,7 +88,7 @@ details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--acce
 <div class="diagram">
   <div style="display:grid;grid-template-columns:150px repeat(4,1fr);gap:6px;font-size:13px">
     <div></div><div class="obj promise" style="text-align:center">▤ 約束（タスク）</div><div class="obj time" style="text-align:center">◷ 時間（活動）</div><div class="obj money" style="text-align:center">¥ 金（予算）</div><div class="obj people" style="text-align:center">◉ 人（ユーザー）</div>
-    <div class="note">粒度</div><div class="note">プロジェクト → ユニット → タスク（親子・TODO）</div><div class="note">年度 → 月 → 週 → 日</div><div class="note">予算カード ← 明細（件名は設備投資）← 執行</div><div class="note">全体 → グループ → 個人</div>
+    <div class="note">粒度</div><div class="note">プロジェクト → ユニット → タスク（親子・TODO）</div><div class="note">年度 → 月 → 週 → 日</div><div class="note">予算カード ← 明細（件名は任意の束ね）← 執行</div><div class="note">全体 → グループ → 個人</div>
     <div><b>一覧</b></div><div class="card">ガント、Inbox</div><div class="card">活動記録、業務分担</div><div class="card">予実概観、月次予実、執行一覧、版比較・履歴</div><div class="card">ユーザー</div>
     <div><b>単票</b></div><div class="card">プロジェクト、ユニット、タスク</div><div class="card" style="border-style:dashed">（なし → 時間の単票を実験）</div><div class="card">予算カード、件名</div><div class="card">ユーザー、グループ、自分（ホーム）</div>
     <div><b>記録</b></div><div class="card">タスクの作成</div><div class="card">予定・実績の登録、日常活動カード</div><div class="card">執行の登録・確定</div><div class="card">グループ・ユーザー登録</div>
@@ -104,7 +104,7 @@ details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--acce
   <tr><td><input type="checkbox" data-id="L-01" checked aria-label="L-01 を削除する"></td><td>L-01</td><td>予算の旧系統（ユニットの予算カード、支払・支払配分、定額予算、テンプレート、版）</td><td><span class="tag in">消し忘れ</span></td><td>ユニットの並びと親子の検査（約束の機能）。ユーザー単票の執行は新系統に読み替え</td></tr>
   <tr><td><input type="checkbox" data-id="L-02" checked aria-label="L-02 を削除する"></td><td>L-02</td><td>活動の原価・管理用単価（AI への出力の <code>activity_cost</code> を含む）</td><td><span class="tag in">消し忘れ</span></td><td>なし</td></tr>
   <tr><td><input type="checkbox" data-id="L-03" checked aria-label="L-03 を削除する"></td><td>L-03</td><td>会議原価</td><td><span class="tag in">消し忘れ</span></td><td>同じ会議の実績の重複防止（時間の機能）</td></tr>
-  <tr><td><input type="checkbox" data-id="L-04" aria-label="L-04 を削除する"></td><td>L-04</td><td><s>処理件数（任意）の欄と、日常活動カードの既定の件数</s></td><td><span class="tag in">消し忘れではない</span></td><td>欄は残し、使い道を作る（03 の U-05）</td></tr>
+  <tr><td><input type="checkbox" data-id="L-04" aria-label="L-04 を削除する"></td><td>L-04</td><td><s>処理件数（任意）の欄と、日常活動カードの既定の件数</s></td><td><span class="tag in">消し忘れではない</span></td><td>欄は残す。タスクに紐づかない量的業務の測定に使う（03 の U-05）</td></tr>
   <tr><td><input type="checkbox" data-id="L-05" checked aria-label="L-05 を削除する"></td><td>L-05</td><td>使われていない <code>budgetCalendar</code>（<code>budget-calendar.js</code>）</td><td><span class="tag in">消し忘れ</span></td><td>なし</td></tr>
   <tr><td><input type="checkbox" data-id="L-06" checked aria-label="L-06 を削除する"></td><td>L-06</td><td>ガント内の通知ペイン（統合後は必ず最初に戻る）</td><td><span class="tag in">消し忘れ</span></td><td>なし（Inbox が代わり）</td></tr>
   <tr><td><input type="checkbox" data-id="L-07" checked aria-label="L-07 を削除する"></td><td>L-07</td><td>旧保存データ向けの移行コード</td><td><span class="tag in">消し忘れ（削除前に精査）</span></td><td><code>2026-12-02_1</code> 以後に足した項目の補完</td></tr>

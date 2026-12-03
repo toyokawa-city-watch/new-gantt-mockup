@@ -87,7 +87,7 @@ details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--acce
 <div class="kpis">
   <div class="kpi"><div class="label">記録：探す候補（タスク＋カテゴリ）</div><div class="val"><span class="from">227＋31</span><span class="to">5＋12</span></div></div>
   <div class="kpi"><div class="label">記録：黙って決まる分類</div><div class="val"><span class="from">あり</span><span class="to">なし</span></div></div>
-  <div class="kpi"><div class="label">記録：最初に見える項目</div><div class="val"><span class="from">12</span><span class="to">9</span></div></div>
+  <div class="kpi"><div class="label">記録：見える項目（タスクあり）</div><div class="val"><span class="from">12</span><span class="to">8</span></div></div>
   <div class="kpi"><div class="label">単票：型が共通の単票</div><div class="val"><span class="from">4種</span><span class="to">9種</span></div></div>
   <div class="kpi"><div class="label">単票：保存の系統（タスク）</div><div class="val"><span class="from">2</span><span class="to">1</span></div></div>
   <div class="kpi"><div class="label">一覧：粒度・期間の部品</div><div class="val"><span class="from">4通り</span><span class="to">1通り</span></div></div>
@@ -135,7 +135,7 @@ details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--acce
 
 <!-- ======================= S3 記録 ======================= -->
 <h2 id="record">シナリオ3　記録の型：入れ先を選ばせない</h2>
-<p>カレンダーの枠をダブルクリックして、タスクに紐づく活動の実績を登録する。現状は12項目で、プロジェクト101件（同じ名前が6件）・タスク227件・カテゴリ31件から選ぶ。カテゴリには既定値「調整・連絡」が入っていて、タスクだけ選んで登録すると<strong>分類が黙って「調整・連絡」になる</strong>。改善後は、<strong>タスクの候補を「今日やる・自分の担当・最近」の順に5件だけ出し、タスクから帰属先とプロジェクトを決め、カテゴリは自分のグループの木に戻し、既定値をなくす</strong>。そのタスクで前回使ったカテゴリは先頭に「候補」として出すだけで、選ばれた状態にはしない（自動では決めないという決定どおり）。迷ったら「その他」。処理件数は意図した欄なので残し、「詳細（任意）」に畳む（使い道を作る案は 03 の U-05）。手数は4のままだが、探す候補が258件から17件に減り、黙って決まる分類がなくなる。</p>
+<p>カレンダーの枠をダブルクリックして、タスクに紐づく活動の実績を登録する。現状は12項目で、プロジェクト101件（同じ名前が6件）・タスク227件・カテゴリ31件から選ぶ。カテゴリには既定値「調整・連絡」が入っていて、タスクだけ選んで登録すると<strong>分類が黙って「調整・連絡」になる</strong>。改善後は、<strong>タスクの候補を「今日やる・自分の担当・最近」の順に5件だけ出し、タスクから帰属先とプロジェクトを決め、カテゴリは自分のグループの木に戻し、既定値をなくす</strong>。そのタスクで前回使ったカテゴリは先頭に「候補」として出すだけで、選ばれた状態にはしない（自動では決めないという決定どおり）。迷ったら「その他」。処理件数は「タスクに紐づかない量的業務の測定」に使う欄なので、タスク外（定常活動）を選んだときだけ出す（03 の U-05）。手数は4のままだが、探す候補が258件から17件に減り、黙って決まる分類がなくなる。</p>
 <div class="compare">
   <section class="side now"><header><span>現状</span><span>12項目・手数4・判断2（候補258）</span></header><div class="body">
     <figure class="shot"><img src="assets/20-input-activity-entry.jpg" alt="現状の予定・実績の登録画面。帰属先、プロジェクト、タスク、カテゴリ、時間、処理件数、タイトルの欄が並ぶ" loading="lazy">
@@ -146,7 +146,7 @@ details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--acce
       <li><b>プロジェクト 101件。</b>「2027年11月（定例）」が部署の数だけ6件、同じ名前で並ぶ。場面1の「これはどこに入れるの」の温床。</li>
       <li><b>タスク 227件</b>が平坦に並ぶ。自分の「今日やる」も他部署の完了済みも同じ扱い。</li>
       <li><b>カテゴリ。</b>タスクを選ぶと、グループの木（12件）から<b>全社31件</b>に広がる（<code>calendar/scripts/core.js:2057</code>）。既定値「調整・連絡」のまま登録でき、<b>分類が黙って決まる</b>。</li>
-      <li><b>処理件数（任意）。</b>意図した欄（消し忘れではない）。ただし保存されるだけで、集計・表示・出力のどこにも使われていない。担当者の得が見えないと、場面1の「件数を入れて」と受け取られうる。</li>
+      <li><b>処理件数（任意）。</b>タスクに紐づかない量的業務（入力何件など）の測定に使う欄。タスクを選んだ記録にも出るうえ、今は保存されるだけで集計・表示に使われていない。担当者の得が見えないと、場面1の「件数を入れて」と受け取られうる。</li>
     </ol>
   </div></section>
   <section class="side next"><header><span>改善後（操作できます）</span><span id="rec-count">手数 0・判断 0</span></header><div class="body" id="rec"></div></section>
@@ -204,7 +204,7 @@ const sheets = {
     save:false
   },
   card: {
-    now: {img:'13-sheet-budget-card.jpg', alt:'現状の予算カード単票', marks:[[6.2,15.2],[10,21.2],[22.9,46.3]], notes:['部署は項目。パンくず（上の粒度）がない。','タブは「タスク・予算」。活動（時間）のタブがない理由は示されていない（境界）。','一般経費の明細に件名 I-016 が付く（決定「件名は設備投資のもの」と食い違う）。'], title:'パンくずなし、境界の理由なし'},
+    now: {img:'13-sheet-budget-card.jpg', alt:'現状の予算カード単票', marks:[[6.2,15.2],[10,21.2],[22.9,46.3]], notes:['部署は項目。パンくず（上の粒度）がない。','タブは「タスク・予算」。活動（時間）のタブがない理由は示されていない（境界）。','一般経費の明細に件名 I-016 が付く。当社の運用では件名は設備投資だけだが、一般には未決なので残す（2026-12-04）。'], title:'パンくずなし、境界の理由なし'},
     kind:'予算カード', icon:'¥', obj:'money', name:'B-104 通信費 / 通信費', crumbs:['2027年度','システムG','一般経費'],
     attrs:[['部署（ラベル）','システムG'],['区分','一般経費'],['科目・補助科目','通信費 / 通信費'],['明細の管理濃淡','定例 1件・定常束ね 3件']],
     metrics:[['修正予算','2,030万円'],['確定実績／着地見込','1,141万円 / 2,011万円'],['予算残','19万円']],
@@ -269,7 +269,7 @@ const lists = {
     primary:'カテゴリ設定', grains:['グループ','カテゴリの階層','カテゴリ','人'], grain:'カテゴリの階層', periods:['日','週','月'], period:'月', range:'2027年11月', filters:[['実績あり',6],['定常活動',3],['偏りあり',1]], versions:['実績','予定'], version:'実績',
     rows:[['共通業務','計 5:40',[['電話・来客応対','岡田 航 3:40（偏り）'],['質問回答・照会','岡田 航 2:00']]],['システムGの業務','計 1:00',[['システム入力','山田 太郎 1:00']]],['プロジェクトの業務','計 11:10',[['東浜18棟の光切替','佐藤 花子 7:55'],['基幹システム刷新','山田 太郎 1:30・岡田 航 0:45']]]]},
   budget: {obj:'money', now:{img:'07-list-budget-overview.jpg', alt:'現状の予実概観', marks:[[96.2,12.6],[5,17.2],[14,17.2],[26.2,17.2],[40,17.2],[51.7,17.2]], notes:['主操作「＋追加」は右上（ガントは左上）。','版：「本登録／試算」（ガントは「即時反映／仮登録」）。','絞り込み：部署のセレクト。','絞り込み：区分のセグメント。','粒度：「科目別／件名別／取引先別」。','単位。期間（年度）は右端の表示だけで移動できない。'], title:'主操作と版の位置が違う'},
-    primary:'＋ 追加', grains:['予算カード（科目）','件名（設備投資）','取引先','明細'], grain:'予算カード（科目）', periods:['月','半期','年度'], period:'年度', range:'2027年度（税抜・万円）', filters:[['予算残マイナス',1],['決裁枠残マイナス',3],['未執行予定あり',9]], versions:['本登録','試算'], version:'本登録',
+    primary:'＋ 追加', grains:['予算カード（科目）','件名','取引先','明細'], grain:'予算カード（科目）', periods:['月','半期','年度'], period:'年度', range:'2027年度（税抜・万円）', filters:[['予算残マイナス',1],['決裁枠残マイナス',3],['未執行予定あり',9]], versions:['本登録','試算'], version:'本登録',
     rows:[['B-101 ソフトウェア','修正 4,200 · 着地 4,150 · 残 50',[['基幹SW開発（1期・2期）','着地 2,200 · 決裁枠残 −300'],['次期CRM開発一式','着地 1,950']]],['B-104 通信費','修正 2,030 · 着地 2,011 · 残 19',[['お客様向け通信費','着地 1,440'],['社外向け通信費','着地 346']]]]},
   users: {obj:'people', now:{img:'09-list-users.jpg', alt:'現状のユーザー', marks:[[83.3,13.5],[17.4,22.8]], notes:['主操作「＋グループ登録」は右上。','粒度（グループ → ユーザー）は左の2つの表で表す。期間・版はない。'], title:'型の部品がない'},
     primary:'＋ グループ登録', grains:['全体','グループ','ユーザー'], grain:'グループ', periods:['今週','今月'], period:'今週', range:'11/15（月）〜 11/21（日）', filters:[['期日超過あり',1],['管理者',1],['定常比60%以上',1]], versions:[], version:'',
@@ -326,7 +326,7 @@ function renderRec(){
     <div class="rec-row"><span class="rec-l">カテゴリ</span><select data-cat aria-label="カテゴリ"><option value="" ${rec.cat?'':'selected'}>選んでください（既定値なし）</option>${first}${cats}</select></div>
     <div class="rec-row"><span class="rec-l">タイトル</span><input data-title value="${esc(rec.title)}" placeholder="空なら「カテゴリ · タスク名」を表示" style="flex:1"></div>
     <div class="rec-row"><span class="rec-l">メモ</span><textarea rows="2" style="flex:1" placeholder="任意"></textarea></div>
-    <details class="rec-more"><summary>詳細（任意）</summary><div class="rec-row" style="margin-top:6px"><span class="rec-l">処理件数</span><span><input type="number" min="0" style="width:100px" aria-label="処理件数"> <span class="note">入れると、自分の活動記録の週の合計と業務分担に件数が出る（U-05）</span></span></div></details>
+    ${rec.noTask?'<div class="rec-row"><span class="rec-l">処理件数</span><span><input type="number" min="0" value="1" style="width:90px" aria-label="処理件数"> 件 <span class="note">任意。量的業務の測定に使う。日常活動カードでは既定の件数が1クリックで入る。入れた件数は自分の活動記録と業務分担に出る</span></span></div>':''}
     <div class="rec-actions"><span class="note">プロジェクト101件の一覧は出さない。カテゴリを選ぶまで登録できない。</span><button type="button" class="btn primary" data-save ${rec.cat&&(rec.task||rec.noTask)?'':'disabled'}>登録（Ctrl+Enter）</button></div>
   </div>`;
   $('#rec-count').textContent = `手数 ${rec.ops + 1}・判断 ${rec.choices}（枠のダブルクリックを含む）`;
