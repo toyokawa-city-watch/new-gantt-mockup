@@ -22,11 +22,11 @@ const budgetReportTables = (() => {
         const execution = row.excluded ? {} : { [row.confirmed ? 'actual' : 'soft']: row.amount, landing: row.amount };
         return { label: escape(row.name), totals: { ...execution, months: { [row.month]: execution } } };
       }) : group.lines.map(line => {
-        const action = !line.private && editable(line.card.dept) ? ` <button type="button" class="budget-text-button" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
+        const action = !line.private && editable(line.card.dept) ? `<button type="button" class="budget-line-edit" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
         const item = line.item && !line.private ? (line.item.id===data.itemId ? escape(line.item.id) :
           link('items', line.item.id, line.item.id)) : '';
-        return { label: escape(line.name), meta: [escape(line.basis), item, escape(modeLabel[line.mode]), action].filter(Boolean).join(' · '),
-          totals: line.totals };
+        return { label: escape(line.name), meta: [escape(line.basis), item, escape(modeLabel[line.mode])].filter(Boolean).join(' · '),
+          action, totals: line.totals };
       });
       return [groupRow, ...children];
     });
@@ -41,7 +41,7 @@ const budgetReportTables = (() => {
         const outside = key === 'frameLeft' && item.totals.outside !== undefined ? ` <small>枠外 ${format(item.totals.outside)}</small>` : '';
         return `<td class="${value < 0 ? 'budget-negative' : ''}">${format(value)}${total}${outside}</td>`;
       }).join('');
-      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${item.label}</th><td class="budget-row-meta">${item.meta ?? ''}</td>${cells}</tr>`;
+      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${item.label}</th><td class="budget-row-meta"><span class="budget-meta-text">${item.meta ?? ''}</span>${item.action ?? ''}</td>${cells}</tr>`;
     }
     const axisTotal = axis === 'vendors' ? Object.fromEntries(['actual','soft','landing'].map(key => [key, data.total[key]])) : data.total;
     return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th><th scope="col">積算根拠 / 紐づけ / 濃淡</th>${fields.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
@@ -64,21 +64,25 @@ const budgetReportTables = (() => {
     function values(totals, periods) {
       const at = month => totals.months[month] ?? {};
       const revised = sum(periods, month => at(month).revised);
-      if (cell === 'revised') return [[revised, '']];
       const actual = sum(periods, month => at(month).actual);
       const landing = sum(periods, month => at(month).landing);
+      if (actual === undefined && landing === undefined && (revised === undefined || revised === 0)) {
+        return [[undefined, 'budget-empty-cell']];
+      }
+      if (cell === 'revised') return [[revised, '']];
       if (cell === 'all') return [[revised, ''], [actual, 'budget-actual'], [landing, 'budget-landing']];
       const used = sum(periods, month => month && month <= closedUntil ? at(month).actual : at(month).landing);
       const delta = revised == null ? revised : budgetReservations.add(revised, -(used ?? 0));
-      return [[used, periods.every(month => month && month <= closedUntil) ? 'budget-actual' : 'budget-landing'], [revised, ''], [delta, delta < 0 ? 'budget-negative' : '']];
+      return [[used, periods.every(month => month && month <= closedUntil) ? 'budget-actual' : 'budget-landing'], [revised, 'budget-sub-num'], [delta, delta < 0 ? 'budget-negative' : 'budget-sub-num']];
     }
+    const colClass = name => name.endsWith('計') ? 'budget-period-total' : name === '未定' ? 'budget-col-undecided' : '';
     function row(item) {
       const cells = columns.map(([name, periods]) =>
-        `<td class="${name.endsWith('計') ? 'budget-period-total' : ''}">${values(item.totals, periods).map(([value, color]) => `<span class="${color}">${format(value)}</span>`).join('')}</td>`).join('');
-      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${item.label}${item.meta ? `<small>${item.meta}</small>` : ''}</th>${cells}</tr>`;
+        `<td class="${colClass(name)}">${values(item.totals, periods).map(([value, color]) => `<span class="${color}">${format(value)}</span>`).join('')}</td>`).join('');
+      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row"><span class="budget-row-title">${item.label}</span>${item.action ?? ''}${item.meta ? `<small>${item.meta}</small>` : ''}</th>${cells}</tr>`;
     }
     const total = axis === 'vendors' ? { months: Object.fromEntries(Object.entries(data.total.months).map(([month, { actual, landing }]) => [month, { actual, landing }])) } : data.total;
-    return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th>${columns.map(([name]) => `<th scope="col">${name}</th>`).join('')}</tr></thead>
+    return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th>${columns.map(([name]) => `<th scope="col" class="${colClass(name)}">${name}</th>`).join('')}</tr></thead>
       <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: total })}</tfoot>`;
   }
 

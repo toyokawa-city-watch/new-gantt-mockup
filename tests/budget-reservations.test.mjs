@@ -149,3 +149,20 @@ test('record scopes slice visible transactions without replicating project-wide 
   for (const field of ['original','adj','revised','hard','budgetLeft','frameLeft']) assert.equal(unit.total[field],undefined);
   assert.equal(unit.vendors[0].name,entry.vendor);
 });
+
+test('unset approval frames remain undefined and do not produce negative balances on groups or totals', () => {
+  const data = seed();
+  const report = model.report(data, { department: 'システムG' });
+  const crm = report.lines.find(line => line.itemId === 'I-015');
+  assert.equal(crm.totals.hard, undefined);
+  assert.equal(crm.totals.frameLeft, undefined);
+  const telecomCard = report.cards.find(card => card.id === 'B-104');
+  for (const line of telecomCard.lines.filter(l => !l.frame && !l.item?.apprAmount)) {
+    assert.equal(line.totals.hard, undefined);
+    assert.equal(line.totals.frameLeft, undefined);
+  }
+  // B-101 には I-014（枠1,900万・着地2,200万→残-300万）と I-015（枠未設定・着地1,950万）がある
+  const swCard = report.cards.find(card => card.id === 'B-101');
+  assert.equal(swCard.totals.hard, 19000000);
+  assert.equal(swCard.totals.frameLeft, -3000000);
+});

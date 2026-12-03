@@ -196,8 +196,11 @@ const budgetReservations = (() => {
       const groups = new Map();
       for (const line of groupLines) {
         const key = frameBasis === 'item' && line.item ? line.item.id : line.id;
-        if (!groups.has(key)) groups.set(key, { hard: key === line.item?.id ? line.item.apprAmount : line.frame, target: undefined });
+        const rawHard = key === line.item?.id ? line.item.apprAmount : line.frame;
+        const effectiveHard = rawHard > 0 ? rawHard : undefined;
+        if (!groups.has(key)) groups.set(key, { hard: effectiveHard, target: undefined });
         const scope = groups.get(key);
+        if (scope.hard == null) continue;
         for (const row of line.executions) {
           if (row.excluded) continue;
           if (line.item || row.matched !== false) scope.target = add(scope.target, row.amount);
@@ -205,6 +208,7 @@ const budgetReservations = (() => {
         }
       }
       for (const { hard, target } of groups.values()) {
+        if (hard == null) continue;
         totals.hard = add(totals.hard, hard);
         totals.frameLeft = add(totals.frameLeft, approval(hard, target));
       }
@@ -220,6 +224,7 @@ const budgetReservations = (() => {
       if (taskIds) return result;
       for (const item of items) {
         if (result.lines.some(line => line.itemId === item.id)) continue;
+        if (!(item.apprAmount > 0)) continue;
         result.totals.hard = add(result.totals.hard, item.apprAmount);
         result.totals.frameLeft = add(result.totals.frameLeft, item.apprAmount);
       }

@@ -45,10 +45,26 @@ function mountBudgetCalendar(root, hub, scope) {
   let dialogOpener;
   let auxiliaryMessage = '';
   if(scope){
-    for(const name of ['mode','department','category',...(!scope.axes?['axis']:[])]) select(name).closest('label').hidden=true;
+    for(const name of ['mode','department','category',...(!scope.axes?['axis']:[])]) {
+      select(name).closest('label').hidden=true;
+      const seg=filters.querySelector(`[data-budget-seg="${name}"]`);
+      if(seg)seg.hidden=true;
+    }
     select('axis').value=scope.axis??'cards';
     for(const button of root.querySelectorAll('[data-budget-view]'))button.hidden=!scope.views.includes(button.dataset.budgetView);
     for(const button of root.querySelectorAll('[data-budget-create] button'))button.hidden=true;
+  }
+
+  function syncSegments() {
+    for (const seg of filters.querySelectorAll('[data-budget-seg]')) {
+      const target = select(seg.dataset.budgetSeg);
+      if (!target) continue;
+      for (const btn of seg.querySelectorAll('[data-seg-value]')) {
+        const active = btn.dataset.segValue === target.value;
+        btn.setAttribute('aria-pressed', String(active));
+        btn.classList.toggle('on', active);
+      }
+    }
   }
 
   function buttonKey(button) {
@@ -110,8 +126,11 @@ function mountBudgetCalendar(root, hub, scope) {
     }
     get('[data-budget-year]').textContent = model.year + '年度 · 税抜';
     get('[data-budget-mode-note]').hidden = mode!=='trial';
-    get('[data-monthly-only]').hidden = view !== 'monthly';
-    get('[data-budget-create]').hidden = !create || !['overview', 'monthly'].includes(view);
+    for (const node of root.querySelectorAll('[data-monthly-only]')) node.hidden = view !== 'monthly';
+    syncSegments();
+    const createMenu = get('[data-budget-create]');
+    createMenu.hidden = !create || !['overview', 'monthly'].includes(view);
+    if (createMenu.hidden) createMenu.open = false;
     get('[data-budget-edit="lines"]').disabled = !report.cards.some(card => editable(card.dept));
     legend.hidden = view !== 'monthly';
     legend.textContent = view === 'monthly' ? modes[cell] + ' · — は対象なし' : '';
@@ -120,6 +139,7 @@ function mountBudgetCalendar(root, hub, scope) {
     if (executionTools.hidden) executions.reset();
     const renderTable = view === 'execution' ? executions.render : budgetReportTables[view];
     table.hidden = !renderTable;
+    table.classList.toggle('budget-monthly-table', view === 'monthly');
     table.setAttribute('aria-label', title[view]);
     table.innerHTML = renderTable?.(report, axis, { ...config, unit, editable, closedUntil:model.closedUntil, cell, reconciled,
       readOnly:scope?.readOnly?.(),taskOnly:Boolean(scope?.taskOnly),taskScoped:Boolean(scope?.taskIds),scoped:Boolean(scope),
@@ -179,8 +199,19 @@ function mountBudgetCalendar(root, hub, scope) {
     }
   });
   root.addEventListener('click', event => {
+    const addMenu = get('[data-budget-create]');
+    if (addMenu?.open && !event.target.closest('[data-budget-create]')) addMenu.open = false;
     const button = event.target.closest('button');
     if (!button) return;
+    const segGroup = button.closest('[data-budget-seg]');
+    if (segGroup && button.dataset.segValue != null) {
+      const target = select(segGroup.dataset.budgetSeg);
+      if (target && target.value !== button.dataset.segValue) {
+        target.value = button.dataset.segValue;
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
     if (button.hasAttribute('data-close-detail')) dialog.close();
     if (button.dataset.budgetView) {
       view = button.dataset.budgetView;
@@ -224,6 +255,8 @@ function mountBudgetCalendar(root, hub, scope) {
       return;
     }
     if (button.dataset.budgetEdit && model.mode === 'live' && !scope?.readOnly?.()) {
+      const addMenu = get('[data-budget-create]');
+      if (addMenu?.open) addMenu.open = false;
       const line=report.lines.find(line=>line.id===id);
       const dept = line?.card.dept||select('department').value || actorDepartment;
       if (!model.canEdit(dept)) return;
