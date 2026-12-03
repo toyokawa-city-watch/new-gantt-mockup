@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>02 土台アプリの評価と改善提案 — New Gantt 分析</title>
+<style>
+:root{--ink:#1d2330;--ink2:#4a5468;--ink3:#7a8499;--line:#e3e7ef;--line2:#eef1f6;--bg:#f6f7fb;--card:#fff;--acc:#3b5bdb;--acc2:#e8edff;--good:#1f8a5b;--goodbg:#e6f5ee;--bad:#c2362b;--badbg:#fdecea;--mid:#b26a00;--midbg:#fff3e0;--low:#5b6b85;--lowbg:#eef1f6;--r:10px;--sh:0 1px 2px rgba(20,30,60,.06),0 4px 16px rgba(20,30,60,.06)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","BIZ UDPGothic","Yu Gothic UI","Meiryo",sans-serif;color:var(--ink);background:var(--bg);font-size:15px;line-height:1.75;font-feature-settings:"palt" 0}
+a{color:var(--acc)}code{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:.86em;background:#eef1f7;padding:.1em .35em;border-radius:4px}
+.hero{background:linear-gradient(135deg,#1e2a4a 0%,#2f3f7a 55%,#3b5bdb 100%);color:#fff;padding:44px 0 36px}
+.hero .wrap{display:grid;gap:10px}.eyebrow{font-size:13px;letter-spacing:.08em;opacity:.8}
+.hero h1{margin:0;font-size:30px;line-height:1.35}.hero p{margin:0;max-width:880px;opacity:.92}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+nav.toc{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav.toc .wrap{display:flex;gap:4px;overflow-x:auto;padding-top:8px;padding-bottom:8px}
+nav.toc a{white-space:nowrap;text-decoration:none;color:var(--ink2);font-size:14px;padding:6px 12px;border-radius:999px}
+nav.toc a:hover,nav.toc a.on{background:var(--acc2);color:var(--acc)}
+section{padding:36px 0 8px}h2{font-size:23px;margin:0 0 6px}h3{font-size:18px;margin:22px 0 8px}
+.lead{color:var(--ink2);margin:0 0 18px}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:900px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;box-shadow:var(--sh)}
+.card h4{margin:0 0 6px;font-size:16px}.card p{margin:0;color:var(--ink2);font-size:14px}
+.kpi{display:grid;gap:2px}.kpi .v{font-size:28px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.kpi .l{font-size:13px;color:var(--ink3)}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap;line-height:1.6}
+.t-high{background:var(--badbg);color:var(--bad)}.t-mid{background:var(--midbg);color:var(--mid)}.t-low{background:var(--lowbg);color:var(--low)}.t-good{background:var(--goodbg);color:var(--good)}.t-acc{background:var(--acc2);color:var(--acc)}
+.p1{background:#1e2a4a;color:#fff}.p2{background:#5b6fb8;color:#fff}.p3{background:#c9d1e6;color:#1e2a4a}
+table.t{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;font-size:14px}
+table.t th,table.t td{padding:10px 12px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}
+table.t th{background:#f3f5fa;color:var(--ink2);font-weight:600;font-size:13px}
+table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
+.callout{border-left:4px solid var(--acc);background:#fff;padding:14px 18px;border-radius:0 var(--r) var(--r) 0;box-shadow:var(--sh);margin:14px 0}
+.callout.bad{border-color:var(--bad)}.callout.good{border-color:var(--good)}
+.seg{display:inline-flex;background:#e9ecf4;border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;font:inherit;font-size:13px;padding:5px 14px;border-radius:999px;cursor:pointer;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:600}
+.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;cursor:pointer}
+.btn:hover{border-color:#c5cde0}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+:focus-visible{outline:3px solid #7d95f0;outline-offset:2px}
+.foot{color:var(--ink3);font-size:13px;padding:40px 0 60px}
+.bar{height:8px;background:var(--line2);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc);border-radius:99px}
+.muted{color:var(--ink3)}.small{font-size:13px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+
+.res{display:flex;align-items:center;gap:10px}
+.hot{display:grid;grid-template-columns:260px 1fr 70px 70px;gap:10px;align-items:center;font-size:13px;padding:6px 0;border-bottom:1px dashed var(--line2)}
+.hot .bar{height:14px}.hot .bar>i{background:linear-gradient(90deg,#9fb0ee,#3b5bdb)}
+.hot .bar>i.hi{background:linear-gradient(90deg,#f3b07a,#d24b30)}
+.hot code{background:none;padding:0}
+.arch{position:relative;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.layer{border:1px dashed #c5cde0;border-radius:10px;padding:12px;margin:10px 0;position:relative}
+.layer>.lt{position:absolute;top:-11px;left:12px;background:#fff;padding:0 6px;font-size:12px;font-weight:700;color:var(--ink2)}
+.boxes{display:flex;flex-wrap:wrap;gap:8px}
+.bx{border:1px solid var(--line);background:#f8f9fc;border-radius:8px;padding:6px 10px;font-size:13px}
+.bx.god{background:#fdecea;border-color:#f1b0a9;font-weight:700;flex:1 1 100%;text-align:center;padding:14px}
+.bx.shim{background:#fff3e0;border-color:#f3c98b}
+.bx.ok{background:#e6f5ee;border-color:#a8dcc0}
+.bx.new{background:#e8edff;border-color:#9fb3f5}
+.down{text-align:center;color:var(--ink3);font-size:13px;margin:-2px 0}
+.api{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:8px}
+
+.api .col{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px}
+.api .col h4{margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between}
+.api .col span{display:block;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:2px 4px;border-radius:4px;cursor:default}
+.api .col span:hover{background:var(--acc2)}
+.api input{font:inherit;padding:7px 12px;border:1px solid var(--line);border-radius:8px;width:280px;margin-bottom:10px}
+.api .col span.dim{opacity:.18}
+.road{display:grid;grid-template-columns:120px repeat(12,1fr);gap:3px;font-size:12px;align-items:center}
+.road .h{color:var(--ink3);text-align:center}
+.road .lbl{font-weight:600;font-size:13px}
+.road .b{height:26px;border-radius:6px;color:#fff;display:flex;align-items:center;padding:0 8px;white-space:nowrap;overflow:hidden;font-size:12px}
+.b1{background:#1e2a4a}.b2{background:#5b6fb8}.b3{background:#9aa8d6}
+pre.code{background:#141a2b;color:#dfe6ff;border-radius:var(--r);padding:16px 18px;overflow:auto;font-size:13px;line-height:1.6;margin:0}
+pre.code .c{color:#8a96b8}pre.code .a{color:#7ee2a8}pre.code .d{color:#ff9b8f}
+.keys td:first-child{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="eyebrow">分析 2026-12-03_6 ／ 02 モックアップの土台アプリ</div>
+  <h1>業務ロジックは分離が進んだ。<br>次は「状態」と「描画」の境界をコードで引き直す</h1>
+  <p>1枚の HTML に組むビルドは小さく決定的です。純粋な関数の業務モジュールと単体テスト107件（3秒）は財産です。一方、iframe 時代の構造を代替オブジェクトで延命した <code style="background:rgba(255,255,255,.15);color:#fff">hub.js</code>（1599行・公開74個）と、2000行級の core が、本体への流用を阻んでいます。</p>
+</div></header>
+
+<nav class="toc" aria-label="目次"><div class="wrap">
+  <a href="#run">実行結果</a><a href="#good">良い点</a><a href="#hot">ホットスポット</a><a href="#arch">構成：現状と目標</a><a href="#api">MockHub の棚卸し</a><a href="#code">コード例</a><a href="#storage">保存キー</a><a href="#road">ロードマップ</a><a href="#risk">リスク</a>
+</div></nav>
+
+<main class="wrap">
+<section id="run">
+  <h2>実行結果</h2>
+  <p class="lead">2026-12-03、<code>18d38ec</code>、Linux・Node 22.23。</p>
+  <div class="grid g4">
+    <div class="card kpi"><span class="v" style="color:var(--good)">成功</span><span class="l">build・check（生成物に差分なし）</span></div>
+    <div class="card kpi"><span class="v" style="color:var(--good)">107／107</span><span class="l">単体テスト（3.1秒）</span></div>
+    <div class="card kpi"><span class="v" style="color:var(--mid)">91／93</span><span class="l">Chromium 全件（9.0分・直列）</span></div>
+    <div class="card kpi"><span class="v">1.55MB</span><span class="l">index.html（gzip 前）</span></div>
+  </div>
+  <div class="callout bad"><b>失敗の内訳</b>　<code>budget.spec.mjs:276</code> は2回とも失敗（ダイアログ内に「元の工事概算」ボタンが見つからない）。<code>payment-allocation.spec.mjs:3</code> は1回目に失敗し、再実行では成功。どちらも CI の smoke には含まれない。この環境では headless shell（1228）がないため、Chromium 1243 を一時的な設定で指定して実行した。退行か環境差かは未確認。</div>
+</section>
+
+<section id="good">
+  <h2>良い点</h2>
+  <div class="grid g3">
+    <div class="card"><span class="tag t-good">G1</span><h4>依存ゼロの決定的なビルド</h4><p>実行時のライブラリがなく、devDependencies は2つだけ。<code>--check</code> で生成物の同一性を照合できる。</p></div>
+    <div class="card"><span class="tag t-good">G2</span><h4>安全な include</h4><p>パスを <code>src/</code> 配下に限定し、循環を検出する。</p></div>
+    <div class="card"><span class="tag t-good">G3</span><h4>@scope による画面の閉じ込め</h4><p>旧画面の CSS を機械的に画面単位へ閉じ込め、vh を cqh に変換する。iframe 撤去の移行として巧妙。</p></div>
+    <div class="card"><span class="tag t-good">G4</span><h4>業務ロジックの分離</h4><p><code>budget-model</code>・<code>payment-model</code>・<code>activity-model</code> などを <code>node:test</code> で直接検証できる。</p></div>
+    <div class="card"><span class="tag t-good">G5</span><h4>保存の競合検出と元に戻す</h4><p>別タブでの更新を検出して止める。元に戻す操作のスタック、仮登録と本登録の分離もある。</p></div>
+    <div class="card"><span class="tag t-good">G6</span><h4>現実味のある架空データ</h4><p>6部署・50人・226タスク。操作者を切り替えて権限を試せる。</p></div>
+  </div>
+</section>
+
+<section id="hot">
+  <h2>ホットスポット（ファイルの大きさと長い行）</h2>
+  <p class="lead">棒の長さは行数、赤は300文字を超える行が20以上あるファイルです。並べ替えを切り替えられます。</p>
+  <div class="seg" id="hsort" style="margin-bottom:10px"><button aria-pressed="true" data-k="lines">行数順</button><button aria-pressed="false" data-k="long">長い行の数順</button><button aria-pressed="false" data-k="max">最長の行順</button></div>
+  <div class="card" id="hotlist"></div>
+</section>
+
+<section id="arch">
+  <h2>構成：現状と目標</h2>
+  <div class="seg" id="archSeg" style="margin-bottom:12px"><button aria-pressed="true" data-a="now">現状</button><button aria-pressed="false" data-a="next">目標</button></div>
+  <div class="arch" data-arch="now">
+    <div class="layer"><span class="lt">page.html（39個の &lt;script&gt; を順番に読み込む）</span>
+      <div class="boxes"><span class="bx">seed.js</span><span class="bx ok">budget-model.js</span><span class="bx ok">payment-model.js</span><span class="bx ok">activity-model.js</span><span class="bx ok">budget-execution-store.js</span><span class="bx">… 31本</span></div>
+    </div>
+    <div class="down">↓ すべてグローバル変数で共有</div>
+    <div class="layer"><span class="lt">中心</span>
+      <div class="boxes"><span class="bx god">hub.js　1599行 ／ window.MockHub に74個<br><small style="font-weight:400">状態・権限・予算・支払・Inbox・URL・トースト・ダイアログ・CSS の注入・localStorage</small></span></div>
+    </div>
+    <div class="down">↑↓ <code>get state()</code> で生の参照を渡す ／ <code>receiveViewMessage</code>（旧 postMessage）</div>
+    <div class="layer"><span class="lt">画面（compileScreen が window・parent・document を差し替えて実行）</span>
+      <div class="boxes"><span class="bx shim">gantt/core.js 1996行<br><small>window.parent.MockHub</small></span><span class="bx shim">calendar/core.js 2324行<br><small>localStorage を直接操作</small></span><span class="bx shim">kousu/core.js</span><span class="bx">inbox/view.js</span><span class="bx">budget-*-view.js</span><span class="bx shim">inbox.js／today.js／navigation.js ×3（複製）</span></div>
+    </div>
+  </div>
+  <div class="arch" data-arch="next" hidden>
+    <div class="layer"><span class="lt">Shell</span><div class="boxes"><span class="bx new">navigation</span><span class="bx new">actor-switcher（モック）</span><span class="bx new">toast・sheet・dialog</span><span class="bx new">router（?issue=）</span></div></div>
+    <div class="down">↓ mount(root, { store, commands, ui })</div>
+    <div class="layer"><span class="lt">Views（描画と操作だけ。本体へ流用する）</span><div class="boxes"><span class="bx new">gantt/columns・rows・timeline・toolbar・selection</span><span class="bx new">calendar/grid・cards・shelf・drag</span><span class="bx new">activity</span><span class="bx new">budget</span><span class="bx new">inbox</span><span class="bx new">shared/today・navigation・inbox</span></div></div>
+    <div class="down">↓ select(fn)・subscribe ／ commands.updateIssue(…)</div>
+    <div class="layer"><span class="lt">Store（状態の唯一の持ち主。変更は必ず通知）</span><div class="boxes"><span class="bx new">store.js（状態・購読・元に戻す）</span><span class="bx new">permissions.js</span><span class="bx new">issue-commands.js</span><span class="bx new">budget-commands.js</span></div></div>
+    <div class="down">↓ 純粋な関数</div>
+    <div class="layer"><span class="lt">Domain（既存のまま）</span><div class="boxes"><span class="bx ok">budget-model</span><span class="bx ok">payment-model</span><span class="bx ok">activity-model</span><span class="bx ok">budget-execution-store</span><span class="bx ok">…</span></div></div>
+    <div class="down">↓</div>
+    <div class="layer"><span class="lt">Adapters（モック固有。本体では差し替える）</span><div class="boxes"><span class="bx">storage.js（ng:&lt;area&gt;:&lt;name&gt; ＋ migrations）</span><span class="bx">seed</span><span class="bx">CSV・AI 出力</span><span class="bx">Sites の配信</span></div></div>
+  </div>
+</section>
+
+<section id="api">
+  <h2>MockHub の棚卸し（74個の分類案）</h2>
+  <p class="lead">A-01 の最初の成果物の見本です。名前で絞り込めます。「Store」と「Command」以外は、分割後に別のモジュールへ移します。</p>
+  <div class="api"><div style="grid-column:1/-1"><input id="apiq" type="search" placeholder="名前で絞り込む（例：Issue、open、budget）" aria-label="名前で絞り込む"></div></div>
+  <div class="api" id="apigrid"></div>
+</section>
+
+<section id="code">
+  <h2>コード例：iframe の代替オブジェクトを外す（A-02）</h2>
+  <div class="grid g2">
+    <div><h3>現状</h3><pre class="code"><span class="c">// src/gantt/scripts/core.js:1</span>
+const Hub = window.parent.MockHub;
+const TODAY = Hub.state.today;
+<span class="c">// 状態を直接読み、直接書く</span>
+Hub.state.rows.find(r =&gt; r.id === id).d = due;
+Hub.save();
+<span class="c">// scripts/screens.mjs（ビルド時）</span>
+registerMockView(name, markup, function (view) {
+  const { document, window, parent, … } = view;
+  <span class="d">/* 旧 iframe のコードをそのまま実行 */</span>
+});</pre></div>
+    <div><h3>改善後</h3><pre class="code"><span class="c">// src/gantt/mount.js</span>
+export function mountGantt(root, { store, commands, ui }) {
+  const today = store.select(s =&gt; s.today);
+  <span class="a">// 書き込みは必ず command 経由（通知・undo・権限を一元化）</span>
+  commands.updateIssue(id, { due });
+  const off = store.subscribe(render);
+  return { destroy: off };
+}
+<span class="c">// src/shell/mount-screens.js</span>
+mountGantt(document.getElementById('f-gantt'),
+  { store, commands, ui });</pre></div>
+  </div>
+</section>
+
+<section id="storage">
+  <h2>保存キー：現状と統一案（A-06）</h2>
+  <table class="t keys">
+    <thead><tr><th>現状のキー</th><th>中身</th><th>統一後</th></tr></thead>
+    <tbody>
+      <tr><td>new-gantt-municipal-complete-v1</td><td>業務データ全体</td><td>ng:data:main（schemaVersion 付き）</td></tr>
+      <tr><td>mock.cal.v22.doCollapsed</td><td>カレンダーの畳み状態</td><td>ng:ui:calendar（1つにまとめる）</td></tr>
+      <tr><td>mock.cal.v35.cols</td><td>カレンダーの列の畳み</td><td>〃</td></tr>
+      <tr><td>mock.cal.v26.browse</td><td>棚の表示モード</td><td>〃</td></tr>
+      <tr><td>mock.cal.collapsed ／ mock.cal.v20.font ／ mock.cal.v21.today</td><td>畳み・フォント・今日の表示</td><td>〃</td></tr>
+      <tr><td>newgantt.cal.viewer</td><td>閲覧者</td><td>〃</td></tr>
+      <tr><td>new-gantt-mockup-appearance-v1 ／ new-gantt-mockup-design-lab-v2 ／ new-gantt-design.*</td><td>画面設定</td><td>ng:design:*（業務データと分離を維持）</td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">キー名に版番号を入れず、値の <code>schemaVersion</code> と <code>migrations[]</code> で移行します。旧キーは初回だけ読み、移行後に削除します。</p>
+</section>
+
+<section id="road">
+  <h2>分割ロードマップ（12週の目安）</h2>
+  <div class="card">
+    <div class="road" id="roadgrid"></div>
+  </div>
+</section>
+
+<section id="risk">
+  <h2>リスクと対策</h2>
+  <table class="t">
+    <thead><tr><th>リスク</th><th>起こり得ること</th><th>対策</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag t-high">高</span> 初期化順序の変化</td><td>ES modules にすると評価の順番が変わり、グローバルを前提にした初期化が壊れる</td><td>先に A-01 で依存を表にする。1画面ずつ移し、smoke と該当の spec を毎回流す</td></tr>
+      <tr><td><span class="tag t-high">高</span> 保存データの互換性</td><td>キーを統一すると、既存の利用者の設定・編集が消える</td><td>旧キーを読む移行関数とその単体テスト。PR に置換の範囲を明記する（PR 運用の規則どおり）</td></tr>
+      <tr><td><span class="tag t-mid">中</span> CSS の統合による見た目の変化</td><td>版名 CSS の上書き順が崩れ、罫線・行高がずれる</td><td>統合の前後で、代表画面の矩形（行高・列幅・30分罫線）を Playwright で計測して比べる</td></tr>
+      <tr><td><span class="tag t-mid">中</span> ブラウザテストの並列化</td><td>テスト同士が localStorage を共有していて干渉する</td><td>テストごとに新しいコンテキストを作ることを強制し、不安定なテストは記録して直す</td></tr>
+      <tr><td><span class="tag t-low">低</span> @scope 非対応の端末</td><td>古い iPadOS で画面が崩れる</td><td>対応する OS の下限を CURRENT に明記し、必要なら @scope を使わない出力も用意する</td></tr>
+    </tbody>
+  </table>
+</section>
+</main>
+<footer class="foot wrap">評価本文：<a href="02_app-foundation.md">02_app-foundation.md</a> ／ 索引：<a href="README.md">README.md</a></footer>
+
+<script>
+const H=[
+ ['src/calendar/scripts/core.js',2324,34,870],['src/gantt/scripts/core.js',1996,40,746],['src/shell/scripts/hub.js',1599,31,4897],
+ ['src/gantt/scripts/hub-integration.js',782,26,1444],['src/gantt/scripts/drag.js',474,2,633],['src/shell/scripts/budget-reservations.js',390,0,0],
+ ['src/shell/scripts/user-directory.js',365,0,0],['src/gantt/scripts/version-form.js',282,7,1389],['src/kousu/scripts/core.js',268,7,942],
+ ['src/gantt/scripts/project-sheet.js',266,0,216],['src/gantt/scripts/version-summary.js',262,0,229],['src/kousu/scripts/assignment.js',211,4,437]];
+const hl=document.getElementById('hotlist');
+function drawHot(k){const idx={lines:1,long:2,max:3}[k];const rows=[...H].sort((a,b)=>b[idx]-a[idx]);const mx=Math.max(...rows.map(r=>r[idx]))||1;
+ hl.innerHTML='<div class="hot small muted"><span>ファイル</span><span></span><span>行数</span><span>長い行</span></div>'+rows.map(r=>`<div class="hot"><code>${r[0]}</code><div class="bar"><i class="${r[2]>=20?'hi':''}" style="width:${r[idx]/mx*100}%"></i></div><span class="n">${r[1]}</span><span class="n">${r[2]}</span></div>`).join('');}
+drawHot('lines');
+document.querySelectorAll('#hsort button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#hsort button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawHot(b.dataset.k);});
+document.querySelectorAll('#archSeg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#archSeg button').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('[data-arch]').forEach(p=>p.hidden=p.dataset.arch!==b.dataset.a);});
+const API={
+ 'Store（残す）':'state getState subscribe checkpoint batch notify save undo who',
+ 'Query（読み取り）':'ganttViews directory groupsFor directoryGroup directoryPerson managedDepartments departmentBudget portalManaged hasPortalManaged unitPaymentTotals sheetScope issueTodos issueHistory issueExecutionCheck issueExecutionLocked blockReleaseNotices validateVersion projectMembers managedPeople issueHref',
+ 'Permission':'canViewProject canViewIssue canEditProject canEditIssue isProjectManager canManageVersions',
+ 'Command（書き込み）':'reviewIssue updateIssue saveIssueSheet confirmIssueExecution completeIssueExecution removeIssueAttachment editBlockRelation editDraftBlockRelation addIssue addComment addVersion updateVersion setEntries setTodo',
+ 'Domain の入口':'inbox activity budgets reservationBudget payments costs workComment',
+ 'UI・移動':'registerScreen receiveViewMessage openWorkEntry openUserGroup openPortalProject openPortalUnit toast openPanel openIssue openBudgetRecord openReservationRecord openIssueFromUrl setIssueUrl openNewIssue switchTab',
+ 'デザインラボ':'getDesignScenario setDesignScenario getDesignCalendar'};
+const g=document.getElementById('apigrid');
+g.innerHTML=Object.entries(API).map(([k,v])=>{const n=v.split(' ');return `<div class="col"><h4>${k}<span class="tag t-low" style="display:inline;font:600 11px/1.6 inherit">${n.length}</span></h4>${n.map(x=>`<span>${x}</span>`).join('')}</div>`}).join('');
+document.getElementById('apiq').oninput=e=>{const q=e.target.value.toLowerCase();g.querySelectorAll('.col>span').forEach(s=>s.classList.toggle('dim',q&&!s.textContent.toLowerCase().includes(q)));};
+const R=[['A-01 棚卸し',1,1,'b1'],['A-08 テスト並列化',1,2,'b1'],['A-10 複製の共通化',2,2,'b2'],['A-02 代替オブジェクト撤去',2,4,'b1'],['A-03 hub 分割',3,6,'b1'],['A-07 CSS 統合',4,7,'b2'],['A-06 保存層',5,7,'b2'],['A-05 ES modules',7,9,'b2'],['A-04 core 分割',7,12,'b2'],['A-09 開発サーバ',2,2,'b3']];
+const road=document.getElementById('roadgrid');
+road.innerHTML='<span></span>'+Array.from({length:12},(_,i)=>`<span class="h">${i+1}週</span>`).join('')+R.map(([l,s,e,c])=>`<span class="lbl">${l}</span>`+(s>1?`<span style="grid-column:span ${s-1}"></span>`:'')+`<span class="b ${c}" style="grid-column:span ${e-s+1}">${l.split(' ')[0]}</span>`+(e<12?`<span style="grid-column:span ${12-e}"></span>`:'')).join('');
+</script>
+<script>
+// 目次のスクロール連動
+(()=>{const links=[...document.querySelectorAll('nav.toc a[href^="#"]')];if(!links.length)return;const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){links.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id));}})},{rootMargin:'-40% 0px -55% 0px'});links.forEach(a=>{const t=document.querySelector(a.getAttribute('href'));t&&io.observe(t)});})();
+</script>
+</body>
+</html>
