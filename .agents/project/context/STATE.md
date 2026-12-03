@@ -57,12 +57,12 @@
         "instruction": ".agents/project/plans/2026-12-03_5/004_execution-selection-filter-and-month.md",
         "revision": "88a88369a929e6bdb7343aabf7e062aa463dff09",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体107件、Chromiumの執行・登録区分と権限・親子一覧3件。別ビュー往復、別月の同名行、同月のまとめ・異月拒否、日付と再読込値、登録後のフォーカスを確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "c9a223f085ebb01d60e0bbbe45fcdb925f2a8d29",
+        "review": "独立担当 /root/review がd70d973からec8f02fの全差分を確認。再描画後のフォーカス指摘を修正し、c9a223fで再レビュー・再現成功。",
+        "highImpact": true
       },
       {
         "id": "005",
@@ -92,7 +92,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "004",
+    "nextTask": "005",
     "stop": null
   }
 }
