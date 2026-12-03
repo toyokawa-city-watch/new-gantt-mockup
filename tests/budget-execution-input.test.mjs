@@ -58,8 +58,8 @@ test('bundling and later planned-date editing reject mixed calendars atomically'
   const created = store.bundle(['1','2'], fields, 'live');
   assert.equal(state().rows.length, 1);
   assert.equal(state().rows[0].id, created);
-  assert.throws(() => store.change('1','pm','2027-12','live'), /異なる予定年月/);
-  assert.throws(() => store.change('1','pm','','live'), /異なる予定年月/);
+  assert.throws(() => store.change('1','pm','2027-12','live'), /同じ執行タスクに別の月の明細があるため、この行の予定年月は変更できません/);
+  assert.throws(() => store.change('1','pm','','live'), /同じ執行タスクに別の月の明細があるため、この行の予定年月は変更できません/);
   const [one, two, three] = state().reservationBudget.executions;
   assert.equal(one.pm, '2027-11');
   assert.equal(one.pa, 1000);

@@ -329,6 +329,7 @@
 .budget-exec-status:empty, .budget-exec-import pre:empty { display: none; }
 .budget-exec-status { color: var(--ink); font-weight: 600; }
 .budget-calendar-scroll .budget-exec-group { text-align: start; }
+.budget-calendar-scroll .budget-exec-line-heading > th { padding-inline-start: 16px; }
 .budget-calendar-scroll .budget-exec-red :is(th, td) { background: var(--error-bg, #fdf0ef); }
 .budget-confirm-dialog {
   width: min(1000px, 94vw);

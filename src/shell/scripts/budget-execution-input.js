@@ -56,17 +56,17 @@ const budgetExecutionInput = (() => {
     return { records, errors };
   }
 
-  function enforceGroup(rows) {
+  function enforceGroup(rows, message = '異なる予定年月の執行は1つの執行タスクへまとめられません。同じ月の執行だけを選択してください') {
     const month = rows[0]?.pm || '';
     if (rows.length > 1 && (!month || rows.some(row => row.pm !== month))) {
-      throw new Error('異なる予定年月の執行は1つの執行タスクへまとめられません。同じ月の執行だけを選択してください');
+      throw new Error(message);
     }
   }
 
   function enforceChange(data, row, next) {
     if (row?.taskId == null || row.pm === next.pm) return;
     const mates = data.executions.filter(other => other.id !== row.id && other.taskId === row.taskId);
-    enforceGroup([next, ...mates]);
+    enforceGroup([next, ...mates], '同じ執行タスクに別の月の明細があるため、この行の予定年月は変更できません');
   }
 
   return { parse, enforceGroup, enforceChange, yen };

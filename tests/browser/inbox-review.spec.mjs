@@ -1,3 +1,4 @@
+import { expectSquareTextField } from './text-field-assertions.mjs';
 import { expect, test } from '@playwright/test';
 
 const home = page => page.getByRole('navigation', {name:'ホームの表示'});
@@ -57,6 +58,15 @@ test('Inboxの未読が0件・1桁・2桁と変わってもタブ幅と選択を
   await expect(tab).toHaveAccessibleName('Inbox (10)');
   await expect(tab).toHaveAttribute('aria-current', 'page');
   await expect(inbox(page)).toBeVisible();
+
+  await inbox(page).getByRole('button', { name: '未読 (10)', exact: true }).click();
+  await notice(page,'badge-width-9').click();
+  await expect(tab).toHaveAccessibleName('Inbox (9)');
+  await expect(notice(page,'badge-width-9')).toHaveCount(0);
+  await expect(detail(page)).toContainText('開いた通知を既読にしました');
+  await expect(detail(page).locator('#mock-inbox-thread')).toContainText('未読件数を確認する架空通知');
+  await inbox(page).getByRole('button', { name: '未読 (9)', exact: true }).click();
+  await expect(detail(page)).not.toContainText('開いた通知を既読にしました');
 });
 
 test('keeps actions after read-all, then saves approval and return across the workspace', async ({ page }) => {
@@ -90,6 +100,22 @@ test('keeps actions after read-all, then saves approval and return across the wo
   await notice(page,'review-approve').click();
   await expect(detail(page).locator('.inbox-state')).toHaveText('承認待ち');
   const text = detail(page).getByRole('textbox', {name:'検収コメント・差し戻し理由'});
+  await expectSquareTextField(text);
+  const unread = inbox(page).getByRole('button', { name: '未読 (0)', exact: true });
+  const actions = inbox(page).getByRole('button', { name: /要アクション/ });
+  await unread.click();
+  await expect(detail(page).getByRole('textbox')).toHaveCount(0);
+  await expect(detail(page).getByRole('button', {name:/検収完了|差し戻し/})).toHaveCount(0);
+  await actions.click();
+  await notice(page,'review-approve').click();
+  await text.fill('未送信の検収コメント');
+  await unread.click();
+  await expect(detail(page)).toContainText('一覧の対象外');
+  await expect(detail(page)).toContainText('架空の即時検収');
+  await expect(text).toHaveValue('未送信の検収コメント');
+  await actions.click();
+  await expect(detail(page)).not.toContainText('一覧の対象外');
+  await expect(text).toHaveValue('未送信の検収コメント');
   const complete = detail(page).getByRole('button', {name:/コメント付きで検収完了/});
   await text.fill('確認して受け入れました');
   const beforeFailure = await stateOf(page,ids.approve,'review-approve');
@@ -102,11 +128,12 @@ test('keeps actions after read-all, then saves approval and return across the wo
   expect(await stateOf(page,ids.approve,'review-approve')).toEqual(beforeFailure);
   await page.evaluate(() => { Storage.prototype.setItem = window.mockStorageSet; });
   await complete.click();
-  await expect(detail(page).locator('.inbox-state')).toHaveText('完了');
-  await expect(detail(page).locator('#mock-inbox-thread')).toContainText('確認して受け入れました');
   await expect(notice(page,'review-approve')).toHaveCount(0);
+  await expect(detail(page)).not.toContainText('架空の即時検収');
   await inbox(page).getByRole('button', {name:/^すべて/}).click();
   await expect(notice(page,'review-approve').locator('.inbox-state')).toHaveText('完了');
+  await notice(page,'review-approve').click();
+  await expect(detail(page).locator('#mock-inbox-thread')).toContainText('確認して受け入れました');
   await inbox(page).getByRole('button', {name:/要アクション/}).click();
   await expect(page.locator('#issueModal')).not.toHaveClass(/\bopen\b/);
   await page.getByRole('button', {name:'タスク', exact:true}).click();
@@ -125,6 +152,9 @@ test('keeps actions after read-all, then saves approval and return across the wo
   await expect(detail(page).getByRole('status')).toContainText('差し戻し理由を入力してください');
   await text.fill('添付資料を追加してください');
   await returnButton.click();
+  await expect(detail(page)).not.toContainText('架空の即時差し戻し');
+  await inbox(page).getByRole('button', {name:/^すべて/}).click();
+  await notice(page,'review-return').click();
   await expect(detail(page).locator('.inbox-state')).toHaveText('差し戻し');
   await expect(detail(page).locator('#mock-inbox-thread')).toContainText('添付資料を追加してください');
   await detail(page).getByRole('button', {name:/単票で開く/}).click();
@@ -191,6 +221,10 @@ test('cancels a linked execution confirmation without saving a status, comment o
   await confirmation.getByRole('button', {name:'すべて予定額を反映'}).click();
   await confirmation.getByRole('button', {name:'執行額を確定してタスク完了'}).click();
   await expect(confirmation).toBeHidden();
-  await expect(detail(page).locator('.inbox-state')).toHaveText('完了');
+  await expect(notice(page,'execution-review')).toHaveCount(0);
+  await expect(detail(page).getByRole('button', { name:/検収完了/ })).toHaveCount(0);
   expect((await stateOf(page,id,'execution-review')).unread).toBe(false);
+  await inbox(page).getByRole('button', {name:/^すべて/}).click();
+  await notice(page,'execution-review').click();
+  await expect(detail(page).locator('.inbox-state')).toHaveText('完了');
 });

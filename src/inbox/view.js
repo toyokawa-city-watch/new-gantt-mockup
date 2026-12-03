@@ -10,6 +10,7 @@
     const kinds = {inspection:'検収依頼', return:'差し戻し', completed:'検収完了', shared:'進捗共有', comment:'コメント', released:'ブロック解除'};
     let view = {type:'action', unreadOnly:false, page:1, pageSize:20};
     let actor = null, selectedKey = null, rendered = null, items = [], showUpdates = false;
+    let openedUnreadKey = null;
 
     function dueMarkup(item) {
       if (!item.due) return '';
@@ -35,11 +36,13 @@
         }).join('') || '<p class="muted">表示するコメントはありません。</p>';
     }
 
-    function detail(item) {
+    function detail(item, outside = '') {
       const panel = get('detail');
       if (!item) {
         rendered = null;
-        panel.innerHTML = '<p class="muted">通知を選択してください。</p>';
+        panel.innerHTML = items.length
+          ? '<p class="muted">通知を選択してください。</p>'
+          : '<p class="muted">表示する通知はありません。</p>';
         return;
       }
       const same = rendered?.key === item.key;
@@ -59,7 +62,9 @@
         <button type="button" class="primary" id="mock-inbox-complete" ${trial?'disabled':''}>✓ コメント付きで検収完了</button>
         <button type="button" id="mock-inbox-return" ${trial?'disabled':''}>コメント付きで差し戻し</button>`
         : '<button type="button" class="primary" id="mock-inbox-send">返信を登録</button>';
-      panel.innerHTML = `<div class="inbox-detail-meta"><small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId} ↗</a></small>
+      const notice = outside ? `<p id="mock-inbox-outside" class="inbox-outside" role="status">
+        一覧の対象外：#${item.issueId} ${escape(item.issueTitle)}（${escape(kinds[item.kind])}） · ${outside === 'draft' ? '未送信編集' : '開いた通知を既読にしました'}</p>` : '';
+      panel.innerHTML = `${notice}<div class="inbox-detail-meta"><small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId} ↗</a></small>
         <span class="inbox-kind" data-kind="${item.kind}">${escape(kinds[item.kind])}</span>
         ${item.status !== kinds[item.kind] ? stateMarkup(item) : ''}${dueMarkup(item)}</div>
         <h3>${escape(item.issueTitle)}</h3>
@@ -70,7 +75,7 @@
         <div id="mock-inbox-thread">${threadMarkup(item)}</div>
         ${editable?`<section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
           <label id="mock-inbox-compose-title" for="mock-inbox-reply">${review ? '検収コメント・差し戻し理由' : 'コメントを追加'}</label>
-          <textarea id="mock-inbox-reply" aria-describedby="mock-inbox-sent" aria-invalid="${Boolean(invalid)}"></textarea>
+          <textarea id="mock-inbox-reply" aria-describedby="mock-inbox-sent${outside ? ' mock-inbox-outside' : ''}" aria-invalid="${Boolean(invalid)}"></textarea>
           <div class="toolbar inbox-actions">${actions}<button type="button" id="mock-inbox-viewIssue">単票で開く ↗</button></div>
           <p id="mock-inbox-sent" role="status"></p>
         </section>`:'<button type="button" id="mock-inbox-viewIssue">単票で開く ↗</button>'}`;
@@ -121,6 +126,8 @@
       if (actor !== who()) {
         actor = who();
         selectedKey = null;
+        rendered = null;
+        openedUnreadKey = null;
         showUpdates = false;
         view = {...view, type:'action', page:1};
       }
@@ -128,11 +135,15 @@
       const activeKey = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
       view.page = result.page;
       items = result.items;
-      if (items.length > 0 && (!selectedKey || !inbox.item(selectedKey))) {
-        selectedKey = items[0].key;
-      } else if (items.length === 0 && !inbox.item(selectedKey)) {
-        selectedKey = null;
-      }
+      const listed = items.find(item => item.key === selectedKey);
+      const previous = !listed && selectedKey ? inbox.item(selectedKey) : null;
+      const hasDraft = previous && rendered?.key === previous.key &&
+        (previous.pending === 'review') === (rendered.pending === 'review') &&
+        canEditIssue(previous.issueId) && get('reply')?.value;
+      const openedUnread = previous && view.type === 'unread' && previous.key === openedUnreadKey && !previous.unread;
+      const outside = hasDraft ? 'draft' : openedUnread ? 'read' : '';
+      const selection = listed ?? (outside ? previous : selectedKey ? null : items[0]);
+      selectedKey = selection?.key ?? null;
       root.querySelectorAll('[data-type]').forEach(button => {
         const type = button.dataset.type, active = type === view.type;
         button.classList.toggle('on', active);
@@ -156,12 +167,13 @@
       }).join('') || '<p class="muted">該当する通知がありません。</p>';
       list.scrollTop = scroll;
       if (activeKey) [...list.querySelectorAll('[data-key]')].find(button => button.dataset.key === activeKey)?.focus({preventScroll:true});
-      detail(selectedKey && inbox.item(selectedKey));
+      detail(selection, outside);
     }
 
     root.addEventListener('click', event => {
       const filter = event.target.closest('[data-type]');
       if (filter) {
+        openedUnreadKey = null;
         view.type = filter.dataset.type;
         view.page = 1;
         get('list').scrollTop = 0;
@@ -171,14 +183,16 @@
       const item = row && items.find(entry => entry.key === row.dataset.key);
       if (!item) return;
       selectedKey = item.key;
+      openedUnreadKey = view.type === 'unread' && item.unread && !item.pending ? item.key : null;
       showUpdates = false;
       if (item.unread && !item.pending && inbox.read(item.key)) return;
       render();
     });
     get('read-all').onclick = () => inbox.readAll();
-    get('prev').onclick = () => { view.page--; get('list').scrollTop=0; render(); };
-    get('next').onclick = () => { view.page++; get('list').scrollTop=0; render(); };
+    get('prev').onclick = () => { openedUnreadKey=null; view.page--; get('list').scrollTop=0; render(); };
+    get('next').onclick = () => { openedUnreadKey=null; view.page++; get('list').scrollTop=0; render(); };
     get('pageSize').onchange = () => {
+      openedUnreadKey = null;
       view.pageSize = +get('pageSize').value;
       view.page = 1;
       get('list').scrollTop=0;
@@ -189,7 +203,7 @@
     return {
       activate: render,
       reset() {
-        actor = selectedKey = rendered = null;
+        actor = selectedKey = rendered = openedUnreadKey = null;
         view = {type:'action', unreadOnly:false, page:1, pageSize:20};
         inbox.subscribe(render);
         render();

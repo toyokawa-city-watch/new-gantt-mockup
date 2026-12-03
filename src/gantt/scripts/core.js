@@ -227,7 +227,10 @@
   function render() {
     if (!overlayOptions().some(([k]) => k === overlay)) overlay = 'none';
     buildOverlay();
-    const cs = cols(), vr = visibleRows();
+    const cs = cols();
+    const visible = visibleRows();
+    const noMatches = !lastFS.match.size;
+    const vr = noMatches && !lastFS.all ? [] : visible;
     const summaries = ganttGroupSummaries(vr);
     document.getElementById('colBtn').textContent = `列 (${cs.length})`;
     const budgetVersions=typeof mgBudgetMarkedVersions==='function'?mgBudgetMarkedVersions():new Set();
@@ -256,6 +259,9 @@
               : `<span style="padding-left:calc(${depth(r) + (r.v ? 1 + (x.versionDepth ?? 0) : 0)} * var(--lab-indent,20px))"></span>${parent ? tw(x.key) : '<span class="sp18"></span>'}${lockButton}${number}<span class="t">${escHtml(r.subject)}</span>${x.ctx ? '<span class="fctxl" title="条件に一致したタスクの親（文脈として表示）"></span>' : ''}`) : cellHtml(r, c);
             return `<td class="${cls}" data-cell="${k}" ${changed.has(k) ? `title="変更前: ${changed.get(k).label}"` : ''}>${inner}</td>`; }).join('') + '</tr>';
       }
+    }
+    if (noMatches) {
+      h += `<tr class="gantt-empty"><td colspan="${cs.length + 1}"><span role="status">条件に一致するタスクはありません</span></td></tr>`;
     }
     const tbl = document.getElementById('tbl'); tbl.innerHTML = h + '</tbody>'; tbl.style.width = tableWidth() + 'px';
     // タイムライン
@@ -976,6 +982,7 @@
   function renderIssue() {
     const r = imCurrentRow(); if (!r || !imDraft) return closeIssue();
     const isNew = !!imNewContext;
+    const budgetMissing = !isNew && world === 'live' ? mgExecutionMissingCount(r.id) : 0;
     const ro = isSnap(world) || (!isNew && !(r.isNew ? Hub.canEditProject(r.p) : Hub.canEditIssue(r.id)));
     const liveEdit = !isNew && !ro && world === 'live';
     const projectId = isNew ? Number(imDraft.p) : r.p;
@@ -1097,9 +1104,14 @@
           </div>
           <div class="im-lhead">
             <div class="ng-subtabs im-lseg" role="group" aria-label="タスク詳細切替">
-              ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) =>
-                `<button type="button" data-ltab="${key}" aria-pressed="${imLeftTab === key || (key==='todo'&&imLeftTab==='related')}" class="${imLeftTab === key || (key==='todo'&&imLeftTab==='related') ? 'on' : ''}">${label}${key==='budget' && !isNew && world==='live' ? mgExecutionMissingBadge(r.id) : ''}</button>`).join('')}
+              ${[['todo', 'タスク'], ['worklog', '活動'], ['budget', '予算']].map(([key, label]) => {
+                const selected = imLeftTab === key || (key === 'todo' && imLeftTab === 'related');
+                const hasBadge = key === 'budget' && budgetMissing > 0;
+                return `<button type="button" data-ltab="${key}" aria-pressed="${selected}" class="${selected ? 'on' : ''}"
+                  ${hasBadge ? 'aria-describedby="im-budget-missing-description"' : ''}>${label}${hasBadge ? ` <span class="im-budget-count num" aria-hidden="true">${budgetMissing}</span>` : ''}</button>`;
+              }).join('')}
             </div>
+            ${budgetMissing ? `<span id="im-budget-missing-description" class="im-budget-tooltip" role="tooltip">執行額未入力 ${budgetMissing}件</span>` : ''}
           </div>
           <div class="im-main">
             ${['todo','related'].includes(imLeftTab) ? `

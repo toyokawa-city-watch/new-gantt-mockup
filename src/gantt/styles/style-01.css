@@ -309,6 +309,8 @@
 
   /* 評価の帯 */
   .foot .evhead { color: var(--faint); font-weight: 600; white-space: nowrap; }
+  .foot .evhead small { display: block; font-weight: 400; }
+  .gantt-empty span { position: sticky; inset-inline-start: 12px; color: var(--sub); }
   .evals { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
   .ev { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--sub); white-space: nowrap; cursor: default; }
   .ev .mk { display: inline-grid; place-items: center; width: 14px; font-size: 12px; font-weight: 700; line-height: 1; }
@@ -1200,6 +1202,35 @@
   .im-jseg .num { margin-left: 3px; font-size: 11px; }
   .im-lhead { padding: 4px 16px 0; border-bottom: 0; }
   .im-lhead .im-lseg { margin-block: 0; }
+  .im-lhead { position: relative; z-index: 1; }
+  .im-budget-count {
+    display: inline-block;
+    min-inline-size: 16px;
+    padding-inline: 4px;
+    border-radius: 999px;
+    background: var(--ng-selected, var(--draft-tint));
+    color: var(--ng-accent-text, var(--accent-strong));
+    line-height: 16px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .im-budget-tooltip {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-start: 16px;
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--ng-surface-panel, var(--panel));
+    color: var(--ng-text-primary, var(--text));
+    box-shadow: var(--shadow-pop);
+    font-size: 12px;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .im-lhead:has(.im-budget-count:hover, [data-ltab="budget"]:focus-visible) .im-budget-tooltip {
+    visibility: visible;
+  }
   .im-task-tabs { width: max-content; }
   .im-jcompose { flex: none; padding: 10px 14px 12px; background: transparent; border-bottom: 1px solid rgba(16,24,40,.06); }
   .im-jcompose .cmt-box { border: 0; background: transparent; border-radius: 0; overflow: visible; display: flex; flex-direction: column; gap: 8px; }

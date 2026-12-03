@@ -235,6 +235,7 @@ test('edits the budget hierarchy and aggregates each point in time', async ({ pa
     await openVersion(row);
     await dialog.getByRole('button', { name: '予算カードを追加', exact: true }).click();
     await dialog.getByLabel('カード名').fill(name);
+    await expect(dialog.getByLabel('直接見込額（円）')).toHaveCSS('border-top-left-radius', '5px');
     if (amount) await dialog.getByLabel('直接見込額（円）').fill(amount);
     await save();
     await close();

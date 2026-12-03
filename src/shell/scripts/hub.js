@@ -749,6 +749,7 @@
   const guideView=document.getElementById('app-guide');
   const settingsButton=document.getElementById('hub-settings');
   const guideButton=document.getElementById('hub-help');
+  let settingsOrigin=null;
   const canOpenUsers=directory.canOpen;
   function updateNavigation(name){
     const home=homeTabs.has(name);
@@ -769,7 +770,12 @@
     const screen=activeScreen();
     if(screen){screen.inert=false;screen.setAttribute('aria-hidden','false');}
     updateNavigation(state.activeTab);
-    if(restoreFocus)settingsButton.focus();
+    const origin=settingsOrigin;
+    settingsOrigin=null;
+    if(restoreFocus){
+      const available=origin?.isConnected&&!origin.disabled&&!origin.closest('[hidden], [inert]')&&origin.getClientRects().length>0;
+      (available?origin:settingsButton).focus();
+    }
   }
   function closeGuide(restoreFocus=true){
     if(guideView.hidden)return;
@@ -1329,7 +1335,7 @@
       projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user),
       openWorkEntry, openPayment: invoice => openIssue(invoice.issueId,{tab:'related',paymentSourceId:invoice.sourceId}), esc, toast
     });
-    if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'));
+    if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'),opts.origin);
     if(kind==='reflection')return reflectionPanel(opts);
     return helpPanel();
   }
@@ -1434,10 +1440,11 @@
   }
   function download(name,text,mime){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:mime+';charset=utf-8'}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);toast(name+'を書き出しました');}
 
-  function settingsPanel(section='global'){
+  function settingsPanel(section='global',origin=settingsButton){
     closeGuide(false);
     if(!document.getElementById('hub-mask').hidden)closePanel();
     const opening=settingsView.hidden;
+    if(opening)settingsOrigin=origin;
     settingsView.hidden=false;
     settingsButton.setAttribute('aria-expanded','true');
     const screen=activeScreen();

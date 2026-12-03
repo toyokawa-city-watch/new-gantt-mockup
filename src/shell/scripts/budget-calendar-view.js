@@ -136,13 +136,13 @@ function mountBudgetCalendar(root, hub, scope) {
     legend.textContent = view === 'monthly' ? modes[cell] + ' · — は対象なし' : '';
     executions.captureFocus();
     executionTools.hidden = view !== 'execution';
-    if (executionTools.hidden) executions.reset();
+    if (executionTools.hidden) executions.reset(config, axis);
     const renderTable = view === 'execution' ? executions.render : budgetReportTables[view];
     table.hidden = !renderTable;
     table.classList.toggle('budget-overview-table', view === 'overview');
     table.classList.toggle('budget-monthly-table', view === 'monthly');
     table.setAttribute('aria-label', title[view]);
-    table.innerHTML = renderTable?.(report, axis, { ...config, unit, editable, closedUntil:model.closedUntil, cell, reconciled,
+    table.innerHTML = renderTable?.(report, axis, { ...config, unit, editable, headingPrefix:dialog.getAttribute('aria-labelledby'), closedUntil:model.closedUntil, cell, reconciled,
       readOnly:scope?.readOnly?.(),taskOnly:Boolean(scope?.taskOnly),taskScoped:Boolean(scope?.taskIds),scoped:Boolean(scope),
       openTask:scope?.openTask,differences:view==='history'?model.compare(config):[] }) ?? '';
     if (view === 'overview') {
