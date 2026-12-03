@@ -47,6 +47,8 @@ test('editing and same-month bundling update shared state, while mixed months ar
   await select('E-011:2027-12').check();
   await nav(page,'1つの執行タスクにまとめる').click();
   await expect(row('E-009:2027-12').getByRole('button', { name:'架空の12月確認' })).toBeVisible();
+  await expect(screen.getByRole('status')).toContainText('を作成しました');
+  await expect(nav(page,'執行タスクにまとめる')).toBeFocused();
   const planned = row('E-009:2027-12').getByLabel('予定年月', { exact:true });
   await planned.fill('2028-01');
   await planned.press('Tab');

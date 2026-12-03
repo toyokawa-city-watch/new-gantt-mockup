@@ -194,12 +194,27 @@ function mountBudgetExecution(root, hub, refresh) {
     const id = control?.closest('[data-exec-id]')?.dataset.execId;
     if (id && table.contains(control) && (control.dataset.execField || control.hasAttribute('data-exec-select'))) {
       inputFocus = { id, field:control.dataset.execField, box:control.hasAttribute('data-exec-select') };
+    } else if (tools.contains(control)) {
+      const selector = ['[data-exec-start]', '[data-exec-clear]', '[data-exec-filter]']
+        .find(candidate => control.matches(candidate));
+      inputFocus = selector ? { tool:selector, filter:control.dataset.execFilter } : null;
     } else inputFocus = null;
+  }
+
+  function focusTool(selector) {
+    (tools.querySelector(selector) || tools.querySelector('[data-exec-filter][aria-pressed="true"]'))
+      ?.focus({ preventScroll:true });
   }
 
   function restoreFocus() {
     if (!inputFocus) return;
-    const { id, field, box } = inputFocus;
+    const { id, field, box, tool, filter } = inputFocus;
+    if (tool) {
+      const selector = filter ? '[data-exec-filter="' + CSS.escape(filter) + '"]' : tool;
+      focusTool(selector);
+      inputFocus = null;
+      return;
+    }
     const row = table.querySelector('[data-exec-id="' + CSS.escape(id) + '"]');
     row?.querySelector(box ? '[data-exec-select]' : '[data-exec-field="' + field + '"]')?.focus({ preventScroll:true });
     inputFocus = null;
@@ -281,7 +296,7 @@ function mountBudgetExecution(root, hub, refresh) {
       if (button.hasAttribute('data-exec-clear')) {
         clearSelection();
         refresh();
-        tools.querySelector('[data-exec-start]')?.focus({ preventScroll:true });
+        focusTool('[data-exec-start]');
       }
       if (!options.taskOnly && execTask && hub.canViewIssue(Number(execTask))) {
         if (options.openTask) options.openTask(Number(execTask));
@@ -297,7 +312,7 @@ function mountBudgetExecution(root, hub, refresh) {
       clearSelection();
       refresh();
       status('タスク #' + issue + ' を作成しました');
-      tools.querySelector('[data-exec-start]')?.focus({ preventScroll:true });
+      focusTool('[data-exec-start]');
     } catch (error) { status(error.message); }
   });
   dialog.addEventListener('close', () => {
