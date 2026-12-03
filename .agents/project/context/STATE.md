@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-12-03_2/002_shell-navigation-narrow.md",
         "revision": "44c32412364879c66bd6e889fc9c4dd0b4b38e39",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体107件。最終差分でChromium・WebKitの390/561px一行表示、キーボード・ポインター、権限と画面、390/820/1440pxのガイド・設定を確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "00f76542acea191de1eb2a53558136b602df20b2",
+        "review": "/root/review が実base 94d1e77から全差分を確認。561pxの折返しと狭幅時の印刷非表示を修正して再確認し、実質指摘なし。",
+        "highImpact": true
       },
       {
         "id": "003",
@@ -105,7 +105,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "002",
+    "nextTask": "003",
     "stop": null
   }
 }
