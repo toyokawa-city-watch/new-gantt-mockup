@@ -44,12 +44,12 @@
         "instruction": ".agents/project/plans/2026-12-03_2/003_budget-narrow-toolbar.md",
         "revision": "69884392754bb7a65eeda9fe2b9ea56eb5fabeb3",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体107件。Chromium 3件・WebKit 1件。390pxの全5ビュー、追加・権限、表内横送りと識別列、820/1440pxの部署・ビュー・金額単位を確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "18bca168851941708deaab2008d68d65729b6cea",
+        "review": "/root/review が実base 317b17a以降の全差分を独立照合。820/1440の部署・ビューと390固定列の根拠を追加し、指摘の表横位置リセット後にChromium再確認成功。",
+        "highImpact": true
       },
       {
         "id": "004",
@@ -105,7 +105,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "003",
+    "nextTask": "004",
     "stop": null
   }
 }

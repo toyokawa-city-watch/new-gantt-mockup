@@ -1,5 +1,88 @@
 import { expect, test } from '@playwright/test';
 
+test('狭幅で予算のタブと表が個別に横送りでき、追加と絞り込みに到達できる', async ({ page, browserName }) => {
+  test.setTimeout(browserName === 'webkit' ? 180_000 : 90_000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '予算', exact: true }).click();
+  const screen = page.locator('#f-budget');
+  const tabs = screen.getByRole('navigation', { name: '予算のビュー' });
+  const tableScroll = screen.getByRole('region', { name: '予算の表' });
+  const tools = screen.locator('.budget-calendar-tools');
+  const header = page.locator('#app-header');
+  const documentWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+  const add = screen.locator('[data-budget-create] > summary');
+  expect(await documentWidth()).toBeLessThanOrEqual(390);
+  const addBox = await add.boundingBox();
+  expect(addBox.x + addBox.width).toBeLessThanOrEqual(390);
+  await add.click();
+  await expect(screen.getByRole('button', { name: '＋ 予算カード' })).toBeVisible();
+  await add.click();
+
+  const tabButtons = tabs.getByRole('button');
+  await expect(tabButtons).toHaveCount(5);
+  for (let i = 0; i < 5; i++) {
+    const selected = tabButtons.nth(i);
+    await selected.click();
+    await expect(selected).toHaveAttribute('aria-pressed', 'true');
+    expect(await documentWidth()).toBeLessThanOrEqual(390);
+    if (i > 1) continue;
+    const heading = tableScroll.getByRole('columnheader').first();
+    await tableScroll.evaluate(node => { node.scrollLeft = 0; });
+    const x = (await heading.boundingBox()).x;
+    const headerBox = await header.boundingBox();
+    const toolsBox = await tools.boundingBox();
+    await tableScroll.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+    expect(await tableScroll.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+    expect(Math.abs((await heading.boundingBox()).x - x)).toBeLessThan(1);
+    expect(await header.boundingBox()).toEqual(headerBox);
+    expect(await tools.boundingBox()).toEqual(toolsBox);
+  }
+
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await tabButtons.first().click();
+    const unit = screen.getByRole('group', { name: '金額単位' });
+    const yen = unit.getByRole('button', { name: '円', exact: true });
+    await unit.getByRole('button', { name: '万円', exact: true }).click();
+    await yen.click();
+    await expect(yen).toHaveAttribute('aria-pressed', 'true');
+  }
+  await page.locator('#actor').selectOption('佐藤 花子');
+  await screen.getByRole('combobox', { name: '部署', exact: true }).selectOption('');
+  await expect(add).toBeHidden();
+});
+
+test('予算の部署切替と行見出しの固定を代表幅で確認できる', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('/');
+  await page.getByRole('button', { name: '予算', exact: true }).click();
+  const screen = page.locator('#f-budget');
+  const department = screen.getByRole('combobox', { name: '部署', exact: true });
+  for (const width of [820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await department.selectOption('');
+    await screen.getByRole('button', { name: '月次予実', exact: true }).click();
+    await expect(screen.getByRole('table', { name: '月次予実' })).toBeVisible();
+    await department.selectOption('システムG');
+    await expect(department).toHaveValue('システムG');
+    await screen.getByRole('button', { name: '予実概観', exact: true }).click();
+    await expect(screen.getByRole('table', { name: '予実概観' })).toBeVisible();
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
+  const scroller = screen.getByRole('region', { name: '予算の表' });
+  for (const view of ['予実概観', '月次予実']) {
+    await screen.getByRole('button', { name: view, exact: true }).click();
+    const rowHeading = scroller.locator('tbody [scope="row"]').first();
+    await expect(rowHeading).not.toBeEmpty();
+    await scroller.evaluate(node => { node.scrollLeft = 0; });
+    const x = (await rowHeading.boundingBox()).x;
+    await scroller.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+    expect(await scroller.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+    expect(Math.abs((await rowHeading.boundingBox()).x - x)).toBeLessThan(1);
+  }
+});
+
 test('the budget views share axes, filters, precise units and fiscal columns', async ({ page }, testInfo) => {
   await page.goto('/');
   await page.getByRole('button', { name: '予算', exact: true }).click();

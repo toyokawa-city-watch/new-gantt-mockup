@@ -13,6 +13,7 @@
   flex: none;
   padding: 6px 16px 8px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   background: var(--ng-surface-panel, white);
   border-bottom: 1px solid var(--line);
@@ -31,6 +32,7 @@
   flex: 1;
   min-width: 0;
 }
+.budget-top-bar .budget-view-tabs > button:focus-visible { outline-offset: -3px; }
 .budget-add-menu {
   position: relative;
   flex: none;
