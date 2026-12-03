@@ -221,6 +221,10 @@ test('cancels a linked execution confirmation without saving a status, comment o
   await confirmation.getByRole('button', {name:'すべて予定額を反映'}).click();
   await confirmation.getByRole('button', {name:'執行額を確定してタスク完了'}).click();
   await expect(confirmation).toBeHidden();
-  await expect(detail(page).locator('.inbox-state')).toHaveText('完了');
+  await expect(notice(page,'execution-review')).toHaveCount(0);
+  await expect(detail(page).getByRole('button', { name:/検収完了/ })).toHaveCount(0);
   expect((await stateOf(page,id,'execution-review')).unread).toBe(false);
+  await inbox(page).getByRole('button', {name:/^すべて/}).click();
+  await notice(page,'execution-review').click();
+  await expect(detail(page).locator('.inbox-state')).toHaveText('完了');
 });
