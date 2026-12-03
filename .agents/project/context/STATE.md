@@ -19,11 +19,11 @@
         "revision": "55583dfe89e40bc077ee102cc75374ffc3d28de6",
         "authorization": null,
         "status": "ready",
-        "summary": "文書構造・共通検査に合格。単体107件、Chromiumスモーク2件。受入例を照合し、アプリ・生成物・CI・統合ゲートに差分なし。",
+        "summary": "文書構造・ローカルとGitHub共通検査に合格。単体107件、Chromiumスモーク2件。アプリ・生成物・CI・統合ゲートに差分なし。",
         "unverified": [],
-        "verifiedRevision": "9f6e43d93b552cb9d4a49003df16d7f9499b4dcf",
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "263d5caeb1f65312a91c7f9ae82b53c96902d7ab",
+        "review": "/root/review が実base 7b1d179 と 263d5ca の全差分を独立確認。全受入例と既存必須条件を照合し、実質指摘なし。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
