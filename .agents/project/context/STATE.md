@@ -31,16 +31,16 @@
         "instruction": ".agents/project/plans/2026-12-03_3/002_use-design-audit-in-reviews.md",
         "revision": "4c12a1551eb4cac0916eee172acd814b2e265188",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "参照・文書構造・差分と390pxカレンダー、予算寸法、単票復帰、共通シェル、非UIの適用例を確認。アプリ・テスト・設定が同一のためTask 001の共通検証と対象実ブラウザの結果を照合して再利用。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "05324be5c86e648bcfe4bdd850d99055426a8cd8",
+        "review": "独立担当 /root/review が実base baef6e4からhead 05324beまでの全差分と指定の適用例を検証。統合阻害指摘なし。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "002",
+    "nextTask": null,
     "stop": null
   }
 }
