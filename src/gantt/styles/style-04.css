@@ -25,6 +25,15 @@ body{padding-top:0!important}main{padding-top:12px!important}
 .worldbar>*{flex-shrink:0}.worldbar>.sp{flex:1 1 0;min-width:0}.worldbar>.prov{flex:1 1 140px;min-width:0;max-width:100%}
 .worldbar .dgroup{flex-wrap:wrap;max-width:100%;white-space:normal;row-gap:6px}
 .worldbar .mg-plan-action{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;white-space:normal}
+.worldbar .gantt-plan-selection{display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:100%}
+@media screen and (max-width:760px) {
+  .worldbar {
+    position: sticky;
+    inset-inline-start: 0;
+    width: 100cqw;
+    box-sizing: border-box;
+  }
+}
 .worldbar #worldBtn{min-width:0;max-width:100%}.worldbar #ovBtn{flex:0 1 268px;max-width:100%;min-width:0}
 .worldbar .wchip b{min-width:0;overflow:hidden;text-overflow:ellipsis}.worldbar .wchip svg,.worldbar .wdot{flex-shrink:0}
 
