@@ -53,13 +53,23 @@ test('switching the timeline keeps both column sets and puts toasts above the fo
   await toggle.locator('..').click();
   await expect(gantt.locator('#tlpane')).toBeHidden();
   await expect(gantt.locator('#tbl th').getByText('番号')).toBeVisible();
+  await page.evaluate(() => {
+    const toast = document.querySelector('#f-gantt #gantt-toast');
+    window.ganttTimelineToast = new Promise(resolve => {
+      const observer = new MutationObserver(() => {
+        if (!toast.classList.contains('show') || !toast.textContent.includes('タイムラインあり')) return;
+        observer.disconnect();
+        const { right, top } = toast.getBoundingClientRect();
+        resolve({ right, top });
+      });
+      observer.observe(toast, { attributes: true, childList: true, subtree: true });
+    });
+  });
   await toggle.locator('..').click();
   await expect(gantt.locator('#tbl th:not(.ckcol)')).toHaveCount(4);
-  const toast = gantt.locator('#gantt-toast.show');
-  await expect(toast).toBeVisible();
-  const position = await toast.boundingBox();
-  expect(position.x + position.width).toBeGreaterThan(page.viewportSize().width - 50);
-  expect(position.y).toBeLessThan(160);
+  const position = await page.evaluate(() => window.ganttTimelineToast);
+  expect(position.right).toBeGreaterThan(page.viewportSize().width - 50);
+  expect(position.top).toBeLessThan(160);
 });
 
 test('keeps Gantt controls, statuses, and year boundaries readable', async ({ page }) => {
