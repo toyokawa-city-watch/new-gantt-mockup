@@ -1,5 +1,51 @@
 import { expect, test } from '@playwright/test';
 
+test('390pxでも主ナビが一行で読め、権限と現在位置を保つ', async ({ page, browserName }) => {
+  test.setTimeout(browserName === 'webkit' ? 180_000 : 90_000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  const header = page.locator('#app-header');
+  const nav = header.getByRole('navigation', { name: 'アプリ' });
+  const tabs = nav.getByRole('button');
+  await expect(tabs).toHaveCount(5);
+  for (const width of [561, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const lineCounts = await tabs.evaluateAll(buttons => buttons.map(button => {
+      const label = document.createRange();
+      label.selectNodeContents(button);
+      return label.getClientRects().length;
+    }));
+    expect(lineCounts).toEqual([1, 1, 1, 1, 1]);
+  }
+  await tabs.first().focus();
+  for (let i = 1; i < 5; i++) await page.keyboard.press('Tab');
+  const users = nav.getByRole('button', { name: 'ユーザー' });
+  await expect(users).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(users).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#f-users')).toBeVisible();
+  await tabs.first().click();
+  await users.click();
+  await expect(page.locator('#f-users')).toBeVisible();
+  await page.locator('#actor').selectOption('佐藤 花子');
+  await expect(users).toBeHidden();
+  await expect(tabs.first()).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#f-portal')).toBeVisible();
+
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const bounds = await header.boundingBox();
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    expect(await header.evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width);
+    for (const [name, panel] of [['操作ガイド', '#app-guide'], ['設定', '#app-settings']]) {
+      await header.getByRole('button', { name, exact: true }).click();
+      await expect(page.locator(panel)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator(panel)).toBeHidden();
+    }
+  }
+});
+
 test('共通ヘッダー、ホーム内Inbox、設定とガイドの復帰', async ({ page }) => {
   test.setTimeout(60_000);
   const errors = [];
