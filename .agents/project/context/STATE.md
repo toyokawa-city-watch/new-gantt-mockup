@@ -44,16 +44,16 @@
         "instruction": ".agents/project/plans/2026-12-02_7/020_gantt-and-activity-toolbar-column-polish.md",
         "revision": "06803dd0b8f4995916ead729c6734f89bfa6d712",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体107件。Edge対象16件、WebKit対象10件（作業用コピーで制限時間のみ延長し9件成功、通知の計測テスト修正後にChromiumとWebKitで成功）。Edge 1440×900と820×900で全画面・主要単票の5回撮影確認。状態と期日、年月見出し、ガントとカレンダーのドラッグ、活動・予算導線を検証。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "6f573177f399fa6665d7d2e6394c6b1789075568",
+        "review": "独立レビューがa0fc0a5以降の全実装差分と6f57317のテスト変更を確認。初期化、仮登録・履歴の予算導線、期日属性、通知計測を修正し、統合を妨げる指摘なし。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "020",
+    "nextTask": null,
     "stop": null
   }
 }

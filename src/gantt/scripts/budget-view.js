@@ -152,7 +152,7 @@ function mgBudgetMarkedVersions(){
   return Hub.budgets.markedVersions(mgBudgetSource());
 }
 
-function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=null}={}){
+function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=null,back=null}={}){
   const openedWorld=world,openedActor=Hub.who(),source=mgBudgetSource();
   const catalog=sheet?Hub.budgets.read(source).versions:[];
   if(sheet&&versionId==null){
@@ -172,7 +172,7 @@ function mgOpenBudgetRollup(versionId,{sheet=false,fiscalYear=null,monthNumber=n
       <label class="mg-field">対象年度（空欄で全年度）<input name="budgetYear" type="number" min="1" max="9999" value="${fiscalYear??''}"></label>
       <label class="mg-field">対象月（空欄で全月）<input name="budgetMonth" type="number" min="1" max="12" value="${monthNumber??''}"></label>
     </fieldset>${sheet?'<button class="btn sm" type="button" data-budget-activity-cost>プロジェクトの活動原価</button> <button class="btn sm" type="button" data-budget-revisions>予算版を比較</button>':''}
-    ${sheet&&world==='live'?'<button class="btn sm" type="button" data-budget-templates>案件テンプレート</button> <button class="btn sm" type="button" data-recurring-budgets>月次保守</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true});
+    ${sheet&&world==='live'?'<button class="btn sm" type="button" data-budget-templates>案件テンプレート</button> <button class="btn sm" type="button" data-recurring-budgets>月次保守</button>':''}<div data-budget-rollup>${mgBudgetTable(result)}</div>`,null,null,{wide:true,back});
   const body=mgDialogEl.querySelector('[data-budget-rollup]');
   const year=mgDialogEl.querySelector('[name="budgetYear"]');
   const month=mgDialogEl.querySelector('[name="budgetMonth"]');
@@ -229,7 +229,6 @@ function mgIssueBudget(versionId){
   return mgBudgetTable(Hub.budgets.rollup(mgBudgetSource(),{versionId}));
 }
 
-document.getElementById('mgBudgetSheet').onclick=()=>mgOpenBudgetRollup(null,{sheet:true});
 document.addEventListener('click',event=>{
   const aggregate=event.target.closest('[data-budget-rollup-version]');
   if(aggregate){

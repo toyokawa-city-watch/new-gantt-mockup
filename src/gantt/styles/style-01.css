@@ -129,10 +129,6 @@
   .status i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
   .status.s-doing { background: #eef5fe; border-color: #cfe0f6; color: var(--accent-strong); } .status.s-doing i { background: var(--accent); }
   .status.s-done { background: var(--success-tint); border-color: #c7e6d3; color: #227441; } .status.s-done i { background: var(--success); }
-  td[data-cell$=":status"] .status.s-new { background: var(--success-tint); border-color: #c7e6d3; color: #227441; }
-  td[data-cell$=":status"] .status.s-new i { background: var(--success); }
-  td[data-cell$=":status"] .status.s-done { background: var(--panel-2); border-color: var(--line); color: inherit; }
-  td[data-cell$=":status"] .status.s-done i { background: var(--faint); }
   .who { display: inline-flex; align-items: center; gap: 6px; }
   .who i { width: 20px; height: 20px; border-radius: 50%; font-style: normal; font-size: 10px; display: grid; place-items: center; color: #fff; flex: none; }
   .who.none { color: var(--faint); }
@@ -298,7 +294,8 @@
   /* 重ね表示：比べる相手の位置を行の下端に細い線で出す（行 36px のまま。バー 8〜28px の下、30〜34px） */
   .tlghost { position: absolute; z-index: 1; top: 30px; height: 4px; border-radius: 999px; background: #8b95a7; opacity: .7; pointer-events: auto; }
   .tlghost.parent { opacity: .45; }
-  .dlt { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 10px; font-weight: 700; line-height: 1; }
+  .gantt-due { display:inline-flex; align-items:center; gap:3px; }
+  .dlt { font-size: 10px; font-weight: 700; line-height: 1; }
   .dlt.up { color: var(--error-text); } .dlt.dn { color: #227441; }
 
   /* 仮登録の作成後の変更（知らせるだけ） */

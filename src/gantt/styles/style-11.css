@@ -1,5 +1,13 @@
 
-.toolbar{gap:4px;padding:6px 8px}
+.toolbar{flex-wrap:wrap;gap:4px 8px;padding:6px 8px}
+.gantt-toolbar-group{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0;max-width:100%}
+.gantt-toolbar-view{margin-inline-start:auto;padding-inline-start:8px;border-inline-start:1px solid var(--line)}
+@media (max-width: 1279px) {
+  .toolbar { max-inline-size:calc(100vw - 82px); }
+  .gantt-toolbar-view { margin-inline-start:0; padding-inline-start:0; border-inline-start:0; }
+}
+.gantt-toolbar-group .seg button{padding-inline:6px}
+#projectFilterBtn{max-width:12em}
 .toolbar > .fsum:empty,.toolbar > .sp{display:none}
 .toolbar > .fsum{flex:1 1 0;min-width:0}
 .toolbar .btn.sm{padding-inline:6px;white-space:nowrap}

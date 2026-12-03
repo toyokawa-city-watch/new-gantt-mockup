@@ -1,3 +1,4 @@
+import { openUnitBudgetTools } from './budget-tools.mjs';
 import { expect, test } from '@playwright/test';
 
 test('traces the same activity from home and the project sheet to the adopted invoice after conversion', async ({ page }) => {
@@ -63,7 +64,7 @@ test('traces the same activity from home and the project sheet to the adopted in
 
   await page.reload();
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
-  await page.getByRole('button', { name: '予実表', exact: true }).click();
+  await openUnitBudgetTools(page, 1001);
   await page.locator('[name="budgetVersion"]').selectOption('1001');
   await page.getByRole('button', { name: 'プロジェクトの活動原価' }).click();
   await dateRange();

@@ -127,7 +127,8 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
     ${mgScopeTabMarkup({
       tasks:'<div data-summary-payment-editor></div><div data-summary-gantt></div>',
       activity:scope?mgScopeActivity(scope.activity):'<p class="mg-empty">この保存には活動の記録がありません</p>',
-      budget:scope&&!editor?'<div data-scope-reservations></div>':mgScopeBudget(scope?.payment),
+      budget:(scope&&!editor?'<div data-scope-reservations></div>':mgScopeBudget(scope?.payment))+
+        (editor?'':'<button class="btn sm" type="button" data-summary-budget-tools>予算の集計・管理</button>'),
     },tab)}
     </div>`,editor?.submit,editor?fields=>{
       if(editor.save(fields)!=null)reopen();
@@ -169,6 +170,7 @@ function mgOpenVersionSummary(versionId,{back,backLabel='元のユニット単�
       return mgOpenVersionSummary(versionId,{...context,tab,edit:true,returnScroll:body.scrollTop});
     }
     if(button.hasAttribute('data-summary-budget-workspace'))return mgOpenUnitBudgetWorkspace(versionId,reopen);
+    if(button.hasAttribute('data-summary-budget-tools'))return mgOpenBudgetRollup(versionId,{sheet:true,back:reopen});
     if(button.dataset.scopeTask!=null)return openIssue(Number(button.dataset.scopeTask),'todo',undefined,reopen);
     if(button.dataset.summaryLink!=null&&linkable){
       const issue=byId[Number(button.dataset.summaryLink)];

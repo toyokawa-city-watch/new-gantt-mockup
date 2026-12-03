@@ -1,3 +1,4 @@
+import { openUnitBudgetTools } from './budget-tools.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
@@ -19,7 +20,7 @@ test('copies a project budget template with fresh IDs and a selected external de
     return { version: version.id, parent: root.id, outer: external.id, next: next.id, draftId: next.id + 1 };
   });
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
-  await page.locator('#mgBudgetSheet').click();
+  await openUnitBudgetTools(page, fixture.version);
   const dialog = page.locator('#mgDialog');
   await dialog.getByLabel('対象ユニット').selectOption(String(fixture.version));
   await dialog.getByRole('button', { name: '案件テンプレート' }).click();
@@ -69,7 +70,7 @@ test('compares approved and revised budgets without replacing the saved point in
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
   const dialog = page.locator('#mgDialog');
   async function compare() {
-    await page.locator('#mgBudgetSheet').click();
+    await openUnitBudgetTools(page, ids.versionId);
     await dialog.getByLabel('対象ユニット').selectOption(String(ids.versionId));
     await dialog.getByRole('button', { name: '予算版を比較' }).click();
   }
@@ -290,7 +291,7 @@ test('opens the same budget and materials from Gantt, the budget sheet, and the 
   const dialog = page.locator('#mgDialog');
   const gantt = page.locator(`[data-budget-rollup-version="${parentId}"]`);
   const sheet = async () => {
-    await page.getByRole('button', { name: '予実表', exact: true }).click();
+    await openUnitBudgetTools(page, parentId);
     await dialog.getByLabel('対象ユニット').selectOption(String(parentId));
   };
   const cardButton = (name, container = dialog) => container.getByRole('button', { name, exact: true });
@@ -380,7 +381,7 @@ test('opens the same budget and materials from Gantt, the budget sheet, and the 
   await page.locator('#ex-close').click();
   await page.locator('#actor').selectOption('渡辺 彩');
   await expect(gantt).toHaveCount(0);
-  await page.getByRole('button', { name: '予実表', exact: true }).click();
+  await openUnitBudgetTools(page, null);
   await expect(dialog.locator('option').filter({ hasText: '光回線設備の更新' })).toHaveCount(0);
   await expect(cardButton('元の工事概算')).toHaveCount(0);
   await close();

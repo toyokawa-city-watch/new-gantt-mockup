@@ -1,3 +1,4 @@
+import { openUnitBudgetTools } from './budget-tools.mjs';
 import { expect, test } from '@playwright/test';
 
 test('uses the same authorized activity costs in live records, history and AI export', async ({ page }) => {
@@ -56,7 +57,7 @@ test('uses the same authorized activity costs in live records, history and AI ex
   await page.getByRole('button', { name: 'タスク', exact: true }).click();
   await page.locator('#worldBtn').click();
   await page.getByRole('button', { name: /履歴「原価確認の固定版」/ }).click();
-  await page.getByRole('button', { name: '予実表', exact: true }).click();
+  await openUnitBudgetTools(page, 1001);
   await page.locator('[name="budgetVersion"]').selectOption('1001');
   await page.getByRole('button', { name: 'プロジェクトの活動原価' }).click();
   await dates('2027-10-26', '2027-10-26');
