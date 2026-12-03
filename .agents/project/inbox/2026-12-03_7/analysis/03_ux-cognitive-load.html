@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<meta name="googlebot" content="noindex, nofollow">
+<title>03 使い勝手：単票・一覧・記録の型で比べる（左＝現状、右＝改善後）｜2026-12-03_7 分析</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--line:#dde1e7;--text:#1f2328;--sub:#5b6470;--accent:#3b5bdb;--accent-soft:#e8edff;--good:#2b8a3e;--good-soft:#e6f4ea;--bad:#c92a2a;--bad-soft:#fdecec;--warn:#b25e09;--warn-soft:#fff4e0;
+--promise:#3b5bdb;--time:#0b7285;--money:#9c6500;--people:#862e9c;
+--font:"Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic UI","YuGothic","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP","Source Han Sans JP","IPAexGothic","IPAPGothic",sans-serif;
+--mono:ui-monospace,"Cascadia Mono","Consolas","BIZ UDGothic","Noto Sans Mono CJK JP","MS Gothic",monospace}
+*{box-sizing:border-box}
+html{font-family:var(--font);color:var(--text);background:var(--bg);line-height:1.7;font-size:15px}
+button,input,select,textarea{font-family:var(--font);font-size:14px}
+code,kbd,pre{font-family:var(--mono);font-size:.92em}
+body{margin:0}
+.topnav{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);display:flex;gap:4px;align-items:center;padding:8px 20px;flex-wrap:wrap}
+.topnav strong{margin-right:12px;font-size:14px}
+.topnav a{color:var(--sub);text-decoration:none;padding:4px 10px;border-radius:6px;font-size:13px}
+.topnav a[aria-current=page]{background:var(--accent-soft);color:var(--accent);font-weight:700}
+main{max-width:1440px;margin:0 auto;padding:24px 20px 80px}
+h1{font-size:26px;margin:8px 0 4px}
+h2{font-size:20px;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:20px 0 8px}
+p.lead{color:var(--sub);margin:4px 0 16px}
+.note{font-size:13px;color:var(--sub)}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--sub);vertical-align:middle}
+.badge.p1{background:var(--bad-soft);border-color:#f3b4b4;color:var(--bad)}
+.badge.p2{background:var(--warn-soft);border-color:#f0cf9c;color:var(--warn)}
+.badge.p3{background:#eef1f4;color:var(--sub)}
+.obj{display:inline-flex;align-items:center;gap:4px;font-weight:700}
+.obj.promise{color:var(--promise)}.obj.time{color:var(--time)}.obj.money{color:var(--money)}.obj.people{color:var(--people)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media (max-width:1000px){.grid2,.grid3,.grid4{grid-template-columns:1fr}}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:#f0f2f5;font-weight:700}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.kpi .label{font-size:12px;color:var(--sub)}
+.kpi .val{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi .val .from{color:var(--bad);text-decoration:line-through;font-size:16px;margin-right:6px;font-weight:400}
+.kpi .val .to{color:var(--good)}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+@media (max-width:1100px){.compare{grid-template-columns:1fr}}
+.side{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.side>header{padding:8px 14px;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center}
+.side.now>header{background:var(--bad-soft);color:var(--bad)}
+.side.next>header{background:var(--good-soft);color:var(--good)}
+.side .body{padding:12px 14px}
+figure.shot{position:relative;margin:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+figure.shot img{display:block;width:100%;height:auto}
+.mk{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:var(--bad);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;box-shadow:0 0 0 3px #fff}
+ol.marks{margin:10px 0 0;padding-left:22px;font-size:14px}
+ol.marks li::marker{color:var(--bad);font-weight:700}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.seg button{border:0;background:#fff;padding:6px 12px;cursor:pointer;color:var(--sub);min-height:36px}
+.seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 14px;cursor:pointer;min-height:36px}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px;background:#fff;cursor:pointer;min-height:34px;font-size:13px}
+.chip[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700}
+.chip .n{font-size:11px;background:#eef1f4;border-radius:999px;padding:0 6px;color:var(--sub)}
+.chip:disabled{opacity:.45;cursor:default}
+.diagram{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
+.flow{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+.flow .step{flex:1;min-width:160px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.flow .arrow{align-self:center;color:var(--sub);font-size:20px}
+.tag{font-size:12px;border-radius:4px;padding:0 6px;background:#eef1f4;color:var(--sub)}
+.tag.in{background:var(--good-soft);color:var(--good)}.tag.out{background:var(--bad-soft);color:var(--bad)}.tag.mid{background:var(--warn-soft);color:var(--warn)}
+details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--accent);font-size:14px}
+
+</style>
+</head>
+<body>
+<nav class="topnav" aria-label="分析資料"><strong>2026-12-03_7 分析（指示書ではありません・架空データ）</strong><a href="00_concept-model.md">概念モデル</a><a href="01_harness.html">01 ハーネス</a><a href="02_app-foundation.html">02 土台アプリ</a><a href="03_ux-cognitive-load.html" aria-current="page">03 使い勝手</a><a href="04_ui-design-system.html">04 デザインシステム</a><a href="05_overall.html">05 全体と機能追加</a><a href="README.md">索引</a></nav>
+<main>
+<h1>03 使い勝手：単票・一覧・記録の型で比べる（左＝現状、右＝改善後）</h1>
+<p class="lead">対象は <code>main</code> の <code>ba146c5</code>。機能は変えず、型（単票・一覧・記録）をそろえ、担当者の手数と判断を減らす。左は実画面の撮影と注釈、右は操作できる改善後のモック。データはすべて架空。評価の本文は <a href="03_ux-cognitive-load.md">03_ux-cognitive-load.md</a>、型の定義は <a href="00_concept-model.md">概念モデルの正本</a> の §7・§8。</p>
+
+<div class="kpis">
+  <div class="kpi"><div class="label">記録：探す候補（タスク＋カテゴリ）</div><div class="val"><span class="from">227＋31</span><span class="to">5＋12</span></div></div>
+  <div class="kpi"><div class="label">記録：黙って決まる分類</div><div class="val"><span class="from">あり</span><span class="to">なし</span></div></div>
+  <div class="kpi"><div class="label">記録：見える項目（タスクあり）</div><div class="val"><span class="from">12</span><span class="to">8</span></div></div>
+  <div class="kpi"><div class="label">単票：型が共通の単票</div><div class="val"><span class="from">4種</span><span class="to">9種</span></div></div>
+  <div class="kpi"><div class="label">単票：保存の系統（タスク）</div><div class="val"><span class="from">2</span><span class="to">1</span></div></div>
+  <div class="kpi"><div class="label">一覧：粒度・期間の部品</div><div class="val"><span class="from">4通り</span><span class="to">1通り</span></div></div>
+</div>
+<p class="note">「型が共通の単票」の現状4種は、同じ枠とタブの部品を使うプロジェクト・ユニット・予算カード・件名。改善後はタスク・ユーザー・グループ・自分（ホーム）・時間を加えた9種。</p>
+
+<!-- ======================= S1 単票 ======================= -->
+<h2 id="sheet">シナリオ1　単票の型：1つのオブジェクトを取り上げる</h2>
+<p>単票の枠組みを1つ決めて、約束・時間・金・人に当てはめる。<strong>上の粒度はパンくず、下の粒度は埋め込みの一覧、関連先のタブは「タスク・活動・予算・ユーザー」（約束・時間・金・人）の順で固定</strong>。項目で足りる関連と、境界の外のつながりは、タブを作らずに理由を1行で示す。</p>
+<div class="card" style="margin-bottom:12px">
+  <strong>単票の枠組み</strong>
+  <div class="flow" style="margin-top:8px">
+    <div class="step"><b>① ヘッダ</b><br>種別の記号と言葉・名前・パンくず（上の粒度）</div><div class="arrow">→</div>
+    <div class="step"><b>② 属性</b><br>自分の属性と、項目で足りる関連（例：担当者）</div><div class="arrow">→</div>
+    <div class="step"><b>③ 指標の帯</b><br>他のオブジェクトの集計</div><div class="arrow">→</div>
+    <div class="step"><b>④ 関連先のタブ</b><br>約束・時間・金・人の順。下の粒度は埋め込み一覧</div><div class="arrow">→</div>
+    <div class="step"><b>⑤ 保存バー</b><br>1系統（未保存の件数・保存・取消）</div>
+  </div>
+</div>
+<div class="seg" role="group" aria-label="単票のオブジェクト" id="sheet-pick" style="margin-bottom:12px">
+  <button type="button" data-k="task" aria-pressed="true">約束：タスク</button>
+  <button type="button" data-k="unit" aria-pressed="false">約束：ユニット</button>
+  <button type="button" data-k="card" aria-pressed="false">金：予算カード</button>
+  <button type="button" data-k="user" aria-pressed="false">人：ユーザー</button>
+  <button type="button" data-k="day" aria-pressed="false">時間：1日（実験）</button>
+</div>
+<div class="compare">
+  <section class="side now"><header><span>現状</span><span id="sheet-now-title"></span></header><div class="body" id="sheet-now"></div></section>
+  <section class="side next"><header><span>改善後（操作できます）</span><span id="sheet-next-title"></span></header><div class="body" id="sheet-next"></div></section>
+</div>
+
+<!-- ======================= S2 一覧 ======================= -->
+<h2 id="list">シナリオ2　一覧の型：オブジェクトを複数形で扱う</h2>
+<p>一覧のツールバーを、左から <strong>主操作｜粒度（どの階層で束ねるか）｜期間｜絞り込み｜版</strong> の5区画にそろえる。粒度と期間は同じ部品を使い、オブジェクトごとの粒度の系列から選ぶ。0件の絞り込みは押せない。</p>
+<div class="seg" role="group" aria-label="一覧のオブジェクト" id="list-pick" style="margin-bottom:12px">
+  <button type="button" data-k="gantt" aria-pressed="true">約束：ガント</button>
+  <button type="button" data-k="assign" aria-pressed="false">時間×人：業務分担</button>
+  <button type="button" data-k="budget" aria-pressed="false">金：予実概観</button>
+  <button type="button" data-k="users" aria-pressed="false">人：ユーザー</button>
+</div>
+<div class="compare">
+  <section class="side now"><header><span>現状</span><span id="list-now-title"></span></header><div class="body" id="list-now"></div></section>
+  <section class="side next"><header><span>改善後（操作できます）</span><span id="list-next-title"></span></header><div class="body" id="list-next"></div></section>
+</div>
+
+<!-- ======================= S3 記録 ======================= -->
+<h2 id="record">シナリオ3　記録の型：入れ先を選ばせない</h2>
+<p>カレンダーの枠をダブルクリックして、タスクに紐づく活動の実績を登録する。現状は12項目で、プロジェクト101件（同じ名前が6件）・タスク227件・カテゴリ31件から選ぶ。カテゴリには既定値「調整・連絡」が入っていて、タスクだけ選んで登録すると<strong>分類が黙って「調整・連絡」になる</strong>。改善後は、<strong>タスクの候補を「今日やる・自分の担当・最近」の順に5件だけ出し、タスクから帰属先とプロジェクトを決め、カテゴリは自分のグループの木に戻し、既定値をなくす</strong>。そのタスクで前回使ったカテゴリは先頭に「候補」として出すだけで、選ばれた状態にはしない（自動では決めないという決定どおり）。迷ったら「その他」。処理件数は「タスクに紐づかない量的業務の測定」に使う欄なので、タスク外（定常活動）を選んだときだけ出す（03 の U-05）。手数は4のままだが、探す候補が258件から17件に減り、黙って決まる分類がなくなる。</p>
+<div class="compare">
+  <section class="side now"><header><span>現状</span><span>12項目・手数4・判断2（候補258）</span></header><div class="body">
+    <figure class="shot"><img src="assets/20-input-activity-entry.jpg" alt="現状の予定・実績の登録画面。帰属先、プロジェクト、タスク、カテゴリ、時間、処理件数、タイトルの欄が並ぶ" loading="lazy">
+      <span class="mk" style="left:33%;top:41%">1</span><span class="mk" style="left:33%;top:48%">2</span><span class="mk" style="left:30%;top:55.5%">3</span><span class="mk" style="left:33%;top:62.5%">4</span><span class="mk" style="left:51%;top:79.5%">5</span>
+    </figure>
+    <ol class="marks">
+      <li><b>帰属先</b>（グループ／プロジェクト）。タスクを選べば決まるのに、先に見せている。</li>
+      <li><b>プロジェクト 101件。</b>「2027年11月（定例）」が部署の数だけ6件、同じ名前で並ぶ。場面1の「これはどこに入れるの」の温床。</li>
+      <li><b>タスク 227件</b>が平坦に並ぶ。自分の「今日やる」も他部署の完了済みも同じ扱い。</li>
+      <li><b>カテゴリ。</b>タスクを選ぶと、グループの木（12件）から<b>全社31件</b>に広がる（<code>calendar/scripts/core.js:2057</code>）。既定値「調整・連絡」のまま登録でき、<b>分類が黙って決まる</b>。</li>
+      <li><b>処理件数（任意）。</b>タスクに紐づかない量的業務（入力何件など）の測定に使う欄。タスクを選んだ記録にも出るうえ、今は保存されるだけで集計・表示に使われていない。担当者の得が見えないと、場面1の「件数を入れて」と受け取られうる。</li>
+    </ol>
+  </div></section>
+  <section class="side next"><header><span>改善後（操作できます）</span><span id="rec-count">手数 0・判断 0</span></header><div class="body" id="rec"></div></section>
+</div>
+
+<!-- ======================= S4 旧系統 ======================= -->
+<h2 id="legacy">シナリオ4　旧系統の予算の入口を外す（ユニット単票）</h2>
+<p>指示書 2026-12-02_4/011 で予算は新系統（予算カード＝部署×科目、明細の積み上げ）に置き換わり、旧系統のデータは移行で消える。それでもユニット単票の全タスク行に旧系統の「予算カードを支払いとして紐づける」が残り、「予算カード・集計」を押すと「記録なし」の画面が開く。利用者の判断（2026-12-04）は「旧系統は消し忘れ」。</p>
+<div class="compare">
+  <section class="side now"><header><span>現状</span><span>押しても空の画面へ</span></header><div class="body">
+    <div class="grid2">
+      <figure class="shot"><img src="assets/11-sheet-unit.jpg" alt="現状のユニット単票。全タスク行に『予算カードを支払いとして紐づける』が出ている" loading="lazy"><span class="mk" style="left:8%;top:32.4%">1</span><span class="mk" style="left:26.3%;top:47.1%">2</span></figure>
+      <figure class="shot"><img src="assets/11b-sheet-unit-legacy-budget.jpg" alt="現状の予算カード管理単票。記録なし、この期間に予算カードはありません" loading="lazy"><span class="mk" style="left:50%;top:40%">3</span></figure>
+    </div>
+    <ol class="marks">
+      <li>「予算カード・集計」（旧系統）。下の「予算」タブ（新系統）と並ぶ。</li>
+      <li>全タスク行の「予算カードを支払いとして紐づける」（旧系統）。</li>
+      <li>押した先は「記録なし」「この期間に予算カードはありません」。</li>
+    </ol>
+  </div></section>
+  <section class="side next"><header><span>改善後</span><span>入口は新系統だけ</span></header><div class="body" id="legacy-next"></div></section>
+</div>
+
+<h2>この比較で変えないもの</h2>
+<ul>
+  <li>機能：作成・編集・検収・執行の確定・集計・版の切り替えは、すべて残す。並べ方・既定値・候補の絞り方・言葉だけを変える。</li>
+  <li>決定：カテゴリは自動では決めない。お気に入りの初期値はどちらでもよい。画面の名前は「ホーム・タスク・活動・予算・ユーザー」。</li>
+  <li>ガントの規則：表全体を揺らさない、カレンダーの罫線30分・刻み15分、iPad Safari のタッチ操作。</li>
+</ul>
+
+<script>
+(() => {
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const press = (group, key) => group.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === key)));
+const OBJ = {promise:['約束','タスク','promise','▤'], time:['時間','活動','time','◷'], money:['金','予算','money','¥'], people:['人','ユーザー','people','◉']};
+const ORDER = ['promise','time','money','people'];
+
+/* ---------- S1 単票 ---------- */
+const sheets = {
+  task: {
+    now: {img:'10b-sheet-task-budget.jpg', alt:'現状のタスク単票。下部に「タスク・活動・予算」のタブ、右ペインに状態更新とコメント', marks:[[90.4,27.8],[12,94.6],[14,61.5]], notes:['保存その1：右ペインの「変更とコメントをまとめて保存」。','保存その2：左下の「属性・説明を変更すると保存できます（Ctrl+S）」。保存が2系統。','タブは「タスク・活動・予算」。上の「TODO・関連タスク」は別の場所。人は項目（担当・依頼者）。'], title:'保存2系統、タブが2か所'},
+    kind:'タスク', icon:'▤', obj:'promise', name:'#822 11月度通信費確認', crumbs:['2027年11月（定例）','システムG 2027-11 定例業務'],
+    attrs:[['状態','承認待ち'],['担当','佐藤 花子'],['依頼者','山田 太郎'],['期日','11/25（木）'],['予定工数','1:00']],
+    metrics:[['子タスク・TODO','0 / 0'],['今週の実績','2:00'],['執行（未入力）','4件']],
+    tabs:{promise:{label:'子タスク・TODO・関連',rows:['TODO はありません（TODO は子タスクの軽い表示）','先行：#821 10月度通信費確認（完了）']},time:{label:'活動',rows:['11/16（火）佐藤 花子 2:00 システム入力','11/15（月）佐藤 花子 0:30 調整・連絡']},money:{label:'予算',rows:['B-104 通信費 · 4件 · 予定計 171万円 · 執行額 未入力','「タスクを完了にする」で4件をまとめて確定（3クリック）']},people:{skip:'人は項目（担当・依頼者）で足りるのでタブを作らない'}},
+    save:true
+  },
+  unit: {
+    now: {img:'11-sheet-unit.jpg', alt:'現状のユニット単票', marks:[[8,32.4],[26.3,47.1],[11,36.7]], notes:['旧系統の「予算カード・集計」が新系統の「予算」タブと並ぶ。','全行に旧系統の「予算カードを支払いとして紐づける」。','タブは「タスク・活動・予算」。ユーザーのタブがない理由は示されていない。'], title:'旧系統の入口、割愛の理由なし'},
+    kind:'ユニット', icon:'◇', obj:'promise', name:'基幹システム刷新 実施工程', crumbs:['システムG','基幹システム刷新'],
+    attrs:[['責任者','山田 太郎'],['状態','オープン'],['期日','2027/6/25'],['親ユニット','なし']],
+    metrics:[['未完了／期日超過','7 / 1'],['確定実績／着地見込','1,300万円 / 2,900万円'],['今週の実績','3:45']],
+    tabs:{promise:{label:'タスク',rows:['#7101 基幹更新のリリース案内を整理 · 進行中 · 11/15（期日超過）','#7102 開通連携の検収項目を調整 · 進行中 · 11/16','#7103 切替後の稼働確認を報告 · 新規 · 11/19']},time:{label:'活動',rows:['11/16（火）山田 太郎 1:00 資料作成 · #7101','11/16（火）岡田 航 0:45 資料作成 · #7101']},money:{label:'予算',rows:['B-101 ソフトウェア · L-141 基幹SW開発 · 着地見込 2,200万円','B-103 機械装置 · L-142 基幹サーバ機器一式 · 着地見込 500万円']},people:{skip:'ユニットの人は責任者（項目）と、タスクの担当で足りるため割愛'}},
+    save:false
+  },
+  card: {
+    now: {img:'13-sheet-budget-card.jpg', alt:'現状の予算カード単票', marks:[[6.2,15.2],[10,21.2],[22.9,46.3]], notes:['部署は項目。パンくず（上の粒度）がない。','タブは「タスク・予算」。活動（時間）のタブがない理由は示されていない（境界）。','一般経費の明細に件名 I-016 が付く。当社の運用では件名は設備投資だけだが、一般には未決なので残す（2026-12-04）。'], title:'パンくずなし、境界の理由なし'},
+    kind:'予算カード', icon:'¥', obj:'money', name:'B-104 通信費 / 通信費', crumbs:['2027年度','システムG','一般経費'],
+    attrs:[['部署（ラベル）','システムG'],['区分','一般経費'],['科目・補助科目','通信費 / 通信費'],['明細の管理濃淡','定例 1件・定常束ね 3件']],
+    metrics:[['修正予算','2,030万円'],['確定実績／着地見込','1,141万円 / 2,011万円'],['予算残','19万円']],
+    tabs:{promise:{label:'執行タスク',rows:['#821 10月度通信費確認 · 完了','#822 11月度通信費確認 · 承認待ち · 執行額 未入力 4件']},time:{skip:'時間と金はつなげない（賃金は労務アプリが正本）'},money:{label:'明細・執行',rows:['お客様向け通信費 · 定常束ね · 着地見込 1,440万円','社外向け通信費 · 定常束ね · 着地見込 346万円','その他通信費 · 定常束ね · 着地見込 75万円']},people:{skip:'人は部署（項目）で足りる。担当は執行タスクの担当者'}},
+    save:false
+  },
+  user: {
+    now: {img:'09-list-users.jpg', alt:'現状のユーザー画面。一覧の右にプレビュー', marks:[[41.7,79.9],[91.6,19.7],[60,50]], notes:['「担当タスクの執行：実績 — ／ 着地見込 —」。旧系統の空データを読むため、#815 に執行があっても「—」。','単票は「ユーザー単票を開く」の先。タブがなく、縦に並ぶ別の作り。','担当タスク・今週の稼働は並ぶが、約束・時間・金・人の順序は決まっていない。'], title:'旧系統を読む欄、別の作り'},
+    kind:'ユーザー', icon:'◉', obj:'people', name:'山田 太郎', crumbs:['全体','システムG'],
+    attrs:[['所属グループ','システムG（管理者）'],['部署（ラベル）','システムG'],['役割','部署管理者']],
+    metrics:[['担当タスク／期日超過','10 / 1'],['今週の実績','2:30'],['定常比','40%']],
+    tabs:{promise:{label:'担当タスク',rows:['#7101 基幹更新のリリース案内を整理 · 11/15（期日超過）','#7104 設定手順を更新 · 差し戻し · 11/16','#815 第2期開発検収 · 進行中 · 2028/1/25']},time:{label:'今週の活動',rows:['11/15（月）2件 · 0:45','11/16（火）7件 · 2:30']},money:{label:'担当タスクの執行',rows:['#815 第2期開発検収 · E-002 · 予定 1,400万円（新系統から読む）']},people:{label:'所属グループ',rows:['システムG（6名）']}},
+    save:false
+  },
+  day: {
+    now: {img:'02-home-calendar.jpg', alt:'現状のホームのカレンダー（日表示）', marks:[[9,90.3],[50,50],[88,30]], notes:['その日の予定・容量・実績は、カレンダー下端の1行だけ。','時間の「単票」はなく、カレンダーが代わりをしている。その日に触った約束の一覧や、カテゴリの内訳は見えない。','日常活動カード（1クリックで実績）は良い。'], title:'時間の単票がない'},
+    kind:'1日', icon:'◷', obj:'time', name:'11月16日（火）山田 太郎', crumbs:['2027年度','11月','第3週'],
+    attrs:[['予定','3:15'],['容量','7:30'],['実績','2:30'],['Outlook の予定','2件（参照）']],
+    metrics:[['触ったタスク','3件'],['定常活動','1:00（40%）'],['期日超過','1件']],
+    tabs:{promise:{label:'その日の約束',rows:['#7101 基幹更新のリリース案内を整理 · 実績 1:00','#7102 開通連携の検収項目を調整 · 予定 1:00','#7103 切替後の稼働確認を報告 · 実績 0:30']},time:{label:'時刻の一覧',rows:['8:30–9:30 リリース案内を確認（実績）','9:45–10:45 システム入力（実績）','13:00–14:00 開通チェックリストを更新（予定）']},money:{skip:'時間と金はつなげない（賃金は労務アプリが正本）'},people:{skip:'人は見出し（山田 太郎）で足りる'}},
+    save:false
+  }
+};
+const shotFig = (n) => `<figure class="shot"><img src="assets/${n.img}" alt="${esc(n.alt)}" loading="lazy">${n.marks.map((m,i)=>`<span class="mk" style="left:${m[0]}%;top:${m[1]}%">${i+1}</span>`).join('')}</figure><ol class="marks">${n.notes.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>`;
+let sheetKey = 'task', sheetTab = 'promise', dirty = 0;
+function renderSheet(){
+  const s = sheets[sheetKey];
+  $('#sheet-now').innerHTML = shotFig(s.now);
+  $('#sheet-now-title').textContent = s.now.title;
+  $('#sheet-next-title').textContent = `${OBJ[s.obj][0]}の単票`;
+  if (!s.tabs[sheetTab] || s.tabs[sheetTab].skip) sheetTab = ORDER.find(k => s.tabs[k] && !s.tabs[k].skip);
+  const tabs = ORDER.map(k => { const t = s.tabs[k]; const [, word, cls, ic] = OBJ[k];
+    if (t.skip) return `<span class="sf-tab skip" title="${esc(t.skip)}"><span class="obj ${cls}">${ic}</span> ${word}<small>割愛</small></span>`;
+    return `<button type="button" class="sf-tab" data-tab="${k}" aria-pressed="${k===sheetTab}"><span class="obj ${cls}">${ic}</span> ${esc(t.label)}</button>`; }).join('');
+  const skipped = ORDER.filter(k => s.tabs[k].skip).map(k => `<li><span class="obj ${OBJ[k][2]}">${OBJ[k][3]}</span> ${OBJ[k][1]}：${esc(s.tabs[k].skip)}</li>`).join('');
+  const t = s.tabs[sheetTab];
+  $('#sheet-next').innerHTML = `<div class="sf">
+    <div class="sf-head"><span class="sf-kind obj ${s.obj}">${s.icon} ${esc(s.kind)}</span><strong class="sf-name">${esc(s.name)}</strong></div>
+    <nav class="sf-crumbs" aria-label="上の粒度">${s.crumbs.map(c=>`<a href="#sheet">${esc(c)}</a>`).join(' › ')} › <span>${esc(s.name)}</span></nav>
+    <dl class="sf-attrs">${s.attrs.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${s.save&&k==='状態'?`<select data-dirty><option>${esc(v)}</option><option>完了</option><option>差し戻し</option></select>`:esc(v)}</dd></div>`).join('')}</dl>
+    <div class="sf-metrics">${s.metrics.map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+    <div class="sf-tabs" role="group" aria-label="関連先">${tabs}</div>
+    <div class="sf-panel"><ul>${t.rows.map(r=>`<li>${esc(r)}</li>`).join('')}</ul></div>
+    ${skipped?`<ul class="sf-skips">${skipped}</ul>`:''}
+    ${s.save?`<div class="sf-save"><span>${dirty?`未保存の変更 ${dirty}件`:'変更はありません'}</span><span><button type="button" class="btn" data-cancel ${dirty?'':'disabled'}>取消</button> <button type="button" class="btn primary" data-save ${dirty?'':'disabled'}>保存（Ctrl+S）</button></span></div>`:''}
+  </div>
+  <p class="note">タブの順序は全単票で「約束・時間・金・人」。割愛したタブは理由を表示（<a href="00_concept-model.md">概念モデル §7</a>）。${s.save?'状態の変更とコメントは同じ保存バーで保存する。':''}</p>`;
+  $('#sheet-next').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { sheetTab = b.dataset.tab; renderSheet(); });
+  const sel = $('#sheet-next [data-dirty]'); if (sel) sel.onchange = () => { dirty = 1; renderSheet(); };
+  const sv = $('#sheet-next [data-save]'); if (sv) sv.onclick = () => { dirty = 0; renderSheet(); };
+  const cc = $('#sheet-next [data-cancel]'); if (cc) cc.onclick = () => { dirty = 0; renderSheet(); };
+}
+$('#sheet-pick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sheetKey = b.dataset.k; sheetTab = 'promise'; dirty = 0; press($('#sheet-pick'), sheetKey); renderSheet(); });
+renderSheet();
+
+/* ---------- S2 一覧 ---------- */
+const lists = {
+  gantt: {obj:'promise', now:{img:'04-list-gantt.jpg', alt:'現状のガントのツールバーと表', marks:[[8.4,14.2],[16,14.2],[36.8,14.2],[70,14.2],[77,14.2],[15.3,18.8]], notes:['主操作「＋追加」。','版：「即時反映／仮登録」。下の段には「現在（本登録）」があり言葉が揺れる。','絞り込み：「超過1・承認待2・未割当0」。0件も同じ見た目。','粒度：「階層／担当者」。','期間：「日・週・月」と「今日」。','版：「見ている計画」と「重ねて比べる」が2段目に分かれる。'], title:'15個の操作が2段に並ぶ'},
+    primary:'＋ 追加', grains:['プロジェクト','ユニット','タスク','担当者'], grain:'ユニット', periods:['日','週','月'], period:'週', range:'11/15（月）〜 12/26（日）', filters:[['期日超過',1],['承認待ち',2],['未割当',0],['自分の担当',10]], versions:['本登録','仮登録'], version:'本登録',
+    rows:[['基幹システム刷新','未完了 7・期日超過 1',[['#7101 基幹更新のリリース案内を整理','進行中 · 11/15（期日超過）'],['#7102 開通連携の検収項目を調整','進行中 · 11/16（火）']]],['東浜18棟の光切替','未完了 5・期日超過 0',[['#7003 入居者別の工事予約','進行中 · 11/24（水）'],['#7004 開通連携の検収','承認待ち · 11/16（火）']]]]},
+  assign: {obj:'time', now:{img:'06-list-activity-assignment.jpg', alt:'現状の業務分担', marks:[[12.8,20],[20.5,20],[27.3,20],[48,20],[6.2,54],[59.5,39.5]], notes:['絞り込み：グループのセレクト。','粒度：時間の粒度を「粒度」のセレクトで選ぶ（ガントはセグメント）。','期間：「◀ 現在 ▶」（ガントは「今日」）。','版：「実績／予定」。','木の中で「システムG › システムG」とグループ名が繰り返される。','時間が 5.67 のような10進数。'], title:'同じ役割の部品が別の見た目'},
+    primary:'カテゴリ設定', grains:['グループ','カテゴリの階層','カテゴリ','人'], grain:'カテゴリの階層', periods:['日','週','月'], period:'月', range:'2027年11月', filters:[['実績あり',6],['定常活動',3],['偏りあり',1]], versions:['実績','予定'], version:'実績',
+    rows:[['共通業務','計 5:40',[['電話・来客応対','岡田 航 3:40（偏り）'],['質問回答・照会','岡田 航 2:00']]],['システムGの業務','計 1:00',[['システム入力','山田 太郎 1:00']]],['プロジェクトの業務','計 11:10',[['東浜18棟の光切替','佐藤 花子 7:55'],['基幹システム刷新','山田 太郎 1:30・岡田 航 0:45']]]]},
+  budget: {obj:'money', now:{img:'07-list-budget-overview.jpg', alt:'現状の予実概観', marks:[[96.2,12.6],[5,17.2],[14,17.2],[26.2,17.2],[40,17.2],[51.7,17.2]], notes:['主操作「＋追加」は右上（ガントは左上）。','版：「本登録／試算」（ガントは「即時反映／仮登録」）。','絞り込み：部署のセレクト。','絞り込み：区分のセグメント。','粒度：「科目別／件名別／取引先別」。','単位。期間（年度）は右端の表示だけで移動できない。'], title:'主操作と版の位置が違う'},
+    primary:'＋ 追加', grains:['予算カード（科目）','件名','取引先','明細'], grain:'予算カード（科目）', periods:['月','半期','年度'], period:'年度', range:'2027年度（税抜・万円）', filters:[['予算残マイナス',1],['決裁枠残マイナス',3],['未執行予定あり',9]], versions:['本登録','試算'], version:'本登録',
+    rows:[['B-101 ソフトウェア','修正 4,200 · 着地 4,150 · 残 50',[['基幹SW開発（1期・2期）','着地 2,200 · 決裁枠残 −300'],['次期CRM開発一式','着地 1,950']]],['B-104 通信費','修正 2,030 · 着地 2,011 · 残 19',[['お客様向け通信費','着地 1,440'],['社外向け通信費','着地 346']]]]},
+  users: {obj:'people', now:{img:'09-list-users.jpg', alt:'現状のユーザー', marks:[[83.3,13.5],[17.4,22.8]], notes:['主操作「＋グループ登録」は右上。','粒度（グループ → ユーザー）は左の2つの表で表す。期間・版はない。'], title:'型の部品がない'},
+    primary:'＋ グループ登録', grains:['全体','グループ','ユーザー'], grain:'グループ', periods:['今週','今月'], period:'今週', range:'11/15（月）〜 11/21（日）', filters:[['期日超過あり',1],['管理者',1],['定常比60%以上',1]], versions:[], version:'',
+    rows:[['システムG','6名 · 未完了 39 · 期日超過 1',[['山田 太郎（管理者）','未完了 10 / 超過 1 · 定常比 40%'],['岡田 航','未完了 6 / 超過 0 · 定常比 88%']]],['設備部','12名',[['高橋 健一（管理者）','未完了 8 / 超過 0']]]]}
+};
+let listKey = 'gantt', listState = {};
+function renderList(){
+  const L = lists[listKey]; const st = listState[listKey] ??= {grain:L.grain, period:L.period, version:L.version, filters:new Set(), open:new Set([0])};
+  $('#list-now').innerHTML = shotFig(L.now); $('#list-now-title').textContent = L.now.title;
+  $('#list-next-title').textContent = `${OBJ[L.obj][0]}の一覧`;
+  const seg = (name, opts, cur) => `<span class="lf-seg" role="group" aria-label="${name}">${opts.map(o=>`<button type="button" data-${name}="${esc(o)}" aria-pressed="${o===cur}">${esc(o)}</button>`).join('')}</span>`;
+  $('#list-next').innerHTML = `<div class="lf">
+    <div class="lf-bar">
+      <div class="lf-zone"><small>主操作</small><button type="button" class="btn primary">${esc(L.primary)}</button></div>
+      <div class="lf-zone"><small>粒度（束ねる階層）</small>${seg('grain', L.grains, st.grain)}</div>
+      <div class="lf-zone"><small>期間</small><span class="lf-period"><button type="button" aria-label="前へ">◀</button><button type="button">今日</button><button type="button" aria-label="次へ">▶</button></span>${seg('period', L.periods, st.period)}</div>
+      <div class="lf-zone"><small>絞り込み</small>${L.filters.map(([n,c])=>`<button type="button" class="chip" data-filter="${esc(n)}" aria-pressed="${st.filters.has(n)}" ${c?'':'disabled'}>${esc(n)} <span class="n">${c}</span></button>`).join(' ')}</div>
+      ${L.versions.length?`<div class="lf-zone"><small>版</small>${seg('version', L.versions, st.version)}</div>`:''}
+    </div>
+    <div class="lf-range">${esc(L.range)} · 粒度「${esc(st.grain)}」で束ねる${st.filters.size?` · 絞り込み：${[...st.filters].map(esc).join('、')}`:''}${st.version&&st.version!==L.versions[0]?` · <b class="lf-draft">${esc(st.version)}を表示中</b>`:''}</div>
+    <div class="lf-rows">${L.rows.map(([name,sum,kids],i)=>`<div class="lf-group"><button type="button" class="lf-parent" data-open="${i}" aria-expanded="${st.open.has(i)}">${st.open.has(i)?'▾':'▸'} <b>${esc(name)}</b><span>${esc(sum)}</span></button>${st.open.has(i)?kids.map(([k,v])=>`<div class="lf-child"><a href="#sheet">${esc(k)}</a><span>${esc(v)}</span></div>`).join(''):''}</div>`).join('')}</div>
+  </div><p class="note">行の名前を押すと単票（シナリオ1）が開く想定。粒度の選択肢は、オブジェクトの粒度の系列（<a href="00_concept-model.md">概念モデル §3</a>）から作る。0件の絞り込みは押せない。</p>`;
+  const root = $('#list-next');
+  root.querySelectorAll('[data-grain]').forEach(b => b.onclick = () => { st.grain = b.dataset.grain; renderList(); });
+  root.querySelectorAll('[data-period]').forEach(b => b.onclick = () => { st.period = b.dataset.period; renderList(); });
+  root.querySelectorAll('[data-version]').forEach(b => b.onclick = () => { st.version = b.dataset.version; renderList(); });
+  root.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { const n = b.dataset.filter; st.filters.has(n) ? st.filters.delete(n) : st.filters.add(n); renderList(); });
+  root.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { const i = +b.dataset.open; st.open.has(i) ? st.open.delete(i) : st.open.add(i); renderList(); });
+}
+$('#list-pick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; listKey = b.dataset.k; press($('#list-pick'), listKey); renderList(); });
+renderList();
+
+/* ---------- S3 記録 ---------- */
+const candidates = [
+  {id:7102, name:'#7102 開通連携の検収項目を調整', why:'今日やる', project:'基幹システム刷新', last:'システム入力'},
+  {id:7101, name:'#7101 基幹更新のリリース案内を整理', why:'今週やる・期日超過', project:'基幹システム刷新', last:'資料作成'},
+  {id:7103, name:'#7103 切替後の稼働確認を報告', why:'今週やる', project:'基幹システム刷新', last:'打合せ・会議'},
+  {id:7104, name:'#7104 設定手順を更新', why:'自分の担当・差し戻し', project:'基幹システム刷新', last:null},
+  {id:7004, name:'#7004 東浜18棟の光切替 · 開通連携の検収', why:'最近（お気に入り）', project:'東浜18棟の光切替', last:'打合せ・会議'},
+];
+const tree = [['共通業務',['打合せ・会議','資料作成','調整・連絡','事務手続き','電話・来客応対','質問回答・照会','定例確認']],['システムGの業務',['システム入力','機器登録','アカウント登録','障害監視']],['迷ったとき',['その他（あとでまとめて振り分け）']]];
+const rec = {task:null, cat:null, title:'', ops:0, choices:0, saved:false, noTask:false};
+function renderRec(){
+  const t = candidates.find(c => c.id === rec.task);
+  const cats = tree.map(([g, list]) => `<optgroup label="${g}">${list.map(c=>`<option ${c===rec.cat?'selected':''}>${c}</option>`).join('')}</optgroup>`).join('');
+  const first = t && t.last ? `<optgroup label="このタスクで前回使った"><option ${rec.cat===t.last?'selected':''}>${t.last}</option></optgroup>` : '';
+  $('#rec').innerHTML = rec.saved ? `<div class="rec-done"><b>登録しました。</b><br>11/16（火）9:30–10:30 · ${esc(t?t.name:'タスク外')} · ${esc(rec.cat)}<br>帰属先：${t?'プロジェクト（'+esc(t.project)+'）':'グループ（システムG）'}（タスクから自動）<p class="note">手数 ${rec.ops + 1}（枠のダブルクリックを含む）・判断 ${rec.choices}。探した候補はタスク5件・カテゴリ12件ほど。管理側の業務分担には、この記録がそのまま入る（担当者の追加入力なし）。</p><button type="button" class="btn" data-reset>もう一度試す</button></div>` : `
+  <div class="rec-form">
+    <div class="rec-row"><span class="rec-l">日時</span><span>11/16（火） 9:30 – 10:30 <span class="badge">枠から自動</span> <span class="seg rec-kind"><button type="button" aria-pressed="false">予定</button><button type="button" aria-pressed="true">実績</button></span> <span class="badge">時刻が過去なので実績</span></span></div>
+    <div class="rec-row"><span class="rec-l">タスク</span><div>
+      <div class="rec-cands">${candidates.map(c=>`<button type="button" class="chip" data-task="${c.id}" aria-pressed="${rec.task===c.id}">${esc(c.name)} <span class="n">${esc(c.why)}</span></button>`).join('')}<button type="button" class="chip" data-notask aria-pressed="${rec.noTask}">タスク外（定常活動）</button></div>
+      <div class="note">ほかのタスクは <input type="search" placeholder="番号・件名で検索（全227件）" aria-label="タスクを検索" style="width:220px"></div></div></div>
+    <div class="rec-row"><span class="rec-l">帰属先</span><span class="rec-auto">${t?'プロジェクト：'+esc(t.project):rec.noTask?'グループ：システムG':'—'} <span class="badge">タスクから自動</span></span></div>
+    <div class="rec-row"><span class="rec-l">カテゴリ</span><select data-cat aria-label="カテゴリ"><option value="" ${rec.cat?'':'selected'}>選んでください（既定値なし）</option>${first}${cats}</select></div>
+    <div class="rec-row"><span class="rec-l">タイトル</span><input data-title value="${esc(rec.title)}" placeholder="空なら「カテゴリ · タスク名」を表示" style="flex:1"></div>
+    <div class="rec-row"><span class="rec-l">メモ</span><textarea rows="2" style="flex:1" placeholder="任意"></textarea></div>
+    ${rec.noTask?'<div class="rec-row"><span class="rec-l">処理件数</span><span><input type="number" min="0" value="1" style="width:90px" aria-label="処理件数"> 件 <span class="note">任意。量的業務の測定に使う。日常活動カードでは既定の件数が1クリックで入る。入れた件数は自分の活動記録と業務分担に出る</span></span></div>':''}
+    <div class="rec-actions"><span class="note">プロジェクト101件の一覧は出さない。カテゴリを選ぶまで登録できない。</span><button type="button" class="btn primary" data-save ${rec.cat&&(rec.task||rec.noTask)?'':'disabled'}>登録（Ctrl+Enter）</button></div>
+  </div>`;
+  $('#rec-count').textContent = `手数 ${rec.ops + 1}・判断 ${rec.choices}（枠のダブルクリックを含む）`;
+  const root = $('#rec');
+  root.querySelectorAll('[data-task]').forEach(b => b.onclick = () => { rec.task = +b.dataset.task; rec.noTask = false; rec.ops++; rec.choices++; const c = candidates.find(x=>x.id===rec.task); renderRec(); });
+  const nt = root.querySelector('[data-notask]'); if (nt) nt.onclick = () => { rec.noTask = true; rec.task = null; rec.ops++; rec.choices++; renderRec(); };
+  const cs = root.querySelector('[data-cat]'); if (cs) cs.onchange = () => { if (!rec.cat) { rec.ops++; rec.choices++; } rec.cat = cs.value || null; renderRec(); };
+  const ti = root.querySelector('[data-title]'); if (ti) ti.oninput = () => { rec.title = ti.value; };
+  const sv = root.querySelector('[data-save]'); if (sv) sv.onclick = () => { rec.ops++; rec.saved = true; renderRec(); };
+  const rs = root.querySelector('[data-reset]'); if (rs) rs.onclick = () => { Object.assign(rec, {task:null, cat:null, title:'', ops:0, choices:0, saved:false, noTask:false}); renderRec(); };
+}
+renderRec();
+
+/* ---------- S4 旧系統 ---------- */
+$('#legacy-next').innerHTML = `<div class="sf">
+  <div class="sf-head"><span class="sf-kind obj promise">◇ ユニット</span><strong class="sf-name">基幹システム刷新 実施工程</strong></div>
+  <nav class="sf-crumbs">システムG › 基幹システム刷新 › <span>基幹システム刷新 実施工程</span></nav>
+  <div class="sf-metrics"><div><span>未完了／期日超過</span><b>7 / 1</b></div><div><span>確定実績／着地見込</span><b>1,300万円 / 2,900万円</b></div></div>
+  <div class="sf-tabs"><button type="button" class="sf-tab" aria-pressed="true"><span class="obj promise">▤</span> タスク</button><button type="button" class="sf-tab" aria-pressed="false"><span class="obj time">◷</span> 活動</button><button type="button" class="sf-tab" aria-pressed="false"><span class="obj money">¥</span> 予算</button><span class="sf-tab skip"><span class="obj people">◉</span> ユーザー<small>割愛</small></span></div>
+  <div class="sf-panel"><ul><li>#7101 基幹更新のリリース案内を整理 · 進行中 · 11/15（期日超過）</li><li>#7102 開通連携の検収項目を調整 · 進行中 · 11/16（火）</li><li>#7103 切替後の稼働確認を報告 · 新規 · 11/19（金）</li></ul></div>
+</div>
+<ul class="note"><li>「予算カード・集計」と、行ごとの「予算カードを支払いとして紐づける」を外す。執行との紐づけは、新系統の執行一覧（予算タブ）と、タスク単票の「予算」タブで行う。</li><li>予算の集計は「予算」タブ（新系統）だけ。押しても空の画面に行かない。</li><li>ユニットの並び（<code>budgetModel.orderedVersions</code>）は約束の機能なので残す（<a href="05_overall.md">05 の L-01</a>）。</li></ul>`;
+})();
+</script>
+<style>
+.sf{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fff}
+.sf-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.sf-kind{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:0 10px}.sf-name{font-size:18px}
+.sf-crumbs{font-size:13px;color:var(--sub);margin:4px 0 10px}.sf-crumbs a{color:var(--accent)}
+.sf-attrs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px 14px;margin:0 0 10px}.sf-attrs dt{font-size:12px;color:var(--sub)}.sf-attrs dd{margin:0;font-weight:700}
+.sf-metrics{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}.sf-metrics div{background:#f6f7f9;border-radius:8px;padding:6px 10px;display:flex;flex-direction:column}.sf-metrics span{font-size:12px;color:var(--sub)}.sf-metrics b{font-variant-numeric:tabular-nums}
+.sf-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.sf-tab{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:3px solid transparent;min-height:40px;color:var(--sub);font-size:14px}
+.sf-tab[aria-pressed=true]{border-color:var(--accent);color:var(--text);font-weight:700}
+.sf-tab.skip{cursor:help;color:#9aa1ab;display:inline-flex;align-items:center;gap:4px}.sf-tab.skip small{font-size:11px;border:1px dashed #c3c8cf;border-radius:4px;padding:0 4px}
+.sf-panel ul{margin:8px 0;padding-left:18px}.sf-skips{font-size:12px;color:var(--sub);margin:6px 0;padding-left:18px}
+.sf-save{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);margin-top:10px;padding-top:10px;font-size:13px}
+.lf{border:1px solid var(--line);border-radius:10px;background:#fff}
+.lf-bar{display:flex;gap:14px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line);align-items:flex-end}
+.lf-zone{display:flex;flex-direction:column;gap:4px}.lf-zone small{font-size:11px;color:var(--sub)}
+.lf-zone .chip{margin:0 2px 2px 0}
+.lf-seg,.lf-period{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.lf-seg button,.lf-period button{border:0;background:#fff;padding:4px 10px;min-height:36px;cursor:pointer;color:var(--sub)}
+.lf-seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.lf-period{margin-right:6px}
+.lf-range{font-size:13px;color:var(--sub);padding:6px 12px;border-bottom:1px solid var(--line)}.lf-draft{color:var(--warn)}
+.lf-parent{width:100%;display:flex;gap:10px;align-items:center;border:0;background:#f6f7f9;padding:8px 12px;cursor:pointer;text-align:left;min-height:40px}.lf-parent span{margin-left:auto;font-size:13px;color:var(--sub)}
+.lf-child{display:flex;justify-content:space-between;padding:6px 12px 6px 34px;border-top:1px solid #eef0f3;font-size:14px}.lf-child span{color:var(--sub);font-size:13px}
+.rec-form{display:flex;flex-direction:column;gap:10px}.rec-row{display:flex;gap:12px;align-items:flex-start}.rec-l{width:72px;flex:none;font-size:13px;color:var(--sub);padding-top:6px}
+.rec-cands{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.rec-auto{padding-top:6px}
+.rec-kind{margin-left:8px;vertical-align:middle}.rec-kind button{min-height:28px;padding:2px 10px}
+.rec-actions{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px}
+.rec-done{padding:12px;background:var(--good-soft);border-radius:8px}
+select,input,textarea{border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:36px}
+</style>
+
+</main>
+</body>
+</html>
