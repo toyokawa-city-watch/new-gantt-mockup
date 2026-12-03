@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>05 その他全体の評価と機能追加 — New Gantt 分析</title>
+<style>
+:root{--ink:#1d2330;--ink2:#4a5468;--ink3:#7a8499;--line:#e3e7ef;--line2:#eef1f6;--bg:#f6f7fb;--card:#fff;--acc:#3b5bdb;--acc2:#e8edff;--good:#1f8a5b;--goodbg:#e6f5ee;--bad:#c2362b;--badbg:#fdecea;--mid:#b26a00;--midbg:#fff3e0;--low:#5b6b85;--lowbg:#eef1f6;--r:10px;--sh:0 1px 2px rgba(20,30,60,.06),0 4px 16px rgba(20,30,60,.06)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","BIZ UDPGothic","Yu Gothic UI","Meiryo",sans-serif;color:var(--ink);background:var(--bg);font-size:15px;line-height:1.75;font-feature-settings:"palt" 0}
+a{color:var(--acc)}code{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:.86em;background:#eef1f7;padding:.1em .35em;border-radius:4px}
+.hero{background:linear-gradient(135deg,#1e2a4a 0%,#2f3f7a 55%,#3b5bdb 100%);color:#fff;padding:44px 0 36px}
+.hero .wrap{display:grid;gap:10px}.eyebrow{font-size:13px;letter-spacing:.08em;opacity:.8}
+.hero h1{margin:0;font-size:30px;line-height:1.35}.hero p{margin:0;max-width:880px;opacity:.92}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+nav.toc{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav.toc .wrap{display:flex;gap:4px;overflow-x:auto;padding-top:8px;padding-bottom:8px}
+nav.toc a{white-space:nowrap;text-decoration:none;color:var(--ink2);font-size:14px;padding:6px 12px;border-radius:999px}
+nav.toc a:hover,nav.toc a.on{background:var(--acc2);color:var(--acc)}
+section{padding:36px 0 8px}h2{font-size:23px;margin:0 0 6px}h3{font-size:18px;margin:22px 0 8px}
+.lead{color:var(--ink2);margin:0 0 18px}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:900px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;box-shadow:var(--sh)}
+.card h4{margin:0 0 6px;font-size:16px}.card p{margin:0;color:var(--ink2);font-size:14px}
+.kpi{display:grid;gap:2px}.kpi .v{font-size:28px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.kpi .l{font-size:13px;color:var(--ink3)}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap;line-height:1.6}
+.t-high{background:var(--badbg);color:var(--bad)}.t-mid{background:var(--midbg);color:var(--mid)}.t-low{background:var(--lowbg);color:var(--low)}.t-good{background:var(--goodbg);color:var(--good)}.t-acc{background:var(--acc2);color:var(--acc)}
+.p1{background:#1e2a4a;color:#fff}.p2{background:#5b6fb8;color:#fff}.p3{background:#c9d1e6;color:#1e2a4a}
+table.t{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;font-size:14px}
+table.t th,table.t td{padding:10px 12px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}
+table.t th{background:#f3f5fa;color:var(--ink2);font-weight:600;font-size:13px}
+table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
+.callout{border-left:4px solid var(--acc);background:#fff;padding:14px 18px;border-radius:0 var(--r) var(--r) 0;box-shadow:var(--sh);margin:14px 0}
+.callout.bad{border-color:var(--bad)}.callout.good{border-color:var(--good)}
+.seg{display:inline-flex;background:#e9ecf4;border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;font:inherit;font-size:13px;padding:5px 14px;border-radius:999px;cursor:pointer;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:600}
+.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;cursor:pointer}
+.btn:hover{border-color:#c5cde0}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+:focus-visible{outline:3px solid #7d95f0;outline-offset:2px}
+.foot{color:var(--ink3);font-size:13px;padding:40px 0 60px}
+.bar{height:8px;background:var(--line2);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc);border-radius:99px}
+.muted{color:var(--ink3)}.small{font-size:13px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+
+.feat{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.feat .card{position:relative;display:flex;flex-direction:column;gap:6px}
+.feat .card .meta{display:flex;gap:6px;flex-wrap:wrap}
+.feat .card[hidden]{display:none}
+.vx{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.demo{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden}
+.demo .dh{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line2);background:#fafbfe;font-size:13px}
+.demo .dh b{font-size:14px}.demo .db{padding:16px}
+.kbd{font:12px ui-monospace,Menlo,Consolas,monospace;border:1px solid #cfd5e3;border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:#fff}
+.pal-back{position:fixed;inset:0;background:rgba(20,26,43,.35);display:flex;align-items:flex-start;justify-content:center;padding-top:12vh;z-index:50}
+.pal-back[hidden]{display:none}
+.pal{width:min(640px,92vw);background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden}
+.pal input{width:100%;border:0;border-bottom:1px solid var(--line);padding:16px 18px;font:inherit;font-size:16px;outline:none}
+.pal ul{list-style:none;margin:0;padding:6px;max-height:360px;overflow:auto}
+.pal li{display:grid;grid-template-columns:72px 1fr auto;gap:10px;align-items:center;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px}
+.pal li[aria-selected=true]{background:var(--acc2)}
+.pal li .k{font-size:11px;font-weight:700;color:var(--ink3);text-transform:none}
+.pal li .s{font-size:12px;color:var(--ink3)}
+.pal .ft{display:flex;gap:14px;padding:8px 14px;border-top:1px solid var(--line2);font-size:12px;color:var(--ink3)}
+.timebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.timebar .now{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;min-width:190px}
+.tasks{width:100%;border-collapse:collapse;font-size:14px}
+.tasks td,.tasks th{padding:8px 10px;border-bottom:1px solid var(--line2);text-align:left}
+.tasks th{font-size:12px;color:var(--ink3);font-weight:600}
+.st{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:1px 9px}
+.st.ok{background:#eef1f6;color:#4a5468}.st.soon{background:#fff3e0;color:#8a4b00}.st.over{background:#fdecea;color:#a8281f}
+.scen{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.scen{grid-template-columns:1fr}}
+.scen textarea{width:100%;height:200px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+.scen .list{display:grid;gap:8px}
+.scen .list button{text-align:left;font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:10px 12px;cursor:pointer}
+.scen .list button:hover{border-color:#9fb3f5;background:#f8f9ff}
+.scen .list button small{display:block;color:var(--ink3);font-size:12px}
+.heat{display:grid;grid-template-columns:110px repeat(8,1fr);gap:3px;font-size:12px}
+.heat span{padding:6px 4px;text-align:center;border-radius:4px}
+.heat .h{color:var(--ink3);background:none}.heat .n{text-align:left;font-weight:600;background:none}
+.roadmap{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:900px){.roadmap{grid-template-columns:1fr}}
+.roadmap .col{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--sh)}
+.roadmap .col h4{margin:0 0 8px;display:flex;justify-content:space-between}
+.roadmap ul{margin:0;padding-left:18px;font-size:14px}
+.roadmap li{margin:3px 0}
+.roadmap .src{font-size:11px;color:var(--ink3);margin-left:4px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2430;color:#fff;border-radius:8px;padding:10px 16px;font-size:14px;z-index:60}
+.toast[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="eyebrow">分析 2026-12-03_6 ／ 05 その他全体と機能追加</div>
+  <h1>業務への踏み込みは本物。<br>足すなら「横断して使いやすくする」機能から</h1>
+  <p>予算の5オブジェクト、OBIC 突合、赤黒訂正、会議原価、検収まで、実務で問題になる箇所を「触れる」形にしています。その反面、範囲の拡大が完成度より先に進んでおり、本体へ移す道筋がありません。追加する機能は、新しい業務領域よりも、既存の機能を横断して使いやすくするものを優先します。</p>
+</div></header>
+
+<nav class="toc" aria-label="目次"><div class="wrap">
+  <a href="#eval">評価</a><a href="#features">機能追加12件</a><a href="#d1">見本：横断検索</a><a href="#d2">見本：時間を進める</a><a href="#d3">見本：シナリオ</a><a href="#d4">見本：負荷ヒートマップ</a><a href="#roadmap">横断ロードマップ</a>
+</div></nav>
+
+<main class="wrap">
+<section id="eval">
+  <h2>評価</h2>
+  <div class="grid g2">
+    <div class="card"><h4 style="color:var(--good)">良い点</h4>
+      <ul class="small" style="margin:6px 0 0;padding-left:18px;color:var(--ink2)">
+        <li><b>G1</b> 予算・執行・支払の関係、月の混在の禁止、執行確定のロック、OBIC との差異まで、現実の制約を確かめられる</li>
+        <li><b>G2</b> 「操作する人」を切り替えて、権限の差をその場で確かめられる</li>
+        <li><b>G3</b> AI への出力テンプレートが「記録のない事項は不明に」と推測を禁じている</li>
+        <li><b>G4</b> 元に戻す、他の人の変更の模擬、仮登録の差分と反映を検証できる</li>
+        <li><b>G5</b> 検索拒否の多重化と、徹底した架空データ</li>
+        <li><b>G6</b> Outlook の予定を参照専用で重ね、実績へ昇格させる流れ</li>
+      </ul></div>
+    <div class="card"><h4 style="color:var(--bad)">建設的な批判</h4>
+      <ul class="small" style="margin:6px 0 0;padding-left:18px;color:var(--ink2)">
+        <li><span class="tag t-high">O1 高</span> 範囲が広がり続け、検証したい仮説の一覧がない</li>
+        <li><span class="tag t-high">O2 高</span> 本体（Redmine プラグイン）への移行の道筋がない</li>
+        <li><span class="tag t-mid">O3 中</span> 業務データの状態をまとめて保存・共有できない</li>
+        <li><span class="tag t-mid">O4 中</span> 横断検索がない（局所的な検索だけ）</li>
+        <li><span class="tag t-mid">O5 中</span> タッチの当たり判定・文字サイズ・ドラッグの代わりになる操作が未整理</li>
+        <li><span class="tag t-mid">O6 中</span> 性能の目標値がない（1.55MB、3画面を起動時にマウント）</li>
+        <li><span class="tag t-low">O7 低</span> 基準日が 2027-11-16 に固定されている</li>
+        <li><span class="tag t-low">O8 低</span> 版の表記が3つある（v62、v3・v11、v59〜v72）</li>
+      </ul></div>
+  </div>
+</section>
+
+<section id="features">
+  <h2>機能追加の提案（12件）</h2>
+  <p class="lead">選び方：①既存の機能を横断して価値を増やす、②モックの検証力を上げる、③本体でも必要になる、の順に重みを付けました。</p>
+  <div class="seg" id="ff" style="margin-bottom:12px"><button aria-pressed="true" data-f="all">すべて</button><button aria-pressed="false" data-f="P1">P1</button><button aria-pressed="false" data-f="P2">P2</button><button aria-pressed="false" data-f="P3">P3</button></div>
+  <div class="feat" id="featGrid"></div>
+</section>
+
+<section id="d1">
+  <h2>見本：F1 コマンドパレット・横断検索</h2>
+  <p class="lead"><span class="kbd">Ctrl</span> + <span class="kbd">K</span>（Mac は <span class="kbd">⌘</span> + <span class="kbd">K</span>）か、下のボタンで開きます。「#7104」「通信」「佐藤」「予算」などで試してください。データは架空です。</p>
+  <div class="demo"><div class="dh"><b>横断検索</b><span class="muted">タスク・人・予算明細・画面を1つの入力欄で</span></div>
+    <div class="db"><button class="btn pri" id="openPal">検索を開く（Ctrl+K）</button> <span class="muted small" id="palResult"></span></div></div>
+</section>
+
+<section id="d2">
+  <h2>見本：F3 時間を進める</h2>
+  <p class="lead">モック用のドロワーで基準日を動かすと、期日の状態が再計算されます。データを編集せずに、期日超過・月末・年度末を試せます。</p>
+  <div class="demo"><div class="dh"><b>モック操作：基準日</b><span class="muted">本番の画面には出さない</span></div>
+    <div class="db">
+      <div class="timebar"><span class="now" id="today"></span>
+        <button class="btn" data-adv="1">＋1日</button><button class="btn" data-adv="7">＋1週</button><button class="btn" data-adv="eom">月末へ</button><button class="btn" data-adv="eofy">年度末へ</button><button class="btn" data-adv="reset">元に戻す</button></div>
+      <table class="tasks"><thead><tr><th>タスク</th><th>担当</th><th>期日</th><th>状態</th></tr></thead><tbody id="tl"></tbody></table>
+    </div></div>
+</section>
+
+<section id="d3">
+  <h2>見本：F2 シナリオの保存・共有</h2>
+  <p class="lead">レビュー会や受入テストの「開始状態」を名前付きで保存し、URL（<code>?scenario=…</code>）で同じ状態から始められるようにします。ハーネスの「開始状態 → 操作 → 観測結果」と直結します。</p>
+  <div class="scen">
+    <div class="demo"><div class="dh"><b>シナリオ一覧</b></div><div class="db list" id="scList"></div></div>
+    <div class="demo"><div class="dh"><b>書き出し（JSON）</b><span class="muted" id="scName"></span></div><div class="db"><textarea id="scJson" aria-label="シナリオの JSON" readonly></textarea><div style="margin-top:8px;display:flex;gap:8px"><button class="btn" id="copyUrl">URL をコピー</button><span class="small muted" id="urlOut"></span></div></div></div>
+  </div>
+</section>
+
+<section id="d4">
+  <h2>見本：F5 担当者の負荷ヒートマップ</h2>
+  <p class="lead">週×人の負荷（予定工数 ÷ カレンダーの容量）を色で示します。業務分担と工程表をつなぎ、偏りを事前に見つけます。数値は架空です。</p>
+  <div class="demo"><div class="db"><div class="heat" id="heat"></div>
+    <p class="small muted" style="margin:10px 0 0">色：<span style="background:#e6f5ee;padding:1px 6px;border-radius:4px">〜70%</span> <span style="background:#fff3e0;padding:1px 6px;border-radius:4px">〜100%</span> <span style="background:#fdecea;padding:1px 6px;border-radius:4px">100%超</span>　数値は負荷率。色だけでなく数値でも示します。</p></div></div>
+</section>
+
+<section id="roadmap">
+  <h2>横断ロードマップ（5テーマ統合）</h2>
+  <div class="roadmap">
+    <div class="col"><h4>短期<span class="tag p1">〜2週間</span></h4><ul>
+      <li>CI の2段化<span class="src">01 H-03</span></li><li>構造の lint<span class="src">01 H-02</span></li><li>生きた仕様<span class="src">01 H-01</span></li>
+      <li>MockHub の棚卸し<span class="src">02 A-01</span></li><li>テストの並列化<span class="src">02 A-08</span></li><li>CSS 監査・stylelint<span class="src">04 S-01・S-02</span></li>
+      <li>用語と日付の統一<span class="src">03 U03・U04</span></li><li>シナリオの保存・共有<span class="src">05 F2</span></li><li>目標ボード・移行マップ<span class="src">05 F11・F12</span></li></ul></div>
+    <div class="col"><h4>中期<span class="tag p2">〜1か月</span></h4><ul>
+      <li>代替オブジェクトの撤去・hub の分割<span class="src">02 A-02・A-03</span></li><li>トークンの3層化・主要部品<span class="src">04 S-03・S-04</span></li>
+      <li>ヘッダ・ツールバー・単票の整理<span class="src">03 U01・U06・U07・U10</span></li><li>タッチ向け密度<span class="src">04 S-05・03 U09</span></li>
+      <li>横断検索・時間を進める<span class="src">05 F1・F3</span></li></ul></div>
+    <div class="col"><h4>長期<span class="tag p3">〜3か月</span></h4><ul>
+      <li>core の分割・ES modules<span class="src">02 A-04・A-05</span></li><li>保存層の統一<span class="src">02 A-06</span></li>
+      <li>影響プレビュー・負荷ヒートマップ<span class="src">05 F4・F5</span></li><li>一括処理・印刷・利用者設定<span class="src">05 F6〜F8</span></li><li>推移グラフ・画面内ツアー<span class="src">05 F9・F10</span></li></ul></div>
+  </div>
+</section>
+</main>
+<footer class="foot wrap">評価本文：<a href="05_overall.md">05_overall.md</a> ／ 索引：<a href="README.md">README.md</a> ／ 人名・会社名・数値はすべて架空です。</footer>
+
+<div class="pal-back" id="palBack" hidden><div class="pal" role="dialog" aria-modal="true" aria-label="横断検索">
+  <input id="palIn" placeholder="タスク番号・件名・人・予算明細・画面名" aria-label="検索語" autocomplete="off">
+  <ul id="palList" role="listbox"></ul>
+  <div class="ft"><span><span class="kbd">↑</span><span class="kbd">↓</span> 選択</span><span><span class="kbd">Enter</span> 開く</span><span><span class="kbd">Esc</span> 閉じる</span></div>
+</div></div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const F=[
+ ['F1','コマンドパレット・横断検索','タスク番号・件名・人・予算明細・画面名を Ctrl+K で横断検索し、移動する','O4','P1','中'],
+ ['F2','シナリオの保存・共有','業務データ・操作者・基準日・表示状態を JSON と URL で保存し、共有する','O3','P1','中'],
+ ['F11','モックの目標ボード','検証したい仮説と状態（未検証・検証中・結論）を1枚で管理する','O1','P1','小'],
+ ['F12','本体への移行マップ','モジュールごとに「移す・作り直す・捨てる」と本体の受け皿を表にする','O2','P1','小〜中'],
+ ['F3','時間を進める','基準日を1日・1週・月末・年度末へ進め、期日の状態を再計算する','O7','P2','小'],
+ ['F4','変更の影響プレビュー','仮登録で期日を動かすと、後続タスク・ユニット・執行月への影響を示す','—','P2','大'],
+ ['F5','担当者の負荷ヒートマップ','週×人の負荷率をガントの担当者並びに重ねる','—','P2','中'],
+ ['F6','検収・承認の一括処理','Inbox の要アクションで複数件を承認・差し戻し（コメントは個別）','—','P2','中'],
+ ['F7','印刷・PDF 用レイアウト','予実概観・ガント・週報を A4 横に組む印刷用 CSS','—','P2','中'],
+ ['F8','利用者向けの表示設定','文字サイズ・密度・色覚に配慮した配色。開発用の画面設定とは分ける','O5','P2','中'],
+ ['F9','予算の見込み推移グラフ','当初予算・執行累計・着地見込みの累積線','—','P3','中'],
+ ['F10','画面内ツアー','操作ガイドを、画面の要素を指す手順型のツアーにする','—','P3','中']];
+const fg=document.getElementById('featGrid');
+fg.innerHTML=F.map(([id,t,d,o,p,e])=>`<div class="card" data-p="${p}"><div class="meta"><span class="tag ${p.toLowerCase()}">${p}</span><span class="tag t-acc">工数 ${e}</span>${o!=='—'?`<span class="tag t-low">解消：${o}</span>`:''}</div><h4>${id}　${esc(t)}</h4><p>${esc(d)}</p></div>`).join('');
+document.querySelectorAll('#ff button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#ff button').forEach(x=>x.setAttribute('aria-pressed',x===b));fg.querySelectorAll('.card').forEach(c=>c.hidden=b.dataset.f!=='all'&&c.dataset.p!==b.dataset.f);});
+/* ---- コマンドパレット ---- */
+const IDX=[
+ ['タスク','#7104 設定手順を更新','基幹システム刷新・山田 太郎・差し戻し'],['タスク','#7101 基幹更新のリリース案内を整理','基幹システム刷新・山田 太郎・期日超過'],
+ ['タスク','#7102 開通連携の検収項目を調整','基幹システム刷新・山田 太郎'],['タスク','#7105 保守向けの手順を検収','佐藤 花子・承認待ち'],
+ ['タスク','#7004 東浜18棟の光切替','システムG｜開通連携の検収・佐藤 花子'],['タスク','#822 11月度通信費確認','定例・佐藤 花子・承認待ち'],
+ ['人','佐藤 花子','システムG・タスク5件・今週 7.9h'],['人','山田 太郎','システムG（管理者）・タスク5件'],['人','岡田 航','システムG・定常活動88%'],
+ ['予算明細','L-162 クラウド専用閉域回線（移行）','B-104 通信費・東西テレコム'],['予算明細','お客様向け通信費','B-104 通信費・C:定常束ね'],['予算明細','L-141 基幹SW開発（1期・2期）','B-101 固定資産投資 ソフトウェア'],
+ ['画面','予算 ＞ 予実概観','予算・執行・見込みの一覧'],['画面','予算 ＞ 執行一覧','執行の登録と束ね'],['画面','活動 ＞ 業務分担','グループの時間配分'],['画面','ホーム ＞ Inbox','要アクション 4件'],['操作','仮登録モードに切り替える','タスク画面'],['操作','元に戻す','直前の変更を取り消す']];
+const back=document.getElementById('palBack'),pin=document.getElementById('palIn'),pl=document.getElementById('palList');let sel=0,cur=[],opener=null;
+const norm=s=>s.toLowerCase().replace(/\s/g,'');
+function drawPal(){const q=norm(pin.value);cur=(q?IDX.filter(r=>norm(r.join(' ')).includes(q)):IDX.slice(0,8));sel=Math.min(sel,Math.max(cur.length-1,0));
+ pl.innerHTML=cur.length?cur.map((r,i)=>`<li role="option" aria-selected="${i===sel}" data-i="${i}"><span class="k">${r[0]}</span><span>${esc(r[1])}<span class="s"> ${esc(r[2])}</span></span><span class="s">↵</span></li>`).join(''):'<li><span></span><span class="muted">一致するものはありません</span><span></span></li>';}
+function openPal(){opener=document.activeElement;back.hidden=false;pin.value='';sel=0;drawPal();pin.focus();}
+function closePal(){back.hidden=true;opener&&opener.focus();}
+function choose(i){const r=cur[i];if(!r)return;document.getElementById('palResult').textContent=`→「${r[1]}」（${r[0]}）を開きます`;closePal();}
+document.getElementById('openPal').onclick=openPal;
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();back.hidden?openPal():closePal();}});
+pin.oninput=()=>{sel=0;drawPal();};
+pin.onkeydown=e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,cur.length-1);drawPal();e.preventDefault();}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);drawPal();e.preventDefault();}else if(e.key==='Enter'){choose(sel);}else if(e.key==='Escape'){closePal();}};
+pl.onclick=e=>{const li=e.target.closest('li[data-i]');li&&choose(+li.dataset.i);};
+back.onclick=e=>{if(e.target===back)closePal();};
+/* ---- 時間を進める ---- */
+const BASE=new Date(2027,10,16);let now=new Date(BASE);
+const T=[['#7101 基幹更新のリリース案内を整理','山田 太郎',new Date(2027,10,15)],['#7104 設定手順を更新','山田 太郎',new Date(2027,10,16)],['#7103 切替後の稼働確認を報告','山田 太郎',new Date(2027,10,19)],['#822 11月度通信費確認','佐藤 花子',new Date(2027,10,25)],['#816 電源・ラック設備工事検収','山田 太郎',new Date(2027,11,25)],['#815 第2期開発検収','山田 太郎',new Date(2028,0,25)],['年度末の予算精算','鈴木 一郎',new Date(2028,2,31)]];
+const W='日月火水木金土';const fmt=d=>(d.getFullYear()===now.getFullYear()?'':d.getFullYear()+'/')+(d.getMonth()+1)+'/'+d.getDate()+'（'+W[d.getDay()]+'）';
+function drawTime(){document.getElementById('today').textContent='今日：'+now.getFullYear()+'/'+(now.getMonth()+1)+'/'+now.getDate()+'（'+W[now.getDay()]+'）';
+ document.getElementById('tl').innerHTML=T.map(([t,w,d])=>{const diff=Math.round((d-now)/864e5);const [c,l]=diff<0?['over',`期日超過 ${-diff}日`]:diff<=3?['soon',diff===0?'今日が期日':`あと${diff}日`]:['ok',`あと${diff}日`];return `<tr><td>${esc(t)}</td><td>${w}</td><td>${fmt(d)}</td><td><span class="st ${c}">${l}</span></td></tr>`}).join('');}
+document.querySelectorAll('[data-adv]').forEach(b=>b.onclick=()=>{const a=b.dataset.adv;if(a==='reset')now=new Date(BASE);else if(a==='eom')now=new Date(now.getFullYear(),now.getMonth()+1,0);else if(a==='eofy'){const y=now.getMonth()>=3?now.getFullYear()+1:now.getFullYear();now=new Date(y,2,31);}else now=new Date(now.getTime()+(+a)*864e5);drawTime();});
+drawTime();
+/* ---- シナリオ ---- */
+const SC=[
+ {id:'review-return',name:'差し戻しの対応を確認する',note:'山田 太郎・ホーム・#7104 が差し戻し',s:{actor:'山田 太郎',today:'2027-11-16',screen:'home/inbox',issue:7104,mode:'immediate'}},
+ {id:'draft-conflict',name:'仮登録中に他の人が本登録を変更',note:'仮登録・#7006 の日程案・外部変更あり',s:{actor:'山田 太郎',today:'2027-11-16',screen:'task/gantt',mode:'draft',draft:'seed-draft-dates',external:true}},
+ {id:'fy-close',name:'年度末の予算精算',note:'基準日 2028-03-31・予算・予実概観',s:{actor:'鈴木 一郎',today:'2028-03-31',screen:'budget/overview',unit:'万円'}},
+ {id:'touch-calendar',name:'iPad でカレンダーにドラッグ',note:'密度 touch・週表示・15分刻み',s:{actor:'佐藤 花子',today:'2027-11-16',screen:'home/calendar',view:'week',density:'touch'}}];
+const sl=document.getElementById('scList');
+sl.innerHTML=SC.map((c,i)=>`<button data-i="${i}">${esc(c.name)}<small>${esc(c.note)}</small></button>`).join('');
+function showSc(i){const c=SC[i];document.getElementById('scName').textContent=c.name;document.getElementById('scJson').value=JSON.stringify({schemaVersion:1,id:c.id,name:c.name,state:c.s,dataSnapshot:'（業務データの差分。架空データのみ）'},null,2);document.getElementById('urlOut').textContent='index.html?scenario='+c.id;}
+sl.onclick=e=>{const b=e.target.closest('button');b&&showSc(+b.dataset.i);};showSc(0);
+const toast=document.getElementById('toast');
+document.getElementById('copyUrl').onclick=async()=>{const u=document.getElementById('urlOut').textContent;try{await navigator.clipboard.writeText(u);toast.textContent='URL をコピーしました';}catch{toast.textContent='コピーできませんでした。URL を手で選択してください';}toast.hidden=false;setTimeout(()=>toast.hidden=true,1800);};
+/* ---- ヒートマップ ---- */
+const P=['山田 太郎','佐藤 花子','鈴木 一郎','岡田 航','星野 真琴','森川 紬'];const wk=['11/15','11/22','11/29','12/6','12/13','12/20','12/27','1/3'];
+const V=[[92,104,80,66,72,95,40,60],[118,110,96,88,70,64,30,52],[45,52,60,58,74,80,22,48],[88,92,101,97,86,90,35,70],[20,35,42,50,61,55,10,32],[30,28,44,52,60,58,12,40]];
+const col=v=>v>100?'#fdecea':v>70?'#fff3e0':'#e6f5ee';
+document.getElementById('heat').innerHTML='<span class="h"></span>'+wk.map(w=>`<span class="h">${w}週</span>`).join('')+P.map((p,i)=>`<span class="n">${p}</span>`+V[i].map(v=>`<span style="background:${col(v)}" title="${p}・負荷率 ${v}%">${v}%</span>`).join('')).join('');
+</script>
+<script>
+// 目次のスクロール連動
+(()=>{const links=[...document.querySelectorAll('nav.toc a[href^="#"]')];if(!links.length)return;const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){links.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id));}})},{rootMargin:'-40% 0px -55% 0px'});links.forEach(a=>{const t=document.querySelector(a.getAttribute('href'));t&&io.observe(t)});})();
+</script>
+</body>
+</html>
