@@ -44,12 +44,12 @@
         "instruction": ".agents/project/plans/2026-12-03_5/003_budget-row-hierarchy.md",
         "revision": "8e5b8b55de0d3011436b19c4e23993a8a17aa138",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/checkと単体107件。Chromiumで390pxのI-014、B-101/L-141とB-104、固定列、見出しとの関連、キーボード単票、金額、狭幅、非公開、5単票の回帰計5件成功。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "29c7bac2de8550beb4c55f8c13e1b98585e34982",
+        "review": "独立担当 /root/review が5706c8cから29c7bacの全差分、親子関係、単票、権限と生成物を照合。阻害指摘なし。",
+        "highImpact": true
       },
       {
         "id": "004",
@@ -92,7 +92,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "003",
+    "nextTask": "004",
     "stop": null
   }
 }

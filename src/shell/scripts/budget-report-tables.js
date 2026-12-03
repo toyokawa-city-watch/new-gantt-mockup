@@ -12,29 +12,39 @@ const budgetReportTables = (() => {
     return `<button type="button" class="budget-text-button" data-budget-open="${type}" data-id="${escape(id)}">${escape(name)}</button>`;
   }
 
-  function rows(data, axis, editable) {
-    return data[axis].flatMap(group => {
-      const name = axis === 'cards' ? [group.id, group.acct, group.sub].filter(Boolean).join(' ') : [axis === 'items' && group.id, group.name].filter(Boolean).join(' ');
+  const cardTitle = card => [card.id, ...new Set([card.acct, card.sub].filter(Boolean))].join(' ');
+
+  function rows(data, axis, editable, headingPrefix) {
+    return data[axis].flatMap((group, index) => {
+      const name = axis === 'cards' ? cardTitle(group) : [axis === 'items' && group.id, group.name].filter(Boolean).join(' ');
       const current = axis === 'cards' ? data.cardId : data.itemId;
       const label = axis !== 'vendors' && group.id && group.id!==current ? link(axis, group.id, name) : escape(name);
-      const groupRow = { label, totals: group.totals, group: true, multiYear: axis === 'items' && !data.executionOnly ? group.multiYearTotal : null };
+      const heading = headingPrefix + '-report-group-' + index;
+      const groupRow = { label, heading, totals: group.totals, group: true, multiYear: axis === 'items' && !data.executionOnly ? group.multiYearTotal : null };
       const children = axis === 'vendors' ? group.executions.map(row => {
         const execution = row.excluded ? {} : { [row.confirmed ? 'actual' : 'soft']: row.amount, landing: row.amount };
         return { id: row.id, label: escape(row.name), totals: { ...execution, months: { [row.month]: execution } } };
       }) : group.lines.map(line => {
         const action = !line.private && editable(line.card.dept) ? `<button type="button" class="budget-line-edit" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
-        const item = line.item && !line.private ? (line.item.id===data.itemId ? escape(line.item.id) :
+        const itemInHeading = axis === 'items' && group.id === line.item?.id;
+        const item = line.item && !line.private && !itemInHeading ? (line.item.id===data.itemId ? escape(line.item.id) :
           link('items', line.item.id, line.item.id)) : '';
         const basis = escape(line.basis);
         const mode = escape(modeLabel[line.mode]);
         return { id: line.id, label: escape(line.name), basis, item, mode, meta: [basis, item, mode].filter(Boolean).join(' · '),
           action, totals: line.totals };
       });
-      return [groupRow, ...children];
+      return [groupRow, ...children.map(child => ({ ...child, parentHeading: heading }))];
     });
   }
 
-  function overview(data, axis, { unit, editable, mode }) {
+  function headerAttributes(item) {
+    if (item.heading) return ` id="${item.heading}"`;
+    if (item.parentHeading) return ` headers="${item.parentHeading}"`;
+    return '';
+  }
+
+  function overview(data, axis, { unit, editable, mode, headingPrefix }) {
     let amountChars = 0;
     function format(value, prefix = '') {
       const text = prefix + budgetReservations.format(value, unit);
@@ -49,20 +59,20 @@ const budgetReportTables = (() => {
         return `<td class="${value < 0 ? 'budget-negative' : ''}">${format(value)}${total}${outside}</td>`;
       }).join('');
       const label = item.id
-        ? `<button type="button" class="budget-text-button budget-overview-title" data-budget-open="overview-text" data-id="${escape(item.id)}" aria-haspopup="dialog">${item.label}</button>`
+        ? `<button type="button" class="budget-text-button budget-overview-title" data-budget-open="overview-text" data-id="${escape(item.id)}" aria-haspopup="dialog" aria-describedby="${item.parentHeading}">${item.label}</button>`
         : item.label;
       const meta = `<div class="budget-overview-meta"><span class="budget-meta-text">${item.basis ?? ''}</span>${item.item ?? ''}${item.mode ? `<span>${item.mode}</span>` : ''}${item.action ?? ''}</div>`;
-      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${label}</th><td class="budget-row-meta">${meta}</td>${cells}</tr>`;
+      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row"${headerAttributes(item)}>${label}</th><td class="budget-row-meta">${meta}</td>${cells}</tr>`;
     }
     const axisTotal = axis === 'vendors' ? Object.fromEntries(['actual','soft','landing'].map(key => [key, data.total[key]])) : data.total;
-    const body = rows(data, axis, editable).map(row).join('');
+    const body = rows(data, axis, editable, headingPrefix).map(row).join('');
     const footer = row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: axisTotal });
     return `<colgroup data-amount-chars="${amountChars}"><col class="budget-overview-heading"><col><col span="${fields.length}" class="budget-overview-amount"></colgroup>
       <thead><tr><th scope="col">${headings[axis]}（${unit}）</th><th scope="col">積算根拠 / 紐づけ / 濃淡</th>${fields.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
       <tbody>${body}</tbody><tfoot>${footer}</tfoot>`;
   }
 
-  function monthly(data, axis, { unit, year, closedUntil, cell, editable, mode }) {
+  function monthly(data, axis, { unit, year, closedUntil, cell, editable, mode, headingPrefix }) {
     const format = value => budgetReservations.format(value, unit);
     const months = budgetReservations.months(year);
     const head = months.slice(0, 6);
@@ -93,11 +103,11 @@ const budgetReportTables = (() => {
     function row(item) {
       const cells = columns.map(([name, periods]) =>
         `<td class="${colClass(name)}">${values(item.totals, periods).map(([value, color]) => `<span class="${color}">${format(value)}</span>`).join('')}</td>`).join('');
-      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row"><span class="budget-row-title">${item.label}</span>${item.action ?? ''}${item.meta ? `<small>${item.meta}</small>` : ''}</th>${cells}</tr>`;
+      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row"${headerAttributes(item)}><span class="budget-row-title">${item.label}</span>${item.action ?? ''}${item.meta ? `<small>${item.meta}</small>` : ''}</th>${cells}</tr>`;
     }
     const total = axis === 'vendors' ? { months: Object.fromEntries(Object.entries(data.total.months).map(([month, { actual, landing }]) => [month, { actual, landing }])) } : data.total;
     return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th>${columns.map(([name]) => `<th scope="col" class="${colClass(name)}">${name}</th>`).join('')}</tr></thead>
-      <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: total })}</tfoot>`;
+      <tbody>${rows(data, axis, editable, headingPrefix).map(row).join('')}</tbody><tfoot>${row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: total })}</tfoot>`;
   }
 
   const closedLabel = month => month ? Number(month.slice(0,4)) + '年' + Number(month.slice(5)) + '月' : '締め月';
@@ -153,5 +163,5 @@ const budgetReportTables = (() => {
       }).join('') || '<tr><td colspan="6">変更履歴はありません</td></tr>'}</tbody></table></section>`;
   }
 
-  return { escape, overview, monthly, obic, history, records };
+  return { escape, cardTitle, link, overview, monthly, obic, history, records };
 })();
