@@ -5807,6 +5807,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
   const guideView=document.getElementById('app-guide');
   const settingsButton=document.getElementById('hub-settings');
   const guideButton=document.getElementById('hub-help');
+  let settingsOrigin=null;
   const canOpenUsers=directory.canOpen;
   function updateNavigation(name){
     const home=homeTabs.has(name);
@@ -5827,7 +5828,12 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
     const screen=activeScreen();
     if(screen){screen.inert=false;screen.setAttribute('aria-hidden','false');}
     updateNavigation(state.activeTab);
-    if(restoreFocus)settingsButton.focus();
+    const origin=settingsOrigin;
+    settingsOrigin=null;
+    if(restoreFocus){
+      const available=origin?.isConnected&&!origin.disabled&&!origin.closest('[hidden], [inert]')&&origin.getClientRects().length>0;
+      (available?origin:settingsButton).focus();
+    }
   }
   function closeGuide(restoreFocus=true){
     if(guideView.hidden)return;
@@ -6387,7 +6393,7 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
       projectName, canOpenWorkEntry: user => managedPeople().some(person=>person.name===user),
       openWorkEntry, openPayment: invoice => openIssue(invoice.issueId,{tab:'related',paymentSourceId:invoice.sourceId}), esc, toast
     });
-    if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'));
+    if(kind==='settings'||kind==='prompts'||kind==='templates')return settingsPanel(kind==='prompts'?'prompts':kind==='templates'||opts.tab==='calendar'||opts.tab==='outlook'?'personal':(['global','project','personal','prompts','activity'].includes(opts.section)?opts.section:'global'),opts.origin);
     if(kind==='reflection')return reflectionPanel(opts);
     return helpPanel();
   }
@@ -6492,10 +6498,11 @@ function createProjectMemberStore({state,canView,canManage,groupsFor,transact,is
   }
   function download(name,text,mime){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:mime+';charset=utf-8'}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);toast(name+'を書き出しました');}
 
-  function settingsPanel(section='global'){
+  function settingsPanel(section='global',origin=settingsButton){
     closeGuide(false);
     if(!document.getElementById('hub-mask').hidden)closePanel();
     const opening=settingsView.hidden;
+    if(opening)settingsOrigin=origin;
     settingsView.hidden=false;
     settingsButton.setAttribute('aria-expanded','true');
     const screen=activeScreen();
@@ -18733,12 +18740,12 @@ function calendarCardSlots(items) {
   document.getElementById('workloadBtn')?.addEventListener('click',()=>HUB?.openPanel('workload',rangeOptions()));
   document.getElementById('reflectionBtn')?.addEventListener('click',()=>HUB?.openPanel('reflection',rangeOptions()));
   document.querySelectorAll('[data-calendar-settings]').forEach(button =>
-    button.addEventListener('click', () => HUB?.openPanel('settings', {tab:'calendar'})));
+    button.addEventListener('click', () => HUB?.openPanel('settings', {tab:'calendar',origin:button})));
   document.getElementById('outlookRefresh')?.addEventListener('click', () => {
     receiveHub();
     toast('Outlookのサンプル予定を再表示しました');
   });
-  document.getElementById('outlookSettings')?.addEventListener('click',()=>HUB?.openPanel('settings',{tab:'outlook'}));
+  document.getElementById('outlookSettings')?.addEventListener('click',event=>HUB?.openPanel('settings',{tab:'outlook',origin:event.currentTarget}));
   window.addEventListener('message',e=>{
     if(e.source!==parent)return;
     const req=e.data?.ngAddToDo;if(req?.id&&HUB){receiveHub();if(issues[req.id]&&editableViewer()&&!((req.bucket==='fav'?favList:doLists[req.bucket||'today'])||[]).includes(+req.id))setDoBucket(+req.id,req.bucket||'today');}
@@ -19299,6 +19306,7 @@ window.v59Mount?.();
 }
 
 :is(#activity-assignment,[data-view-id="activity-assignment"])[hidden], main > section[hidden] { display:none; }
+main > .ng-subtabs { flex: none; }
 .assignment-toolbar, .assignment-people { display:flex; flex-wrap:wrap; align-items:center; gap:calc(8px * var(--ng-style-spacing-scale, 1)) calc(12px * var(--ng-style-spacing-scale, 1)); }
 .assignment-toolbar label, .assignment-people label { display:inline-flex; align-items:center; gap:calc(5px * var(--ng-style-spacing-scale, 1)); white-space:nowrap; }
 .assignment-toolbar select { border:1px solid #ccd6e3; border-radius:calc(5px * var(--ng-style-radius-scale, 1)); background:white; padding:4px 6px; color:inherit; font:inherit; }
