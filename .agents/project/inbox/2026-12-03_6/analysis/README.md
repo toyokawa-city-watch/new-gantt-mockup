@@ -21,6 +21,7 @@
 ## 方法と環境
 
 - Linux、Node 22.23、Playwright 1.61.1。Chromium は環境に入っている 1243 を `executablePath` で指定しました。プロジェクトが要求する headless shell 1228 は、この環境にありませんでした。リポジトリの設定は変えず、一時的な設定ファイルで実行しました。
+- 撮影には日本語フォント（Noto Sans CJK JP）を使いました。HTML は日本語フォントを優先して指定しています（ヒラギノ、BIZ UDPゴシック、游ゴシック、メイリオ、Noto Sans JP など）。
 - 読んだもの：`AGENTS.md`、`.agents/` 全体（context、plans、skills、design、notes）、`scripts/`、`src/`、`tests/`、`.github/workflows/`。
 - 計測したもの：CSS の直書きの値（`src/**/*.css` の47ファイル）、ファイルの行数と行の長さ、用語の出現回数（ビルド済みの `index.html`）、画面ごとの操作要素の数と寸法（実ブラウザ）。
 
