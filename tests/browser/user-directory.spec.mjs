@@ -3,6 +3,41 @@ import { expect, test } from '@playwright/test';
 const screen = page => page.locator('#f-users');
 const top = (page, name) => page.locator('#app-header').getByRole('button', { name, exact: true });
 
+test('単票を閉じると一覧の同じユーザーの入口とスクロール位置に戻る', async ({ page, browserName }) => {
+  test.setTimeout(browserName === 'webkit' ? 150_000 : 75_000);
+  await page.setViewportSize({ width: 1440, height: 650 });
+  await page.goto('/');
+  await page.evaluate(() => {
+    MockHub.addIssue({ p: 1, who: '佐藤 花子', subject: '一覧フォーカス検証用の架空タスク' });
+  });
+  await top(page, 'ユーザー').click();
+  const users = screen(page);
+  const list = users.locator('[data-user-directory]');
+  await list.locator('[data-directory-preview-group="システムG"]').click();
+  const selected = list.locator('[data-directory-preview-person="佐藤 花子"]');
+  await selected.click();
+  const opener = list.getByRole('button', { name: /ユーザー単票を開く/ });
+  const next = list.locator('.directory-preview [data-directory-task]').first();
+  const sheet = users.locator('[data-directory-sheet]');
+  await opener.focus();
+  await users.evaluate(node => { node.scrollTop = 36; });
+  const before = await users.evaluate(node => node.scrollTop);
+  expect(before).toBeGreaterThan(0);
+  await page.keyboard.press('Enter');
+  await expect(sheet.getByRole('heading', { name: 'ユーザー単票 · 佐藤 花子' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+  await expect(selected).toHaveAttribute('aria-current', 'true');
+  expect(await users.evaluate(node => node.scrollTop)).toBe(before);
+  await page.keyboard.press('Tab');
+  await expect(next).toBeFocused();
+
+  await opener.click();
+  await sheet.getByRole('button', { name: '閉じる', exact: true }).click();
+  await expect(opener).toBeFocused();
+  await expect(opener).toHaveAttribute('data-directory-person', '佐藤 花子');
+});
+
 test('グループ・ユーザー登録と所属・管理者の変更を保存し、担当者候補と部署一覧へ反映する', async ({ page }) => {
   test.setTimeout(120_000);
   page.setDefaultTimeout(12_000);
@@ -133,10 +168,13 @@ test('ホームからグループ・他者の単票を開き、予算総額と�
   await task.getByRole('button',{name:'← 戻る'}).click();
   await expect(task).toBeHidden();
   await expect(users.getByRole('heading',{name:'ユーザー単票 · 佐藤 花子'})).toBeVisible();
+  await expect(users.getByRole('button', { name: /単票を往復する架空タスク/ })).toBeFocused();
   expect(new URL(page.url()).searchParams.has('issue')).toBe(false);
   await users.getByRole('button', { name: '← 戻る' }).click();
+  await expect(subject.getByRole('button', { name: '佐藤 花子', exact: true })).toBeFocused();
   await users.getByRole('button', { name: '← 戻る' }).click();
   await expect(group).toContainText(budget);
+  await expect(group.getByRole('button', { name: 'システムG', exact: true })).toBeFocused();
   await top(page, '予算').click();
   const department = page.locator('#f-budget [name="department"]');
   await department.selectOption('システムG');

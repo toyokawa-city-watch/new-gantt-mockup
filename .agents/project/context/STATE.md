@@ -83,12 +83,12 @@
         "instruction": ".agents/project/plans/2026-12-03_2/006_user-sheet-return-focus.md",
         "revision": "28131f99ef0c64e06a2c250d1983b6557c2e4166",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体107件。Chromium/WebKitで一覧とEscape・閉じる。Chromiumで選択・スクロール、単票間の戻りとポータル・ガント単票・操作ガイドを確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "6b32c8622b01096519fe9a522768f281096832be",
+        "review": "/root/review が実base 49967d1以降の全差分を独立照合。ポータル最終段を修正・再確認し、権限変更時と再描画時も実質指摘なし。",
+        "highImpact": true
       },
       {
         "id": "007",
@@ -105,7 +105,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "006",
+    "nextTask": "007",
     "stop": null
   }
 }
