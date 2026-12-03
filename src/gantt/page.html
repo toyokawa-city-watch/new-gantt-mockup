@@ -72,9 +72,16 @@
       </div>
     </div>
     <div class="worldbar" id="worldbar">
-      <span class="wlabel">見ている計画</span>
-      <button class="wchip" type="button" id="worldBtn" aria-haspopup="menu"><i class="wdot" id="worldDot"></i><b id="worldName">現在（Redmine）</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
-      <span class="ro" id="roTag" hidden>読むだけ</span>
+      <div class="gantt-plan-selection" role="group" aria-label="見ている計画">
+        <span class="wlabel">見ている計画</span>
+        <button class="wchip" type="button" id="worldBtn" aria-haspopup="menu"><i class="wdot" id="worldDot"></i><b id="worldName">現在（Redmine）</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <span class="ro" id="roTag" hidden>読むだけ</span>
+        <span class="mg-plan-action">
+          <button type="button" class="btn sm" id="mgSavePlan">履歴を保存</button>
+          <button type="button" class="btn sm" id="mgLoadPlan" hidden>仮登録へ読み込む</button>
+          <button type="button" class="btn sm" id="mgDiffPlan" hidden>差分一覧</button>
+        </span>
+      </div>
       <span class="prov" id="prov"></span>
       <span class="dgroup" id="dgroup" hidden><span id="draftcount">変更はまだありません</span><button class="stalemark" type="button" id="staleBtn" hidden title="仮登録の作成後に Redmine で変わったタスク"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>作成後の変更 <b id="staleN" class="num">0</b></button><button class="btn sm ghost" type="button" id="discard">破棄</button><button class="btn sm draft" type="button" id="review">差分を確認して反映</button></span>
       <span class="sp"></span>
