@@ -83,16 +83,16 @@
         "instruction": ".agents/project/plans/2026-12-03_5/006_issue-budget-badge.md",
         "revision": "74f785d1eb98027b0aa0d8e0408493adac147a3c",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check、単体107件。390px Chromium・WebKitで#822の4件、ホバー・Tab・説明・タブ位置、0件と開閉を確認。Chromiumで確定と既存単票の周辺6件成功。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "4c8d7613250519e9780705f572f2a7d5e4d23a25",
+        "review": "独立担当 /root/review が439e41fから56dd384の全差分・権限・表示を確認。阻害指摘なし。4c8d761は位置比較前のテストスクロールのみ。",
+        "highImpact": true
       }
     ],
     "currentTask": null,
-    "nextTask": "006",
+    "nextTask": null,
     "stop": null
   }
 }
