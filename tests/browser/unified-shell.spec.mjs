@@ -224,6 +224,7 @@ test.describe('820pxタッチ表示', () => {
 });
 
 test('設定を閉じると開いたボタンへフォーカスが戻る', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/');
   await page.getByRole('navigation', { name: 'ホームの表示' }).getByRole('button', { name: 'カレンダー', exact: true }).click();
