@@ -295,37 +295,99 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 .budget-slice .budget-calendar-scroll { margin-inline: 0; max-height: 54dvh; }
 .budget-calendar-tools {
   flex: none;
-  padding: 9px 16px;
+  padding: 6px 16px 8px;
   display: grid;
-  gap:calc(8px * var(--ng-style-spacing-scale, 1));
+  gap:calc(7px * var(--ng-style-spacing-scale, 1));
   background: var(--ng-surface-panel, white);
   border-bottom: 1px solid var(--line);
 }
 
-.budget-calendar-filters, .budget-view-tabs {
+.budget-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap:calc(12px * var(--ng-style-spacing-scale, 1));
+  border-bottom: 1px solid var(--ng-divider, var(--line));
+}
+.budget-top-bar .budget-view-tabs {
+  margin-block: 0;
+  border-bottom: 0;
+  flex: 1;
+  min-width: 0;
+}
+.budget-add-menu {
+  position: relative;
+  flex: none;
+  margin-bottom: 4px;
+}
+.budget-add-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size:calc(12px * var(--ng-style-font-scale, 1));
+}
+.budget-add-menu > summary::-webkit-details-marker { display: none; }
+.budget-add-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 150px;
+  padding: 4px;
+  background: var(--ng-surface-panel, #fff);
+  border: 1px solid var(--ng-divider, var(--line));
+  border-radius:calc(6px * var(--ng-style-radius-scale, 1));
+  box-shadow: var(--ng-floating-shadow, 0 6px 20px rgba(16,24,40,.12));
+  display: flex;
+  flex-direction: column;
+  gap:calc(2px * var(--ng-style-spacing-scale, 1));
+}
+.budget-add-popover button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius:calc(4px * var(--ng-style-radius-scale, 1));
+  background: transparent;
+  color: var(--ink);
+  padding: 6px 10px;
+  font-size:calc(12px * var(--ng-style-font-scale, 1));
+  cursor: pointer;
+}
+.budget-add-popover button:hover:not(:disabled) { background: var(--ng-control-hover, #f0f3f8); }
+.budget-add-popover button:disabled { opacity: .45; cursor: default; }
+
+.budget-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.budget-calendar-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap:calc(8px * var(--ng-style-spacing-scale, 1));
+  gap:calc(6px * var(--ng-style-spacing-scale, 1)) calc(8px * var(--ng-style-spacing-scale, 1));
 }
-
-.budget-view-tabs [aria-pressed="true"] {
-  color: var(--blue);
-  background: var(--ng-control-selected, #e7f0ff);
-  border-color: currentColor;
-}
-
-.budget-calendar-filters label { font-weight: 600; }
+.budget-dept-select { display: inline-flex; align-items: center; }
 .budget-calendar :is(input, select, textarea) {
-  min-height: 32px;
+  min-height: 28px;
   border: 1px solid var(--ng-control-border, #cdd5e0);
   border-radius: var(--radius);
-  padding: 4px 6px;
+  padding: 3px 8px;
   color: var(--ink);
   background: var(--ng-surface-panel, white);
   font: inherit;
+  font-size:calc(12px * var(--ng-style-font-scale, 1));
 }
-.budget-calendar-filters select { margin-inline-start: 3px; max-width: 45vw; }
+.budget-calendar-filters select { max-width: 45vw; }
+.budget-year-label { margin-inline-start: auto; font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--muted); white-space: nowrap; }
 .budget-calendar-filters [data-budget-year], .budget-view-legend { color: var(--muted); }
 .budget-mode-note { margin: 0; color: var(--blue); font-weight: 600; }
 [data-budget-aux] .hbtn + .hbtn { margin-inline-start: 8px; }
@@ -376,15 +438,86 @@ body:has(#home-navigation:not([hidden])) { --home-nav-height: 40px; }
 .budget-calendar-scroll thead th { inset-block-start: 0; }
 .budget-calendar-scroll tfoot :is(th, td) { inset-block-end: 0; font-weight: 700; border-block-start: 1px solid var(--line); }
 .budget-calendar-scroll :is(thead, tfoot) th:first-child { z-index: 3; }
-.budget-calendar-scroll :is(thead, tfoot, .budget-group) :is(th, td), .budget-calendar-scroll .budget-period-total {
-  background: var(--ng-surface-subtle, #f2f5f9);
+.budget-calendar-scroll :is(thead, tfoot, .budget-group) :is(th, td) {
+  background: var(--ng-surface-subtle, #f2f4f8);
+}
+.budget-calendar-scroll .budget-period-total {
+  background: rgba(16, 24, 40, .035);
+}
+.budget-calendar-scroll .budget-col-undecided {
+  background: rgba(16, 24, 40, .02);
 }
 .budget-calendar-scroll .budget-group { font-weight: 650; }
-.budget-calendar-scroll .budget-line [scope="row"] { padding-inline-start: 20px; font-weight: 500; }
-.budget-calendar-scroll .budget-row-meta { text-align: start; min-width: 170px; white-space: normal; }
-.budget-negative { color: var(--ng-text-danger, #a4262c); font-weight: 700; }
-.budget-actual { color: #176234; }
-.budget-landing { color: var(--blue); }
+.budget-calendar-scroll .budget-group td { font-weight: 650; }
+.budget-calendar-scroll .budget-line [scope="row"] { padding-inline-start: 22px; font-weight: 500; }
+.budget-calendar-scroll .budget-row-meta { text-align: start; min-width: 170px; white-space: normal; font-size:calc(12px * var(--ng-style-font-scale, 1)); color: var(--muted); }
+.budget-calendar-scroll .budget-row-meta .budget-meta-text { display: inline; }
+.budget-line-edit {
+  margin-inline-start: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--ng-divider, var(--line));
+  border-radius:calc(4px * var(--ng-style-radius-scale, 1));
+  background: var(--ng-surface-panel, #fff);
+  color: var(--ng-text-secondary, var(--muted));
+  font-size:calc(11px * var(--ng-style-font-scale, 1));
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .12s ease, color .12s ease, border-color .12s ease;
+}
+.budget-calendar-scroll tr:hover .budget-line-edit,
+.budget-calendar-scroll tr:focus-within .budget-line-edit,
+.budget-line-edit:focus-visible {
+  opacity: 1;
+}
+.budget-line-edit:hover { color: var(--ng-accent-text, var(--blue)); border-color: var(--ng-accent, var(--blue)); }
+@media (hover: none) {
+  .budget-line-edit { opacity: 1; }
+}
+/* 数値の色数を抑え、無彩色基調＋超過マイナスのみ控えめな赤 */
+.budget-negative { color: var(--ng-status-danger-text, #a4262c); font-weight: 700; }
+.budget-actual { color: var(--ink); font-weight: 600; }
+.budget-landing { color: var(--ink); }
+.budget-sub-num { color: var(--muted); font-size:calc(10.5px * var(--ng-style-font-scale, 1)); }
+.budget-empty-cell { color: var(--ng-text-secondary, #98a2b3); opacity: .65; }
+/* 月次予実テーブル：1440px で全17列を一望できるコンパクト幅 */
+.budget-calendar-scroll table.budget-monthly-table {
+  --budget-row-heading-width: 196px;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 1220px;
+}
+.budget-calendar-scroll table.budget-monthly-table :is(th, td) {
+  min-width: 62px;
+  padding: 4px 5px;
+  font-size:calc(11.5px * var(--ng-style-font-scale, 1));
+  line-height: 1.3;
+  height: 32px;
+}
+.budget-calendar-scroll table.budget-monthly-table thead th {
+  text-align: center;
+  font-size:calc(11px * var(--ng-style-font-scale, 1));
+  font-weight: 600;
+  color: var(--muted);
+}
+.budget-calendar-scroll table.budget-monthly-table thead th:first-child { text-align: start; }
+.budget-calendar-scroll table.budget-monthly-table :is(thead, tfoot) th:first-child,
+.budget-calendar-scroll table.budget-monthly-table [scope="row"] {
+  width: 196px;
+  min-width: 196px;
+  max-width: 196px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.budget-calendar-scroll table.budget-monthly-table .budget-row-title {
+  display: inline;
+}
+.budget-calendar-scroll table.budget-monthly-table [scope="row"] small {
+  font-size:calc(10px * var(--ng-style-font-scale, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .budget-text-button {
   min-height: 30px;
   padding: 2px 4px;
@@ -1057,30 +1190,59 @@ SOFTWARE.
   <div data-mock-view data-ui="kousu" id="f-kousu" role="region" aria-label="活動" inert aria-hidden="true"></div>
   <section id="f-budget" class="budget-calendar" data-mock-view role="region" aria-label="予算" inert aria-hidden="true">
   <header class="budget-calendar-tools">
-    <nav class="budget-view-tabs" aria-label="予算のビュー">
-      <button type="button" class="hbtn" data-budget-view="overview" aria-pressed="true">予実概観</button>
-      <button type="button" class="hbtn" data-budget-view="monthly" aria-pressed="false">月次予実</button>
-      <button type="button" class="hbtn" data-budget-view="execution" aria-pressed="false">執行一覧</button>
-      <button type="button" class="hbtn" data-budget-view="obic" aria-pressed="false">OBIC突合</button>
-      <button type="button" class="hbtn" data-budget-view="history" aria-pressed="false">版比較・履歴</button>
-    </nav>
+    <div class="budget-top-bar">
+      <nav class="budget-view-tabs ng-subtabs" aria-label="予算のビュー">
+        <button type="button" data-budget-view="overview" aria-pressed="true">予実概観</button>
+        <button type="button" data-budget-view="monthly" aria-pressed="false">月次予実</button>
+        <button type="button" data-budget-view="execution" aria-pressed="false">執行一覧</button>
+        <button type="button" data-budget-view="obic" aria-pressed="false">OBIC突合</button>
+        <button type="button" data-budget-view="history" aria-pressed="false">版比較・履歴</button>
+      </nav>
+      <details class="budget-add-menu" data-budget-create>
+        <summary class="hbtn primary">＋ 追加 ▾</summary>
+        <div class="budget-add-popover" role="menu">
+          <button type="button" data-budget-edit="cards">＋ 予算カード</button>
+          <button type="button" data-budget-edit="items">＋ 件名</button>
+          <button type="button" data-budget-edit="lines">＋ 予算明細</button>
+        </div>
+      </details>
+    </div>
     <div class="budget-calendar-filters" data-budget-filters>
-      <label>登録区分 <select name="mode"><option value="live">本登録</option><option value="trial">試算モード</option></select></label>
-      <label>部署 <select name="department"></select></label>
-      <label>区分 <select name="category"><option value="">全体</option><option value="capex">設備投資</option><option value="opex">一般経費</option></select></label>
-      <label>集計軸 <select name="axis"><option value="cards">科目別</option><option value="items">件名別</option><option value="vendors">取引先別</option></select></label>
-      <label>表示単位 <select name="unit"><option>万円</option><option>千円</option><option>円</option></select></label>
-      <label data-monthly-only hidden>セル表示 <select name="cell">
+      <div class="ng-seg" role="group" aria-label="モード" data-budget-seg="mode">
+        <button type="button" data-seg-value="live" aria-pressed="true" class="on">本登録</button>
+        <button type="button" data-seg-value="trial" aria-pressed="false">試算</button>
+      </div>
+      <label class="budget-sr-only">登録区分 <select name="mode"><option value="live">本登録</option><option value="trial">試算モード</option></select></label>
+      <label class="budget-dept-select"><span class="budget-sr-only">部署</span><select name="department" aria-label="部署"></select></label>
+      <div class="ng-seg" role="group" aria-label="種別" data-budget-seg="category">
+        <button type="button" data-seg-value="" aria-pressed="true" class="on">全体</button>
+        <button type="button" data-seg-value="capex" aria-pressed="false">設備投資</button>
+        <button type="button" data-seg-value="opex" aria-pressed="false">一般経費</button>
+      </div>
+      <label class="budget-sr-only">区分 <select name="category"><option value="">全体</option><option value="capex">設備投資</option><option value="opex">一般経費</option></select></label>
+      <div class="ng-seg" role="group" aria-label="切替軸" data-budget-seg="axis">
+        <button type="button" data-seg-value="cards" aria-pressed="true" class="on">科目別</button>
+        <button type="button" data-seg-value="items" aria-pressed="false">件名別</button>
+        <button type="button" data-seg-value="vendors" aria-pressed="false">取引先別</button>
+      </div>
+      <label class="budget-sr-only">集計軸 <select name="axis"><option value="cards">科目別</option><option value="items">件名別</option><option value="vendors">取引先別</option></select></label>
+      <div class="ng-seg" role="group" aria-label="金額単位" data-budget-seg="unit">
+        <button type="button" data-seg-value="万円" aria-pressed="true" class="on">万円</button>
+        <button type="button" data-seg-value="千円" aria-pressed="false">千円</button>
+        <button type="button" data-seg-value="円" aria-pressed="false">円</button>
+      </div>
+      <label class="budget-sr-only">表示単位 <select name="unit"><option>万円</option><option>千円</option><option>円</option></select></label>
+      <div class="ng-seg" role="group" aria-label="月次セル" data-budget-seg="cell" data-monthly-only hidden>
+        <button type="button" data-seg-value="smart" aria-pressed="true" class="on">実・予算・差異</button>
+        <button type="button" data-seg-value="all" aria-pressed="false">予算・実績・着地</button>
+        <button type="button" data-seg-value="revised" aria-pressed="false">修正予算のみ</button>
+      </div>
+      <label class="budget-sr-only" data-monthly-only hidden>セル表示 <select name="cell">
         <option value="smart">実・予算・差異</option><option value="all">予算・実績・着地</option><option value="revised">修正予算のみ</option>
       </select></label>
-      <span data-budget-year></span>
+      <span class="budget-year-label" data-budget-year></span>
     </div>
     <p class="budget-mode-note" data-budget-mode-note hidden>試算モード（本登録へ影響なし・タスク作成と検収は本登録で実行）</p>
-    <div class="budget-view-tabs" data-budget-create>
-      <button type="button" class="hbtn" data-budget-edit="cards">＋ 予算カード</button>
-      <button type="button" class="hbtn" data-budget-edit="items">＋ 件名</button>
-      <button type="button" class="hbtn" data-budget-edit="lines">＋ 予算明細</button>
-    </div>
     <div data-budget-execution-tools hidden></div>
     <div data-budget-aux hidden></div>
   </header>
@@ -1915,8 +2077,11 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
       const groups = new Map();
       for (const line of groupLines) {
         const key = frameBasis === 'item' && line.item ? line.item.id : line.id;
-        if (!groups.has(key)) groups.set(key, { hard: key === line.item?.id ? line.item.apprAmount : line.frame, target: undefined });
+        const rawHard = key === line.item?.id ? line.item.apprAmount : line.frame;
+        const effectiveHard = rawHard > 0 ? rawHard : undefined;
+        if (!groups.has(key)) groups.set(key, { hard: effectiveHard, target: undefined });
         const scope = groups.get(key);
+        if (scope.hard == null) continue;
         for (const row of line.executions) {
           if (row.excluded) continue;
           if (line.item || row.matched !== false) scope.target = add(scope.target, row.amount);
@@ -1924,6 +2089,7 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
         }
       }
       for (const { hard, target } of groups.values()) {
+        if (hard == null) continue;
         totals.hard = add(totals.hard, hard);
         totals.frameLeft = add(totals.frameLeft, approval(hard, target));
       }
@@ -1939,6 +2105,7 @@ function createIssueTodoStore({state, canView, canEdit=canView, toast, save, che
       if (taskIds) return result;
       for (const item of items) {
         if (result.lines.some(line => line.itemId === item.id)) continue;
+        if (!(item.apprAmount > 0)) continue;
         result.totals.hard = add(result.totals.hard, item.apprAmount);
         result.totals.frameLeft = add(result.totals.frameLeft, item.apprAmount);
       }
@@ -6464,11 +6631,11 @@ function sheetDialogOutside(dialog, event) {
         const execution = row.excluded ? {} : { [row.confirmed ? 'actual' : 'soft']: row.amount, landing: row.amount };
         return { label: escape(row.name), totals: { ...execution, months: { [row.month]: execution } } };
       }) : group.lines.map(line => {
-        const action = !line.private && editable(line.card.dept) ? ` <button type="button" class="budget-text-button" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
+        const action = !line.private && editable(line.card.dept) ? `<button type="button" class="budget-line-edit" data-budget-edit="lines" data-id="${escape(line.id)}">編集</button>` : '';
         const item = line.item && !line.private ? (line.item.id===data.itemId ? escape(line.item.id) :
           link('items', line.item.id, line.item.id)) : '';
-        return { label: escape(line.name), meta: [escape(line.basis), item, escape(modeLabel[line.mode]), action].filter(Boolean).join(' · '),
-          totals: line.totals };
+        return { label: escape(line.name), meta: [escape(line.basis), item, escape(modeLabel[line.mode])].filter(Boolean).join(' · '),
+          action, totals: line.totals };
       });
       return [groupRow, ...children];
     });
@@ -6483,7 +6650,7 @@ function sheetDialogOutside(dialog, event) {
         const outside = key === 'frameLeft' && item.totals.outside !== undefined ? ` <small>枠外 ${format(item.totals.outside)}</small>` : '';
         return `<td class="${value < 0 ? 'budget-negative' : ''}">${format(value)}${total}${outside}</td>`;
       }).join('');
-      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${item.label}</th><td class="budget-row-meta">${item.meta ?? ''}</td>${cells}</tr>`;
+      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${item.label}</th><td class="budget-row-meta"><span class="budget-meta-text">${item.meta ?? ''}</span>${item.action ?? ''}</td>${cells}</tr>`;
     }
     const axisTotal = axis === 'vendors' ? Object.fromEntries(['actual','soft','landing'].map(key => [key, data.total[key]])) : data.total;
     return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th><th scope="col">積算根拠 / 紐づけ / 濃淡</th>${fields.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
@@ -6506,21 +6673,25 @@ function sheetDialogOutside(dialog, event) {
     function values(totals, periods) {
       const at = month => totals.months[month] ?? {};
       const revised = sum(periods, month => at(month).revised);
-      if (cell === 'revised') return [[revised, '']];
       const actual = sum(periods, month => at(month).actual);
       const landing = sum(periods, month => at(month).landing);
+      if (actual === undefined && landing === undefined && (revised === undefined || revised === 0)) {
+        return [[undefined, 'budget-empty-cell']];
+      }
+      if (cell === 'revised') return [[revised, '']];
       if (cell === 'all') return [[revised, ''], [actual, 'budget-actual'], [landing, 'budget-landing']];
       const used = sum(periods, month => month && month <= closedUntil ? at(month).actual : at(month).landing);
       const delta = revised == null ? revised : budgetReservations.add(revised, -(used ?? 0));
-      return [[used, periods.every(month => month && month <= closedUntil) ? 'budget-actual' : 'budget-landing'], [revised, ''], [delta, delta < 0 ? 'budget-negative' : '']];
+      return [[used, periods.every(month => month && month <= closedUntil) ? 'budget-actual' : 'budget-landing'], [revised, 'budget-sub-num'], [delta, delta < 0 ? 'budget-negative' : 'budget-sub-num']];
     }
+    const colClass = name => name.endsWith('計') ? 'budget-period-total' : name === '未定' ? 'budget-col-undecided' : '';
     function row(item) {
       const cells = columns.map(([name, periods]) =>
-        `<td class="${name.endsWith('計') ? 'budget-period-total' : ''}">${values(item.totals, periods).map(([value, color]) => `<span class="${color}">${format(value)}</span>`).join('')}</td>`).join('');
-      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row">${item.label}${item.meta ? `<small>${item.meta}</small>` : ''}</th>${cells}</tr>`;
+        `<td class="${colClass(name)}">${values(item.totals, periods).map(([value, color]) => `<span class="${color}">${format(value)}</span>`).join('')}</td>`).join('');
+      return `<tr class="${item.group ? 'budget-group' : 'budget-line'}"><th scope="row"><span class="budget-row-title">${item.label}</span>${item.action ?? ''}${item.meta ? `<small>${item.meta}</small>` : ''}</th>${cells}</tr>`;
     }
     const total = axis === 'vendors' ? { months: Object.fromEntries(Object.entries(data.total.months).map(([month, { actual, landing }]) => [month, { actual, landing }])) } : data.total;
-    return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th>${columns.map(([name]) => `<th scope="col">${name}</th>`).join('')}</tr></thead>
+    return `<thead><tr><th scope="col">${headings[axis]}（${unit}）</th>${columns.map(([name]) => `<th scope="col" class="${colClass(name)}">${name}</th>`).join('')}</tr></thead>
       <tbody>${rows(data, axis, editable).map(row).join('')}</tbody><tfoot>${row({ label: mode==='trial'?'合計（試算モード）':'合計', totals: total })}</tfoot>`;
   }
 
@@ -6758,8 +6929,8 @@ function sheetDialogOutside(dialog, event) {
       <label>期日 <input name="due" type="date" value="${escape(taskFields.due)}" required></label>
       <button type="submit" class="hbtn">1つの執行タスクにまとめる</button>
       <button type="button" class="hbtn" data-exec-clear>選択解除</button></form>` : '';
-    tools.innerHTML = `<div class="budget-exec-controls budget-view-tabs">${filters.map(([value,name]) =>
-      `<button type="button" class="hbtn" data-exec-filter="${value}" aria-pressed="${value === quick}">${name}</button>`).join('')}${add}</div>
+    tools.innerHTML = `<div class="budget-exec-controls"><div class="ng-seg" role="group" aria-label="執行の絞り込み">${filters.map(([value,name]) =>
+      `<button type="button" data-exec-filter="${value}" aria-pressed="${value === quick}" class="${value === quick ? 'on' : ''}">${name}</button>`).join('')}</div>${add}</div>
       ${bundle}${!current && lines.length ? '<p>タスク作成・検収は本登録で実行</p>' : ''}
       <p class="budget-exec-status" data-exec-status role="status">${escape(lastResult)}</p>`;
   }
@@ -6984,10 +7155,26 @@ function mountBudgetCalendar(root, hub, scope) {
   let dialogOpener;
   let auxiliaryMessage = '';
   if(scope){
-    for(const name of ['mode','department','category',...(!scope.axes?['axis']:[])]) select(name).closest('label').hidden=true;
+    for(const name of ['mode','department','category',...(!scope.axes?['axis']:[])]) {
+      select(name).closest('label').hidden=true;
+      const seg=filters.querySelector(`[data-budget-seg="${name}"]`);
+      if(seg)seg.hidden=true;
+    }
     select('axis').value=scope.axis??'cards';
     for(const button of root.querySelectorAll('[data-budget-view]'))button.hidden=!scope.views.includes(button.dataset.budgetView);
     for(const button of root.querySelectorAll('[data-budget-create] button'))button.hidden=true;
+  }
+
+  function syncSegments() {
+    for (const seg of filters.querySelectorAll('[data-budget-seg]')) {
+      const target = select(seg.dataset.budgetSeg);
+      if (!target) continue;
+      for (const btn of seg.querySelectorAll('[data-seg-value]')) {
+        const active = btn.dataset.segValue === target.value;
+        btn.setAttribute('aria-pressed', String(active));
+        btn.classList.toggle('on', active);
+      }
+    }
   }
 
   function buttonKey(button) {
@@ -7049,8 +7236,11 @@ function mountBudgetCalendar(root, hub, scope) {
     }
     get('[data-budget-year]').textContent = model.year + '年度 · 税抜';
     get('[data-budget-mode-note]').hidden = mode!=='trial';
-    get('[data-monthly-only]').hidden = view !== 'monthly';
-    get('[data-budget-create]').hidden = !create || !['overview', 'monthly'].includes(view);
+    for (const node of root.querySelectorAll('[data-monthly-only]')) node.hidden = view !== 'monthly';
+    syncSegments();
+    const createMenu = get('[data-budget-create]');
+    createMenu.hidden = !create || !['overview', 'monthly'].includes(view);
+    if (createMenu.hidden) createMenu.open = false;
     get('[data-budget-edit="lines"]').disabled = !report.cards.some(card => editable(card.dept));
     legend.hidden = view !== 'monthly';
     legend.textContent = view === 'monthly' ? modes[cell] + ' · — は対象なし' : '';
@@ -7059,6 +7249,7 @@ function mountBudgetCalendar(root, hub, scope) {
     if (executionTools.hidden) executions.reset();
     const renderTable = view === 'execution' ? executions.render : budgetReportTables[view];
     table.hidden = !renderTable;
+    table.classList.toggle('budget-monthly-table', view === 'monthly');
     table.setAttribute('aria-label', title[view]);
     table.innerHTML = renderTable?.(report, axis, { ...config, unit, editable, closedUntil:model.closedUntil, cell, reconciled,
       readOnly:scope?.readOnly?.(),taskOnly:Boolean(scope?.taskOnly),taskScoped:Boolean(scope?.taskIds),scoped:Boolean(scope),
@@ -7118,8 +7309,19 @@ function mountBudgetCalendar(root, hub, scope) {
     }
   });
   root.addEventListener('click', event => {
+    const addMenu = get('[data-budget-create]');
+    if (addMenu?.open && !event.target.closest('[data-budget-create]')) addMenu.open = false;
     const button = event.target.closest('button');
     if (!button) return;
+    const segGroup = button.closest('[data-budget-seg]');
+    if (segGroup && button.dataset.segValue != null) {
+      const target = select(segGroup.dataset.budgetSeg);
+      if (target && target.value !== button.dataset.segValue) {
+        target.value = button.dataset.segValue;
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
     if (button.hasAttribute('data-close-detail')) dialog.close();
     if (button.dataset.budgetView) {
       view = button.dataset.budgetView;
@@ -7163,6 +7365,8 @@ function mountBudgetCalendar(root, hub, scope) {
       return;
     }
     if (button.dataset.budgetEdit && model.mode === 'live' && !scope?.readOnly?.()) {
+      const addMenu = get('[data-budget-create]');
+      if (addMenu?.open) addMenu.open = false;
       const line=report.lines.find(line=>line.id===id);
       const dept = line?.card.dept||select('department').value || actorDepartment;
       if (!model.canEdit(dept)) return;

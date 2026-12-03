@@ -83,8 +83,8 @@ function mountBudgetExecution(root, hub, refresh) {
       <label>期日 <input name="due" type="date" value="${escape(taskFields.due)}" required></label>
       <button type="submit" class="hbtn">1つの執行タスクにまとめる</button>
       <button type="button" class="hbtn" data-exec-clear>選択解除</button></form>` : '';
-    tools.innerHTML = `<div class="budget-exec-controls budget-view-tabs">${filters.map(([value,name]) =>
-      `<button type="button" class="hbtn" data-exec-filter="${value}" aria-pressed="${value === quick}">${name}</button>`).join('')}${add}</div>
+    tools.innerHTML = `<div class="budget-exec-controls"><div class="ng-seg" role="group" aria-label="執行の絞り込み">${filters.map(([value,name]) =>
+      `<button type="button" data-exec-filter="${value}" aria-pressed="${value === quick}" class="${value === quick ? 'on' : ''}">${name}</button>`).join('')}</div>${add}</div>
       ${bundle}${!current && lines.length ? '<p>タスク作成・検収は本登録で実行</p>' : ''}
       <p class="budget-exec-status" data-exec-status role="status">${escape(lastResult)}</p>`;
   }

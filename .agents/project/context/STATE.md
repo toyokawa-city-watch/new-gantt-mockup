@@ -31,12 +31,12 @@
         "instruction": ".agents/project/plans/2026-12-02_7/019_budget-toolbar-cleanup-and-table-readability.md",
         "revision": "bee2d6dfb78feac8b9586c94918da52c3a1a11f0",
         "authorization": null,
-        "status": "planned",
-        "summary": null,
+        "status": "ready",
+        "summary": "build/check・単体107件（決裁枠未設定TDD追加）・予算ブラウザテスト12件（overview/execution/completion/reconciliation/sheets）成功。Chromium/Edge/WebKitで下線サブタブ、1行セグメント、＋追加ドロップダウン、I-015/定常通信費の決裁枠残—表示と合計-60、月次予実1440px全17列収まりと空月1行化を確認。",
         "unverified": [],
-        "verifiedRevision": null,
-        "review": null,
-        "highImpact": false
+        "verifiedRevision": "6cd27dc4a0c4ab941370d7940611faa1cb128cf2",
+        "review": "独立レビュー担当が bae8d35d..6cd27dc4 全差分を確認。決裁枠未設定の集計、空月3状態契約、単票スライスと権限に阻害指摘なし。",
+        "highImpact": true
       },
       {
         "id": "020",
@@ -53,7 +53,7 @@
       }
     ],
     "currentTask": null,
-    "nextTask": "019",
+    "nextTask": "020",
     "stop": null
   }
 }
