@@ -35,11 +35,13 @@
         }).join('') || '<p class="muted">表示するコメントはありません。</p>';
     }
 
-    function detail(item) {
+    function detail(item, outside = false) {
       const panel = get('detail');
       if (!item) {
         rendered = null;
-        panel.innerHTML = '<p class="muted">通知を選択してください。</p>';
+        panel.innerHTML = items.length
+          ? '<p class="muted">通知を選択してください。</p>'
+          : '<p class="muted">表示する通知はありません。</p>';
         return;
       }
       const same = rendered?.key === item.key;
@@ -59,7 +61,9 @@
         <button type="button" class="primary" id="mock-inbox-complete" ${trial?'disabled':''}>✓ コメント付きで検収完了</button>
         <button type="button" id="mock-inbox-return" ${trial?'disabled':''}>コメント付きで差し戻し</button>`
         : '<button type="button" class="primary" id="mock-inbox-send">返信を登録</button>';
-      panel.innerHTML = `<div class="inbox-detail-meta"><small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId} ↗</a></small>
+      const notice = outside ? `<p id="mock-inbox-outside" class="inbox-outside" role="status">
+        一覧の対象外：#${item.issueId} ${escape(item.issueTitle)}（${escape(kinds[item.kind])}）の未送信編集</p>` : '';
+      panel.innerHTML = `${notice}<div class="inbox-detail-meta"><small>${escape(item.projectName)} / <a href="${escape(issueHref(item.issueId))}" id="mock-inbox-openIssue" aria-label="タスク #${item.issueId} の単票を開く">#${item.issueId} ↗</a></small>
         <span class="inbox-kind" data-kind="${item.kind}">${escape(kinds[item.kind])}</span>
         ${item.status !== kinds[item.kind] ? stateMarkup(item) : ''}${dueMarkup(item)}</div>
         <h3>${escape(item.issueTitle)}</h3>
@@ -70,7 +74,7 @@
         <div id="mock-inbox-thread">${threadMarkup(item)}</div>
         ${editable?`<section class="thread-compose" aria-labelledby="mock-inbox-compose-title">
           <label id="mock-inbox-compose-title" for="mock-inbox-reply">${review ? '検収コメント・差し戻し理由' : 'コメントを追加'}</label>
-          <textarea id="mock-inbox-reply" aria-describedby="mock-inbox-sent" aria-invalid="${Boolean(invalid)}"></textarea>
+          <textarea id="mock-inbox-reply" aria-describedby="mock-inbox-sent${outside ? ' mock-inbox-outside' : ''}" aria-invalid="${Boolean(invalid)}"></textarea>
           <div class="toolbar inbox-actions">${actions}<button type="button" id="mock-inbox-viewIssue">単票で開く ↗</button></div>
           <p id="mock-inbox-sent" role="status"></p>
         </section>`:'<button type="button" id="mock-inbox-viewIssue">単票で開く ↗</button>'}`;
@@ -128,11 +132,13 @@
       const activeKey = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
       view.page = result.page;
       items = result.items;
-      if (items.length > 0 && (!selectedKey || !inbox.item(selectedKey))) {
-        selectedKey = items[0].key;
-      } else if (items.length === 0 && !inbox.item(selectedKey)) {
-        selectedKey = null;
-      }
+      const listed = items.find(item => item.key === selectedKey);
+      const previous = !listed && selectedKey ? inbox.item(selectedKey) : null;
+      const outside = Boolean(previous && rendered?.key === previous.key &&
+        (previous.pending === 'review') === (rendered.pending === 'review') &&
+        canEditIssue(previous.issueId) && get('reply')?.value);
+      const selection = listed ?? (outside ? previous : selectedKey ? null : items[0]);
+      selectedKey = selection?.key ?? null;
       root.querySelectorAll('[data-type]').forEach(button => {
         const type = button.dataset.type, active = type === view.type;
         button.classList.toggle('on', active);
@@ -156,7 +162,7 @@
       }).join('') || '<p class="muted">該当する通知がありません。</p>';
       list.scrollTop = scroll;
       if (activeKey) [...list.querySelectorAll('[data-key]')].find(button => button.dataset.key === activeKey)?.focus({preventScroll:true});
-      detail(selectedKey && inbox.item(selectedKey));
+      detail(selection, outside);
     }
 
     root.addEventListener('click', event => {

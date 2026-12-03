@@ -255,3 +255,22 @@ test('設定を閉じると開いたボタンへフォーカスが戻る', async
   await page.keyboard.press('Tab');
   await expect(page.getByRole('navigation', { name: 'ホームの表示' }).getByRole('button', { name: 'ポータル', exact: true })).toBeFocused();
 });
+
+test('未割当が0件なら一覧に該当なしと評価の集計範囲が出る', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  const gantt = page.locator('#f-gantt');
+  const quick = gantt.locator('[data-gantt-quick="unassigned"]');
+  await expect(quick).toHaveText('未割当 0');
+  const metrics = gantt.locator('#evals');
+  const prior = await metrics.locator('.ev').allTextContents();
+  await quick.click();
+  await expect(gantt.locator('#tbl')).toContainText('条件に一致するタスクはありません');
+  await expect(gantt.locator('#cnt')).toHaveText('0');
+  await expect(gantt.locator('#evalScope')).toContainText('一覧の絞り込み前');
+  expect(await metrics.locator('.ev').allTextContents()).toEqual(prior);
+  await quick.click();
+  await expect(gantt.locator('#tbl')).not.toContainText('条件に一致するタスクはありません');
+  await expect(gantt.locator('#tbl a.idlink').first()).toBeVisible();
+});

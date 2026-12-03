@@ -227,12 +227,17 @@
   function render() {
     if (!overlayOptions().some(([k]) => k === overlay)) overlay = 'none';
     buildOverlay();
-    const cs = cols(), vr = visibleRows();
+    const cs = cols();
+    const visible = visibleRows();
+    const vr = lastFS.match.size ? visible : [];
     const summaries = ganttGroupSummaries(vr);
     document.getElementById('colBtn').textContent = `列 (${cs.length})`;
     const budgetVersions=typeof mgBudgetMarkedVersions==='function'?mgBudgetMarkedVersions():new Set();
     let h = `<colgroup><col style="width:44px">${cs.map(k => `<col data-colw="${k}" style="width:${COLS[k][1]}px">`).join('')}</colgroup>
       <thead><tr><th class="ckcol"><label class="ck"><input type="checkbox" id="all" aria-label="すべて選択">${CK}</label></th>${cs.map(k => `<th class="${k === 'estimated_hours' ? 'r-est' : ''}">${COLS[k][0]}<span class="colrs" data-rs="${k}" title="ドラッグで幅を変更・ダブルクリックで初期の幅" aria-hidden="true"></span></th>`).join('')}</tr></thead><tbody>`;
+    if (!lastFS.match.size) {
+      h += `<tr class="gantt-empty"><td colspan="${cs.length + 1}"><span role="status">条件に一致するタスクはありません</span></td></tr>`;
+    }
     for (const x of vr) {
       if (x.kind === 'project') {
         const summary = summaries.get(x.key);
