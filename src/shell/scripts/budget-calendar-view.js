@@ -136,7 +136,7 @@ function mountBudgetCalendar(root, hub, scope) {
     legend.textContent = view === 'monthly' ? modes[cell] + ' · — は対象なし' : '';
     executions.captureFocus();
     executionTools.hidden = view !== 'execution';
-    if (executionTools.hidden) executions.reset();
+    if (executionTools.hidden) executions.reset(config, axis);
     const renderTable = view === 'execution' ? executions.render : budgetReportTables[view];
     table.hidden = !renderTable;
     table.classList.toggle('budget-overview-table', view === 'overview');
