@@ -10,7 +10,9 @@ function mountBudgetExecution(root, hub, refresh) {
     am:'執行年月（期日連動）', aa:'執行額（万円・税抜）', memo:'メモ' };
   let options;
   let quick = 'all';
+  let selecting = false;
   let selected = new Set();
+  let selectionAxis;
   let scope;
   let data;
   let lastResult = '';
@@ -42,7 +44,7 @@ function mountBudgetExecution(root, hub, refresh) {
     return `<input type="${type}" ${money ? 'step="0.0001"' : ''} data-exec-field="${key}" aria-describedby="${headers}" aria-label="${labels[key]}" value="${escape(raw)}">`;
   }
 
-  function entry(row, headers) {
+  function entry(row, headers, rowHeading) {
     const task = row.private ? '非公開タスク' : row.taskId == null ? '<strong>未設定</strong>' : (() => {
       const found = hub.state.rows.find(task => task.id === row.taskId);
       if (!found || !hub.canViewIssue(found.id)) return '非公開タスク';
@@ -50,17 +52,20 @@ function mountBudgetExecution(root, hub, refresh) {
         `<button type="button" class="budget-text-button" data-exec-task="${found.id}">${escape(found.subject)}</button> <small>${escape(found.d)}</small>`;
     })();
     const id = escape(row.id);
-    const box = canBundle(row) ? `<input type="checkbox" data-exec-select aria-describedby="${headers}" aria-label="${escape(row.name)}を選択" ${selected.has(row.id) ? 'checked' : ''}>` : '';
+    const name = row.name || row.id;
+    const describedBy = rowHeading + ' ' + headers;
+    const month = row.pm || '月未定';
+    const box = selecting && canBundle(row) ? `<input type="checkbox" data-exec-select aria-describedby="${headers}" aria-label="${escape(name + ' / ' + month)}を選択" ${selected.has(row.id) ? 'checked' : ''}>` : '';
     const current = options.mode === 'live';
     let action = row.confirmed ? '確定' : row.aa != null ? '未確定（下書き済）' : '';
-    if (canBundle(row) && unset(row)) action = '<button type="button" class="hbtn" data-exec-create>タスク作成</button>';
+    if (!selecting && canBundle(row) && unset(row)) action = '<button type="button" class="hbtn" data-exec-create>タスク作成</button>';
     if (!row.confirmed && row.taskId != null && !row.private) action +=
       ` <button type="button" class="hbtn" data-exec-complete="${row.taskId}" ${current && !options.readOnly && hub.canEditIssue(row.taskId) ? '' : 'disabled'}>タスク完了で確定</button>`;
     if (row.confirmed && row.am && row.am <= model.closedUntil && !row.adjustment && !row.private) action +=
       ` <button type="button" class="hbtn" data-exec-correct ${current && permitted(row) ? '' : 'disabled'}>赤黒訂正</button>`;
-    return `<tr data-exec-id="${id}" class="budget-line${row.adjustment === 'red' ? ' budget-exec-red' : ''}"><th scope="row" headers="${headers}">${box}${escape(row.name || row.id)}</th>
-      <td>${field(row,'name',headers)}</td><td>${field(row,'vendor',headers)}</td><td>${task}</td><td>${field(row,'pm',headers)}</td>
-      <td>${field(row,'pa',headers)}</td><td>${field(row,'am',headers)}</td><td>${field(row,'aa',headers)}</td><td>${field(row,'memo',headers)}</td><td>${action}</td></tr>`;
+    return `<tr data-exec-id="${id}" class="budget-line${row.adjustment === 'red' ? ' budget-exec-red' : ''}"><th scope="row" headers="${headers}" id="${rowHeading}">${box}${escape(name)}<small>${escape(month)}</small></th>
+      <td>${field(row,'name', describedBy)}</td><td>${field(row,'vendor', describedBy)}</td><td>${task}</td><td>${field(row,'pm', describedBy)}</td>
+      <td>${field(row,'pa', describedBy)}</td><td>${field(row,'am', describedBy)}</td><td>${field(row,'aa', describedBy)}</td><td>${field(row,'memo', describedBy)}</td><td>${action}</td></tr>`;
   }
 
   function renderTools() {
@@ -75,15 +80,17 @@ function mountBudgetExecution(root, hub, refresh) {
       <button type="button" class="hbtn" data-exec-add>執行を追加</button>
       <button type="button" class="hbtn" data-exec-import>Excel / CSV一括登録</button>` : '';
     const people = hub.state.people.map(person => `<option ${person.name === (taskFields.who || hub.who()) ? 'selected' : ''}>${escape(person.name)}</option>`).join('');
-    const bundle = current && selected.size ? `<form class="budget-exec-controls" data-exec-bundle>
+    const bundle = selecting && selected.size ? `<form class="budget-exec-controls" data-exec-bundle>
       <strong>${selected.size}件選択中</strong>
       <label>新規タスク名 <input name="name" value="${escape(taskFields.name)}" required></label>
       <label>担当者 <select name="who">${people}</select></label>
       <label>期日 <input name="due" type="date" value="${escape(taskFields.due)}" required></label>
-      <button type="submit" class="hbtn">1つの執行タスクにまとめる</button>
-      <button type="button" class="hbtn" data-exec-clear>選択解除</button></form>` : '';
+      <button type="submit" class="hbtn">1つの執行タスクにまとめる</button></form>` : '';
+    const start = !selecting && data.executions.some(row => matches(row) && canBundle(row))
+      ? '<button type="button" class="hbtn" data-exec-start>執行タスクにまとめる</button>' : '';
+    const cancel = selecting ? '<button type="button" class="hbtn" data-exec-clear>選択を終了</button>' : '';
     tools.innerHTML = `<div class="budget-exec-controls"><div class="ng-seg" role="group" aria-label="執行の絞り込み">${filters.map(([value,name]) =>
-      `<button type="button" data-exec-filter="${value}" aria-pressed="${value === quick}" class="${value === quick ? 'on' : ''}">${name}</button>`).join('')}</div>${add}</div>
+      `<button type="button" data-exec-filter="${value}" aria-pressed="${value === quick}" class="${value === quick ? 'on' : ''}">${name}</button>`).join('')}</div>${start}${cancel}${add}</div>
       ${bundle}${!current && lines.length ? '<p>タスク作成・検収は本登録で実行</p>' : ''}
       <p class="budget-exec-status" data-exec-status role="status">${escape(lastResult)}</p>`;
   }
@@ -95,9 +102,7 @@ function mountBudgetExecution(root, hub, refresh) {
   function render(report, axis, config) {
     options = config;
     data = report;
-    const nextScope = JSON.stringify([hub.who(), config.mode, config.department, config.category, axis]);
-    if (scope !== nextScope) { selected = new Set(); taskFields = {}; lastResult = ''; }
-    scope = nextScope;
+    syncScope(config, axis);
     const visible = report.executions.filter(matches);
     selected = new Set(visible.filter(row => selected.has(row.id) && canBundle(row)).map(row => row.id));
     renderTools();
@@ -125,7 +130,7 @@ function mountBudgetExecution(root, hub, refresh) {
           const lineId = cardId + '-line-' + index;
           const item = line.item && !line.private && axis !== 'items' ? ' / ' + line.item.id : '';
           return heading(lineId, escape(line.id + ' ' + line.name + item), cardId) +
-            entries.map(row => entry(row, cardId + ' ' + lineId)).join('');
+            entries.map((row, index) => entry(row, cardId + ' ' + lineId, lineId + '-execution-' + index)).join('');
         }).join('');
         return cardHeading + lineRows;
       }).join('');
@@ -189,22 +194,52 @@ function mountBudgetExecution(root, hub, refresh) {
     const id = control?.closest('[data-exec-id]')?.dataset.execId;
     if (id && table.contains(control) && (control.dataset.execField || control.hasAttribute('data-exec-select'))) {
       inputFocus = { id, field:control.dataset.execField, box:control.hasAttribute('data-exec-select') };
+    } else if (tools.contains(control)) {
+      const selector = ['[data-exec-start]', '[data-exec-clear]', '[data-exec-filter]']
+        .find(candidate => control.matches(candidate));
+      inputFocus = selector ? { tool:selector, filter:control.dataset.execFilter } : null;
     } else inputFocus = null;
+  }
+
+  function focusTool(selector) {
+    (tools.querySelector(selector) || tools.querySelector('[data-exec-filter][aria-pressed="true"]'))
+      ?.focus({ preventScroll:true });
   }
 
   function restoreFocus() {
     if (!inputFocus) return;
-    const { id, field, box } = inputFocus;
+    const { id, field, box, tool, filter } = inputFocus;
+    if (tool) {
+      const selector = filter ? '[data-exec-filter="' + CSS.escape(filter) + '"]' : tool;
+      focusTool(selector);
+      inputFocus = null;
+      return;
+    }
     const row = table.querySelector('[data-exec-id="' + CSS.escape(id) + '"]');
     row?.querySelector(box ? '[data-exec-select]' : '[data-exec-field="' + field + '"]')?.focus({ preventScroll:true });
     inputFocus = null;
   }
 
-  function reset() {
-    scope = undefined;
-    quick = 'all';
+  function clearSelection() {
+    selecting = false;
     selected.clear();
     taskFields = {};
+  }
+
+  function syncScope(config, axis) {
+    const nextScope = JSON.stringify([hub.who(), config.mode, config.department, config.category]);
+    if (scope !== nextScope) {
+      quick = 'all';
+      lastResult = '';
+    }
+    if (scope !== nextScope || selectionAxis !== axis) clearSelection();
+    scope = nextScope;
+    selectionAxis = axis;
+  }
+
+  function reset(config, axis) {
+    syncScope(config, axis);
+    clearSelection();
     lastResult = '';
   }
 
@@ -253,10 +288,15 @@ function mountBudgetExecution(root, hub, refresh) {
         const issue = store.bundle([id], {}, options.mode);
         status('タスク #' + issue + ' を作成しました');
       }
-      if (button.hasAttribute('data-exec-clear')) {
-        selected.clear();
-        taskFields = {};
+      if (button.hasAttribute('data-exec-start')) {
+        selecting = true;
         refresh();
+        table.querySelector('[data-exec-select]')?.focus();
+      }
+      if (button.hasAttribute('data-exec-clear')) {
+        clearSelection();
+        refresh();
+        focusTool('[data-exec-start]');
       }
       if (!options.taskOnly && execTask && hub.canViewIssue(Number(execTask))) {
         if (options.openTask) options.openTask(Number(execTask));
@@ -269,9 +309,10 @@ function mountBudgetExecution(root, hub, refresh) {
     event.preventDefault();
     try {
       const issue = store.bundle(selected, Object.fromEntries(new FormData(event.target)), options.mode);
+      clearSelection();
+      refresh();
       status('タスク #' + issue + ' を作成しました');
-      selected.clear();
-      taskFields = {};
+      focusTool('[data-exec-start]');
     } catch (error) { status(error.message); }
   });
   dialog.addEventListener('close', () => {
