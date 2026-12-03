@@ -61,3 +61,39 @@ test('switching the timeline keeps both column sets and puts toasts above the fo
   expect(position.x + position.width).toBeGreaterThan(page.viewportSize().width - 50);
   expect(position.y).toBeLessThan(160);
 });
+
+test('keeps Gantt controls, statuses, and year boundaries readable', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'タスク', exact: true }).click();
+  const gantt = page.locator('#f-gantt');
+  const toolbar = gantt.locator('.toolbar').first();
+  await expect(toolbar.getByRole('button', { name: '予実表', exact: true })).toHaveCount(0);
+  const groups = await toolbar.locator('.gantt-toolbar-group').evaluateAll(nodes =>
+    nodes.map(node => {
+      const { top, bottom } = node.getBoundingClientRect();
+      return { top, bottom };
+    }));
+  expect(groups).toHaveLength(2);
+  expect(groups[1].top).toBeLessThan(groups[0].bottom);
+  for (const state of ['承認待ち', '差し戻し']) {
+    const cell = gantt.locator('[data-cell$=":status"]').filter({ hasText: state }).first();
+    await expect(cell).toBeVisible();
+    expect(await cell.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
+  const due = gantt.locator('[data-cell$=":due_date"] [title="2028-01-25"]').first();
+  await expect(due).toHaveText('28/1/25');
+  expect(await due.locator('..').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  for (const scale of ['日', '週', '月']) {
+    await gantt.locator('#scale').getByRole('button', { name: scale, exact: true }).click();
+    const labels = await gantt.locator('.tlhead .m b').evaluateAll(nodes => nodes.map(node => {
+      const { left, right } = node.getBoundingClientRect();
+      return { left, right };
+    }));
+    expect(labels.length).toBeGreaterThan(12);
+    expect(labels.every((label, index) => index === 0 || label.left >= labels[index - 1].right)).toBe(true);
+  }
+  await page.setViewportSize({ width: 820, height: 900 });
+  const exportButton = await toolbar.getByRole('button', { name: '書き出し' }).boundingBox();
+  expect(exportButton.x + exportButton.width).toBeLessThanOrEqual(820);
+});

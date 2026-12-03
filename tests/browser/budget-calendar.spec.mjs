@@ -4,6 +4,7 @@ const screen=page=>page.locator('#f-budget');
 const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
 
 test('monthly rows open the source card in the common frame and restore the list position',async({page})=>{
+  await page.setViewportSize({width:820,height:930});
   await page.goto('/');
   await button(page,'予算').click();
   const budget=screen(page);

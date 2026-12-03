@@ -126,10 +126,13 @@
       .map(tree => tree.person.name + ' ' + tree.load.longDays.length + '日');
     const routineHigh = trees.filter(tree => tree.load.highRoutine)
       .map(tree => tree.person.name + ' ' + Math.round(tree.load.routineRatio * 100) + '%');
-    const alerts = [overtime.length && ('超過稼働 ' + overtime.join('、')), routineHigh.length && ('定常活動60%以上 ' + routineHigh.join('、'))].filter(Boolean);
-    $('activityAlerts').textContent = (R.start === monday(R.today) ? '今週' : '表示週') + 'のアラート　' + (alerts.join(' ／ ') || '該当なし');
+    const alertTitle = R.start === monday(R.today) ? '今週のアラート' : '表示週のアラート';
+    $('activityAlerts').innerHTML = `<strong>${alertTitle}</strong>
+      ${overtime.length ? `<span class="activity-alert activity-alert-overtime">超過稼働 ${esc(overtime.join('、'))}</span>` : ''}
+      ${routineHigh.length ? `<span class="activity-alert">定常活動60%以上 ${esc(routineHigh.join('、'))}</span>` : ''}
+      ${overtime.length || routineHigh.length ? '' : '<span>該当なし</span>'}`;
 
-    let h=`<colgroup><col style="width:600px">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(7)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","タスク別"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'タスク':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="7">行の合計とタスクの値</th></tr><tr class="days">`;
+    let h=`<colgroup><col class="activity-name-column">${'<col>'.repeat(7)}<col style="width:10px">${'<col style="width:62px">'.repeat(7)}</colgroup><thead><tr class="band"><th class="name" rowspan="2"><div class="namectl"><div class="seg" role="group" aria-label="行の並び" id="order">${[["dc","月日"],["ct","工数カテゴリ"],["tc","タスク別"]].map(([o,l])=>`<button type="button" data-order="${o}" class="${ui.order===o?"on":""}">${l}</button>`).join("")}</div><button type="button" class="btn" id="openAll">すべて開く</button><button type="button" class="btn" id="closeAll">担当者だけにする</button></div><div class="namelbl">担当者 ／ ${ui.order==='tc'?'タスク':ui.order==='ct'?'工数カテゴリ':'月日'} ／ 個別の記録</div></th><th colspan="7">実績（作業時間の記録）</th><th class="div" rowspan="2"></th><th colspan="7">行の合計とタスクの値</th></tr><tr class="days">`;
     R.days.forEach(d=>{ const we=dow(d)===0||dow(d)===6; h+=`<th class="day ${d===R.today?'today':''} ${we||HOLIDAYS[d]?'we':''}">${md(d)}<br>${d===R.today?'今日':WD[dow(d)]+(HOLIDAYS[d]?'祝':'')}</th>`; });
     h+=`<th class="tot">期間の<br>実績</th><th class="tot">内・定常</th><th class="tot pct">比率</th><th class="tot">予定工数</th><th class="tot">実績の<br>累計</th><th class="tot">見積残</th><th class="tot">期日</th></tr></thead>`;
 

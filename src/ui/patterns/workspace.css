@@ -31,7 +31,7 @@
   --font: var(--ng-font-family);
   --ease: var(--ng-curve);
 }
-[data-ng-theme="fluent-teams"] [data-ui] :is(header.app,.tabs,.seg,.assignment-tabs) {
+[data-ng-theme="fluent-teams"] [data-ui] :is(header.app,.tabs,.seg) {
   background: var(--panel-2);
   border-color: var(--line);
   box-shadow: none;
@@ -42,7 +42,7 @@
   transition-duration: var(--ng-duration);
   transition-timing-function: var(--ng-curve);
 }
-[data-ng-theme="fluent-teams"] [data-ui] :is(.tabs,.seg,.assignment-tabs,.im-tabs) > button:is(.on,[aria-pressed="true"],[aria-selected="true"]) {
+[data-ng-theme="fluent-teams"] [data-ui] :is(.tabs,.seg,.im-tabs) > button:is(.on,[aria-pressed="true"],[aria-selected="true"]) {
   color: var(--accent-strong);
   box-shadow: none;
 }
