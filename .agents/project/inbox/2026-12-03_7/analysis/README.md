@@ -11,7 +11,7 @@
 
 | # | テーマ | 評価（Markdown） | 改善提案（HTML） | 提案のID |
 |---|---|---|---|---|
-| 00 | 概念モデルの正本（確定。Q1〜Q6 の回答を反映） | [00_concept-model.md](00_concept-model.md) | — | — |
+| 00 | 概念モデル（Q1〜Q9 の回答を反映） | [00_concept-model.md](00_concept-model.md) | — | — |
 | 01 | 開発ハーネス | [01_harness.md](01_harness.md) | [01_harness.html](01_harness.html) | H-01〜H-07 |
 | 02 | 土台アプリ | [02_app-foundation.md](02_app-foundation.md) | [02_app-foundation.html](02_app-foundation.html) | A-01〜A-09 |
 | 03 | 使い勝手（入力の棚卸し・手数・単票と一覧の型） | [03_ux-cognitive-load.md](03_ux-cognitive-load.md) | [03_ux-cognitive-load.html](03_ux-cognitive-load.html)（左＝現状、右＝改善後。単票・一覧・記録の型と旧系統の4シナリオ） | U-01〜U-11 |
