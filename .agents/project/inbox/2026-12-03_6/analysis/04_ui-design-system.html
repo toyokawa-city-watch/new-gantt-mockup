@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>04 UIの構成・デザインシステムの評価と改善提案 — New Gantt 分析</title>
+<style>
+:root{--ink:#1d2330;--ink2:#4a5468;--ink3:#7a8499;--line:#e3e7ef;--line2:#eef1f6;--bg:#f6f7fb;--card:#fff;--acc:#3b5bdb;--acc2:#e8edff;--good:#1f8a5b;--goodbg:#e6f5ee;--bad:#c2362b;--badbg:#fdecea;--mid:#b26a00;--midbg:#fff3e0;--low:#5b6b85;--lowbg:#eef1f6;--r:10px;--sh:0 1px 2px rgba(20,30,60,.06),0 4px 16px rgba(20,30,60,.06)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic UI","YuGothic","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP","Source Han Sans JP","IPAexGothic","IPAPGothic",sans-serif;color:var(--ink);background:var(--bg);font-size:15px;line-height:1.75;font-feature-settings:"palt" 0}
+a{color:var(--acc)}code{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,"BIZ UDGothic","Osaka-Mono","MS Gothic","Noto Sans Mono CJK JP","Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic UI","YuGothic","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP","Source Han Sans JP","IPAexGothic","IPAPGothic",monospace;font-size:.86em;background:#eef1f7;padding:.1em .35em;border-radius:4px}
+.hero{background:linear-gradient(135deg,#1e2a4a 0%,#2f3f7a 55%,#3b5bdb 100%);color:#fff;padding:44px 0 36px}
+.hero .wrap{display:grid;gap:10px}.eyebrow{font-size:13px;letter-spacing:.08em;opacity:.8}
+.hero h1{margin:0;font-size:30px;line-height:1.35}.hero p{margin:0;max-width:880px;opacity:.92}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+nav.toc{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav.toc .wrap{display:flex;gap:4px;overflow-x:auto;padding-top:8px;padding-bottom:8px}
+nav.toc a{white-space:nowrap;text-decoration:none;color:var(--ink2);font-size:14px;padding:6px 12px;border-radius:999px}
+nav.toc a:hover,nav.toc a.on{background:var(--acc2);color:var(--acc)}
+section{padding:36px 0 8px}h2{font-size:23px;margin:0 0 6px}h3{font-size:18px;margin:22px 0 8px}
+.lead{color:var(--ink2);margin:0 0 18px}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:900px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;box-shadow:var(--sh)}
+.card h4{margin:0 0 6px;font-size:16px}.card p{margin:0;color:var(--ink2);font-size:14px}
+.kpi{display:grid;gap:2px}.kpi .v{font-size:28px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.kpi .l{font-size:13px;color:var(--ink3)}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap;line-height:1.6}
+.t-high{background:var(--badbg);color:var(--bad)}.t-mid{background:var(--midbg);color:var(--mid)}.t-low{background:var(--lowbg);color:var(--low)}.t-good{background:var(--goodbg);color:var(--good)}.t-acc{background:var(--acc2);color:var(--acc)}
+.p1{background:#1e2a4a;color:#fff}.p2{background:#5b6fb8;color:#fff}.p3{background:#c9d1e6;color:#1e2a4a}
+table.t{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;font-size:14px}
+table.t th,table.t td{padding:10px 12px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}
+table.t th{background:#f3f5fa;color:var(--ink2);font-weight:600;font-size:13px}
+table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
+.callout{border-left:4px solid var(--acc);background:#fff;padding:14px 18px;border-radius:0 var(--r) var(--r) 0;box-shadow:var(--sh);margin:14px 0}
+.callout.bad{border-color:var(--bad)}.callout.good{border-color:var(--good)}
+.seg{display:inline-flex;background:#e9ecf4;border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;font:inherit;font-size:13px;padding:5px 14px;border-radius:999px;cursor:pointer;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:600}
+.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;cursor:pointer}
+.btn:hover{border-color:#c5cde0}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+:focus-visible{outline:3px solid #7d95f0;outline-offset:2px}
+.foot{color:var(--ink3);font-size:13px;padding:40px 0 60px}
+.bar{height:8px;background:var(--line2);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc);border-radius:99px}
+.muted{color:var(--ink3)}.small{font-size:13px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+
+.mosaic{display:flex;flex-wrap:wrap;gap:3px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.mosaic i{display:block;border-radius:3px;border:1px solid rgba(0,0,0,.06);cursor:help}
+.hist{display:grid;grid-template-columns:repeat(20,1fr);gap:4px;align-items:end;height:200px;padding:10px 6px 0;background:#fff;border:1px solid var(--line);border-radius:var(--r)}
+.hist div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--ink3)}
+.hist b{display:block;width:100%;background:#c9d1e6;border-radius:4px 4px 0 0;min-height:2px}
+.hist div.keep b{background:#3b5bdb}.hist div.drop b{background:#f0b9b2}
+.typesample{display:grid;gap:6px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px 18px}
+.typesample div{display:grid;grid-template-columns:110px 1fr;align-items:baseline;gap:10px;border-bottom:1px dashed var(--line2);padding:4px 0}
+.layers{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+@media(max-width:900px){.layers{grid-template-columns:1fr}}
+.layers .card h4{display:flex;gap:8px;align-items:center}
+.tok{display:flex;justify-content:space-between;gap:8px;font:12px/1.9 ui-monospace,"SFMono-Regular",Menlo,Consolas,"BIZ UDGothic","Osaka-Mono","MS Gothic","Noto Sans Mono CJK JP","Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic UI","YuGothic","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP","Source Han Sans JP","IPAexGothic","IPAPGothic",monospace;border-bottom:1px dashed var(--line2)}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px;border:1px solid rgba(0,0,0,.08)}
+/* ===== 提案する部品（プレビュー） ===== */
+.pv{--ng-accent:#4f5bd5;--ng-accent-hover:#3f49b8;--ng-on-accent:#fff;--ng-text:#1f2430;--ng-text-2:#5a6476;--ng-line:#dfe3ec;--ng-surface:#fff;--ng-subtle:#f5f6fa;--ng-focus:#1f2430;
+ --ng-h:32px;--ng-pad:12px;--ng-fs:13px;--ng-r-ctl:4px;--ng-r-panel:8px;
+ --s-new-bg:#eef1f6;--s-new-fg:#4a5468;--s-doing-bg:#e8edff;--s-doing-fg:#3445a8;--s-review-bg:#fff3e0;--s-review-fg:#8a4b00;--s-returned-bg:#fdecea;--s-returned-fg:#a8281f;--s-done-bg:#e6f5ee;--s-done-fg:#1d6e48;
+ font-size:var(--ng-fs);color:var(--ng-text);background:var(--ng-subtle);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.pv[data-density=compact]{--ng-h:28px;--ng-pad:10px;--ng-fs:12px}
+.pv[data-density=touch]{--ng-h:40px;--ng-pad:16px;--ng-fs:14px}
+.pv[data-text=large]{--ng-fs:15px}
+.pv .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
+.pv .row>small{width:100%;color:var(--ng-text-2);font-size:12px;font-weight:600}
+.nb{height:var(--ng-h);padding:0 var(--ng-pad);font:inherit;font-size:var(--ng-fs);border-radius:var(--ng-r-ctl);border:1px solid var(--ng-line);background:var(--ng-surface);color:var(--ng-text);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.nb:hover{background:#f0f2f7}.nb.primary{background:var(--ng-accent);border-color:var(--ng-accent);color:var(--ng-on-accent)}.nb.primary:hover{background:var(--ng-accent-hover)}
+.nb.subtle{border-color:transparent;background:transparent}.nb.subtle:hover{background:#e9ecf4}
+.nb.danger{color:#a8281f;border-color:#f1c2bd}
+.nb:disabled{opacity:.45;cursor:not-allowed}
+.ntabs{display:flex;gap:2px;border-bottom:1px solid var(--ng-line)}
+.ntabs button{height:var(--ng-h);padding:0 var(--ng-pad);border:0;background:none;font:inherit;font-size:var(--ng-fs);color:var(--ng-text-2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;display:inline-flex;align-items:center;gap:6px}
+.ntabs button[aria-selected=true]{color:var(--ng-text);border-color:var(--ng-accent);font-weight:600}
+.badge{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--ng-accent);color:#fff;font-size:11px;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.nseg{display:inline-flex;border:1px solid var(--ng-line);border-radius:var(--ng-r-ctl);overflow:hidden;background:var(--ng-surface)}
+.nseg button{height:calc(var(--ng-h) - 2px);padding:0 var(--ng-pad);border:0;background:none;font:inherit;font-size:var(--ng-fs);cursor:pointer;color:var(--ng-text-2)}
+.nseg button+button{border-left:1px solid var(--ng-line)}
+.nseg button[aria-pressed=true]{background:#e8ebfb;color:var(--ng-text);font-weight:600}
+.period{display:inline-flex;align-items:center;gap:4px}
+.period b{min-width:150px;text-align:center;font-weight:600}
+.chip{height:var(--ng-h);padding:0 var(--ng-pad);border-radius:999px;border:1px solid var(--ng-line);background:var(--ng-surface);font:inherit;font-size:var(--ng-fs);display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--ng-text)}
+.chip[aria-pressed=true]{background:#e8ebfb;border-color:var(--ng-accent)}
+.chip .c{font-variant-numeric:tabular-nums;font-weight:700}
+.chip:disabled{opacity:.45;cursor:not-allowed}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:600}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.new{background:var(--s-new-bg);color:var(--s-new-fg)}.pill.doing{background:var(--s-doing-bg);color:var(--s-doing-fg)}
+.pill.review{background:var(--s-review-bg);color:var(--s-review-fg)}.pill.review::before{border-radius:1px;transform:rotate(45deg)}
+.pill.returned{background:var(--s-returned-bg);color:var(--s-returned-fg)}.pill.returned::before{content:"↩";width:auto;height:auto;background:none}
+.pill.done{background:var(--s-done-bg);color:var(--s-done-fg)}.pill.done::before{content:"✓";width:auto;height:auto;background:none}
+.pill.overdue{background:#fff;color:#a8281f;border:1px solid #f1c2bd}.pill.overdue::before{content:"!";width:auto;height:auto;background:none;font-weight:800}
+.toolbar{display:flex;align-items:center;gap:6px;background:var(--ng-surface);border:1px solid var(--ng-line);border-radius:var(--ng-r-panel);padding:6px;flex-wrap:nowrap;overflow:hidden}
+.toolbar .zone{display:flex;align-items:center;gap:6px;padding:0 6px}
+.toolbar .zone+.zone{border-left:1px solid var(--ng-line)}
+.toolbar .zl{font-size:11px;color:var(--ng-text-2)}
+.banner{display:flex;align-items:center;gap:10px;background:#fff6e5;border:1px solid #f3d197;border-radius:var(--ng-r-panel);padding:8px 12px}
+.banner b{color:#7a4a00}.banner .sp{flex:1}
+.empty{background:var(--ng-surface);border:1px dashed var(--ng-line);border-radius:var(--ng-r-panel);padding:22px;text-align:center;color:var(--ng-text-2)}
+.empty b{display:block;color:var(--ng-text);font-size:calc(var(--ng-fs) + 2px);margin-bottom:4px}
+.toast{display:inline-flex;align-items:center;gap:14px;background:#1f2430;color:#fff;border-radius:8px;padding:10px 14px}
+.toast button{background:none;border:0;color:#a9b6ff;font:inherit;font-weight:700;cursor:pointer}
+.ctrlbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:0 0 12px}
+.ctrlbar label{font-size:13px;color:var(--ink2);display:flex;gap:8px;align-items:center}
+.old .tabA{display:flex;gap:8px}.old .tabA span{padding:6px 12px;background:#e8ebfb;color:#4f5bd5;border-radius:6px 6px 0 0;font-weight:600;font-size:13px}
+.old .tabA span+span{background:none;color:#444;font-weight:400}
+.old .tabB{display:flex;gap:14px;font-size:12px}.old .tabB span{padding:4px 0;color:#666}.old .tabB span:first-child{color:#246fc4;border-bottom:2px solid #246fc4}
+.old .tabC{display:flex;gap:18px;font-size:13px}.old .tabC span{padding:6px 2px}.old .tabC span:first-child{color:#4f5bd5;border-bottom:2px solid #4f5bd5;font-weight:600}
+.old .nav1,.old .nav2,.old .nav3{display:inline-flex;align-items:center;gap:6px;border:1px solid #d6dbe6;border-radius:6px;padding:3px 8px;font-size:12px;background:#fff}
+.skel{display:grid;grid-template-rows:44px 52px 46px 1fr;gap:8px;height:360px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px}
+.skel>div{border-radius:6px;display:flex;align-items:center;padding:0 12px;font-size:12px;color:#3a4256;font-weight:600}
+.skel .s1{background:#e9ecf4}.skel .s2{background:#f2f4f9}.skel .s3{background:#e8edff}.skel .s4{display:grid;grid-template-columns:200px 1fr 260px;gap:8px;padding:0;background:none;align-items:stretch}
+.skel .s4>div{border-radius:6px;padding:10px 12px;font-size:12px;font-weight:600;color:#3a4256}
+pre.code{background:#141a2b;color:#dfe6ff;border-radius:var(--r);padding:16px 18px;overflow:auto;font-size:13px;line-height:1.6;margin:0}
+pre.code .c{color:#8a96b8}
+table.t td:first-child{white-space:nowrap}
+
+
+button,input,select,textarea{font-family:inherit}
+code,kbd,pre,samp{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,"BIZ UDGothic","Osaka-Mono","MS Gothic","Noto Sans Mono CJK JP","Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic UI","YuGothic","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP","Source Han Sans JP","IPAexGothic","IPAPGothic",monospace}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="eyebrow">分析 2026-12-03_6 ／ 04 UIの構成・デザインシステム</div>
+  <h1>入口は一流、中身は直書き。<br>トークンを「かぶせる」から「通す」へ</h1>
+  <p>Fluent 2 の公式トークンを用途別のロールに対応付け、画面設定で試行・比較できる設計は優れています。ただし実際の画面の大半はトークンを通っていません。色は511種、文字サイズは22種、z-index は38種あり、部品も画面ごとに別々です。</p>
+</div></header>
+
+<nav class="toc" aria-label="目次"><div class="wrap">
+  <a href="#num">計測</a><a href="#good">良い点</a><a href="#color">色の散らばり</a><a href="#type">文字サイズ</a><a href="#incons">不統一の実例</a><a href="#tokens">トークン3層</a><a href="#catalog">部品カタログ</a><a href="#layout">画面の骨格</a><a href="#migrate">移行計画</a>
+</div></nav>
+
+<main class="wrap">
+<section id="num">
+  <h2>計測</h2>
+  <p class="lead"><code>src/</code> の CSS 47ファイル・4569行を集計しました。</p>
+  <div class="grid g4">
+    <div class="card kpi"><span class="v" style="color:var(--bad)">511</span><span class="l">異なる16進カラー（6桁だけで471）</span></div>
+    <div class="card kpi"><span class="v" style="color:var(--bad)">22</span><span class="l">font-size の種類（0.5px 刻みを含む）</span></div>
+    <div class="card kpi"><span class="v" style="color:var(--mid)">38／167</span><span class="l">z-index／box-shadow の種類</span></div>
+    <div class="card kpi"><span class="v" style="color:var(--mid)">約10%</span><span class="l">var() のうち Fluent ロール（197／2026）</span></div>
+  </div>
+</section>
+
+<section id="good">
+  <h2>良い点</h2>
+  <div class="grid g3">
+    <div class="card"><span class="tag t-good">G1</span><h4>公式テーマから生成</h4><p><code>fluent.mjs</code> が teamsLightTheme から29のロールを生成する。値を手で写さない。</p></div>
+    <div class="card"><span class="tag t-good">G2</span><h4>ネイティブ要素の優先</h4><p>IME・iPad の入力・フォーカス順を守るため、Web Components を入れない判断と理由が文書にある。</p></div>
+    <div class="card"><span class="tag t-good">G3</span><h4>原則が具体的</h4><p>コントラスト 4.5:1／3:1、強制カラー、動きを減らす設定、押下で位置を変えない。</p></div>
+    <div class="card"><span class="tag t-good">G4</span><h4>画面設定（デザインラボ）</h4><p>全体→部品群→部品→画面の順に上書きし、比較・出力できる。試行錯誤を UI 上で回せる。</p></div>
+    <div class="card"><span class="tag t-good">G5</span><h4>寸法の一括調整</h4><p><code>adjustableStyles</code> が font-size・gap・角丸を倍率の変数で包む。</p></div>
+    <div class="card"><span class="tag t-good">G6</span><h4>色以外の手がかり</h4><p>期日超過は赤い背景＋赤い文字＋三角の記号で、色だけに頼らない。</p></div>
+  </div>
+</section>
+
+<section id="color">
+  <h2>色の散らばり</h2>
+  <p class="lead">CSS に直書きされた6桁の色471種を、使われた回数に応じた大きさで並べました。右の切り替えで、提案するパレット（Semantic トークン24色）と比べられます。四角にマウスを乗せると値が分かります。</p>
+  <div class="seg" id="mosaicSeg" style="margin-bottom:10px"><button aria-pressed="true" data-m="now">現状（471色）</button><button aria-pressed="false" data-m="next">提案（24色）</button></div>
+  <div class="mosaic" id="mosaic" role="img" aria-label="色の一覧"></div>
+  <div class="callout bad"><b>アクセントが2系統</b>　旧来の青 <span class="sw" style="background:#246fc4"></span><code>#246fc4</code>（35回）と、Fluent の紫 <span class="sw" style="background:#5b5fc7"></span><code>#5b5fc7</code> が同じ画面に並びます（例：単票の保存ボタンは青、Inbox の「返信を登録」は紫）。</div>
+</section>
+
+<section id="type">
+  <h2>文字サイズ</h2>
+  <p class="lead">青は提案する尺度に残すサイズ、赤は廃止するサイズです（数値は <code>!important</code> 付きの指定も含めて数えています）。12px 未満は使わず、本文は 13px にします。</p>
+  <div class="hist" id="hist"></div>
+  <h3>提案する尺度で見る</h3>
+  <div class="typesample">
+    <div><span class="muted small">24px ページ</span><span style="font-size:24px;font-weight:700">予算・予実概観</span></div>
+    <div><span class="muted small">20px 単票の件名</span><span style="font-size:20px;font-weight:700">設定手順を更新</span></div>
+    <div><span class="muted small">16px パネル見出し</span><span style="font-size:16px;font-weight:700">優先して対応するタスク</span></div>
+    <div><span class="muted small">14px 強調本文</span><span style="font-size:14px">東浜18棟の光切替・システムG｜開通連携の検収</span></div>
+    <div><span class="muted small">13px 本文・表</span><span style="font-size:13px">#7104 設定手順を更新　山田 太郎　11/16（火）　差し戻し</span></div>
+    <div><span class="muted small">12px 補助</span><span style="font-size:12px;color:var(--ink3)">最終更新 11/16 9:00　未完7・超過1</span></div>
+    <div><span class="muted small" style="color:var(--bad)">11px 現状で最多</span><span style="font-size:11px;color:var(--ink3)">今週実績 2.5時間　内・定常活動 1時間（廃止）</span></div>
+  </div>
+</section>
+
+<section id="incons">
+  <h2>不統一の実例：タブと期間ナビ</h2>
+  <p class="lead">同じ役割の部品が、画面ごとに別の見た目で作られています。左が現状の再現、右が統一案です。</p>
+  <div class="grid g2">
+    <div class="card old"><h4>現状：タブ3種類</h4>
+      <p class="small muted">ホーム（背景色）</p><div class="tabA"><span>カレンダー</span><span>ポータル</span><span>Inbox (5)</span></div>
+      <p class="small muted" style="margin-top:10px">活動（小さい下線）</p><div class="tabB"><span>活動記録</span><span>業務分担</span></div>
+      <p class="small muted" style="margin-top:10px">予算（下線＋右端に追加）</p><div class="tabC"><span>予実概観</span><span>月次予実</span><span>執行一覧</span><span>OBIC突合（差異 1）</span></div>
+      <h4 style="margin-top:16px">現状：期間ナビ3種類</h4>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="nav1">‹ 今日 ›</span><span class="nav2">◀ 今週 ▶</span><span class="nav3">◀ 現在 ▶</span></div>
+    </div>
+    <div class="pv" data-density="comfortable">
+      <div class="row"><small>統一案：Tabs（件数はバッジ）</small>
+        <div class="ntabs" role="tablist" style="width:100%"><button role="tab" aria-selected="true">予実概観</button><button role="tab" aria-selected="false">月次予実</button><button role="tab" aria-selected="false">執行一覧</button><button role="tab" aria-selected="false">OBIC 突合 <span class="badge" title="差異1件">1</span></button></div>
+      </div>
+      <div class="row"><small>統一案：PeriodNavigator（単位はラベルで示す）</small>
+        <span class="period"><button class="nb subtle" aria-label="前の週">‹</button><button class="nb">今週</button><button class="nb subtle" aria-label="次の週">›</button><b>11/15（月）〜11/21（日）</b></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="tokens">
+  <h2>トークンの3層</h2>
+  <p class="lead">画面の CSS は Semantic と Component だけを参照します。Fluent は Primitive の供給元にします。</p>
+  <div class="layers">
+    <div class="card"><h4><span class="tag p3">1</span>Primitive</h4><p class="small">原色と寸法の生の値。画面からは参照しない。</p>
+      <div class="tok"><span>--p-indigo-60</span><span><span class="sw" style="background:#4f5bd5"></span>#4f5bd5</span></div>
+      <div class="tok"><span>--p-red-60</span><span><span class="sw" style="background:#a8281f"></span>#a8281f</span></div>
+      <div class="tok"><span>--p-gray-10</span><span><span class="sw" style="background:#f5f6fa"></span>#f5f6fa</span></div>
+      <div class="tok"><span>--p-space-2</span><span>8px</span></div>
+      <div class="tok"><span>--p-font-13</span><span>13px</span></div></div>
+    <div class="card"><h4><span class="tag p2">2</span>Semantic</h4><p class="small">用途。業務状態もここに置く。</p>
+      <div class="tok"><span>--ng-accent</span><span>indigo-60</span></div>
+      <div class="tok"><span>--ng-text-secondary</span><span>gray-70</span></div>
+      <div class="tok"><span>--ng-status-review-bg</span><span>amber-10</span></div>
+      <div class="tok"><span>--ng-overdue-fg</span><span>red-60</span></div>
+      <div class="tok"><span>--ng-draft-surface</span><span>amber-5</span></div></div>
+    <div class="card"><h4><span class="tag p1">3</span>Component</h4><p class="small">部品。密度で切り替わる。</p>
+      <div class="tok"><span>--btn-height</span><span>28／32／40</span></div>
+      <div class="tok"><span>--tab-indicator</span><span>--ng-accent</span></div>
+      <div class="tok"><span>--chip-radius</span><span>999px</span></div>
+      <div class="tok"><span>--grid-row-height</span><span>32／36／44</span></div>
+      <div class="tok"><span>--z-modal</span><span>40</span></div></div>
+  </div>
+  <h3>尺度</h3>
+  <table class="t">
+    <thead><tr><th>種類</th><th>現状</th><th>提案</th></tr></thead>
+    <tbody>
+      <tr><td>文字</td><td>22種（9〜23px）</td><td>12／13／14／16／20／24px</td></tr>
+      <tr><td>余白</td><td>直書きが多数</td><td>4px グリッド：4／8／12／16／24／32</td></tr>
+      <tr><td>角丸</td><td>32種</td><td>0（入力）／4（操作）／8（パネル）／12（シート）／999（ピル）</td></tr>
+      <tr><td>影</td><td>167種</td><td>0〜3 の4段階</td></tr>
+      <tr><td>z-index</td><td>38種</td><td>base 0／sticky 10／dropdown 20／overlay 30／modal 40／toast 50</td></tr>
+      <tr><td>密度</td><td>1種類（高密度）</td><td>compact 28／comfortable 32／touch 40px（<code>pointer: coarse</code> で自動）</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="catalog">
+  <h2>部品カタログ（操作できる見本）</h2>
+  <p class="lead">密度と文字の大きさを切り替えると、すべての部品が同じトークンで追従します。架空データです。</p>
+  <div class="ctrlbar">
+    <label>密度 <span class="seg" id="dens"><button aria-pressed="false" data-d="compact">compact</button><button aria-pressed="true" data-d="comfortable">comfortable</button><button aria-pressed="false" data-d="touch">touch（iPad）</button></span></label>
+    <label>文字 <span class="seg" id="txt"><button aria-pressed="true" data-t="normal">標準</button><button aria-pressed="false" data-t="large">大</button></span></label>
+  </div>
+  <div class="pv" id="pv" data-density="comfortable" data-text="normal">
+    <div class="row"><small>Button</small><button class="nb primary">＋ 追加</button><button class="nb">履歴を保存</button><button class="nb subtle">列</button><button class="nb danger">破棄…</button><button class="nb" disabled>反映</button></div>
+    <div class="row"><small>SegmentedControl</small><span class="nseg" id="nseg1"><button aria-pressed="false">日</button><button aria-pressed="true">週</button><button aria-pressed="false">月</button></span><span class="nseg" id="nseg2"><button aria-pressed="true">階層</button><button aria-pressed="false">担当者</button></span></div>
+    <div class="row"><small>FilterChip（件数バッジ。0件は無効）</small><button class="chip" aria-pressed="false">期日超過 <span class="c">1</span></button><button class="chip" aria-pressed="true">承認待ち <span class="c">2</span></button><button class="chip" disabled>未割当 <span class="c">0</span></button></div>
+    <div class="row"><small>StatusPill（色＋形＋文字）</small><span class="pill new">新規</span><span class="pill doing">進行中</span><span class="pill review">承認待ち</span><span class="pill returned">差し戻し</span><span class="pill done">完了</span><span class="pill overdue">期日超過</span></div>
+    <div class="row"><small>Toolbar（区画＋オーバーフロー）</small>
+      <div class="toolbar" style="width:100%">
+        <div class="zone"><button class="nb primary">＋ 追加</button></div>
+        <div class="zone"><span class="zl">絞り込み</span><button class="nb">自部署（24）</button><button class="chip" aria-pressed="false">期日超過 <span class="c">1</span></button></div>
+        <div class="zone"><span class="zl">表示</span><span class="nseg"><button aria-pressed="false">日</button><button aria-pressed="true">週</button><button aria-pressed="false">月</button></span></div>
+        <div class="zone" style="margin-left:auto"><button class="nb subtle" aria-label="その他の操作">…</button></div>
+      </div></div>
+    <div class="row"><small>ModeBanner（仮登録など）</small>
+      <div class="banner" style="width:100%"><b>仮登録モード</b><span>未反映の変更 3件</span><span class="sp"></span><button class="nb">差分を見る</button><button class="nb primary">反映…</button><button class="nb subtle" aria-label="その他">…</button></div></div>
+    <div class="row"><small>EmptyState</small><div class="empty" style="width:100%"><b>条件に一致するタスクはありません</b>絞り込みを1つ外すか、<button class="nb subtle" style="height:auto;padding:0 4px;color:var(--ng-accent)">すべて解除</button>してください。</div></div>
+    <div class="row"><small>Toast（元に戻す付き）</small><span class="toast">4件を既読にしました<button>元に戻す</button></span></div>
+  </div>
+</section>
+
+<section id="layout">
+  <h2>画面の骨格テンプレート</h2>
+  <p class="lead">すべての画面を同じ骨格に載せます。主ボタンは常にツールバーの左端に置きます。</p>
+  <div class="skel">
+    <div class="s1">アプリヘッダ（1段）：ロゴ｜ホーム タスク 活動 予算｜検索（Ctrl+K）｜今日・操作者・？・設定</div>
+    <div class="s2">ページ見出し：画面名＋サブタブ（Tabs）　｜　右端：期間ナビ（PeriodNavigator）</div>
+    <div class="s3">ツールバー：［＋ 追加］｜絞り込み（FilterChip）｜表示（SegmentedControl）｜比較｜…</div>
+    <div class="s4"><div style="background:#f2f4f9">補助ペイン（絞り込み・棚）<br>開閉の状態を保存</div><div style="background:#fbfcfe;border:1px dashed #d6dbe6">作業面（DataGrid・ガント・カレンダー）</div><div style="background:#f2f4f9">詳細シート（単票・コメント）</div></div>
+  </div>
+</section>
+
+<section id="migrate">
+  <h2>移行計画</h2>
+  <div class="grid g2">
+    <table class="t">
+      <thead><tr><th>ID</th><th>内容</th><th>優先度</th></tr></thead>
+      <tbody>
+        <tr><td>S-01</td><td>CSS 監査スクリプト（今回の集計）と、最も近いトークンを提案するレポート</td><td><span class="tag p1">P1</span></td></tr>
+        <tr><td>S-02</td><td>stylelint：色の直書き・font-size・z-index・!important の新規を禁止。既存は凍結</td><td><span class="tag p1">P1</span></td></tr>
+        <tr><td>S-03</td><td>Semantic と業務状態のトークン → StatusPill と Button から置き換え</td><td><span class="tag p1">P1</span></td></tr>
+        <tr><td>S-04</td><td>Tabs・PeriodNavigator・Toolbar を共通部品にする</td><td><span class="tag p2">P2</span></td></tr>
+        <tr><td>S-05</td><td>密度の切り替えと、タッチでの自動切り替え</td><td><span class="tag p2">P2</span></td></tr>
+        <tr><td>S-06</td><td>アクセント色を1系統に（旧UI比較では従来の値を残す）</td><td><span class="tag p2">P2</span></td></tr>
+        <tr><td>S-07</td><td><code>design/</code> を表と図で作り直す</td><td><span class="tag p2">P2</span></td></tr>
+      </tbody>
+    </table>
+    <pre class="code"><span class="c">// .stylelintrc.json（S-02 の見本）</span>
+{
+  "rules": {
+    "color-no-hex": [true, { "ignoreFiles": ["src/ui/tokens/**"] }],
+    "declaration-property-value-allowed-list": {
+      "font-size": ["/^var\\(--/", "12px", "13px", "14px", "16px", "20px", "24px"],
+      "z-index": ["/^var\\(--z-/", "0", "1"]
+    },
+    "declaration-no-important": true
+  }
+}
+<span class="c">// 既存の違反は baseline.json に凍結し、件数が減る変更だけを通す</span></pre>
+  </div>
+</section>
+</main>
+<footer class="foot wrap">評価本文：<a href="04_ui-design-system.md">04_ui-design-system.md</a> ／ 索引：<a href="README.md">README.md</a></footer>
+
+<script>
+const RAW='#246fc4:35 #e3e7ed:19 #c5cedd:17 #68768c:17 #f8fafd:12 #fafbfd:11 #fcfdff:10 #2e9e5c:10 #1a1a2e:10 #eef1f6:9 #1e5fa8:9 #202a3a:8 #1f2433:8 #fdecec:7 #eaedf3:7 #8b95a7:7 #5a6478:7 #edf4ff:6 #eaf2fd:6 #dde3ed:6 #227441:6 #ffffff:5 #fcfcfd:5 #fbfcfe:5 #e8f6ee:5 #cbd5e1:5 #cbd2df:5 #a02725:5 #9ec2eb:5 #fff3df:4 #f8f9fc:4 #f7f9fc:4 #f3f5f9:4 #f3c9c9:4 #f1f5fb:4 #eef5fe:4 #eaf2fc:4 #e9edf3:4 #dce1ea:4 #c5d9f1:4 #c3cad6:4 #a9bfdf:4 #8591a4:4 #397ee8:4 #245e9a:4 #1f6b3d:4 #fffaf0:3 #fff5dc:3 #f7f8fb:3 #f6faff:3 #f4f6f9:3 #f2f7fe:3 #f1eefb:3 #e8f2ff:3 #e8edfb:3 #e8ebf2:3 #e3f0ff:3 #e3b256:3 #dfe5ee:3 #d3d8e1:3 #cfd5df:3 #cdd5e0:3 #c9dcf3:3 #c5dcf7:3 #bfc8d8:3 #bcc5d6:3 #b7bfcc:3 #b73232:3 #a9b9ca:3 #9a6008:3 #8fb3e0:3 #7c8797:3 #5b8def:3 #fffcf2:2 #fffaf2:2 #fff1bf:2 #fff0ec:2 #f5f9ff:2 #f5f7fa:2 #f4f5f7:2 #f3f5f8:2 #eff6ff:2 #eef4fc:2 #eef0f4:2 #e6e9ee:2 #e6a25a:2 #e2e8f1:2 #dfe6ef:2 #dce2eb:2 #d99416:2 #d94848:2 #d8dee7:2 #d6dde8:2 #d6806a:2 #d5f0e0:2 #d0dce8:2 #cdd6e3:2 #ccd7e4:2 #c9cfda:2 #c7850c:2 #c6cbd2:2 #c5cbd8:2 #bfe3cd:2 #bcc9d7:2 #b9cbe6:2 #b8c5d5:2 #b7c8e2:2 #b7c0cc:2 #b45309:2 #a9b1c3:2 #a4262c:2 #9bd4b1:2 #9aa5b5:2 #9aa3b4:2 #95383e:2 #8a4c0d:2 #86a9d6:2 #7c6bd6:2 #7b879a:2 #7ab3ee:2 #7a8fa8:2 #6a7e98:2 #638dc3:2 #61738a:2 #54657a:2 #525d73:2 #465873:2 #46536f:2 #416489:2 #39a478:2 #2d3446:2 #2b7ad4:2 #2570c7:2 #2166b8:2 #1f7a45:2 #1b5aa6:2 #171b26:2 #16785e:2 #005fb8:2 #fffdf7:1 #fffbf4:1 #fffafa:1 #fff7f7:1 #fff7eb:1 #fff7db:1 #fff6f0:1 #fff6e5:1 #fff6df:1 #fff4ce:1 #fff3f3:1 #fff2d8:1 #fef1f1:1 #fdfcff:1 #fdf7ec:1 #fdf4f4:1 #fdf2f2:1 #fdf0ef:1 #fcf2e2:1 #fce5e5:1 #fbfdfc:1 #fbeedb:1 #fafcff:1 #faf7ff:1 #f9fbfe:1 #f9e5e5:1 #f8fbff:1 #f8f6fd:1 #f8eedd:1 #f7faff:1 #f7f5fd:1 #f6f9fc:1 #f6f8fb:1 #f5f8fc:1 #f5c6c6:1 #f4fbfc:1 #f4f8fd:1 #f4f7fb:1 #f4f5f8:1 #f4f1fd:1 #f4f1fc:1 #f4d29c:1 #f3fff8:1 #f3f6fb:1 #f3f6fa:1 #f3f1fb:1 #f2f7fd:1 #f2f6fb:1 #f2f4f8:1 #f2f4f7:1 #f2d49b:1 #f1faf5:1 #f1f6fb:1 #f1f5fa:1 #f1f4f8:1 #f1effa:1 #f1eefc:1 #f0f5fb:1 #f0f3f8:1 #f0f2f6:1 #f0f2f5:1 #f0f1f4:1 #f0d4d4:1 #f0d3a6:1 #f0d2d4:1 #eff5fc:1 #eff2f6:1 #eef8f1:1 #eef7f9:1 #eef5fd:1 #eef4fd:1 #eef2f8:1 #eef1f5:1 #eee8fc:1 #edf9f2:1 #edf7f1:1 #edf4fd:1 #edf4fc:1 #edf2fa:1 #edf2f9:1 #edf0f5:1 #ede8fb:1 #ecf0f4:1 #ebe6fa:1 #eaedf2:1 #e9f4f0:1 #e9f2fd:1 #e8f3ff:1 #e8effa:1 #e8eff9:1 #e8edf7:1 #e8ecf2:1 #e8735f:1 #e7f1fd:1 #e7f0fb:1 #e7eaf1:1 #e76f5c:1 #e6f5ec:1 #e6ecf5:1 #e6e9ef:1 #e6e8ec:1 #e6c788:1 #e6be6c:1 #e6b3b3:1 #e5dffb:1 #e5bfd0:1 #e5b3a4:1 #e4effd:1 #e4e9f0:1 #e3f4ea:1 #e3edfc:1 #e3e7ee:1 #e3a72f:1 #e2e7ee:1 #e1f4e9:1 #e1e8f1:1 #e0f3e8:1 #e0f1e9:1 #e0e7f0:1 #e0e6ee:1 #e08a2e:1 #dfe5ed:1 #dfe4ec:1 #dde4ed:1 #ddaa91:1 #dcebff:1 #dceafb:1 #dce7f4:1 #dce5ef:1 #dce3ed:1 #dce2ec:1 #dce2ea:1 #dbeafe:1 #dbe1e9:1 #dbd2f4:1 #d9e3ee:1 #d9533d:1 #d8e6f7:1 #d7eee3:1 #d6e8fd:1 #d6e2ef:1 #d6e0ed:1 #d6dfea:1 #d6dce7:1 #d5dbe3:1 #d4e8ff:1 #d4941a:1 #d44d38:1 #d1dae5:1 #d1d8e2:1 #d0d6df:1 #cfe0f6:1 #cfd7e3:1 #cfd6e3:1 #cfc8ee:1 #cfc5f2:1 #cdd5e2:1 #cdd3dd:1 #cce0d5:1 #ccd6e3:1 #ccd5e1:1 #cbdcf3:1 #cbd2dd:1 #cba7a3:1 #c9ddfc:1 #c8d6f1:1 #c8b0ad:1 #c83b3b:1 #c7e6d3:1 #c7d8ed:1 #c5d2e6:1 #c5cfdf:1 #c5cee0:1 #c4e4d1:1 #c4cedb:1 #c4cdda:1 #c3daf7:1 #c3d5ec:1 #c27a1a:1 #c0c6d1:1 #bfdfe6:1 #bfd0e4:1 #b9e2c9:1 #b9c8dd:1 #b9c3d3:1 #b7d6c2:1 #b7c2d4:1 #b7791f:1 #b6cee9:1 #b4a4eb:1 #b2a5d8:1 #b26a12:1 #afd1c4:1 #aebed0:1 #aebad0:1 #aeb9cc:1 #ac422b:1 #aa812d:1 #a9b7c8:1 #a6b2c7:1 #a34444:1 #a1b9a8:1 #9fbfe6:1 #9e2626:1 #9db8dc:1 #9db5d4:1 #9c3e27:1 #9bb8de:1 #9baac0:1 #9abeb0:1 #9aabc2:1 #98a2b3:1 #95a2b2:1 #94b5a6:1 #93b6e4:1 #91baa4:1 #91adc9:1 #914721:1 #90b3db:1 #8ebfa4:1 #8da2ba:1 #8a95a5:1 #8a5313:1 #8997aa:1 #86acd6:1 #85a9d1:1 #8591a1:1 #855106:1 #833b2c:1 #8290a5:1 #8190a2:1 #8190a1:1 #7da8d3:1 #7d5250:1 #7c8ba7:1 #7aa2d6:1 #7a8a9f:1 #7a889b:1 #7a8799:1 #77879b:1 #77859a:1 #75859a:1 #758297:1 #74839a:1 #728ba8:1 #719cd0:1 #71839b:1 #6f9fdb:1 #6e829b:1 #6d7788:1 #6d5bd0:1 #6b92c1:1 #6a7b90:1 #6a7a90:1 #69798d:1 #68758a:1 #65738a:1 #64758c:1 #64748b:1 #60748d:1 #5b95db:1 #5b6a80:1 #5a697d:1 #5893d6:1 #58728f:1 #577694:1 #576475:1 #5691d9:1 #526b86:1 #50617f:1 #506079:1 #4fb67b:1 #4c3ca8:1 #4ab377:1 #4a7db8:1 #4a5268:1 #4786c6:1 #435c7c:1 #43566c:1 #42526a:1 #4186d6:1 #405775:1 #3f4e63:1 #3d7fbc:1 #3c6084:1 #3b4358:1 #3a7fcc:1 #3978bc:1 #385d84:1 #385070:1 #376b59:1 #365675:1 #363d54:1 #35597f:1 #35425c:1 #3477c6:1 #3477b5:1 #334761:1 #33445c:1 #324f71:1 #31577c:1 #30394c:1 #2c609c:1 #2b9eb3:1 #2b6fca:1 #2b3144:1 #2a9556:1 #28704b:1 #285d97:1 #28334b:1 #27734c:1 #26364c:1 #263347:1 #263147:1 #25324a:1 #245f9c:1 #245d9b:1 #235f9f:1 #226c53:1 #215f9f:1 #205d9b:1 #205d9a:1 #1d6bb4:1 #1c2430:1 #1a2132:1 #18864b:1 #1760a8:1 #173d55:1 #165997:1 #164d76:1 #164b88:1 #155ba8:1'.trim().split(/\s+/).map(x=>{const [c,n]=x.split(':');return [c,+n]});
+const NEXT=[['#4f5bd5','accent'],['#3f49b8','accent-hover'],['#e8ebfb','selected'],['#1f2430','text'],['#5a6476','text-2'],['#8b93a5','text-3'],['#dfe3ec','line'],['#eceff5','line-2'],['#ffffff','surface'],['#f5f6fa','subtle'],['#eef1f6','status-new'],['#e8edff','status-doing'],['#fff3e0','status-review'],['#fdecea','status-returned'],['#e6f5ee','status-done'],['#a8281f','danger'],['#1d6e48','success'],['#8a4b00','warning'],['#fff6e5','draft'],['#f3d197','draft-line'],['#2563eb','link'],['#7c3aed','actual'],['#0f766e','planned'],['#1f2430','toast']];
+const mz=document.getElementById('mosaic');
+function drawMosaic(m){ if(m==='now'){mz.innerHTML=RAW.map(([c,n])=>{const s=Math.min(42,8+Math.sqrt(n)*6);return `<i title="${c}（${n}回）" style="background:${c};width:${s}px;height:${s}px"></i>`}).join('');}
+ else {mz.innerHTML=NEXT.map(([c,l])=>`<i title="--ng-${l}：${c}" style="background:${c};width:42px;height:42px"></i>`).join('');}}
+drawMosaic('now');
+document.querySelectorAll('#mosaicSeg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#mosaicSeg button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawMosaic(b.dataset.m);});
+const FS=[[9,3],[9.5,2],[10,66],[10.5,18],[11,157],[11.5,27],[12,162],[12.5,16],[13,36],[13.5,3],[14,28],[14.5,6],[15,7],[16,8],[17,8],[18,3],[19,2],[20,2],[22,1],[23,2]];
+const keep=[12,13,14,16,20,24];const mxv=Math.max(...FS.map(x=>x[1]));
+document.getElementById('hist').innerHTML=FS.map(([s,n])=>`<div class="${keep.includes(s)?'keep':'drop'}" title="${s}px：${n}回"><span>${n}</span><b style="height:${n/mxv*150}px"></b><span>${s}</span></div>`).join('');
+const pv=document.getElementById('pv');
+const segs=(id,attr,key)=>document.querySelectorAll(`#${id} button`).forEach(b=>b.onclick=()=>{document.querySelectorAll(`#${id} button`).forEach(x=>x.setAttribute('aria-pressed',x===b));pv.dataset[key]=b.dataset[attr];});
+segs('dens','d','density');segs('txt','t','text');
+document.querySelectorAll('.nseg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)))));
+document.querySelectorAll('.chip:not(:disabled)').forEach(c=>c.onclick=()=>c.setAttribute('aria-pressed',c.getAttribute('aria-pressed')!=='true'));
+document.querySelectorAll('.ntabs').forEach(t=>t.querySelectorAll('button').forEach(b=>b.onclick=()=>t.querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x===b))));
+</script>
+<script>
+// 目次のスクロール連動
+(()=>{const links=[...document.querySelectorAll('nav.toc a[href^="#"]')];if(!links.length)return;const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){links.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id));}})},{rootMargin:'-40% 0px -55% 0px'});links.forEach(a=>{const t=document.querySelector(a.getAttribute('href'));t&&io.observe(t)});})();
+</script>
+</body>
+</html>
