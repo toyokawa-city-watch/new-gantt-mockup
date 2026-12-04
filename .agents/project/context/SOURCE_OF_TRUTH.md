@@ -4,6 +4,7 @@
 |---|---|
 | 変更すべき要求と承認範囲 | 利用者の最新の明示指示、対象の承認指示書、指示書が参照する現行仕様。 |
 | 作業規則と手順 | [AGENTS](../../../AGENTS.md) と [実行スキル](../../skills/executing-task-instruction/SKILL.md)。 |
+| オブジェクトとつながり、外部の正本との境界 | [概念モデル](../specs/concept-model.md)。 |
 | 安定した構成と機能の場所 | [CURRENT](CURRENT.md)。 |
 | UI設計の原則・トークン・部品と例外 | [UI設計索引](../design/README.md)。 |
 | 現在の実行、承認された指示書の版、再開点 | [STATE](STATE.md)。 |
